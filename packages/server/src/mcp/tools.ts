@@ -7,6 +7,7 @@ import {
   AddSubtasksInput,
   type Agent,
   AgentDescriptionSchema,
+  AppTypeName,
   AskHumanInput,
   AttachDocumentMcpInput,
   ClaimTaskInput,
@@ -75,6 +76,7 @@ import {
   ScheduleName,
   SEARCH_KINDS,
   SearchQuery,
+  SetAppTypeInput,
   SetFieldValueInput,
   SetLabelInput,
   SetMilestoneInput,
@@ -206,6 +208,10 @@ const PRIORITY_TEXT = 'p0 urgent, p1 high, p2 normal (default), p3 low.';
 /** create_task / create_tasks `labels` (CONTRACT "Labels"). */
 const LABELS_TEXT = 'Label names (case-insensitive); an unknown name fails.';
 const UI_ID_TEXT = 'UI use; prefer the name field.';
+// create_task / create_tasks / update_task take `appType` (a name, CONTRACT "App types"); the UI's `appTypeId` stays off
+// MCP (tools/list size cap). The guide explains inheritance.
+const { appTypeId: _createTypeId, ...createTaskShape } = CreateTaskInput.shape;
+const { appTypeId: _updateTypeId, ...updateTaskShape } = UpdateTaskMcpInput.shape;
 /** create_task / create_tasks / update_task `fields` (CONTRACT "Custom fields"). */
 const FIELDS_TEXT = 'Custom field values {field name: value}; null clears one; unnamed fields stay.';
 /** `estimate` of tasks and subtasks (CONTRACT "Estimates and actual time"). */
@@ -582,6 +588,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     milestones,
     sprints,
     labels,
+    appTypes,
     schedules,
     documents,
     decisions,
@@ -763,6 +770,12 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             : input.label.toLowerCase() === 'none'
               ? ('none' as const)
               : [labels.mustGetByName(input.projectId, input.label).id];
+        const appType =
+          input.appType === undefined
+            ? undefined
+            : input.appType.toLowerCase() === 'none'
+              ? ('none' as const)
+              : [appTypes.mustGetByName(input.projectId, input.appType).id];
         // Done tasks are most of a long-lived board and agents rarely need them (CONTRACT "Task list items").
         const withDone = input.includeDone || input.includeArchived || input.deleted;
         const page = tasks.page(input.projectId, {
@@ -776,6 +789,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           milestone,
           sprint,
           label,
+          appType,
           role: input.role,
           parent:
             input.parentId === undefined
@@ -852,9 +866,9 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     'create_task',
     {
       title: 'Create task',
-      description: `Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels and fields take names. Returns the task with subtask ids. ${RELATED_TEXT}`,
+      description: `Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns the task with subtask ids. ${RELATED_TEXT}`,
       inputSchema: {
-        ...CreateTaskInput.shape,
+        ...createTaskShape,
         title: CreateTaskInput.shape.title.describe('Max 300 chars.'),
         description: CreateTaskInput.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
         sprint: CreateTaskInput.shape.sprint.describe('Sprint name or "active".'),
@@ -903,7 +917,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         agentId: CreateTasksInput.shape.agentId.describe('Your agentId (assigns the tasks to you).'),
         tasks: z
           .array(
-            CreateTasksItem.extend({
+            CreateTasksItem.omit({ appTypeId: true }).extend({
               key: CreateTasksItem.shape.key.describe('Batch-local name, usable in blockedBy / parentId.'),
               title: CreateTasksItem.shape.title.describe('Max 300 chars.'),
               description: CreateTasksItem.shape.description.describe(`Max 10000 chars. ${MARKDOWN_TEXT}`),
@@ -962,7 +976,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         taskId: Id.optional(),
         taskIds: TaskIdsField,
         ...agentIdField,
-        ...UpdateTaskMcpInput.shape,
+        ...updateTaskShape,
         status: UpdateTaskMcpInput.shape.status.describe(
           'To finish a task use "done" ("in_review" only when register_agent reviewRequired is true).',
         ),
@@ -2020,6 +2034,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
             ...(t.criteria.length > 0 ? { criteria: t.criteria } : {}),
             ...(t.priority !== null ? { priority: t.priority } : {}),
             ...(t.estimate !== null ? { estimate: t.estimate } : {}),
+            ...(t.appType ? { appType: t.appType } : {}),
             ...(t.params.length > 0 ? { params: t.params } : {}),
             ...(t.verification.length > 0 ? { verification: t.verification } : {}),
           })),
@@ -2032,7 +2047,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set template',
       description:
-        'Creates or replaces a task template (playbook) by name: steps, description, labels, task defaults (taskDescription, criteria, priority, estimate), params [{name, description?, default?, required?}] for {{name}}, verification (final "Verify:" subtasks). Omitted keeps, null / [] clears. Only when the user asks.',
+        'Creates or replaces a task template (playbook) by name: steps, description, labels, task defaults (taskDescription, criteria, priority, estimate, appType), params [{name, description?, default?, required?}] for {{name}}, verification (final "Verify:" subtasks). Omitted keeps, null / [] clears. Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: TemplateName,
@@ -2045,6 +2060,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
         criteria: SetTemplateInput.shape.criteria,
         priority: SetTemplateInput.shape.priority,
         estimate: SetTemplateInput.shape.estimate,
+        appType: SetTemplateInput.shape.appType,
         params: LooseTemplateParams,
         verification: z.array(z.string()).optional(),
         ...agentIdField,
@@ -2063,6 +2079,7 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
           criteria: template.criteria,
           priority: template.priority,
           estimate: template.estimate,
+          ...(template.appType ? { appType: template.appType } : {}),
           params: template.params,
           verification: template.verification,
           created,
@@ -2093,11 +2110,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         touch(agentId);
         const forecasts = milestones.forecastSummaries(projectId);
+        const typeNames = new Map(appTypes.list(projectId).map((t) => [t.id, t.name]));
         return {
           milestones: milestones.list(projectId).map((m) => ({
             name: m.name,
             description: m.description,
             dueDate: m.dueDate,
+            ...(m.appTypeId ? { appType: typeNames.get(m.appTypeId) } : {}),
             taskCounts: m.taskCounts,
             ...forecasts.get(m.name.toLowerCase()),
           })),
@@ -2110,12 +2129,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     {
       title: 'Set milestone',
       description:
-        'Creates a milestone by name, or updates the description / due date of the existing one. Only when the user asks.',
+        'Creates a milestone by name, or updates the description / due date / app type of the existing one. Only when the user asks.',
       inputSchema: {
         ...projectIdField,
         name: MilestoneName,
         description: SetMilestoneInput.shape.description,
         dueDate: SetMilestoneInput.shape.dueDate.describe('null clears, omitted keeps.'),
+        appType: SetMilestoneInput.shape.appType,
         ...agentIdField,
       },
     },
@@ -2123,7 +2143,13 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
       run(() => {
         const input = SetMilestoneInput.parse(rest);
         const { milestone, created } = milestones.upsertByName(input, actorOf(agentId));
-        return { name: milestone.name, description: milestone.description, dueDate: milestone.dueDate, created };
+        return {
+          name: milestone.name,
+          description: milestone.description,
+          dueDate: milestone.dueDate,
+          ...(milestone.appTypeId ? { appType: appTypes.mustGet(milestone.appTypeId).name } : {}),
+          created,
+        };
       }),
   );
 
@@ -2360,6 +2386,59 @@ export function registerTools(mcpServer: McpServer, services: Services, opts: Mc
     },
     ({ projectId, name, agentId }) =>
       run(() => ({ deleted: labels.deleteByName(projectId, name, actorOf(agentId)).name })),
+  );
+
+  register(
+    'list_app_types',
+    {
+      title: 'List app types',
+      description:
+        'Lists app types with counts; pass a name as appType (create_task, update_task, set_milestone, list_tasks).',
+      inputSchema: { ...projectIdField, ...agentIdField },
+    },
+    ({ projectId, agentId }) =>
+      run(() => {
+        touch(agentId);
+        return {
+          appTypes: appTypes.list(projectId).map((t) => ({
+            name: t.name,
+            color: t.color,
+            taskCount: t.taskCount,
+            milestoneCount: t.milestoneCount,
+          })),
+        };
+      }),
+  );
+
+  register(
+    'set_app_type',
+    {
+      title: 'Set app type',
+      description: 'Creates an app type by name, or recolours it. Only when the user asks.',
+      inputSchema: {
+        ...projectIdField,
+        name: AppTypeName,
+        color: SetAppTypeInput.shape.color,
+        ...agentIdField,
+      },
+    },
+    ({ agentId, ...rest }) =>
+      run(() => {
+        const input = SetAppTypeInput.parse(rest);
+        const { appType, created } = appTypes.upsertByName(input, actorOf(agentId));
+        return { name: appType.name, color: appType.color, created };
+      }),
+  );
+
+  register(
+    'delete_app_type',
+    {
+      title: 'Delete app type',
+      description: 'Deletes an app type by name.',
+      inputSchema: { ...projectIdField, name: AppTypeName, ...agentIdField },
+    },
+    ({ projectId, name, agentId }) =>
+      run(() => ({ deleted: appTypes.deleteByName(projectId, name, actorOf(agentId)).name })),
   );
 
   register(
