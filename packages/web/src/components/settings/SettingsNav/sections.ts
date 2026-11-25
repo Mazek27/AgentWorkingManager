@@ -11,6 +11,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'tool-trace', label: 'Agent trace' },
   { id: 'templates', label: 'Templates' },
   { id: 'labels', label: 'Labels' },
+  { id: 'app-types', label: 'App types' },
   { id: 'counters', label: 'Counters' },
   { id: 'fields', label: 'Custom fields' },
   { id: 'schedules', label: 'Recurring tasks' },
