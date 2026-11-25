@@ -2,8 +2,17 @@ import { DEFAULT_PRIORITY, type Estimate, type FieldValue, type Priority } from 
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { apiFetch, jsonBody } from '@/api/client';
-import { useCreateTask, useFields, useLabels, useMilestones, useTaskIndex, useTemplates } from '@/api/queries';
+import {
+  useAppTypes,
+  useCreateTask,
+  useFields,
+  useLabels,
+  useMilestones,
+  useTaskIndex,
+  useTemplates,
+} from '@/api/queries';
 import { useSimilarTasks } from '@/api/queries/search';
+import { AppTypeSelect } from '@/components/appTypes/AppTypeSelect';
 import { FormField } from '@/components/common/FormField';
 import { MutationError } from '@/components/common/MutationError';
 import { FieldValueEditor } from '@/components/fields/FieldValueEditor';
@@ -51,6 +60,8 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
   const [templateName, setTemplateName] = useState('');
   const milestones = useMilestones(projectId);
   const [milestoneId, setMilestoneId] = useState('');
+  const appTypes = useAppTypes(projectId);
+  const [appTypeId, setAppTypeId] = useState('');
   const labels = useLabels(projectId);
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const fields = useFields(projectId);
@@ -102,6 +113,7 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
         ...(template ? { template: template.name } : {}),
         ...(templateParamsPayload ? { templateParams: templateParamsPayload } : {}),
         ...(milestoneId ? { milestoneId } : {}),
+        ...(appTypeId ? { appTypeId } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {}),
         ...(setValues.length > 0 ? { fieldValues: Object.fromEntries(setValues) } : {}),
       },
@@ -218,6 +230,11 @@ export function NewTaskForm({ projectId, onDone }: { projectId: string; onDone: 
             onValueChange={setMilestoneId}
             options={[{ value: '', label: 'None' }, ...milestones.data.map((m) => ({ value: m.id, label: m.name }))]}
           />
+        </FormField>
+      )}
+      {appTypes.data && appTypes.data.length > 0 && (
+        <FormField id="t-app-type" label="App type (optional)">
+          <AppTypeSelect id="t-app-type" projectId={projectId} value={appTypeId} onValueChange={setAppTypeId} />
         </FormField>
       )}
       {labels.data && labels.data.length > 0 && (

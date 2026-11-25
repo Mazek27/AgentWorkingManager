@@ -1,6 +1,7 @@
 export * from './access';
 export * from './activity';
 export * from './agents';
+export * from './appTypes';
 export * from './changelog';
 export * from './changes';
 export * from './checks';

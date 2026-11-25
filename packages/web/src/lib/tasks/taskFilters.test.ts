@@ -28,6 +28,17 @@ describe('taskFilters: sprint', () => {
   });
 });
 
+describe('taskFilters: app type', () => {
+  it('round-trips the URL and is sent to the API', () => {
+    const f = parseFilters(new URLSearchParams('appType=a1,a2'));
+    expect(f.appType).toEqual(['a1', 'a2']);
+    expect(toSearchParams(f).get('appType')).toBe('a1,a2');
+    expect(toApiQuery(f)).toEqual({ appType: ['a1', 'a2'] });
+    expect(parseFilters(new URLSearchParams('appType=none')).appType).toBe('none');
+    expect(toApiQuery(parseFilters(new URLSearchParams()))).toBeUndefined();
+  });
+});
+
 describe('taskFilters: milestone', () => {
   it('round-trips the milestone id / none through the URL and the API query', () => {
     const f = parseFilters(new URLSearchParams('milestone=m1&status=todo'));

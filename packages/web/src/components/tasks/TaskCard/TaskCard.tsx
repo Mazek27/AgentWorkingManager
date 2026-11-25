@@ -16,6 +16,7 @@ import { useNarrow } from '@/hooks/useNarrow';
 import { useTick } from '@/hooks/useTick';
 import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import { taskHref } from '@/lib/nav/hrefs';
+import { appTypeClasses } from '@/lib/tasks/labels';
 import { cn } from '@/lib/utils';
 import { TaskCardFooter } from './TaskCardFooter';
 
@@ -58,6 +59,7 @@ export function TaskCard({
   const isNarrow = narrow ?? viewportNarrow;
   const v = variant;
   const { subtaskCounts: c } = task;
+  const typed = appTypeClasses(task);
   const pill = showsWorkingPill(task.assignedAgent, task, now) ? (
     <WorkingPill size="sm" className="self-start" label={agentPhase(task.assignedAgent, task, now).label} />
   ) : null;
@@ -74,6 +76,7 @@ export function TaskCard({
             'group relative flex items-stretch transition-shadow hover:shadow-md',
             task.status === 'done' && 'opacity-[.92]',
             task.archivedAt && 'opacity-60',
+            typed?.border,
           ),
         })}
       >
@@ -100,7 +103,7 @@ export function TaskCard({
               task.assignedAgent && <AgentAvatar agent={task.assignedAgent} now={now} />
             )}
           </div>
-          <h3 className="text-sm leading-[18px] font-semibold break-words">{task.title}</h3>
+          <h3 className={cn('text-sm leading-[18px] font-semibold break-words', typed?.text)}>{task.title}</h3>
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           {pill}
           {c.total > 0 && <ProgressBar counts={c} compact />}
@@ -114,7 +117,11 @@ export function TaskCard({
   return (
     <div
       className={cardVariants({
-        className: cn('flex items-stretch gap-1 transition-shadow hover:shadow-md', task.archivedAt && 'opacity-60'),
+        className: cn(
+          'flex items-stretch gap-1 transition-shadow hover:shadow-md',
+          task.archivedAt && 'opacity-60',
+          typed?.border,
+        ),
       })}
     >
       <DragHandle className="my-2 ml-1 self-start py-1" />
@@ -126,12 +133,12 @@ export function TaskCard({
               <TaskKey task={task} />
               <StatusBadge status={task.status} />
             </div>
-            <h3 className="min-w-0 text-sm font-medium break-words">{task.title}</h3>
+            <h3 className={cn('min-w-0 text-sm font-medium break-words', typed?.text)}>{task.title}</h3>
             <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 empty:hidden">{chips}</div>
           </div>
         ) : (
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
-            <h3 className="min-w-0 text-sm font-medium break-words">
+            <h3 className={cn('min-w-0 text-sm font-medium break-words', typed?.text)}>
               <TaskKey task={task} className="mr-1.5 align-baseline font-normal" />
               {task.title}
             </h3>

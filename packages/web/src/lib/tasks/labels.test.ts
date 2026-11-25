@@ -25,6 +25,8 @@ describe('LABEL_COLOR_CLASSES', () => {
     expect(LABEL_COLOR_CLASSES.teal).toEqual({
       chip: 'bg-label-teal-bg text-label-teal-fg',
       swatch: 'bg-label-teal-fg',
+      text: 'text-label-teal-fg',
+      border: 'border-label-teal-fg',
     });
     expect(LABEL_COLORS.filter((c) => LABEL_COLOR_CLASSES[c].chip.includes('label-'))).toEqual([
       'orange',

@@ -13,7 +13,9 @@ import {
   type TaskRelationKind,
 } from '@awm/shared';
 import type { ReactNode } from 'react';
+import { useAppTypes } from '@/api/queries';
 import type { TaskDetail } from '@/api/queries/taskDetail';
+import { AppTypeSelect } from '@/components/appTypes/AppTypeSelect';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -91,6 +93,8 @@ export interface PropertyCardProps {
   onAddRelation?: (kind: TaskRelationKind, id: string) => void;
   onRemoveRelation?: (id: string) => void;
   onMilestoneChange: (id: string | null) => void;
+  /** The task's own app type id (null clears it, falling back to the inherited one); the App type row shows with it. */
+  onAppTypeChange?: (id: string | null) => void;
   /** The project's custom field definitions (live ones get a row each, after Labels). */
   fields?: readonly CustomField[];
   /** A custom field's new value (option ids for choice types; null clears it). */
@@ -168,6 +172,7 @@ export function PropertyCard({
   onAddRelation,
   onRemoveRelation,
   onMilestoneChange,
+  onAppTypeChange,
   onLabelsChange,
   fields = [],
   onFieldChange,
@@ -179,6 +184,7 @@ export function PropertyCard({
     ? (milestones.find((m) => m.id === task.milestoneId)?.name ?? 'Unknown milestone')
     : null;
   const sprint = sprintName(sprints, task.sprintId);
+  const appTypes = useAppTypes(task.projectId).data ?? [];
   const showMilestone = milestones.length > 0 || !!task.milestoneId;
   const showSprint = !!onSprintChange && (sprints.length > 0 || !!task.sprintId);
   const showLabels = labels.length > 0 || task.labels.length > 0;
@@ -400,6 +406,39 @@ export function PropertyCard({
             )}
           >
             {milestone ? <MilestoneChip name={milestone} /> : <None />}
+          </EditableValue>
+        </PropertyRow>
+      )}
+
+      {onAppTypeChange && (appTypes.length > 0 || task.appType) && (
+        <PropertyRow label={label('App type', 'task-app-type')}>
+          <EditableValue
+            id="task-app-type"
+            name="app type"
+            disabled={pending}
+            editor={(_done, popup) => (
+              <AppTypeSelect
+                {...popup}
+                id="task-app-type"
+                projectId={task.projectId}
+                className="max-w-[14rem]"
+                value={task.appTypeId ?? ''}
+                noneLabel={task.appType?.inheritedFrom ? `Inherit (from ${task.appType.inheritedFrom})` : 'None'}
+                disabled={pending}
+                onValueChange={(v) => onAppTypeChange(v || null)}
+              />
+            )}
+          >
+            {task.appType ? (
+              <>
+                <LabelChip label={task.appType} />
+                {task.appType.inheritedFrom && (
+                  <span className="ml-1.5 text-muted">from {task.appType.inheritedFrom}</span>
+                )}
+              </>
+            ) : (
+              <None />
+            )}
           </EditableValue>
         </PropertyRow>
       )}

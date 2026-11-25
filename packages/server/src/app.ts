@@ -46,6 +46,7 @@ import {
 import { projectAccessGuard } from './http/project-access.js';
 import { accessLog, requestId } from './http/request-id.js';
 import { agentRoutes } from './http/routes/agents.js';
+import { appTypeRoutes } from './http/routes/app-types.js';
 import { commentRoutes } from './http/routes/comments.js';
 import { configRoutes } from './http/routes/config.js';
 import { counterRoutes } from './http/routes/counters.js';
@@ -371,6 +372,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/schedules', scheduleRoutes(services));
   api.route('/decisions', decisionRoutes(services));
   api.route('/labels', labelRoutes(services));
+  api.route('/app-types', appTypeRoutes(services));
   api.route('/fields', fieldRoutes(services));
   api.route('/webhooks', webhookRoutes(services, opts.dispatcher));
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));

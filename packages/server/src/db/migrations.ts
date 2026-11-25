@@ -1987,4 +1987,30 @@ CREATE TABLE IF NOT EXISTS server_settings (
 );
 `,
   },
+  {
+    // App types (CONTRACT "App types", AWM-694): per-project named, coloured types (name unique case-insensitively,
+    // colour = a LABEL_COLORS key); a task, a milestone and a template carry at most one. A task's effective type is
+    // resolved on read (own, else nearest typed ancestor, else milestone). Additive (expand-safe): an old server
+    // ignores the table and the columns. The columns are added in `run` only when missing, so a rerun is a no-op.
+    id: '0090_app_types',
+    sql: `
+CREATE TABLE IF NOT EXISTS app_types (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  color TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS app_types_project_name_uq ON app_types(project_id, name);
+`,
+    run(sqlite) {
+      for (const table of ['tasks', 'milestones', 'task_templates']) {
+        const cols = sqlite.prepare(`SELECT name FROM pragma_table_info('${table}')`).pluck().all() as string[];
+        if (!cols.includes('app_type_id'))
+          sqlite.exec(`ALTER TABLE ${table} ADD COLUMN app_type_id TEXT REFERENCES app_types(id) ON DELETE SET NULL`);
+      }
+      sqlite.exec('CREATE INDEX IF NOT EXISTS tasks_app_type_idx ON tasks(app_type_id) WHERE app_type_id IS NOT NULL');
+    },
+  },
 ];

@@ -58,6 +58,11 @@ export function invalidateLabels(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'activity.added', projectId });
 }
 
+export function invalidateAppTypes(qc: QueryClient, projectId: string) {
+  invalidateForEvent(qc, { type: 'app_type.changed', projectId });
+  invalidateForEvent(qc, { type: 'activity.added', projectId });
+}
+
 export function invalidateFields(qc: QueryClient, projectId: string) {
   invalidateForEvent(qc, { type: 'field.changed', projectId });
   invalidateForEvent(qc, { type: 'activity.added', projectId });

@@ -3741,6 +3741,40 @@ describe('priority and WIP limit over REST', () => {
   });
 });
 
+describe('app types over REST', () => {
+  type Row = { id: string; name: string; color: string; taskCount?: number; milestoneCount?: number };
+
+  it('CRUD (201, 409 duplicate, 400 bad colour / reserved name, PATCH, DELETE 204, 404) and task / milestone fields', async () => {
+    const p = await createProject();
+    const created = await app.request(`/api/projects/${p.id}/app-types`, json('POST', { name: 'UI' }));
+    expect(created.status).toBe(201);
+    const ui = (await created.json()) as Row;
+    expect(ui).toMatchObject({ projectId: p.id, name: 'UI', color: 'gray' });
+    expect((await app.request(`/api/projects/${p.id}/app-types`, json('POST', { name: 'ui' }))).status).toBe(409);
+    expect((await app.request(`/api/projects/${p.id}/app-types`, json('POST', { name: 'none' }))).status).toBe(400);
+    expect(
+      (await app.request(`/api/projects/${p.id}/app-types`, json('POST', { name: 'x', color: 'mauve' }))).status,
+    ).toBe(400);
+    const ms = await app.request(`/api/projects/${p.id}/milestones`, json('POST', { name: 'M', appTypeId: ui.id }));
+    expect(((await ms.json()) as { appTypeId: string }).appTypeId).toBe(ui.id);
+    const task = (await (
+      await app.request('/api/tasks', json('POST', { projectId: p.id, title: 'T', milestone: 'M' }))
+    ).json()) as { id: string; appType: unknown };
+    expect(task.appType).toEqual({ id: ui.id, name: 'UI', color: 'gray', inheritedFrom: 'milestone' });
+    const own = await app.request(`/api/tasks/${task.id}`, json('PATCH', { appType: 'UI' }));
+    expect(((await own.json()) as { appType: { inheritedFrom: null } }).appType.inheritedFrom).toBeNull();
+    const filtered = (await (await app.request(`/api/projects/${p.id}/tasks?appType=${ui.id}`)).json()) as Row[];
+    expect(filtered.map((t) => t.id)).toEqual([task.id]);
+    expect((await app.request(`/api/projects/${p.id}/tasks?appType=none,${ui.id}`)).status).toBe(400);
+    const listed = (await (await app.request(`/api/projects/${p.id}/app-types`)).json()) as Row[];
+    expect(listed.map((t) => [t.name, t.taskCount, t.milestoneCount])).toEqual([['UI', 1, 1]]);
+    const patched = await app.request(`/api/app-types/${ui.id}`, json('PATCH', { name: 'Web', color: 'red' }));
+    expect(await patched.json()).toMatchObject({ name: 'Web', color: 'red' });
+    expect((await app.request(`/api/app-types/${ui.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await app.request(`/api/app-types/${ui.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+});
+
 describe('labels over REST', () => {
   type LabelRow = { id: string; name: string; color: string; taskCount?: number };
   type Item = { id: string; title: string; labels: LabelRow[] };

@@ -124,6 +124,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'claim_task',
         'create_task',
         'create_tasks',
+        'delete_app_type',
         'delete_comment',
         'delete_label',
         'edit_comment',
@@ -139,6 +140,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'link_tasks',
         'unlink_tasks',
         'get_task',
+        'list_app_types',
         'list_comments',
         'list_decisions',
         'list_fields',
@@ -171,6 +173,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
         'run_schedule',
         'set_field',
         'set_agent_description',
+        'set_app_type',
         'set_label',
         'set_sprint',
         'set_milestone',
@@ -210,7 +213,7 @@ describe('MCP over Streamable HTTP (stateless)', () => {
 
   it('keeps the tools/list JSON lean (client limit) without the size-only schema parts', async () => {
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(71);
+    expect(tools).toHaveLength(74);
     expect(JSON.stringify(tools).length).toBeLessThanOrEqual(55000);
     const text = JSON.stringify(tools);
     expect(text).not.toContain('$schema');
@@ -2632,6 +2635,52 @@ describe('MCP over Streamable HTTP (stateless)', () => {
       );
       const t = await call<Named>('create_task', { projectId, agentId, title: 'T', fields: { Team: 'y' } });
       expect(t.fields).toEqual({ Team: 'y' });
+    });
+  });
+
+  describe('app types', () => {
+    type Typed = TaskDetail & { appType?: { name: string; color: string; inheritedFrom: string | null } };
+
+    it('set / list / delete app types; tasks and milestones take names; list_tasks filters the effective type', async () => {
+      const first = await call<RegisterAgentResult>('register_agent', { name: 'at1', project: 'apptype-a' });
+      expect(first).not.toHaveProperty('appTypes');
+      const { agentId, projectId } = first;
+      expect(await call('set_app_type', { projectId, agentId, name: 'UI' })).toEqual({
+        name: 'UI',
+        color: 'gray',
+        created: true,
+      });
+      expect(await call('set_app_type', { projectId, agentId, name: 'ui', color: 'blue' })).toEqual({
+        name: 'UI',
+        color: 'blue',
+        created: false,
+      });
+      await call('set_app_type', { projectId, agentId, name: 'Server' });
+      const again = await call<RegisterAgentResult>('register_agent', { name: 'at1', project: 'apptype-a' });
+      expect(RegisterAgentResultSchema.parse(again).appTypes).toEqual(['Server', 'UI']);
+      expect(await call('set_milestone', { projectId, agentId, name: 'M1', appType: 'server' })).toMatchObject({
+        name: 'M1',
+        appType: 'Server',
+        created: true,
+      });
+      const own = await call<Typed>('create_task', { projectId, agentId, title: 'Own', appType: 'UI' });
+      expect(own.appType).toMatchObject({ name: 'UI', color: 'blue', inheritedFrom: null });
+      const inMs = await call<Typed>('create_task', { projectId, agentId, title: 'InMs', milestone: 'M1' });
+      expect(inMs.appType).toMatchObject({ name: 'Server', inheritedFrom: 'milestone' });
+      const plain = await call<Typed>('create_task', { projectId, agentId, title: 'Plain' });
+      expect(plain).not.toHaveProperty('appType');
+      const titles = async (appType: string) =>
+        (await call<{ tasks: Array<{ title: string; appType?: string }> }>('list_tasks', { projectId, appType })).tasks;
+      expect(await titles('server')).toEqual([expect.objectContaining({ title: 'InMs', appType: 'Server' })]);
+      expect((await titles('none')).map((t) => t.title)).toEqual(['Plain']);
+      expect((await updateTask<Typed>({ taskId: own.id, agentId, appType: null })).appType).toBeUndefined();
+      expect((await call<{ appTypes: unknown[] }>('list_app_types', { projectId, agentId })).appTypes).toEqual([
+        { name: 'Server', color: 'gray', taskCount: 0, milestoneCount: 1 },
+        { name: 'UI', color: 'blue', taskCount: 0, milestoneCount: 0 },
+      ]);
+      expect(await call('delete_app_type', { projectId, agentId, name: 'SERVER' })).toEqual({ deleted: 'Server' });
+      expect(await call<Typed>('get_task', { taskId: inMs.id })).not.toHaveProperty('appType');
+      expect(events).toContainEqual({ type: 'app_type.changed', projectId });
     });
   });
 

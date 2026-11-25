@@ -3,6 +3,7 @@ import { useWebhooks } from '@/api/queries';
 import { LazyMount } from '@/components/common/LazyMount';
 import { AccessSection } from '@/components/settings/AccessSection';
 import { AgentCleanupSection } from '@/components/settings/AgentCleanupSection';
+import { AppTypesSection } from '@/components/settings/AppTypesSection';
 import { AutoResumeSection } from '@/components/settings/AutoResumeSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
 import { CountersSection } from '@/components/settings/CountersSection';
@@ -70,6 +71,9 @@ export function SettingsPage() {
         </LazyMount>
         <LazyMount id="labels" force={target === 'labels'}>
           <LabelsSection projectId={project.id} />
+        </LazyMount>
+        <LazyMount id="app-types" force={target === 'app-types'}>
+          <AppTypesSection projectId={project.id} />
         </LazyMount>
         <LazyMount id="counters" force={target === 'counters'}>
           <CountersSection projectId={project.id} />

@@ -53,6 +53,8 @@ export interface UiFilters {
   priority: Priority[];
   /** Label ids (tasks carrying any of them), `none` (tasks without labels) or [] (all). */
   label: string[] | 'none';
+  /** App type ids (effective type, any of them), `none` (untyped) or [] (all). */
+  appType: string[] | 'none';
   /** Only tasks whose assigned agent has this role; '' = all. */
   role: AgentRole | '';
   /** Due-date filter: overdue / due soon / without a due date; '' = all. */
@@ -99,6 +101,7 @@ export const EMPTY_FILTERS: UiFilters = {
   sprint: '',
   priority: [],
   label: [],
+  appType: [],
   role: '',
   due: '',
   from: '',
@@ -122,6 +125,7 @@ export const FILTER_PARAMS = [
   'sprint',
   'priority',
   'label',
+  'appType',
   'role',
   'from',
   'to',
@@ -217,6 +221,7 @@ export function parseFilters(params: URLSearchParams): UiFilters {
     sprint: (params.get('sprint') ?? '').trim(),
     priority: priorityList(params.get('priority')),
     label: labelFilter(params.get('label')),
+    appType: labelFilter(params.get('appType')),
     role: roleOrEmpty(params.get('role')),
     due: dueOrEmpty(params.get('due')),
     from: dateOrEmpty(params.get('from')),
@@ -258,6 +263,8 @@ export function toSearchParams(filters: UiFilters, base?: URLSearchParams): URLS
   if (filters.sprint) out.set('sprint', filters.sprint);
   if (filters.priority.length > 0) out.set('priority', filters.priority.join(','));
   if (hasLabelFilter(filters.label)) out.set('label', filters.label === 'none' ? 'none' : filters.label.join(','));
+  if (hasLabelFilter(filters.appType))
+    out.set('appType', filters.appType === 'none' ? 'none' : filters.appType.join(','));
   if (filters.role) out.set('role', filters.role);
   if (filters.due) out.set('due', filters.due);
   if (filters.from) out.set('from', filters.from);
@@ -283,6 +290,7 @@ export function hasActiveFilters(f: UiFilters): boolean {
     f.sprint ||
     f.priority.length > 0 ||
     hasLabelFilter(f.label) ||
+    hasLabelFilter(f.appType) ||
     f.role ||
     f.due ||
     f.from ||
@@ -313,6 +321,7 @@ export function toApiQuery(f: UiFilters): TaskFilter | undefined {
     ...(f.sprint ? { sprint: f.sprint } : {}),
     ...(f.priority.length > 0 ? { priority: f.priority } : {}),
     ...(hasLabelFilter(f.label) ? { label: f.label } : {}),
+    ...(hasLabelFilter(f.appType) ? { appType: f.appType } : {}),
     ...(f.role ? { role: f.role } : {}),
     ...(f.fields.length > 0 ? { fields: f.fields } : {}),
     ...(f.due ? { due: f.due, today: localToday() } : {}),
@@ -347,6 +356,7 @@ export function taskFilterParams(filter: (TaskFilter & { view?: TaskListView }) 
   if (filter.sprint) p.set('sprint', filter.sprint);
   if (filter.priority?.length) p.set('priority', filter.priority.join(','));
   if (filter.label) p.set('label', filter.label === 'none' ? 'none' : filter.label.join(','));
+  if (filter.appType) p.set('appType', filter.appType === 'none' ? 'none' : filter.appType.join(','));
   if (filter.role) p.set('role', filter.role);
   if (filter.fields?.length) p.set('fields', encodeFieldFilters(filter.fields));
   if (filter.due) p.set('due', filter.due);

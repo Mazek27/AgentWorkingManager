@@ -17,6 +17,7 @@ import { ConflictError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { AppTypesService } from './app-types.js';
 import type { Actor, ServiceContext } from './context.js';
 import { computeMilestoneForecast } from './milestone-forecast.js';
 import type { ProjectsService } from './projects.js';
@@ -24,7 +25,7 @@ import { liveTask } from './task-queries.js';
 
 export type MilestonesService = ReturnType<typeof createMilestonesService>;
 
-const UPDATABLE = ['name', 'description', 'dueDate'] as const;
+const UPDATABLE = ['name', 'description', 'dueDate', 'appTypeId'] as const;
 
 const emptyCounts = (): MilestoneTaskCounts => ({
   total: 0,
@@ -55,7 +56,7 @@ function mapUnique<T>(name: string, fn: () => T): T {
  */
 export function createMilestonesService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService },
+  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; appTypes: AppTypesService },
 ) {
   const { db } = ctx;
 
@@ -178,6 +179,7 @@ export function createMilestonesService(
     return ctx.mutate(() => {
       deps.projects.mustGet(projectId);
       if (getByName(projectId, input.name)) throw new ConflictError(`Milestone name already exists: ${input.name}`);
+      const appTypeId = deps.appTypes.resolveRef(projectId, input) ?? null;
       const ts = now();
       const row = mapUnique(input.name, () =>
         db
@@ -188,6 +190,7 @@ export function createMilestonesService(
             name: input.name,
             description: input.description ?? null,
             dueDate: input.dueDate ?? null,
+            appTypeId,
             createdAt: ts,
             updatedAt: ts,
           })
@@ -198,7 +201,11 @@ export function createMilestonesService(
         projectId,
         agentId: actor?.agentId,
         type: 'milestone.created',
-        payload: { name: row.name, ...(row.dueDate ? { dueDate: row.dueDate } : {}) },
+        payload: {
+          name: row.name,
+          ...(row.dueDate ? { dueDate: row.dueDate } : {}),
+          ...(appTypeId ? { appTypeId } : {}),
+        },
       });
       emit(projectId);
       return row;
@@ -217,6 +224,8 @@ export function createMilestonesService(
       if (input.description !== undefined && input.description !== cur.description)
         patch.description = input.description;
       if (input.dueDate !== undefined && input.dueDate !== cur.dueDate) patch.dueDate = input.dueDate;
+      const appTypeId = deps.appTypes.resolveRef(cur.projectId, input);
+      if (appTypeId !== undefined && appTypeId !== (cur.appTypeId ?? null)) patch.appTypeId = appTypeId;
       const changed = UPDATABLE.filter((k) => k in patch);
       if (changed.length === 0) return cur;
       const row = mapUnique(patch.name ?? cur.name, () =>
@@ -234,6 +243,8 @@ export function createMilestonesService(
         payload: { name: row.name, changed },
       });
       emit(cur.projectId);
+      // Its untyped tasks inherit the type on read: their cards re-render.
+      if ('appTypeId' in patch) ctx.emit({ type: 'task.changed', projectId: cur.projectId });
       return row;
     });
   }
@@ -366,7 +377,7 @@ export function createMilestonesService(
       withTouch(actor, () => updateIn(id, input, actor)),
 
     /**
-     * MCP `set_milestone`: updates the description / due date (unless omitted) of the milestone with this name,
+     * MCP `set_milestone`: updates the description / due date / app type (unless omitted) of the milestone with this name,
      * or creates it. The stored name keeps its original case. Last writer wins.
      */
     upsertByName(input: SetMilestoneInput, actor?: Actor): { milestone: Milestone; created: boolean } {
@@ -380,6 +391,7 @@ export function createMilestonesService(
               {
                 ...(input.description !== undefined ? { description: input.description } : {}),
                 ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+                ...(input.appType !== undefined ? { appType: input.appType } : {}),
               },
               actor,
             );
@@ -391,6 +403,7 @@ export function createMilestonesService(
               name: input.name,
               ...(input.description != null ? { description: input.description } : {}),
               ...(input.dueDate != null ? { dueDate: input.dueDate } : {}),
+              ...(input.appType != null ? { appType: input.appType } : {}),
             },
             actor,
           );

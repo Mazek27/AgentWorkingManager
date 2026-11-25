@@ -94,6 +94,8 @@ export interface DraftTask {
   milestone: string | null;
   /** Sprint name (matched case-insensitively against the project's, then the file's `sprints`); null = backlog. */
   sprint: string | null;
+  /** The task's own app type name (awm-json only, CONTRACT "App types"); missing types are created. */
+  appType?: string | null;
   /** Refs of other draft tasks. */
   blockedBy: string[];
   /** Ref of the parent draft task (CONTRACT "Parent tasks"); null = none. Unknown ref = warning, dropped. */
@@ -131,6 +133,8 @@ export interface DraftMilestone {
   description?: string | null;
   /** `YYYY-MM-DD`; anything else is dropped with a warning. */
   dueDate?: string | null;
+  /** App type name of a milestone the import creates (awm-json only). */
+  appType?: string | null;
 }
 
 /** A non-blocking relation between two draft tasks (CONTRACT "Task relations"), by ref. */
@@ -148,6 +152,8 @@ export interface ImportDraft {
   milestones: DraftMilestone[];
   /** Sprints of the file (awm-json); the service creates the missing ones (planned). CSV has none. */
   sprints: DraftSprint[];
+  /** App types of the file (awm-json, `{name, color}` like labels); the service creates the missing ones. */
+  appTypes?: DraftLabel[];
   /** Custom field definitions of the file (awm-json); the service creates the missing ones. */
   fieldDefs: DraftFieldDef[];
   /**
