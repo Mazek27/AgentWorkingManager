@@ -1976,6 +1976,18 @@ ALTER TABLE agents ADD COLUMN description TEXT;
 `,
   },
   {
+    // Board-wide runtime settings overriding env / CLI defaults (CONTRACT "Server config", AWM-695). New table, so an
+    // old server ignores it (expand-safe).
+    id: '0089_server_settings',
+    sql: `
+CREATE TABLE IF NOT EXISTS server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
+  {
     // App types (CONTRACT "App types", AWM-694): per-project named, coloured types (name unique case-insensitively,
     // colour = a LABEL_COLORS key); a task, a milestone and a template carry at most one. A task's effective type is
     // resolved on read (own, else nearest typed ancestor, else milestone). Additive (expand-safe): an old server
@@ -2000,17 +2012,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_types_project_name_uq ON app_types(project
       }
       sqlite.exec('CREATE INDEX IF NOT EXISTS tasks_app_type_idx ON tasks(app_type_id) WHERE app_type_id IS NOT NULL');
     },
-  },
-  {
-    // Board-wide runtime settings overriding env / CLI defaults (CONTRACT "Server config", AWM-695). New table, so an
-    // old server ignores it (expand-safe).
-    id: '0089_server_settings',
-    sql: `
-CREATE TABLE IF NOT EXISTS server_settings (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-`,
   },
 ];
