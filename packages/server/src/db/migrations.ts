@@ -1978,7 +1978,7 @@ ALTER TABLE agents ADD COLUMN description TEXT;
   {
     // Board-wide runtime settings overriding env / CLI defaults (CONTRACT "Server config", AWM-695). New table, so an
     // old server ignores it (expand-safe).
-    id: '0093_server_settings',
+    id: '0089_server_settings',
     sql: `
 CREATE TABLE IF NOT EXISTS server_settings (
   key TEXT PRIMARY KEY,
