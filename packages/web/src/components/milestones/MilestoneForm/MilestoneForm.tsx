@@ -1,6 +1,7 @@
 import type { MilestoneWithCounts } from '@awm/shared';
 import { useState } from 'react';
 import { useCreateMilestone, useDeleteMilestone, useUpdateMilestone } from '@/api/queries';
+import { AppTypeSelect } from '@/components/appTypes/AppTypeSelect';
 import { FormField } from '@/components/common/FormField';
 import { NamedEntityForm } from '@/components/common/NamedEntityForm';
 import { NameField } from '@/components/common/NameField';
@@ -29,6 +30,7 @@ export function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormPro
   const [name, setName] = useState(milestone?.name ?? '');
   const [description, setDescription] = useState(milestone?.description ?? '');
   const [dueDate, setDueDate] = useState(milestone?.dueDate ?? '');
+  const [appTypeId, setAppTypeId] = useState(milestone?.appTypeId ?? '');
   const error = create.error ?? update.error ?? remove.error;
 
   const submit = () => {
@@ -36,12 +38,21 @@ export function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormPro
     const d = description.trim();
     if (milestone) {
       update.mutate(
-        { id: milestone.id, projectId, patch: { name: n, description: d || null, dueDate: dueDate || null } },
+        {
+          id: milestone.id,
+          projectId,
+          patch: { name: n, description: d || null, dueDate: dueDate || null, appTypeId: appTypeId || null },
+        },
         { onSuccess: onDone },
       );
     } else {
       create.mutate(
-        { name: n, ...(d ? { description: d } : {}), ...(dueDate ? { dueDate } : {}) },
+        {
+          name: n,
+          ...(d ? { description: d } : {}),
+          ...(dueDate ? { dueDate } : {}),
+          ...(appTypeId ? { appTypeId } : {}),
+        },
         { onSuccess: onDone },
       );
     }
@@ -82,6 +93,9 @@ export function MilestoneForm({ projectId, milestone, onDone }: MilestoneFormPro
       <FormField id="ms-due" label="Due date (optional)">
         {/* Full width as before: the old `w-auto` override never won against `w-full`. */}
         <Input id="ms-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+      </FormField>
+      <FormField id="ms-app-type" label="App type (optional)">
+        <AppTypeSelect id="ms-app-type" projectId={projectId} value={appTypeId} onValueChange={setAppTypeId} />
       </FormField>
     </NamedEntityForm>
   );

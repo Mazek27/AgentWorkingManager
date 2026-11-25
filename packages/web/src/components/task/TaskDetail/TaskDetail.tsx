@@ -209,6 +209,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onAddRelation={addRelation}
               onRemoveRelation={(otherId) => unlink.mutate({ id: task.id, otherId, projectId: task.projectId })}
               onMilestoneChange={(milestoneId) => patch({ milestoneId })}
+              onAppTypeChange={(appTypeId) => patch({ appTypeId })}
               labels={labels.data ?? []}
               fields={fields.data ?? []}
               onFieldChange={(fieldId, value) => patch({ fieldValues: { [fieldId]: value } })}
