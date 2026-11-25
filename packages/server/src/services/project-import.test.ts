@@ -757,6 +757,44 @@ describe('projectImport awm-json', () => {
     expect(Object.keys(exportOf(dest.id))).not.toContain('sprints');
   });
 
+  it('round-trips app types: the list, own task types and milestone types; inherited ones stay inherited', () => {
+    const { project } = svc.agents.register({ name: 'alice', project: 'typed' });
+    svc.appTypes.create(project.id, { name: 'UI', color: 'teal' });
+    svc.appTypes.create(project.id, { name: 'Unused', color: 'pink' });
+    svc.appTypes.create(project.id, { name: 'Server', color: 'blue' });
+    svc.milestones.create(project.id, { name: 'v1', appType: 'Server' });
+    svc.tasks.create({ projectId: project.id, title: 'Own', appType: 'UI', milestone: 'v1' });
+    svc.tasks.create({ projectId: project.id, title: 'Inherits', milestone: 'v1' });
+    const file = exportOf(project.id);
+    expect(file.appTypes).toEqual([
+      { name: 'Server', color: 'blue' },
+      { name: 'UI', color: 'teal' },
+      { name: 'Unused', color: 'pink' },
+    ]);
+    expect(file.milestones?.[0]).toMatchObject({ name: 'v1', appType: 'Server' });
+    expect(file.tasks.map((t) => [t.title, t.appType])).toEqual([
+      ['Own', 'UI'],
+      ['Inherits', undefined],
+    ]);
+    const dest = target();
+    const res = svc.projectImport.run(dest.id, req(JSON.stringify(file), false));
+    expect(res.warnings).toEqual([]);
+    expect(svc.appTypes.list(dest.id).map((t) => [t.name, t.color])).toEqual([
+      ['Server', 'blue'],
+      ['UI', 'teal'],
+      ['Unused', 'pink'],
+    ]);
+    expect(svc.tasks.list(dest.id).map((t) => [t.title, t.appType?.name, t.appType?.inheritedFrom])).toEqual([
+      ['Own', 'UI', null],
+      ['Inherits', 'Server', 'milestone'],
+    ]);
+    // A file without app types writes none.
+    expect(Object.keys(exportOf(target().id))).toContain('appTypes');
+    const plain = svc.projects.getOrCreateByName('plain');
+    svc.projectImport.run(plain.id, req(envelope([{ ref: 'a', title: 'A', status: 'todo' }]), false));
+    expect(Object.keys(exportOf(plain.id))).not.toContain('appTypes');
+  });
+
   describe('acceptance criteria', () => {
     const critsOf = (projectId: string, title: string) =>
       exportOf(projectId).tasks.find((t) => t.title === title)!.criteria;
