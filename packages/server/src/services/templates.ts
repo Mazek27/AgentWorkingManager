@@ -9,11 +9,12 @@ import type {
 } from '@awm/shared';
 import { CRITERION_TEXT_MAX, templateStepOf } from '@awm/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import { labels, taskTemplates } from '../db/schema.js';
+import { appTypes, labels, taskTemplates } from '../db/schema.js';
 import { ConflictError, InvalidInputError, NotFoundError } from '../errors.js';
 import { newId, now } from '../util.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { AppTypesService } from './app-types.js';
 import type { Actor, ServiceContext } from './context.js';
 import type { LabelsService } from './labels.js';
 import type { ProjectsService } from './projects.js';
@@ -115,6 +116,7 @@ const UPDATABLE = [
   'verification',
   'priority',
   'estimate',
+  'appType',
 ] as const;
 
 const sameSteps = (a: string[], b: string[]) => a.length === b.length && a.every((s, i) => s === b[i]);
@@ -155,7 +157,13 @@ function mapUnique<T>(name: string, fn: () => T): T {
  */
 export function createTemplatesService(
   ctx: ServiceContext,
-  deps: { activity: ActivityService; agents: AgentsService; projects: ProjectsService; labels: LabelsService },
+  deps: {
+    activity: ActivityService;
+    agents: AgentsService;
+    projects: ProjectsService;
+    labels: LabelsService;
+    appTypes: AppTypesService;
+  },
 ) {
   const { db } = ctx;
 
@@ -179,7 +187,7 @@ export function createTemplatesService(
     row.labelIds.filter((id) => names.has(id));
 
   const toTemplate = (row: TemplateRow, names = labelNamesById(row.projectId)): TaskTemplate => {
-    const { labelIds: _ids, steps: _steps, params: _params, verification: _verification, ...rest } = row;
+    const { labelIds: _ids, steps: _steps, params: _params, verification: _verification, appTypeId, ...rest } = row;
     const steps = rowSteps(row);
     // `subtasks` (the titles) is derived from the steps, kept on the wire for older clients.
     return {
@@ -188,6 +196,9 @@ export function createTemplatesService(
       steps,
       params: Array.isArray(row.params) ? row.params : [],
       verification: Array.isArray(row.verification) ? row.verification : [],
+      appType: appTypeId
+        ? (db.select({ name: appTypes.name }).from(appTypes).where(eq(appTypes.id, appTypeId)).get()?.name ?? null)
+        : null,
       labels: liveLabelIds(row, names)
         .map((id) => names.get(id)!)
         .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)),
@@ -261,6 +272,7 @@ export function createTemplatesService(
             verification: input.verification ?? [],
             priority: input.priority ?? null,
             estimate: input.estimate ?? null,
+            appTypeId: input.appType ? deps.appTypes.mustGetByName(projectId, input.appType).id : null,
             createdAt: ts,
             updatedAt: ts,
           })
@@ -294,6 +306,7 @@ export function createTemplatesService(
           | 'verification'
           | 'priority'
           | 'estimate'
+          | 'appTypeId'
         >
       > = {};
       if (input.name !== undefined && input.name !== cur.name) {
@@ -322,8 +335,18 @@ export function createTemplatesService(
         patch.verification = input.verification;
       if (input.priority !== undefined && input.priority !== cur.priority) patch.priority = input.priority;
       if (input.estimate !== undefined && input.estimate !== cur.estimate) patch.estimate = input.estimate;
+      if (input.appType !== undefined) {
+        const next = input.appType === null ? null : deps.appTypes.mustGetByName(cur.projectId, input.appType).id;
+        if (next !== cur.appTypeId) patch.appTypeId = next;
+      }
       const changed = UPDATABLE.filter((k) =>
-        k === 'labels' ? 'labelIds' in patch : k === 'subtasks' ? 'steps' in patch : k in patch,
+        k === 'labels'
+          ? 'labelIds' in patch
+          : k === 'subtasks'
+            ? 'steps' in patch
+            : k === 'appType'
+              ? 'appTypeId' in patch
+              : k in patch,
       );
       if (changed.length === 0) return toTemplate(cur);
       const row = mapUnique(patch.name ?? cur.name, () =>
@@ -383,13 +406,13 @@ export function createTemplatesService(
     mustGetByName: (projectId: string, name: string): TaskTemplate => toTemplate(mustGetRowByName(projectId, name)),
 
     /**
-     * For create-from-template: the template (NotFoundError listing the names) and its label ids that still exist
-     * (labels deleted since are skipped).
+     * For create-from-template: the template (NotFoundError listing the names), its label ids that still exist
+     * (labels deleted since are skipped) and its app type id (null = none).
      */
-    forTask(projectId: string, name: string): { template: TaskTemplate; labelIds: string[] } {
+    forTask(projectId: string, name: string): { template: TaskTemplate; labelIds: string[]; appTypeId: string | null } {
       const row = mustGetRowByName(projectId, name);
       const names = labelNamesById(projectId);
-      return { template: toTemplate(row, names), labelIds: liveLabelIds(row, names) };
+      return { template: toTemplate(row, names), labelIds: liveLabelIds(row, names), appTypeId: row.appTypeId };
     },
 
     /** ConflictError when the name is taken (case-insensitively) in the project; unknown label name -> NotFoundError. */
@@ -420,6 +443,7 @@ export function createTemplatesService(
             ...(input.verification !== undefined ? { verification: input.verification } : {}),
             ...(input.priority !== undefined ? { priority: input.priority } : {}),
             ...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
+            ...(input.appType !== undefined ? { appType: input.appType } : {}),
           };
           if (cur) {
             const template = updateIn(

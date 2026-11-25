@@ -17,6 +17,7 @@ import { and, asc, eq, gt, inArray, isNull, ne, or, type SQL, sql } from 'drizzl
 import {
   activity,
   agents,
+  appTypes,
   customFields,
   labels,
   milestones,
@@ -101,6 +102,8 @@ export interface ExportTaskSource {
   fields?: Record<string, FieldValue>;
   /** Name of the task's sprint (null = backlog); set only when the project has sprints. */
   sprint?: string | null;
+  /** Name of the task's own app type; written only when set. */
+  appType?: string | null;
   /** Present only when documents were requested. */
   documents?: Array<{ name: string; content: string }>;
 }
@@ -153,6 +156,7 @@ export function buildExportTask(src: ExportTaskSource): ExportTask {
     criteria: (src.criteria ?? []).map((c) => ({ text: c.text, done: c.done })),
     ...(src.fields ? { fields: src.fields } : {}),
     ...(src.sprint !== undefined ? { sprint: src.sprint } : {}),
+    ...(src.appType ? { appType: src.appType } : {}),
     ...(src.documents ? { documents: src.documents } : {}),
   };
 }
@@ -350,9 +354,11 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
         milestone: milestones.name,
         sprintId: tasks.sprintId,
         assignee: agents.name,
+        appType: appTypes.name,
       })
       .from(tasks)
       .leftJoin(milestones, eq(milestones.id, tasks.milestoneId))
+      .leftJoin(appTypes, eq(appTypes.id, tasks.appTypeId))
       .leftJoin(agents, eq(agents.id, tasks.assignedAgentId))
       .where(where)
       .orderBy(asc(tasks.position), asc(tasks.id))
@@ -624,10 +630,24 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
       .orderBy(asc(labels.name), asc(labels.id))
       .all();
     const projectMilestones = db
-      .select({ name: milestones.name, description: milestones.description, dueDate: milestones.dueDate })
+      .select({
+        name: milestones.name,
+        description: milestones.description,
+        dueDate: milestones.dueDate,
+        appType: appTypes.name,
+      })
       .from(milestones)
+      .leftJoin(appTypes, eq(appTypes.id, milestones.appTypeId))
       .where(eq(milestones.projectId, projectId))
       .orderBy(asc(milestones.name), asc(milestones.id))
+      .all()
+      // `appType` only when set, so exports of projects without app types stay as before.
+      .map(({ appType, ...m }) => (appType ? { ...m, appType } : m));
+    const projectAppTypes = db
+      .select({ name: appTypes.name, color: appTypes.color })
+      .from(appTypes)
+      .where(eq(appTypes.projectId, projectId))
+      .orderBy(asc(appTypes.name), asc(appTypes.id))
       .all();
     return {
       format: EXPORT_FORMAT,
@@ -669,6 +689,7 @@ export function createProjectExportService(ctx: ServiceContext, deps: { projects
             })),
           }
         : {}),
+      ...(projectAppTypes.length > 0 ? { appTypes: projectAppTypes } : {}),
     };
   }
 

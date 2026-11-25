@@ -29,6 +29,7 @@ export type AccessKind =
   | 'document'
   | 'decision'
   | 'label'
+  | 'appType'
   | 'field'
   | 'milestone'
   | 'sprint'
@@ -59,6 +60,7 @@ const SOURCES: Record<AccessKind, { sql: string; entity: string }> = {
   document: { sql: 'SELECT project_id FROM task_documents WHERE id = ?', entity: 'Document' },
   decision: { sql: 'SELECT project_id FROM decisions WHERE id = ?', entity: 'Decision' },
   label: { sql: 'SELECT project_id FROM labels WHERE id = ?', entity: 'Label' },
+  appType: { sql: 'SELECT project_id FROM app_types WHERE id = ?', entity: 'App type' },
   field: { sql: 'SELECT project_id FROM custom_fields WHERE id = ?', entity: 'Field' },
   milestone: { sql: 'SELECT project_id FROM milestones WHERE id = ?', entity: 'Milestone' },
   sprint: { sql: 'SELECT project_id FROM sprints WHERE id = ?', entity: 'Sprint' },

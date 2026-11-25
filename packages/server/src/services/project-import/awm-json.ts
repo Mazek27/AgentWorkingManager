@@ -79,7 +79,14 @@ export function parseAwmJson(content: string, _options: ImportOptions = {}): Imp
     name: m.name,
     description: m.description ?? null,
     dueDate: m.dueDate ?? null,
+    ...(m.appType ? { appType: m.appType } : {}),
   }));
+  if (head.data.appTypes?.length) {
+    draft.appTypes = head.data.appTypes.map((t) => ({
+      name: t.name,
+      ...(LABEL_COLORS.includes(t.color as LabelColor) ? { color: t.color as LabelColor } : {}),
+    }));
+  }
 
   draft.sprints = (head.data.sprints ?? []).map((x) => ({
     name: x.name,
@@ -160,6 +167,7 @@ function mapTask(t: ExportTask, row: number): DraftTask {
     labels: t.labels ?? [],
     milestone: emptyAsNull(t.milestone),
     sprint: emptyAsNull(t.sprint),
+    ...(t.appType ? { appType: t.appType } : {}),
     blockedBy: t.blockedBy ?? [],
     parentRef: emptyAsNull(t.parentRef),
     dueDate: emptyAsNull(t.dueDate),

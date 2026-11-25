@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 51 as const;
+export const AWM_PROTOCOL_VERSION = 52 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -1602,6 +1602,11 @@ export const TaskSchema = z.object({
    * deleted. MCP results omit it while null.
    */
   sprintId: Id.nullable(),
+  /**
+   * The task's own app type (CONTRACT "App types"), else null; the effective one (inherited from an epic or the
+   * milestone) is `TaskWithCounts.appType`. Absent on servers older than app types; MCP results omit it while null.
+   */
+  appTypeId: Id.nullish(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -1667,6 +1672,65 @@ export type UpdateLabelInput = z.infer<typeof UpdateLabelInput>;
 /** MCP `set_label` (upsert by name): `color` omitted = keep (existing) or the first unused colour (new). */
 export const SetLabelInput = z.object({ projectId: Id, name: NewLabelName, color: LabelColorSchema.optional() });
 export type SetLabelInput = z.infer<typeof SetLabelInput>;
+
+// ---------------------------------------------------------------------------
+// App types (one coloured per-project type on a task, epic or milestone, CONTRACT "App types")
+// ---------------------------------------------------------------------------
+
+/** Max app types per project; creating more is a conflict. */
+export const MAX_APP_TYPES_PER_PROJECT = 30;
+/** App type name: free text, trimmed; unique per project case-insensitively (stored as first written). */
+export const AppTypeName = z.string().trim().min(1).max(40);
+/** Name of an app type being created / renamed: `none` is reserved (the "no app type" filter value). */
+const NewAppTypeName = AppTypeName.refine((n) => n.toLowerCase() !== 'none', {
+  message: 'The app type name "none" is reserved (it means "no app type" in filters)',
+});
+
+export const AppTypeSchema = z.object({
+  id: Id,
+  projectId: Id,
+  name: z.string(),
+  color: LabelColorSchema,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type AppType = z.infer<typeof AppTypeSchema>;
+
+/**
+ * App type as listed (`GET /api/projects/:id/app-types`): with the number of live tasks (archived included) and
+ * milestones carrying it directly (inherited types are not counted).
+ */
+export const AppTypeWithCountSchema = AppTypeSchema.extend({
+  taskCount: z.number().int(),
+  milestoneCount: z.number().int(),
+});
+export type AppTypeWithCount = z.infer<typeof AppTypeWithCountSchema>;
+
+/** Where a task's effective app type comes from: `epic` = its nearest typed ancestor, `milestone` = its milestone. */
+export const APP_TYPE_SOURCES = ['epic', 'milestone'] as const;
+export const AppTypeSourceSchema = z.enum(APP_TYPE_SOURCES);
+export type AppTypeSource = z.infer<typeof AppTypeSourceSchema>;
+
+/** The effective app type of a task (`TaskWithCounts.appType`), resolved on read; `inheritedFrom` null = its own. */
+export const TaskAppTypeRefSchema = z.object({
+  id: Id,
+  name: z.string(),
+  color: LabelColorSchema,
+  inheritedFrom: AppTypeSourceSchema.nullable(),
+});
+export type TaskAppTypeRef = z.infer<typeof TaskAppTypeRefSchema>;
+
+/** `POST /api/projects/:id/app-types`; `color` omitted = the first palette colour no app type of the project uses. */
+export const CreateAppTypeInput = z.object({ name: NewAppTypeName, color: LabelColorSchema.optional() });
+export type CreateAppTypeInput = z.infer<typeof CreateAppTypeInput>;
+
+/** `PATCH /api/app-types/:id` (rename and / or recolour). */
+export const UpdateAppTypeInput = z.object({ name: NewAppTypeName.optional(), color: LabelColorSchema.optional() });
+export type UpdateAppTypeInput = z.infer<typeof UpdateAppTypeInput>;
+
+/** MCP `set_app_type` (upsert by name): `color` omitted = keep (existing) or the first unused colour (new). */
+export const SetAppTypeInput = z.object({ projectId: Id, name: NewAppTypeName, color: LabelColorSchema.optional() });
+export type SetAppTypeInput = z.infer<typeof SetAppTypeInput>;
 
 // ---------------------------------------------------------------------------
 // Custom fields (typed per-project fields with values on tasks, CONTRACT "Custom fields")
@@ -1980,6 +2044,7 @@ export const VIEW_QUERY_KEYS = [
   'sprint',
   'priority',
   'label',
+  'appType',
   'role',
   'from',
   'to',
@@ -2123,6 +2188,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   /** The task's labels (CONTRACT "Labels"), sorted by name case-insensitively. */
   labels: z.array(TaskLabelRefSchema),
   /**
+   * The effective app type (CONTRACT "App types"): the task's own, else its nearest live ancestor's (an epic), else its
+   * milestone's; null when none. Absent on servers older than app types; MCP results omit it while null.
+   */
+  appType: TaskAppTypeRefSchema.nullish(),
+  /**
    * Custom field values by field id (CONTRACT "Custom fields"), live (not archived) fields with a value only: lists
    * carry the fields shown on cards or rows (`onCard || inList`), the detail every live field. Absent on servers
    * older than custom fields.
@@ -2265,6 +2335,9 @@ export const ACTIVITY_TYPES = [
   'label.created',
   'label.updated',
   'label.deleted',
+  'app_type.created',
+  'app_type.updated',
+  'app_type.deleted',
   'view.created',
   'view.updated',
   'view.deleted',
@@ -2718,6 +2791,11 @@ export const TaskTemplateSchema = z.object({
   priority: PrioritySchema.nullable(),
   /** Estimate of tasks created from the template; null = not set. */
   estimate: EstimateSchema.nullable(),
+  /**
+   * Name of the app type tasks created from the template get (CONTRACT "App types"); null = none (an explicit
+   * create_task app type wins). Absent on servers older than app types.
+   */
+  appType: z.string().nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -2738,13 +2816,15 @@ export const CreateTemplateInput = z.object({
   priority: PrioritySchema.optional(),
   /** Estimate of tasks created from the template (an explicit create_task estimate wins). */
   estimate: EstimateSchema.optional(),
+  /** App type name (case-insensitive; must exist) of tasks created from the template (an explicit one wins). */
+  appType: AppTypeName.optional(),
   params: TemplateParams.optional(),
   verification: TemplateVerification.optional(),
 });
 export type CreateTemplateInput = z.infer<typeof CreateTemplateInput>;
 
 /**
- * `PATCH /api/templates/:id`; `description` / `taskDescription` / `priority` / `estimate`: `null` clears, omitted
+ * `PATCH /api/templates/:id`; `description` / `taskDescription` / `priority` / `estimate` / `appType`: `null` clears, omitted
  * keeps; `labels` / `criteria` replace (`[]` clears).
  */
 export const UpdateTemplateInput = z.object({
@@ -2756,6 +2836,7 @@ export const UpdateTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  appType: AppTypeName.nullable().optional(),
   params: TemplateParams.optional(),
   verification: TemplateVerification.optional(),
 });
@@ -2775,6 +2856,8 @@ export const SetTemplateInput = z.object({
   criteria: CriteriaTexts.optional(),
   priority: PrioritySchema.nullable().optional(),
   estimate: EstimateSchema.nullable().optional(),
+  /** App type name of tasks created from the template; omitted = keep, `null` = clear. */
+  appType: AppTypeName.nullable().optional(),
   params: TemplateParams.optional(),
   verification: TemplateVerification.optional(),
 });
@@ -2796,6 +2879,8 @@ export const MilestoneSchema = z.object({
   description: z.string().nullable(),
   /** Target date `YYYY-MM-DD`, or null. Informational only (no status rule depends on it). */
   dueDate: z.string().nullable(),
+  /** The milestone's app type (CONTRACT "App types"), inherited by its tasks without their own; absent on older servers. */
+  appTypeId: Id.nullish(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -2823,6 +2908,10 @@ export const CreateMilestoneInput = z.object({
   name: MilestoneName,
   description: z.string().max(2000).optional(),
   dueDate: MilestoneDueDate.optional(),
+  /** App type by id (CONTRACT "App types"). */
+  appTypeId: Id.optional(),
+  /** App type by name (case-insensitive); wins over `appTypeId`. */
+  appType: AppTypeName.optional(),
 });
 export type CreateMilestoneInput = z.infer<typeof CreateMilestoneInput>;
 
@@ -2831,15 +2920,21 @@ export const UpdateMilestoneInput = z.object({
   name: MilestoneName.optional(),
   description: z.string().max(2000).nullable().optional(),
   dueDate: MilestoneDueDate.nullable().optional(),
+  /** App type by id; `null` clears it. */
+  appTypeId: Id.nullable().optional(),
+  /** App type by name (case-insensitive); `null` clears it. Wins over `appTypeId`. */
+  appType: AppTypeName.nullable().optional(),
 });
 export type UpdateMilestoneInput = z.infer<typeof UpdateMilestoneInput>;
 
-/** MCP `set_milestone` (upsert by name): `description` / `dueDate` omitted = keep, `null` = clear. */
+/** MCP `set_milestone` (upsert by name): `description` / `dueDate` / `appType` omitted = keep, `null` = clear. */
 export const SetMilestoneInput = z.object({
   projectId: Id,
   name: MilestoneName,
   description: z.string().max(2000).nullable().optional(),
   dueDate: MilestoneDueDate.nullable().optional(),
+  /** App type name (case-insensitive; must exist); `null` clears it. */
+  appType: AppTypeName.nullable().optional(),
 });
 export type SetMilestoneInput = z.infer<typeof SetMilestoneInput>;
 
@@ -4342,6 +4437,11 @@ export const RegisterAgentResultSchema = z.object({
   milestones: z.array(z.string()),
   /** Names of the project's labels (sorted case-insensitively); pass them as create_task / update_task `labels`. */
   labels: z.array(z.string()),
+  /**
+   * Names of the project's app types (sorted case-insensitively); pass one as create_task / update_task /
+   * set_milestone `appType`. Omitted when none are defined (and on servers older than app types).
+   */
+  appTypes: z.array(z.string()).optional(),
   /** The project's live custom fields in position order; omitted when none are defined (CONTRACT "Custom fields"). */
   fields: z.array(FieldBriefSchema).optional(),
   /** The project's Definition of Done ([] = none); confirm verified items with update_task dodConfirmed. */
@@ -4505,6 +4605,7 @@ export const ListTasksInput = z.object({
   milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
   label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
+  appType: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   role: AgentRoleSchema.optional().describe('Role of the assigned agent.'),
   parentId: z
     .string()
@@ -4657,6 +4758,19 @@ const PriorityList = commaList(PrioritySchema);
  * `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them), or an array;
  * deduplicated; an empty list is absent. `none` mixed with ids is invalid.
  */
+const AppTypeFilter = z.preprocess(
+  splitCommaList,
+  z
+    .array(Id)
+    .min(1)
+    .max(MAX_APP_TYPES_PER_PROJECT)
+    .transform(dedupe)
+    .refine((ids) => !ids.includes('none') || ids.length === 1, {
+      message: "appType 'none' cannot be combined with app type ids",
+    })
+    .transform((ids): 'none' | string[] => (ids[0] === 'none' ? 'none' : ids))
+    .optional(),
+);
 const LabelFilter = z.preprocess(
   splitCommaList,
   z
@@ -4813,6 +4927,11 @@ export const TaskFilterBaseSchema = z.object({
   priority: PriorityList,
   /** `none` (tasks without labels), or one label id / a comma list of ids (tasks carrying any of them). */
   label: LabelFilter,
+  /**
+   * `none` (tasks without an effective app type), or one app type id / a comma list of ids (tasks whose effective app
+   * type, own or inherited, is any of them); CONTRACT "App types".
+   */
+  appType: AppTypeFilter,
   /** Only tasks whose assigned agent has this role (CONTRACT "Agent roles"). */
   role: z.preprocess(emptyAsAbsent, AgentRoleSchema.optional()),
   /** Custom field clauses `<fieldId>:<expr>;...` (at most FIELD_FILTER_MAX, ANDed; see `parseFieldFilters`). */
@@ -5271,6 +5390,10 @@ export const CreateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** Label ids (UI / REST). */
   labelIds: LabelIds.optional(),
+  /** The task's own app type by id (UI / REST, CONTRACT "App types"). */
+  appTypeId: Id.optional(),
+  /** The task's own app type by name (case-insensitive; must exist); wins over `appTypeId`. */
+  appType: AppTypeName.optional(),
   /** Custom field values by field id (UI / REST; choice values are option ids); null = unset. */
   fieldValues: FieldValuesById.optional(),
   /** Custom field values by field name (any case; choice values are option names); win over `fieldValues` per field. */
@@ -5384,6 +5507,10 @@ export const UpdateTaskInput = z.object({
   labels: LabelNames.optional(),
   /** REPLACES the task's labels by id (`[]` clears). */
   labelIds: LabelIds.optional(),
+  /** Sets the task's own app type by id; `null` clears it (the task then inherits, CONTRACT "App types"). */
+  appTypeId: Id.nullable().optional(),
+  /** Sets the task's own app type by name (case-insensitive); `null` clears it. Wins over `appTypeId`. */
+  appType: AppTypeName.nullable().optional(),
   /** MERGES custom field values by field id (only the named fields change; null clears). */
   fieldValues: FieldValuesById.optional(),
   /** MERGES custom field values by field name (any case; option names); win over `fieldValues` per field. */
@@ -7268,6 +7395,7 @@ export const ServerEventSchema = z.object({
     'milestone.changed',
     'sprint.changed',
     'label.changed',
+    'app_type.changed',
     'view.changed',
     'webhook.changed',
     'schedule.changed',
@@ -8681,6 +8809,8 @@ export const ExportTaskSchema = z
     fields: z.record(z.string(), z.unknown()).optional(),
     /** Name of the sprint the task is planned into, null = backlog; present on every task when the project has sprints. */
     sprint: z.string().nullable().optional(),
+    /** Name of the task's own app type (CONTRACT "App types"); present only when set (inherited types are not written). */
+    appType: z.string().nullable().optional(),
     /** Acceptance criteria in position order; absent in files from before criteria were exported. Text is not re-validated (a stored text must always parse). */
     criteria: z.array(z.object({ text: z.string(), done: z.boolean().optional() }).loose()).optional(),
     /** Only with `documents=true`: the latest version of each document. */
@@ -8713,10 +8843,14 @@ export const ExportEnvelopeSchema = z
             name: z.string(),
             description: z.string().nullable().optional(),
             dueDate: z.string().nullable().optional(),
+            /** Name of the milestone's app type; present only when set. */
+            appType: z.string().nullable().optional(),
           })
           .loose(),
       )
       .optional(),
+    /** The project's app types (CONTRACT "App types"); present only when the project has any. */
+    appTypes: z.array(z.object({ name: z.string(), color: z.string().optional() }).loose()).optional(),
     /** Non-blocking relations between exported tasks (refs), once per pair; `duplicates` from the duplicate side. */
     relations: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() }).loose()).optional(),
     /** Custom field definitions (archived ones too, flag `archived`); present only when the project has any. */

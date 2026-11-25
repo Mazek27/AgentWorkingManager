@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   type PagedTasks,
+  useAppTypes,
   useFields,
   useLabels,
   useMilestones,
@@ -107,6 +108,7 @@ export function useProjectTasks({
   };
   const milestones = useMilestones(projectId);
   const labels = useLabels(projectId);
+  const appTypes = useAppTypes(projectId);
   const milestoneNames = useMemo(
     () => new Map<string, string>((milestones.data ?? []).map((m) => [m.id, m.name])),
     [milestones.data],
@@ -205,6 +207,8 @@ export function useProjectTasks({
     fields,
     /** The project's labels (the "Labels" filter). */
     labels,
+    /** The project's app types (the "App type" filter and the card / row colour). */
+    appTypes,
     trash,
   };
 }

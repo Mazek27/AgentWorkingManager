@@ -415,6 +415,14 @@ function describe(a: Activity): string {
       const n = Number(p.detachedTasks) || 0;
       return `deleted label "${str(p.name)}"${n > 0 ? ` (removed from ${countLabel(n, 'task')})` : ''}`;
     }
+    case 'app_type.created':
+      return `created app type "${str(p.name)}"`;
+    case 'app_type.updated':
+      return `updated app type "${str(p.name)}" (${Array.isArray(p.changed) ? p.changed.join(', ') : 'fields'})`;
+    case 'app_type.deleted': {
+      const n = Number(p.detachedTasks) || 0;
+      return `deleted app type "${str(p.name)}"${n > 0 ? ` (removed from ${countLabel(n, 'task')})` : ''}`;
+    }
     case 'view.created':
       return `saved view "${str(p.name)}"${p.isDefault === true ? ' (default)' : ''}`;
     case 'view.updated':

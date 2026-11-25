@@ -39,12 +39,15 @@ const NULLABLE_LEAN = [
   'budgetUsd',
   'sprintId',
   'gateCheck',
+  'appTypeId',
+  'appType',
 ] as const;
 
 /**
  * Drops `deletedAt` while it is null (token economy: agents only ever see live rows, except in list_tasks
  * `deleted: true` and restore_task), and `effort`, `estimate`, `model`, `actualMinutes`, `actualSource`, `dueDate`
- * and `sprintId` while null (no measurement, estimate, actual time, due date or sprint). REST always includes them.
+ * and `sprintId` / `appTypeId` / `appType` while null (no measurement, estimate, actual time, due date, sprint or app
+ * type). REST always includes them.
  */
 export function lean<T extends { deletedAt: string | null }>(row: T): T {
   const drop = NULLABLE_LEAN.filter((k) => k in row && (row as Record<string, unknown>)[k] === null);
@@ -100,6 +103,8 @@ export interface McpCompactTaskItem {
   blockedBy?: string[];
   subtasks?: { done: number; total: number };
   milestone?: string;
+  /** The effective app type's name (own or inherited). */
+  appType?: string;
   parentId?: string;
   orphaned?: true;
   openQuestions?: number;
@@ -108,7 +113,7 @@ export interface McpCompactTaskItem {
 /**
  * A one-line list item (CONTRACT "Task list items", `list_tasks` default): id, key, title, status, priority,
  * `assignee` (name), isReady, `blockedBy` as task keys (id when the key is unknown), `subtasks` {done, total},
- * `milestone` (name, else id) and, only when set, parentId, orphaned and openQuestions. No description; get_task has it.
+ * `milestone` (name, else id) and, only when set, appType (the effective type's name), parentId, orphaned and openQuestions. No description; get_task has it.
  */
 export function compactListItem(
   task: TaskWithCounts,
@@ -126,6 +131,7 @@ export function compactListItem(
   if (task.blockedBy.length > 0) item.blockedBy = task.blockedBy.map(ctx.keyOf);
   if (task.subtaskCounts.total > 0) item.subtasks = { done: task.subtaskCounts.done, total: task.subtaskCounts.total };
   if (task.milestoneId) item.milestone = ctx.milestoneName(task.milestoneId);
+  if (task.appType) item.appType = task.appType.name;
   if (task.parentId) item.parentId = task.parentId;
   if (task.orphaned) item.orphaned = true;
   if (task.openQuestions > 0) item.openQuestions = task.openQuestions;
@@ -210,6 +216,8 @@ const BRIEF_FIELDS = {
   assignedAgentId: 'keep',
   assignedAgent: 'keep', // cut to {id, name} below
   labels: 'keep',
+  appType: 'nonNull', // effective type {id, name, color, inheritedFrom}
+  appTypeId: 'drop', // the own type = appType with inheritedFrom null
   milestoneId: 'keep',
   sprintId: 'keep',
   parentId: 'keep',

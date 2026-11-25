@@ -9,22 +9,93 @@ export interface LabelColorClasses {
   chip: string;
   /** Solid swatch (the chip's text colour as a background). */
   swatch: string;
+  /** Text colour alone (the chip's text colour; a card title) and a border in the same colour. */
+  text: string;
+  border: string;
 }
 
 export const LABEL_COLOR_CLASSES: Record<LabelColor, LabelColorClasses> = {
-  gray: { chip: 'bg-chip text-fg-body', swatch: 'bg-fg-body' },
-  red: { chip: 'bg-red-bg text-red-text', swatch: 'bg-red-text' },
-  orange: { chip: 'bg-label-orange-bg text-label-orange-fg', swatch: 'bg-label-orange-fg' },
-  amber: { chip: 'bg-amber-chip text-amber-text', swatch: 'bg-amber-text' },
-  yellow: { chip: 'bg-label-yellow-bg text-label-yellow-fg', swatch: 'bg-label-yellow-fg' },
-  lime: { chip: 'bg-label-lime-bg text-label-lime-fg', swatch: 'bg-label-lime-fg' },
-  green: { chip: 'bg-green-chip text-green-text', swatch: 'bg-green-text' },
-  teal: { chip: 'bg-label-teal-bg text-label-teal-fg', swatch: 'bg-label-teal-fg' },
-  cyan: { chip: 'bg-label-cyan-bg text-label-cyan-fg', swatch: 'bg-label-cyan-fg' },
-  blue: { chip: 'bg-accent-chip text-accent-text', swatch: 'bg-accent-text' },
-  violet: { chip: 'bg-purple-chip text-purple-text', swatch: 'bg-purple-text' },
-  pink: { chip: 'bg-label-pink-bg text-label-pink-fg', swatch: 'bg-label-pink-fg' },
+  gray: {
+    chip: 'bg-chip text-fg-body',
+    swatch: 'bg-fg-body',
+    text: 'text-fg-body',
+    border: 'border-fg-body',
+  },
+  red: {
+    chip: 'bg-red-bg text-red-text',
+    swatch: 'bg-red-text',
+    text: 'text-red-text',
+    border: 'border-red-text',
+  },
+  orange: {
+    chip: 'bg-label-orange-bg text-label-orange-fg',
+    swatch: 'bg-label-orange-fg',
+    text: 'text-label-orange-fg',
+    border: 'border-label-orange-fg',
+  },
+  amber: {
+    chip: 'bg-amber-chip text-amber-text',
+    swatch: 'bg-amber-text',
+    text: 'text-amber-text',
+    border: 'border-amber-text',
+  },
+  yellow: {
+    chip: 'bg-label-yellow-bg text-label-yellow-fg',
+    swatch: 'bg-label-yellow-fg',
+    text: 'text-label-yellow-fg',
+    border: 'border-label-yellow-fg',
+  },
+  lime: {
+    chip: 'bg-label-lime-bg text-label-lime-fg',
+    swatch: 'bg-label-lime-fg',
+    text: 'text-label-lime-fg',
+    border: 'border-label-lime-fg',
+  },
+  green: {
+    chip: 'bg-green-chip text-green-text',
+    swatch: 'bg-green-text',
+    text: 'text-green-text',
+    border: 'border-green-text',
+  },
+  teal: {
+    chip: 'bg-label-teal-bg text-label-teal-fg',
+    swatch: 'bg-label-teal-fg',
+    text: 'text-label-teal-fg',
+    border: 'border-label-teal-fg',
+  },
+  cyan: {
+    chip: 'bg-label-cyan-bg text-label-cyan-fg',
+    swatch: 'bg-label-cyan-fg',
+    text: 'text-label-cyan-fg',
+    border: 'border-label-cyan-fg',
+  },
+  blue: {
+    chip: 'bg-accent-chip text-accent-text',
+    swatch: 'bg-accent-text',
+    text: 'text-accent-text',
+    border: 'border-accent-text',
+  },
+  violet: {
+    chip: 'bg-purple-chip text-purple-text',
+    swatch: 'bg-purple-text',
+    text: 'text-purple-text',
+    border: 'border-purple-text',
+  },
+  pink: {
+    chip: 'bg-label-pink-bg text-label-pink-fg',
+    swatch: 'bg-label-pink-fg',
+    text: 'text-label-pink-fg',
+    border: 'border-label-pink-fg',
+  },
 };
+
+/** Border + title classes of a task's effective app type (own or inherited); null for an untyped task. */
+export function appTypeClasses(task: {
+  appType?: { color: LabelColor } | null;
+}): { border: string; text: string } | null {
+  const c = task.appType ? LABEL_COLOR_CLASSES[task.appType.color] : null;
+  return c ? { border: c.border, text: c.text } : null;
+}
 
 /** The first palette colour none of `labels` uses, else `gray` (the server's default for a new label). */
 export function firstUnusedColor(labels: readonly Pick<Label, 'color'>[]): LabelColor {

@@ -12,6 +12,7 @@
 import dns from 'node:dns';
 import { isIP } from 'node:net';
 import {
+  AppTypeName,
   COMMENT_BODY_MAX,
   CommitShaSchema,
   CRITERION_TEXT_MAX,
@@ -33,6 +34,7 @@ import {
   isChoiceFieldType,
   type LabelColor,
   LINK_LIMITS,
+  MAX_APP_TYPES_PER_PROJECT,
   MAX_CRITERIA_PER_TASK,
   MAX_DEPENDENCIES,
   MAX_FIELD_OPTIONS,
@@ -51,6 +53,7 @@ import {
 } from '@awm/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
+  appTypes as appTypesTable,
   labels as labelsTable,
   milestones as milestonesTable,
   sprints as sprintsTable,
@@ -60,6 +63,7 @@ import { ConflictError, InvalidInputError, NotFoundError, UpstreamError } from '
 import { blockedReason, type LookupAll, staticUrlProblem, targetOf, type WebhookPolicy } from '../webhooks/ssrf.js';
 import type { ActivityService } from './activity.js';
 import type { AgentsService } from './agents.js';
+import type { AppTypesService } from './app-types.js';
 import type { CommentsService } from './comments.js';
 import type { Actor, ServiceContext } from './context.js';
 import { splitList } from './csv.js';
@@ -168,7 +172,9 @@ interface Plan {
   /** Label names to create (first-use order) with the colour to use. */
   labelsNew: { name: string; color?: LabelColor }[];
   labelsExisting: number;
-  milestonesNew: { name: string; description?: string; dueDate?: string }[];
+  milestonesNew: { name: string; description?: string; dueDate?: string; appType?: string }[];
+  /** App types to create (file order, then first use), before the milestones and tasks (CONTRACT "App types"). */
+  appTypesNew: { name: string; color: LabelColor }[];
   milestonesExisting: number;
   /** Fields to create (file order), before the tasks. */
   fieldsNew: PlannedField[];
@@ -218,6 +224,7 @@ export function createProjectImportService(
     comments: CommentsService;
     fields: FieldsService;
     labels: LabelsService;
+    appTypes: AppTypesService;
     milestones: MilestonesService;
     projects: ProjectsService;
     sprints: SprintsService;
@@ -482,7 +489,12 @@ export function createProjectImportService(
           dueDate = undefined;
         }
         const description = m?.description ? cut(m.description, IMPORT_LIMITS.milestoneDescription) : undefined;
-        milestonesNew.push({ name, ...(description ? { description } : {}), ...(dueDate ? { dueDate } : {}) });
+        milestonesNew.push({
+          name,
+          ...(description ? { description } : {}),
+          ...(dueDate ? { dueDate } : {}),
+          ...(m?.appType ? { appType: m.appType } : {}),
+        });
       }
     }
     if (dropMilestones.size > 0) {
@@ -492,6 +504,7 @@ export function createProjectImportService(
 
     const fieldsNew = planFields(project.id, draft, planned, warnings);
     const sprintsNew = planSprints(project.id, draft, planned, warnings);
+    const appTypesNew = planAppTypes(project.id, draft, planned, milestonesNew, warnings);
 
     return {
       tasks: planned,
@@ -502,12 +515,62 @@ export function createProjectImportService(
       milestonesExisting,
       fieldsNew,
       sprintsNew,
+      appTypesNew,
       duplicateTitles,
       skipped,
       assigneesMapped,
       warnings,
       errors,
     };
+  };
+
+  /**
+   * App types (CONTRACT "App types"): the file's `appTypes` and every name a task or a new milestone uses, matched
+   * case-insensitively against the project's; missing ones are planned (file colour, else the next unused one). A name
+   * that is not valid or over MAX_APP_TYPES_PER_PROJECT is dropped from its tasks / milestones with a warning.
+   */
+  const planAppTypes = (
+    projectId: string,
+    draft: ImportDraft,
+    planned: PlannedTask[],
+    milestonesNew: Plan['milestonesNew'],
+    warnings: ImportIssue[],
+  ): Plan['appTypesNew'] => {
+    const wanted = new Map<string, string>();
+    const want = (name: string | null | undefined) => {
+      if (name && !wanted.has(lower(name))) wanted.set(lower(name), name.trim());
+    };
+    for (const t of draft.appTypes ?? []) want(t.name);
+    for (const p of planned) want(p.task.appType);
+    for (const m of milestonesNew) want(m.appType);
+    if (wanted.size === 0) return [];
+    const existing = db
+      .select({ name: appTypesTable.name, color: appTypesTable.color })
+      .from(appTypesTable)
+      .where(eq(appTypesTable.projectId, projectId))
+      .all();
+    const known = new Set(existing.map((t) => lower(t.name)));
+    const fileColors = new Map((draft.appTypes ?? []).map((t) => [lower(t.name), t.color]));
+    const palette = existing.map((t) => t.color);
+    const out: Plan['appTypesNew'] = [];
+    const drop = new Set<string>();
+    for (const [key, name] of wanted) {
+      if (known.has(key)) continue;
+      const ok = AppTypeName.safeParse(name).success && key !== 'none';
+      if (!ok || existing.length + out.length >= MAX_APP_TYPES_PER_PROJECT) {
+        drop.add(key);
+        warnings.push({ message: `App type "${name}" cannot be created: dropped` });
+        continue;
+      }
+      const color = fileColors.get(key) ?? firstUnusedColor(palette);
+      palette.push(color);
+      out.push({ name, color });
+    }
+    if (drop.size > 0) {
+      for (const p of planned) if (p.task.appType && drop.has(lower(p.task.appType))) p.task.appType = null;
+      for (const m of milestonesNew) if (m.appType && drop.has(lower(m.appType))) delete m.appType;
+    }
+    return out;
   };
 
   /**
@@ -770,6 +833,7 @@ export function createProjectImportService(
 
   /** Phase 2 body (inside `ctx.mutate`): labels, milestones, tasks, `project.imported`. */
   const write = (projectId: string, req: ImportRequest, plan: Plan, actor: Actor) => {
+    for (const t of plan.appTypesNew) deps.appTypes.create(projectId, t, actor);
     const createdLabels = plan.labelsNew.map((l) =>
       deps.labels.create(projectId, { name: l.name, ...(l.color ? { color: l.color } : {}) }, actor),
     );
@@ -788,6 +852,7 @@ export function createProjectImportService(
       ...(task.estimate !== null ? { estimate: task.estimate } : {}),
       ...(task.labels.length > 0 ? { labels: task.labels } : {}),
       ...(task.milestone !== null ? { milestone: task.milestone } : {}),
+      ...(task.appType ? { appType: task.appType } : {}),
       ...(blockedByKeys.length > 0 ? { blockedBy: blockedByKeys } : {}),
       ...(parentKey !== null ? { parentId: parentKey } : {}),
       ...(task.dueDate !== null ? { dueDate: task.dueDate } : {}),

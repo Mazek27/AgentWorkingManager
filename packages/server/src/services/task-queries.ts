@@ -39,6 +39,7 @@ import {
   shortenNotesAndDecisions,
   TASK_FILTER_MAX_TERMS,
   type Task,
+  type TaskAppTypeRef,
   type TaskCard,
   type TaskFilter,
   type TaskGraphNode,
@@ -82,6 +83,7 @@ import type { Db } from '../db/index.js';
 import {
   activity,
   agents,
+  appTypes,
   commitMeta,
   customFields,
   decisions,
@@ -200,6 +202,17 @@ export function activeUserNames(db: Db): string[] {
     .orderBy(asc(sql`lower(${users.name})`))
     .all()
     .map((u) => u.name);
+}
+
+/** Names of the project's app types, sorted case-insensitively (register_agent `appTypes`). */
+export function appTypeNamesOf(db: Db, projectId: string): string[] {
+  return db
+    .select({ name: appTypes.name })
+    .from(appTypes)
+    .where(eq(appTypes.projectId, projectId))
+    .orderBy(asc(appTypes.name))
+    .all()
+    .map((r) => r.name);
 }
 
 export function labelNamesOf(db: Db, projectId: string): string[] {
@@ -366,6 +379,52 @@ function childCounts(db: Db, where: SQL): Map<string, ChildCounts> {
   return new Map(rows.map((r) => [r.parentId, { total: r.total, done: Number(r.done) || 0 }]));
 }
 
+/**
+ * App type a task inherits from its nearest live typed ancestor (an epic, CONTRACT "App types"), correlated on the outer
+ * `tasks` row; NULL when the task has its own type (not needed), no typed ancestor, or the chain hits a trashed task.
+ */
+const epicAppTypeSql = sql<string | null>`CASE WHEN ${tasks.appTypeId} IS NULL THEN (WITH RECURSIVE anc(id, d) AS (
+  SELECT ${tasks.parentId}, 1
+  UNION ALL SELECT p.parent_id, anc.d + 1 FROM tasks p JOIN anc ON p.id = anc.id
+    WHERE p.deleted_at IS NULL AND p.app_type_id IS NULL AND anc.d < ${MAX_TASK_DEPTH})
+  SELECT p.app_type_id FROM anc JOIN tasks p ON p.id = anc.id
+    WHERE p.deleted_at IS NULL AND p.app_type_id IS NOT NULL ORDER BY anc.d LIMIT 1) END`;
+/** App type of the outer `tasks` row's milestone, NULL when none. */
+const milestoneAppTypeSql = sql<
+  string | null
+>`(SELECT m.app_type_id FROM ${milestones} m WHERE m.id = ${tasks.milestoneId})`;
+/** The effective app type id of the outer `tasks` row: own, else nearest typed epic, else milestone (CONTRACT "App types"). */
+export const effectiveAppTypeSql = sql<
+  string | null
+>`COALESCE(${tasks.appTypeId}, ${epicAppTypeSql}, ${milestoneAppTypeSql})`;
+
+/**
+ * The effective `TaskAppTypeRef` per row from its own / epic / milestone type ids (one app_types read for all rows):
+ * own (inheritedFrom null), else the epic's, else the milestone's; null when none.
+ */
+function appTypeRefs<R>(
+  db: Db,
+  rows: readonly R[],
+  idsOf: (r: R) => { own: string | null | undefined; epic: string | null; milestone: string | null },
+): (TaskAppTypeRef | null)[] {
+  const all = rows.map(idsOf);
+  const wanted = [...new Set(all.flatMap((x) => [x.own, x.epic, x.milestone]).filter((v): v is string => !!v))];
+  if (wanted.length === 0) return all.map(() => null);
+  const byId = new Map(
+    db
+      .select({ id: appTypes.id, name: appTypes.name, color: appTypes.color })
+      .from(appTypes)
+      .where(inArray(appTypes.id, wanted))
+      .all()
+      .map((t) => [t.id, t]),
+  );
+  const ref = (id: string | null | undefined, inheritedFrom: TaskAppTypeRef['inheritedFrom']) => {
+    const t = id ? byId.get(id) : undefined;
+    return t ? { ...t, inheritedFrom } : null;
+  };
+  return all.map((x) => ref(x.own, null) ?? ref(x.epic, 'epic') ?? ref(x.milestone, 'milestone'));
+}
+
 // Task lists never carry the handoff summary or the linked files/commits/PRs (TaskDetail only); they get `prCount`.
 // List items carry no notes text (CONTRACT "Task list items"): only whether there are any.
 const {
@@ -525,6 +584,8 @@ export function queryTasks(
     prState: prStateRollup,
     prChecks: prChecksRollup,
     liveParentId: liveParent.id,
+    epicAppTypeId: epicAppTypeSql,
+    milestoneAppTypeId: milestoneAppTypeSql,
   };
   const rows =
     opts.view === 'card'
@@ -567,7 +628,12 @@ export function queryTasks(
     db,
     rows.map((r) => r.task),
   );
-  return rows.map(({ task, prCount, prState, prChecks, agent, liveParentId }) => ({
+  const appTypeOf = appTypeRefs(db, rows, (r) => ({
+    own: r.task.appTypeId,
+    epic: r.epicAppTypeId ?? null,
+    milestone: r.milestoneAppTypeId ?? null,
+  }));
+  return rows.map(({ task, prCount, prState, prChecks, agent, liveParentId }, i) => ({
     ...task,
     ...(overlaps.has(task.id) ? { overlaps: overlaps.get(task.id) } : {}),
     // The effective parent: null while the parent is in the trash.
@@ -583,6 +649,7 @@ export function queryTasks(
     prState: prState ?? null,
     prChecks: prChecks ?? null,
     labels: labelMap.get(task.id) ?? [],
+    appType: appTypeOf[i] ?? null,
     fields: fieldMap.get(task.id) ?? {},
     actualMinutes: actual.get(task.id)?.minutes ?? null,
     criteriaCounts: criteria.get(task.id) ?? { total: 0, done: 0 },
@@ -1066,6 +1133,11 @@ function labelMatch(label: 'none' | string[]): SQL {
     : sql`EXISTS (SELECT 1 FROM ${from} AND ${inArray(matchLabel.labelId, label)})`;
 }
 
+/** Condition on `tasks` for the `appType` filter on the effective type: `none` = none; ids = any of them. */
+function appTypeMatch(appType: 'none' | string[]): SQL {
+  return appType === 'none' ? sql`${effectiveAppTypeSql} IS NULL` : inArray(effectiveAppTypeSql, appType);
+}
+
 /**
  * Condition on `tasks` for the due-date filter (CONTRACT "Due dates"): `none` / `any` = without / with a due date;
  * `overdue` = open (not `done`), not archived and `dueDate < today`; `soon` = open, not archived and
@@ -1082,7 +1154,7 @@ export function dueMatch(due: DueFilter, today: string = utcDay()): SQL {
 
 /**
  * Condition on `tasks` for the task list filters (CONTRACT "Task list filters"): project, status list, priority
- * list, label (`none` = no labels, ids = any of them), agent (`none` = unassigned), role (the assignee's role), due date (`dueMatch`), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
+ * list, label (`none` = no labels, ids = any of them), app type (the effective one: `none` / ids), agent (`none` = unassigned), role (the assignee's role), due date (`dueMatch`), inclusive `updatedAt` bounds and the whitespace-separated `q` terms
  * (ANDed, at most TASK_FILTER_MAX_TERMS). Archived tasks are excluded unless `includeArchived`. Deleted tasks are
  * always excluded, except with `deleted: true`, which matches only deleted tasks (archived ones included).
  * `fields` clauses (ANDed) are checked against `fieldDefs`, the project's custom fields (archived included): an
@@ -1100,6 +1172,7 @@ export function taskFilterWhere(
     filter.status?.length ? inArray(tasks.status, filter.status) : undefined,
     filter.priority?.length ? inArray(tasks.priority, filter.priority) : undefined,
     filter.label === undefined ? undefined : labelMatch(filter.label),
+    filter.appType === undefined ? undefined : appTypeMatch(filter.appType),
     filter.role === undefined
       ? undefined
       : sql`EXISTS (SELECT 1 FROM ${agents} WHERE ${agents.id} = ${tasks.assignedAgentId} AND ${agents.role} = ${filter.role})`,
