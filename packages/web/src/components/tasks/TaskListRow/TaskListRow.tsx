@@ -12,6 +12,7 @@ import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
 import { taskHref } from '@/lib/nav/hrefs';
+import { appTypeClasses } from '@/lib/tasks/labels';
 import { cn } from '@/lib/utils';
 
 /**
@@ -44,6 +45,7 @@ export function TaskListRow({
   const now = useTick();
   const { subtaskCounts: c, assignedAgent: agent } = task;
   const done = task.status === 'done';
+  const typed = appTypeClasses(task);
   const mutedAgent = done || !agent || agentState(agent, now) === 'stale';
   return (
     <div
@@ -51,6 +53,7 @@ export function TaskListRow({
         'flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-bg',
         task.archivedAt && 'opacity-60',
         selection?.selected && 'bg-accent-row',
+        typed && cn('border-l-2', typed.border),
       )}
     >
       {selection && (
@@ -78,7 +81,7 @@ export function TaskListRow({
           <span className="flex min-w-0 items-center gap-2 text-[13px]">
             <TaskKey task={task} className="shrink-0 text-[11px] font-normal" />
             <Tip content={task.title}>
-              <span className={cn('truncate font-semibold', done && 'text-fg-body')}>{task.title}</span>
+              <span className={cn('truncate font-semibold', done && 'text-fg-body', typed?.text)}>{task.title}</span>
             </Tip>
           </span>
           {c.total > 0 && <ProgressBar bare counts={c} className="w-full max-w-[220px]" />}

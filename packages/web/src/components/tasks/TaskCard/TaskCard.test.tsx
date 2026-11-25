@@ -267,3 +267,18 @@ describe('TaskCard board narrow', () => {
     expect(html).not.toContain('In progress');
   });
 });
+
+describe('TaskCard app type colour', () => {
+  const typed = { id: 'a1', name: 'UI', color: 'teal' as const, inheritedFrom: null };
+  it('colours the board card border and title by the effective type, also an inherited one', () => {
+    for (const appType of [typed, { ...typed, inheritedFrom: 'epic' as const }]) {
+      const html = renderStatic(<TaskCard task={task({ appType })} variant="board" />);
+      expect(html).toContain('border-label-teal-fg');
+      expect(html).toContain('text-label-teal-fg');
+    }
+  });
+  it('colours the list row and leaves untyped cards unchanged', () => {
+    expect(renderStatic(<TaskCard task={task({ appType: typed })} variant="row" />)).toContain('border-label-teal-fg');
+    expect(renderStatic(<TaskCard task={task()} variant="board" />)).not.toContain('border-label-');
+  });
+});

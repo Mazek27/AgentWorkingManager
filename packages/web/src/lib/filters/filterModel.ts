@@ -1,5 +1,6 @@
 import type {
   Agent,
+  AppTypeWithCount,
   CustomField,
   Milestone,
   Priority,
@@ -65,6 +66,7 @@ export interface FilterModelInput {
   milestones?: readonly Milestone[];
   sprints?: readonly SprintWithStats[];
   labels?: readonly ProjectLabel[];
+  appTypes?: readonly Pick<AppTypeWithCount, 'id' | 'name'>[];
   fields?: readonly CustomField[];
   epics?: readonly EpicOption[];
   /** The status group is dropped (the board's columns are the status filter). */
@@ -96,6 +98,7 @@ export function buildFilterGroups(input: FilterModelInput): FilterGroup[] {
   const sprints = input.sprints ?? [];
   const labels = input.labels ?? [];
   const epics = input.epics ?? [];
+  const appTypes = input.appTypes ?? [];
   const groups: FilterGroup[] = [];
 
   if (!input.hideStatus) {
@@ -133,6 +136,22 @@ export function buildFilterGroups(input: FilterModelInput): FilterGroup[] {
         { id: 'none', label: 'No labels' },
         ...labels.map((l) => ({ id: l.id, label: l.name })),
         ...picked.filter((id) => !known.has(id)).map((id) => ({ id, label: 'Unknown label' })),
+      ],
+    });
+  }
+
+  if (appTypes.length > 0 || hasLabelFilter(filters.appType)) {
+    const known = new Set(appTypes.map((t) => t.id));
+    const picked = filters.appType === 'none' ? [] : filters.appType;
+    groups.push({
+      id: 'appType',
+      label: 'App type',
+      chipPrefix: 'App type',
+      single: false,
+      options: [
+        { id: 'none', label: 'No app type' },
+        ...appTypes.map((t) => ({ id: t.id, label: t.name })),
+        ...picked.filter((id) => !known.has(id)).map((id) => ({ id, label: 'Unknown app type' })),
       ],
     });
   }
@@ -261,6 +280,7 @@ export function filtersToValue(filters: UiFilters, groups: readonly FilterGroup[
   set('status', filters.status ? [filters.status] : []);
   set('priority', filters.priority);
   set('label', filters.label === 'none' ? ['none'] : filters.label);
+  set('appType', filters.appType === 'none' ? ['none'] : filters.appType);
   set('milestone', filters.milestone ? [filters.milestone] : []);
   set('sprint', filters.sprint ? [filters.sprint] : []);
   set('parent', filters.parent ? [filters.parent] : []);
@@ -292,6 +312,8 @@ export function groupPatch(filters: UiFilters, groupId: string, next: readonly s
       return { priority: next as Priority[] };
     case 'label':
       return { label: pickLabelFilter(filters.label, [...next]) };
+    case 'appType':
+      return { appType: pickLabelFilter(filters.appType, [...next]) };
     case 'milestone':
     case 'sprint':
     case 'parent':

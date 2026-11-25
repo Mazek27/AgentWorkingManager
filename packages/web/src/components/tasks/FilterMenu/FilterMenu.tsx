@@ -24,7 +24,8 @@ export type FilterMenuProps = FilterModelInput & { onChange: FilterChange };
 
 /** The model of the menu (groups, value, chips) from the page's filter props; shared by the menu and the chip row. */
 export function useFilterModel(input: FilterModelInput) {
-  const { filters, counts, agents, milestones, sprints, labels, fields, epics, hideStatus, showReview } = input;
+  const { filters, counts, agents, milestones, sprints, labels, appTypes, fields, epics, hideStatus, showReview } =
+    input;
   return useMemo(() => {
     const groups = buildFilterGroups({
       filters,
@@ -33,6 +34,7 @@ export function useFilterModel(input: FilterModelInput) {
       milestones,
       sprints,
       labels,
+      appTypes,
       fields,
       epics,
       hideStatus,
@@ -40,7 +42,7 @@ export function useFilterModel(input: FilterModelInput) {
     });
     const value = filtersToValue(filters, groups);
     return { groups, value, chips: filterChips(groups, value, filters, fields) };
-  }, [filters, counts, agents, milestones, sprints, labels, fields, epics, hideStatus, showReview]);
+  }, [filters, counts, agents, milestones, sprints, labels, appTypes, fields, epics, hideStatus, showReview]);
 }
 
 /** The removable chips of the chosen filters and their actions (`FilteredSummary` renders them). */
