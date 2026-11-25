@@ -18,6 +18,7 @@ export * from './handoffs';
 export * from './health';
 export * from './importExport';
 export * from './invites';
+export * from './appTypes';
 export * from './labels';
 export * from './leases';
 export * from './links';

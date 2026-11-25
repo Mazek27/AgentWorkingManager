@@ -98,6 +98,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.decisionsFor(ev.projectId, ev.taskId));
       // Label changes on tasks (and label renames / deletes) move the labels' task counts.
       inv(keys.labels(ev.projectId));
+      // A task's own app type moves the app types' task counts.
+      inv(keys.appTypes(ev.projectId));
       // Notes may have been replaced (a new history entry); only fetched while a History panel is open.
       if (ev.taskId) inv(keys.noteVersionsOf(ev.taskId));
       // Note entries and documents are written with task.changed (add_note, attach / delete document).
@@ -197,6 +199,12 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Open task details show label names / colours (a rename, recolour or delete makes them stale). Only the
       // details: their watchers, activity, comments and worker runs live under other roots. Rows refresh through the
       // task.changed the server sends when a used label changes.
+      inv(keys.taskDetails());
+      break;
+    case 'app_type.changed':
+      inv(keys.appTypes(ev.projectId));
+      // Milestones show their app type; open task details their effective type (rows refresh via task.changed).
+      inv(keys.milestones(ev.projectId));
       inv(keys.taskDetails());
       break;
     case 'field.changed':
