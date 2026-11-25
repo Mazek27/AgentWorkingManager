@@ -130,7 +130,7 @@ export interface AgentsConfig {
    * `<= 0` disables time-based staleness: the sweep does nothing; agents already marked stay stale
    * until their next call.
    */
-  staleAfterMs?: number;
+  staleAfterMs?: number | (() => number);
   /**
    * Inbox backlog window in minutes (default DEFAULT_INBOX_BACKLOG_MINUTES): a brand-new agent sees only messages
    * created within this window as unread, older ones are read. `0` = no backlog (every existing message is read).
@@ -197,7 +197,9 @@ export function createAgentsService(
   const { db } = ctx;
   const lastEmitAt = new Map<string, number>();
   const staleHooks: AgentStaleHook[] = [];
-  const staleAfterMs = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
+  const configuredStale = config.staleAfterMs ?? AGENT_STALE_AFTER_MS;
+  // A function is re-read on every use (runtime setting, CONTRACT "Server config").
+  const staleAfter = typeof configuredStale === 'function' ? configuredStale : () => configuredStale;
   const inboxBacklogMs = (config.inboxBacklogMinutes ?? DEFAULT_INBOX_BACKLOG_MINUTES) * 60_000;
   const secretRotateAfterMs = config.secretRotateAfterMs ?? AGENT_SECRET_ROTATE_AFTER_MS;
   /** Silent (no call, no heartbeat) for longer than the rotation threshold. */
@@ -468,7 +470,7 @@ export function createAgentsService(
       lastEmitAt.set(agent.id, Date.now());
       const open = tasksInProject(db, project.id, ['todo', 'in_progress', 'blocked']);
       const t = Date.now();
-      const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t, staleAfterMs));
+      const claimable = open.filter((task) => isTaskClaimableBy(task, agent.id, t, staleAfter()));
       const own = byPriority(claimable.filter((task) => task.assignedAgentId === agent.id));
       const others = byPriority(claimable.filter((task) => task.assignedAgentId !== agent.id));
       // Notes and accepted decisions share one PROJECT_NOTES_SHORT_MAX budget (CONTRACT "Decision log").
@@ -731,7 +733,7 @@ export function createAgentsService(
      * status, assignee or `updatedAt`. Nothing to mark, or `threshold <= 0`: no writes, no events. Runs the
      * `onStale` hooks for each marked agent in the same transaction.
      */
-    sweepStale(threshold: number = staleAfterMs, nowMs: number = Date.now()): SweepResult {
+    sweepStale(threshold: number = staleAfter(), nowMs: number = Date.now()): SweepResult {
       const result: SweepResult = { agentIds: [], taskIds: [] };
       if (threshold <= 0) return result;
       const cutoff = new Date(nowMs - threshold).toISOString();
@@ -843,14 +845,16 @@ export function createAgentsService(
     },
 
     /** The configured stale threshold in ms (`<= 0` = time-based staleness off). */
-    staleAfterMs,
+    get staleAfterMs() {
+      return staleAfter();
+    },
 
     /** The configured secret rotation threshold in ms (`<= 0` = no rotation on silence). */
     secretRotateAfterMs,
 
     /** isAgentStale with the configured threshold: marked stale, or silent for longer than it. */
     isStale(agent: Pick<Agent, 'lastSeenAt' | 'staleAt'>, nowMs: number = Date.now()): boolean {
-      return isAgentStale(agent, nowMs, staleAfterMs);
+      return isAgentStale(agent, nowMs, staleAfter());
     },
 
     /** Newest-seen first. Removed agents (CONTRACT "Agent cleanup") only with `includeRemoved`. */
@@ -878,7 +882,7 @@ export function createAgentsService(
       const agent = this.mustGet(agentId);
       const t = Date.now();
       const claimable = tasksInProject(db, agent.projectId, ['todo', 'in_progress', 'blocked']).filter(
-        (task) => task.id !== excludeTaskId && isTaskClaimableBy(task, agentId, t, staleAfterMs),
+        (task) => task.id !== excludeTaskId && isTaskClaimableBy(task, agentId, t, staleAfter()),
       );
       const own = byPriority(claimable.filter((task) => task.assignedAgentId === agentId));
       const others = byPriority(claimable.filter((task) => task.assignedAgentId !== agentId));

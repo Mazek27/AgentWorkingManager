@@ -3,12 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import {
-  AGENT_AUTH_MODES,
-  type AgentAuthMode,
-  DEFAULT_ARCHIVE_AFTER_DAYS,
-  WS_CLOSE_SERVICE_RESTART,
-} from '@awm/shared';
+import { AGENT_AUTH_MODES, type AgentAuthMode, WS_CLOSE_SERVICE_RESTART } from '@awm/shared';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { startArchiveSweeper } from './archive-sweeper.js';
@@ -359,6 +354,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     isLoopbackHost(host) || auth.token !== null || (opts.githubRemote ?? process.env.AWM_GITHUB_REMOTE === '1');
   const services = createServices(db, bus, {
     ...(opts.staleAfterMs === undefined ? {} : { staleAfterMs: opts.staleAfterMs }),
+    ...(opts.archiveAfterDays === undefined ? {} : { archiveAfterDays: opts.archiveAfterDays }),
     inboxBacklogMinutes: opts.inboxBacklogMinutes ?? inboxBacklogMinutes(process.env.AWM_INBOX_BACKLOG_MINUTES),
     webhooks: webhookConfig,
     github: createGitHubClient({ enabled: githubEnabled }),
@@ -496,12 +492,12 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const startLoops = () => {
     loops = [
       startStaleSweeper(services.agents, {
-        staleAfterMs: services.agents.staleAfterMs,
+        staleAfterMs: services.serverSettings.staleAfterMs,
         leases: services.leases,
         onSweep: (r) => app.metrics.recordSweep(r),
       }),
       startArchiveSweeper(services.tasks, {
-        afterDays: opts.archiveAfterDays ?? DEFAULT_ARCHIVE_AFTER_DAYS,
+        afterDays: services.serverSettings.archiveAfterDays,
         ...(opts.quiet ? { log: () => {} } : {}),
       }),
       startMessageRetentionSweeper(services.messages, {

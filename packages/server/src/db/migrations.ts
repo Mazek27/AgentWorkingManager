@@ -1980,7 +1980,7 @@ ALTER TABLE agents ADD COLUMN description TEXT;
     // colour = a LABEL_COLORS key); a task, a milestone and a template carry at most one. A task's effective type is
     // resolved on read (own, else nearest typed ancestor, else milestone). Additive (expand-safe): an old server
     // ignores the table and the columns. The columns are added in `run` only when missing, so a rerun is a no-op.
-    id: '0092_app_types',
+    id: '0090_app_types',
     sql: `
 CREATE TABLE IF NOT EXISTS app_types (
   id TEXT PRIMARY KEY,
@@ -2000,5 +2000,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_types_project_name_uq ON app_types(project
       }
       sqlite.exec('CREATE INDEX IF NOT EXISTS tasks_app_type_idx ON tasks(app_type_id) WHERE app_type_id IS NOT NULL');
     },
+  },
+  {
+    // Board-wide runtime settings overriding env / CLI defaults (CONTRACT "Server config", AWM-695). New table, so an
+    // old server ignores it (expand-safe).
+    id: '0089_server_settings',
+    sql: `
+CREATE TABLE IF NOT EXISTS server_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
   },
 ];
