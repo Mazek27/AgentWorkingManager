@@ -2044,6 +2044,7 @@ export const VIEW_QUERY_KEYS = [
   'sprint',
   'priority',
   'label',
+  'appType',
   'role',
   'from',
   'to',

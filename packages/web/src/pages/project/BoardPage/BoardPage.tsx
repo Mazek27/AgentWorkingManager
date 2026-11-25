@@ -98,6 +98,7 @@ function LiveBoard() {
     milestones: pt.milestones.data,
     sprints: sprints.data,
     labels: pt.labels.data,
+    appTypes: pt.appTypes.data,
     fields: pt.fields.data,
     epics: pt.epics,
     onChange: changeFilters,
