@@ -4,8 +4,8 @@ import type { TasksService } from './services/index.js';
 export const ARCHIVE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
 export interface ArchiveSweeperOptions {
-  /** Archive done tasks untouched for this many days; `<= 0` disables the sweeper. */
-  afterDays: number;
+  /** Archive done tasks untouched for this many days; `<= 0` disables the sweep (a function is re-read each tick). */
+  afterDays: number | (() => number);
   /** Time between sweeps (default 1 h). The first sweep runs at start. */
   intervalMs?: number;
   /** Info sink for "auto-archived N task(s)" (default logger). */
@@ -23,14 +23,15 @@ export function startArchiveSweeper(
   tasks: Pick<TasksService, 'archiveDone'>,
   opts: ArchiveSweeperOptions,
 ): { stop(): void } {
-  if (!(opts.afterDays > 0)) return { stop() {} };
   const log = opts.log ?? ((message: string) => logger('sweeper').info(message, { sweeper: 'archive' }));
   const onError =
     opts.onError ?? ((err: unknown) => logger('sweeper').error('archive sweep failed', { sweeper: 'archive', err }));
   const sweep = () => {
     try {
-      const { archived } = tasks.archiveDone({ olderThanDays: opts.afterDays, auto: true });
-      if (archived > 0) log(`auto-archived ${archived} task(s) done for more than ${opts.afterDays} day(s)`);
+      const afterDays = typeof opts.afterDays === 'function' ? opts.afterDays() : opts.afterDays;
+      if (!(afterDays > 0)) return;
+      const { archived } = tasks.archiveDone({ olderThanDays: afterDays, auto: true });
+      if (archived > 0) log(`auto-archived ${archived} task(s) done for more than ${afterDays} day(s)`);
     } catch (err) {
       onError(err);
     }

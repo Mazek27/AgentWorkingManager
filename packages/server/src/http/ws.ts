@@ -430,7 +430,8 @@ export function passesClient(
 ): boolean {
   if (event.type === 'notification.changed') return event.userId !== undefined && user?.id === event.userId;
   // Board-wide (CONTRACT "Devices and forward-auth"): only sockets whose user may manage users, whatever the filter.
-  if (event.type === 'device.changed') return user === null || user.role === 'admin';
+  if (event.type === 'device.changed' || event.type === 'settings.changed')
+    return user === null || user.role === 'admin';
   // The all-projects tips report spans every project: only sockets that see them all, whatever the project filter.
   if (event.type === 'tips.changed' && event.projectId === BOARD_EVENT_PROJECT_ID) return visible === '*';
   return passes(filter, event, visible);

@@ -1541,6 +1541,13 @@ export const handoffFeedback = sqliteTable(
   (t) => [index('idx_handoff_feedback_project').on(t.projectId, t.updatedAt)],
 );
 
+/** Board-wide runtime settings (CONTRACT "Server config"): `value` is a JSON scalar; no row = the env / CLI default. */
+export const serverSettings = sqliteTable('server_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
 /** Cross-process event outbox (CONTRACT "Live updates across processes"): one row per bus emit, `payload` = JSON ServerEvent. */
 export const serverEvents = sqliteTable(
   'server_events',
