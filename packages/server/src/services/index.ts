@@ -288,7 +288,7 @@ export function createServices(db: Db, bus: EventBus, config: ServicesConfig = {
   const projectExport = createProjectExportService(ctx, { projects });
   const projectImport = createProjectImportService(
     ctx,
-    { activity, agents, comments, fields, labels, milestones, projects, relations, sprints, tasks },
+    { activity, agents, appTypes, comments, fields, labels, milestones, projects, relations, sprints, tasks },
     config.remoteImport,
   );
   const trash = createTrashService(ctx, { activity, projects });
