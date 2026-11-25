@@ -48,6 +48,7 @@ import { accessLog, requestId } from './http/request-id.js';
 import { agentRoutes } from './http/routes/agents.js';
 import { appTypeRoutes } from './http/routes/app-types.js';
 import { commentRoutes } from './http/routes/comments.js';
+import { configRoutes } from './http/routes/config.js';
 import { counterRoutes } from './http/routes/counters.js';
 import { criteriaRoutes } from './http/routes/criteria.js';
 import { decisionRoutes } from './http/routes/decisions.js';
@@ -377,6 +378,7 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   api.route('/webhook-deliveries', webhookDeliveryRoutes(services));
   api.route('/overview', overviewRoutes(services));
   api.route('/tips', tipsRoutes(services));
+  api.route('/config', configRoutes(services));
   api.route('/push', pushRoutes(services, opts.push));
   api.route('/mail', mailRoutes(services, opts.mail));
   api.route('/me/email', meMailRoutes(services, opts.mail));

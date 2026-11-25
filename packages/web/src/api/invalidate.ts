@@ -253,6 +253,8 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Board-wide (projectId `_board`): request, approve, reject, revoke, rename, delete, new or revoked host session.
       inv(keys.devices());
       break;
+    case 'settings.changed':
+      break;
     case 'tips.changed':
       // Project tab and global page (the all-projects report has projectId `_board`): refetch both families.
       inv(keys.tipsAll());

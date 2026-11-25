@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 54 as const;
+export const AWM_PROTOCOL_VERSION = 52 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -7411,6 +7411,7 @@ export const ServerEventSchema = z.object({
     'device.changed',
     'tips.changed',
     'agent.tool_calls',
+    'settings.changed',
   ]),
   projectId: Id,
   taskId: Id.optional(),
@@ -9096,3 +9097,33 @@ export const RemoteImportResultSchema = ImportResultSchema.extend({
   }),
 });
 export type RemoteImportResult = z.infer<typeof RemoteImportResultSchema>;
+
+/**
+ * Board runtime settings (CONTRACT "Server config"): `GET/PATCH /api/config`, the shape a service catalogue (HomeDashboard)
+ * renders. Only these two keys; a PATCH names the ones to change (unknown keys and out-of-range values are a 400).
+ * `0` turns the feature off, like the env / CLI value they default to.
+ */
+export const ServerSettingsPatchSchema = z
+  .object({
+    staleAfterMin: z.number().int().min(0).max(10_080),
+    archiveAfterDays: z.number().int().min(0).max(3650),
+  })
+  .partial()
+  .strict();
+export type ServerSettingsPatch = z.infer<typeof ServerSettingsPatchSchema>;
+export type ServerSettings = Required<ServerSettingsPatch>;
+
+export const ConfigFieldSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  type: z.enum(['boolean', 'number', 'string', 'enum', 'secret']),
+  value: z.union([z.boolean(), z.number(), z.string(), z.null()]),
+  options: z.array(z.string()).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  description: z.string().optional(),
+  restartRequired: z.boolean().optional(),
+  set: z.boolean().optional(),
+});
+export const ServerConfigSchema = z.object({ service: z.string(), fields: z.array(ConfigFieldSchema) });
+export type ServerConfig = z.infer<typeof ServerConfigSchema>;

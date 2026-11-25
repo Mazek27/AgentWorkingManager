@@ -242,7 +242,7 @@ When the server has an API token (see "Authentication"), every `/api/*` route ex
 
 ### App types
 
-Named, coloured per-project types (`app_types`, plus nullable `tasks.app_type_id`, `milestones.app_type_id` and `task_templates.app_type_id`, all `ON DELETE SET NULL`; migration `0092_app_types`, additive); e.g. `UI`, `Server`. Unlike labels, a task, an epic (a task with children) or a milestone carries **at most one**.
+Named, coloured per-project types (`app_types`, plus nullable `tasks.app_type_id`, `milestones.app_type_id` and `task_templates.app_type_id`, all `ON DELETE SET NULL`; migration `0090_app_types`, additive); e.g. `UI`, `Server`. Unlike labels, a task, an epic (a task with children) or a milestone carries **at most one**.
 
 - **`AppType`** `{id, projectId, name, color, createdAt, updatedAt}`: `name` trimmed, 1..40 chars, unique per project case-insensitively (`COLLATE NOCASE` + unique index on `(project_id, name)`); `none` (any case) is reserved (the filter value) and rejected (400) on create, rename and `set_app_type`. `color` is a `LABEL_COLORS` key (the label palette and tokens; anything else → 400); omitted on create = the first palette colour no app type of the project uses; omitted on an update / `set_app_type` = keep. At most `MAX_APP_TYPES_PER_PROJECT` = 30 per project (the 31st → 409 `Too many app types in the project (max 30)`). The list (`AppTypeWithCount`) adds `taskCount` (live tasks, archived included, carrying the type **directly**) and `milestoneCount` (milestones carrying it).
 - **Own type**: `Task.appTypeId` / `Milestone.appTypeId` (null = none). Set with `appType` (name, case-insensitive, wins) or `appTypeId` (UI / REST) on task create (`POST /api/tasks`, bulk, `create_task(s)`), task update (`PATCH /api/tasks/:id`, `update_task`; `null` clears), milestone create / update (`POST /api/projects/:id/milestones`, `PATCH /api/milestones/:id`; `null` clears) and `set_milestone {appType}` (omitted keeps, `null` clears). An unknown name → 404 / `isError` `App type not found: <name> (available: a, b)` or `(none defined)`; an unknown id → 404; another project's type → 409 `App type <name> belongs to another project`; nothing is written. MCP inputs take only the name (`appTypeId` is left off the MCP schemas to keep `tools/list` under the client limit).
@@ -2318,4 +2318,19 @@ The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `
 | 49 | Advisory path reservations: after claiming, `reserve_paths` the files/globs you will touch (warnings on overlap with another open task are never errors and change no status; reservations clear when the task is done or released). MCP instructions rule 3, CLAUDE.md block step 3, guide step 19, plugin protocol line 3 and the `awm-start` skill; tools `reserve_paths`, `release_paths`. Plugin 0.95.0.
 | 50 | Playbooks: before writing a plan the agent calls `list_templates`; when a template with `params` fits, it passes `template` + `templateParams` instead of hand-writing the steps, and the template's `verification` items become the last `Verify:` subtasks (awm-plan skill, `awm://guide`). Plugin 0.97.0. |
 | 51 | Agent description: after claiming, and whenever the work changes, the agent calls `set_agent_description` with what it is doing, at most 2 sentences and 140 characters, plain text (see "Agent description"). The agents map shows it on the node. |
-| 54 | App types: a project defines app types (one per task, epic or milestone; untyped tasks inherit the nearest typed epic's, else the milestone's, on read). `create_task(s)` / `update_task` / `set_milestone` / `set_template` take `appType` (a name; `null` clears), `list_tasks` filters on the effective type, task results carry `appType {id, name, color, inheritedFrom}`, `register_agent` returns `appTypes`; new tools `list_app_types`, `set_app_type`, `delete_app_type` (the last two only when the user asks). See "App types". |
+| 52 | App types: a project defines app types (one per task, epic or milestone; untyped tasks inherit the nearest typed epic's, else the milestone's, on read). `create_task(s)` / `update_task` / `set_milestone` / `set_template` take `appType` (a name; `null` clears), `list_tasks` filters on the effective type, task results carry `appType {id, name, color, inheritedFrom}`, `register_agent` returns `appTypes`; new tools `list_app_types`, `set_app_type`, `delete_app_type` (the last two only when the user asks). See "App types". |
+
+## Server config
+
+`GET /api/config` -> `{service: "awm", fields: [Field]}`; `PATCH /api/config` with `{key: value, ...}` (only the keys to change; JSON body) -> the same shape after the change, 400 `{error, details}` on an unknown key or an invalid value (nothing applied). Same auth as the rest of `/api`. `Field` = `{key, label, type, value, min?, max?, description?, restartRequired?}` (shared `ServerConfigSchema`); this is the contract HomeDashboard forwards to.
+
+Fields (shared `ServerSettingsPatchSchema`, integers, `0` = off, `restartRequired: false`):
+
+| key | range | default (env / CLI) | effect |
+|---|---|---|---|
+| `staleAfterMin` | 0..10080 | 15 (`AWM_STALE_AFTER_MIN`) | stale threshold of "Agent staleness" and the claim rule |
+| `archiveAfterDays` | 0..3650 | 14 (`AWM_ARCHIVE_AFTER_DAYS`) | "Archiving" auto-archive of done tasks |
+
+Deliberately not exposed: `AWM_MESSAGE_RETENTION_DAYS` (deletes data) and every other env-only setting.
+
+Storage: table `server_settings(key PK, value JSON scalar, updated_at)` (migration `0089_server_settings`, additive). No row = the env / CLI default. `services.serverSettings` reads on every use (agents service, stale sweeper per tick, archive sweeper per tick), so a PATCH applies without a restart and survives one; the other colour sees it during a deploy. `update` emits the board-wide `settings.changed {projectId: '_board'}` (WebSocket: only admin or anonymous sockets); no activity row (activity is per project). No MCP tool.
