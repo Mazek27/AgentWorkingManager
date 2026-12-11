@@ -1,0 +1,376 @@
+[
+  {
+    "record": "hello",
+    "value": {
+      "features": {
+        "reads": true
+      },
+      "instanceId": "<volatile>",
+      "seq": "<volatile>",
+      "serverVersion": "0.1.0",
+      "type": "hello",
+      "v": 1
+    }
+  },
+  {
+    "body": {
+      "name": "ws-events-1"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:2>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:3>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:4>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:5>",
+      "key": "WE1",
+      "name": "ws-events-1",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "record": "project.changed",
+    "value": {
+      "projectId": "<id:5>",
+      "type": "project.changed"
+    }
+  },
+  {
+    "body": {
+      "projectId": "<id:5>",
+      "title": "live task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "WE1-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "live task"
+          },
+          "projectId": "<id:5>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "WE1-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:5>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "live task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "task.changed",
+    "value": {
+      "projectId": "<id:5>",
+      "status": "todo",
+      "taskId": "<id:7>",
+      "type": "task.changed"
+    }
+  },
+  {
+    "body": {
+      "status": "in_progress"
+    },
+    "req": "PATCH /api/tasks/<id:7>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:5>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.status_changed",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "WE1-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "live task"
+          },
+          "projectId": "<id:5>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "WE1-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:5>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "live task",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "record": "task.changed (status change)",
+    "value": [
+      {
+        "from": "todo",
+        "projectId": "<id:5>",
+        "status": "in_progress",
+        "taskId": "<id:7>",
+        "type": "task.changed"
+      }
+    ]
+  },
+  {
+    "record": "seq increasing",
+    "value": true
+  }
+]

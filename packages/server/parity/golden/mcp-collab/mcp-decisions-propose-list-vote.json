@@ -1,0 +1,995 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PDP2",
+      "name": "Parity Decisions Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PDP2",
+      "name": "Parity Decisions Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "Decision host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Decision host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PDP2-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Decision host\",\"key\":\"PDP2-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:7>",
+            "payload": {
+              "key": "PDP2-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Decision host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PDP2-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Decision host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "consequences": "No server DB.",
+      "context": "Simple.",
+      "decision": "We keep SQLite.",
+      "projectId": "<id:2>",
+      "title": "Use SQLite"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisionId\":\"<id:9>\",\"number\":1,\"status\":\"proposed\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisionId": "<id:9>",
+        "number": 1,
+        "status": "proposed"
+      }
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "Maybe later.",
+      "taskId": "<id:8>",
+      "title": "Use Rust"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisionId\":\"<id:10>\",\"number\":2,\"status\":\"proposed\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisionId": "<id:10>",
+        "number": 2,
+        "status": "proposed"
+      }
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "Supersede a proposed one.",
+      "projectId": "<id:2>",
+      "supersedes": 1,
+      "title": "Use SQLite 2"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "ADR-1 is proposed; only an accepted decision can be superseded",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "body": {
+      "status": "accepted"
+    },
+    "req": "PATCH /api/decisions/<id:9>",
+    "res": {
+      "agentId": "<id:1>",
+      "agentName": "agent-a",
+      "consequences": "No server DB.",
+      "context": "Simple.",
+      "createdAt": "<ts>",
+      "decidedAt": "<ts>",
+      "decision": "We keep SQLite.",
+      "id": "<id:9>",
+      "number": 1,
+      "projectId": "<id:2>",
+      "status": "accepted",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite",
+      "updatedAt": "<ts>",
+      "userId": null,
+      "userName": null,
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "Still SQLite.",
+      "projectId": "<id:2>",
+      "supersedes": 1,
+      "title": "Use SQLite 2"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisionId\":\"<id:11>\",\"number\":3,\"status\":\"proposed\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisionId": "<id:11>",
+        "number": 3,
+        "status": "proposed"
+      }
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "title": "No decision text"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: propose_decision: missing required argument \"decision\". Example: {\"decision\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "No title",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: propose_decision: missing required argument \"title\". Example: {\"title\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "x",
+      "projectId": "<id:2>",
+      "supersedes": 99,
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Decision not found: ADR-99",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "x",
+      "projectId": "<id:2>",
+      "taskId": "doesnotexist1",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "decision": "x",
+      "projectId": "doesnotexist1",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "propose_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisions\":[{\"number\":1,\"title\":\"Use SQLite\",\"status\":\"accepted\",\"context\":\"Simple.\",\"decision\":\"We keep SQLite.\",\"consequences\":\"No server DB.\",\"supersedes\":null,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":\"<ts>\",\"votes\":{\"for\":0,\"against\":0,\"mine\":null}},{\"number\":2,\"title\":\"Use Rust\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Maybe later.\",\"consequences\":null,\"supersedes\":null,\"supersededBy\":null,\"taskId\":\"<id:8>\",\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":0,\"mine\":null}},{\"number\":3,\"title\":\"Use SQLite 2\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Still SQLite.\",\"consequences\":null,\"supersedes\":1,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":0,\"mine\":null}}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisions": [
+          {
+            "agentName": "agent-a",
+            "consequences": "No server DB.",
+            "context": "Simple.",
+            "createdAt": "<ts>",
+            "decidedAt": "<ts>",
+            "decision": "We keep SQLite.",
+            "number": 1,
+            "status": "accepted",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": null,
+            "title": "Use SQLite",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          },
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Maybe later.",
+            "number": 2,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": "<id:8>",
+            "title": "Use Rust",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          },
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Still SQLite.",
+            "number": 3,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": 1,
+            "taskId": null,
+            "title": "Use SQLite 2",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          }
+        ]
+      }
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "proposed"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisions\":[{\"number\":2,\"title\":\"Use Rust\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Maybe later.\",\"consequences\":null,\"supersedes\":null,\"supersededBy\":null,\"taskId\":\"<id:8>\",\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":0,\"mine\":null}},{\"number\":3,\"title\":\"Use SQLite 2\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Still SQLite.\",\"consequences\":null,\"supersedes\":1,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":0,\"mine\":null}}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisions": [
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Maybe later.",
+            "number": 2,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": "<id:8>",
+            "title": "Use Rust",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          },
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Still SQLite.",
+            "number": 3,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": 1,
+            "taskId": null,
+            "title": "Use SQLite 2",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          }
+        ]
+      }
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "accepted"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisions\":[{\"number\":1,\"title\":\"Use SQLite\",\"status\":\"accepted\",\"context\":\"Simple.\",\"decision\":\"We keep SQLite.\",\"consequences\":\"No server DB.\",\"supersedes\":null,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":\"<ts>\",\"votes\":{\"for\":0,\"against\":0,\"mine\":null}}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisions": [
+          {
+            "agentName": "agent-a",
+            "consequences": "No server DB.",
+            "context": "Simple.",
+            "createdAt": "<ts>",
+            "decidedAt": "<ts>",
+            "decision": "We keep SQLite.",
+            "number": 1,
+            "status": "accepted",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": null,
+            "title": "Use SQLite",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          }
+        ]
+      }
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "maybe"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_decisions: Invalid option: expected one of \"proposed\"|\"accepted\"|\"rejected\"|\"superseded\" at status",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 2,
+      "projectId": "<id:2>",
+      "vote": "for"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"number\":2,\"status\":\"proposed\",\"votes\":{\"for\":1,\"against\":0,\"mine\":\"for\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "number": 2,
+        "status": "proposed",
+        "votes": {
+          "against": 0,
+          "for": 1,
+          "mine": "for"
+        }
+      }
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "number": 2,
+      "projectId": "<id:2>",
+      "vote": "against"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"number\":2,\"status\":\"proposed\",\"votes\":{\"for\":1,\"against\":1,\"mine\":\"against\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "number": 2,
+        "status": "proposed",
+        "votes": {
+          "against": 1,
+          "for": 1,
+          "mine": "against"
+        }
+      }
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 2,
+      "vote": "none"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"number\":2,\"status\":\"proposed\",\"votes\":{\"for\":0,\"against\":1,\"mine\":null}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "number": 2,
+        "status": "proposed",
+        "votes": {
+          "against": 1,
+          "for": 0,
+          "mine": null
+        }
+      }
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 99,
+      "projectId": "<id:2>",
+      "vote": "for"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Decision not found: ADR-99",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 1,
+      "projectId": "<id:2>",
+      "vote": "abstain"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool vote_decision: Invalid option: expected one of \"for\"|\"against\"|\"none\" at vote",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 0,
+      "projectId": "<id:2>",
+      "vote": "for"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool vote_decision: Too small: expected number to be >=1 at number",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "number": 1,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool vote_decision: Invalid option: expected one of \"for\"|\"against\"|\"none\" at vote",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "vote_decision"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"decisions\":[{\"number\":1,\"title\":\"Use SQLite\",\"status\":\"accepted\",\"context\":\"Simple.\",\"decision\":\"We keep SQLite.\",\"consequences\":\"No server DB.\",\"supersedes\":null,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":\"<ts>\",\"votes\":{\"for\":0,\"against\":0,\"mine\":null}},{\"number\":2,\"title\":\"Use Rust\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Maybe later.\",\"consequences\":null,\"supersedes\":null,\"supersededBy\":null,\"taskId\":\"<id:8>\",\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":1,\"mine\":null}},{\"number\":3,\"title\":\"Use SQLite 2\",\"status\":\"proposed\",\"context\":null,\"decision\":\"Still SQLite.\",\"consequences\":null,\"supersedes\":1,\"supersededBy\":null,\"taskId\":null,\"agentName\":\"agent-a\",\"userName\":null,\"createdAt\":\"<ts>\",\"decidedAt\":null,\"votes\":{\"for\":0,\"against\":0,\"mine\":null}}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "decisions": [
+          {
+            "agentName": "agent-a",
+            "consequences": "No server DB.",
+            "context": "Simple.",
+            "createdAt": "<ts>",
+            "decidedAt": "<ts>",
+            "decision": "We keep SQLite.",
+            "number": 1,
+            "status": "accepted",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": null,
+            "title": "Use SQLite",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          },
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Maybe later.",
+            "number": 2,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": null,
+            "taskId": "<id:8>",
+            "title": "Use Rust",
+            "userName": null,
+            "votes": {
+              "against": 1,
+              "for": 0,
+              "mine": null
+            }
+          },
+          {
+            "agentName": "agent-a",
+            "consequences": null,
+            "context": null,
+            "createdAt": "<ts>",
+            "decidedAt": null,
+            "decision": "Still SQLite.",
+            "number": 3,
+            "status": "proposed",
+            "supersededBy": null,
+            "supersedes": 1,
+            "taskId": null,
+            "title": "Use SQLite 2",
+            "userName": null,
+            "votes": {
+              "against": 0,
+              "for": 0,
+              "mine": null
+            }
+          }
+        ]
+      }
+    },
+    "tool": "list_decisions"
+  },
+  {
+    "db": {
+      "decisions": [
+        {
+          "agent_id": "<id:1>",
+          "agent_name": "agent-a",
+          "consequences": "No server DB.",
+          "context": "Simple.",
+          "created_at": "<ts>",
+          "decided_at": "<ts>",
+          "decision": "We keep SQLite.",
+          "id": "<id:9>",
+          "number": 1,
+          "project_id": "<id:2>",
+          "status": "accepted",
+          "supersedes_id": null,
+          "task_id": null,
+          "title": "Use SQLite",
+          "updated_at": "<ts>",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "agent_id": "<id:1>",
+          "agent_name": "agent-a",
+          "consequences": null,
+          "context": null,
+          "created_at": "<ts>",
+          "decided_at": null,
+          "decision": "Maybe later.",
+          "id": "<id:10>",
+          "number": 2,
+          "project_id": "<id:2>",
+          "status": "proposed",
+          "supersedes_id": null,
+          "task_id": "<id:8>",
+          "title": "Use Rust",
+          "updated_at": "<ts>",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "agent_id": "<id:1>",
+          "agent_name": "agent-a",
+          "consequences": null,
+          "context": null,
+          "created_at": "<ts>",
+          "decided_at": null,
+          "decision": "Still SQLite.",
+          "id": "<id:11>",
+          "number": 3,
+          "project_id": "<id:2>",
+          "status": "proposed",
+          "supersedes_id": "<id:9>",
+          "task_id": null,
+          "title": "Use SQLite 2",
+          "updated_at": "<ts>",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    }
+  }
+]

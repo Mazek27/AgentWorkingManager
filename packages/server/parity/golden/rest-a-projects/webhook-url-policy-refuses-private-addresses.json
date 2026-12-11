@@ -1,0 +1,143 @@
+[
+  {
+    "body": {
+      "name": "Webhook Policy Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "WPP",
+      "name": "Webhook Policy Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "events": [
+        "task.created"
+      ],
+      "name": "Private",
+      "url": "http://127.0.0.1:9/hook"
+    },
+    "req": "POST /api/projects/<id:4>/webhooks",
+    "res": {
+      "error": "blocked address 127.0.0.1 (private; set AWM_WEBHOOK_ALLOW_PRIVATE=1 to allow)"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "events": [
+        "task.created"
+      ],
+      "name": "Private",
+      "url": "http://localhost/hook"
+    },
+    "req": "POST /api/projects/<id:4>/webhooks",
+    "res": {
+      "error": "blocked address 127.0.0.1 (private; set AWM_WEBHOOK_ALLOW_PRIVATE=1 to allow)"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "events": [
+        "task.created"
+      ],
+      "name": "Private",
+      "url": "http://10.1.2.3/hook"
+    },
+    "req": "POST /api/projects/<id:4>/webhooks",
+    "res": {
+      "error": "blocked address 10.1.2.3 (private; set AWM_WEBHOOK_ALLOW_PRIVATE=1 to allow)"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "events": [
+        "task.created"
+      ],
+      "name": "Private",
+      "url": "http://[::1]/hook"
+    },
+    "req": "POST /api/projects/<id:4>/webhooks",
+    "res": {
+      "error": "blocked address ::1 (private; set AWM_WEBHOOK_ALLOW_PRIVATE=1 to allow)"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/webhooks",
+    "res": [],
+    "status": 200
+  }
+]

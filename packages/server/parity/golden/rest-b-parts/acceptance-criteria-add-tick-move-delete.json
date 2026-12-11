@@ -1,0 +1,933 @@
+[
+  {
+    "body": {
+      "name": "rb-criteria"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RC",
+      "name": "rb-criteria",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "criteria": [
+        "first"
+      ],
+      "projectId": "<id:4>",
+      "title": "Criteria"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "criteriaCount": 1,
+            "key": "RC-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Criteria"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:8>",
+          "position": 1,
+          "taskId": "<id:6>",
+          "text": "first",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 1
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RC-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Criteria",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "texts": [
+        "second",
+        "third"
+      ]
+    },
+    "req": "POST /api/tasks/<id:6>/criteria",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "done": false,
+        "id": "<id:9>",
+        "position": 2,
+        "taskId": "<id:6>",
+        "text": "second",
+        "updatedAt": "<ts>"
+      },
+      {
+        "createdAt": "<ts>",
+        "done": false,
+        "id": "<id:10>",
+        "position": 3,
+        "taskId": "<id:6>",
+        "text": "third",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 201
+  },
+  {
+    "req": "GET /api/tasks/<id:6>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "criterionId": "<id:10>",
+            "text": "third"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.added",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "criterionId": "<id:9>",
+            "text": "second"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.added",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "criteriaCount": 1,
+            "key": "RC-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Criteria"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:8>",
+          "position": 1,
+          "taskId": "<id:6>",
+          "text": "first",
+          "updatedAt": "<ts>"
+        },
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:9>",
+          "position": 2,
+          "taskId": "<id:6>",
+          "text": "second",
+          "updatedAt": "<ts>"
+        },
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:10>",
+          "position": 3,
+          "taskId": "<id:6>",
+          "text": "third",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 3
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RC-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Criteria",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "texts": []
+    },
+    "req": "POST /api/tasks/<id:6>/criteria",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "texts"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "texts": [
+        "  "
+      ]
+    },
+    "req": "POST /api/tasks/<id:6>/criteria",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "texts",
+            0
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "texts": [
+        "x"
+      ]
+    },
+    "req": "POST /api/tasks/doesnotexist1/criteria",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "done": true
+    },
+    "req": "PATCH /api/criteria/<id:8>",
+    "res": {
+      "createdAt": "<ts>",
+      "done": true,
+      "id": "<id:8>",
+      "position": 1,
+      "taskId": "<id:6>",
+      "text": "first",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "text": "first edited"
+    },
+    "req": "PATCH /api/criteria/<id:8>",
+    "res": {
+      "createdAt": "<ts>",
+      "done": true,
+      "id": "<id:8>",
+      "position": 1,
+      "taskId": "<id:6>",
+      "text": "first edited",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "done": false,
+      "text": "again"
+    },
+    "req": "PATCH /api/criteria/<id:8>",
+    "res": {
+      "createdAt": "<ts>",
+      "done": false,
+      "id": "<id:8>",
+      "position": 1,
+      "taskId": "<id:6>",
+      "text": "again",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "PATCH /api/criteria/<id:8>",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Nothing to update: pass text and / or done",
+          "path": []
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "done": true
+    },
+    "req": "PATCH /api/criteria/doesnotexist1",
+    "res": {
+      "error": "Criterion not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "beforeId": "<id:8>"
+    },
+    "req": "POST /api/criteria/<id:10>/move",
+    "res": {
+      "createdAt": "<ts>",
+      "done": false,
+      "id": "<id:10>",
+      "position": 1,
+      "taskId": "<id:6>",
+      "text": "third",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "beforeId": null
+    },
+    "req": "POST /api/criteria/<id:8>/move",
+    "res": {
+      "createdAt": "<ts>",
+      "done": false,
+      "id": "<id:8>",
+      "position": 3,
+      "taskId": "<id:6>",
+      "text": "again",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "beforeId": "unknowncrit1"
+    },
+    "req": "POST /api/criteria/<id:9>/move",
+    "res": {
+      "createdAt": "<ts>",
+      "done": false,
+      "id": "<id:9>",
+      "position": 3,
+      "taskId": "<id:6>",
+      "text": "second",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/criteria/doesnotexist1/move",
+    "res": {
+      "error": "Criterion not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:6>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "payload": {
+            "changed": [
+              "position"
+            ],
+            "criterionId": "<id:9>",
+            "from": 2,
+            "text": "second",
+            "to": 3
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "changed": [
+              "position"
+            ],
+            "criterionId": "<id:8>",
+            "from": 2,
+            "text": "again",
+            "to": 3
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "payload": {
+            "changed": [
+              "position"
+            ],
+            "criterionId": "<id:10>",
+            "from": 3,
+            "text": "third",
+            "to": 1
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "before": {
+              "done": true,
+              "text": "first edited"
+            },
+            "changed": [
+              "text",
+              "done"
+            ],
+            "criterionId": "<id:8>",
+            "done": false,
+            "text": "again"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:17>",
+          "payload": {
+            "before": {
+              "text": "first"
+            },
+            "changed": [
+              "text"
+            ],
+            "criterionId": "<id:8>",
+            "done": true,
+            "text": "first edited"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "before": {
+              "done": false
+            },
+            "changed": [
+              "done"
+            ],
+            "criterionId": "<id:8>",
+            "done": true,
+            "text": "first"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.updated",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "criterionId": "<id:10>",
+            "text": "third"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.added",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "criterionId": "<id:9>",
+            "text": "second"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "criterion.added",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "criteriaCount": 1,
+            "key": "RC-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Criteria"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:10>",
+          "position": 1,
+          "taskId": "<id:6>",
+          "text": "third",
+          "updatedAt": "<ts>"
+        },
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:8>",
+          "position": 2,
+          "taskId": "<id:6>",
+          "text": "again",
+          "updatedAt": "<ts>"
+        },
+        {
+          "createdAt": "<ts>",
+          "done": false,
+          "id": "<id:9>",
+          "position": 3,
+          "taskId": "<id:6>",
+          "text": "second",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 3
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RC-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Criteria",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/criteria/<id:9>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/criteria/<id:9>",
+    "res": {
+      "error": "Criterion not found: <id:9>"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/criteria/doesnotexist1",
+    "res": {
+      "error": "Criterion not found: doesnotexist1"
+    },
+    "status": 404
+  }
+]

@@ -1,0 +1,808 @@
+[
+  {
+    "body": {
+      "name": "rb-comments"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RC2",
+      "name": "rb-comments",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-comment-agent",
+      "project": "rb-comments",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-comments",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Discussed"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "RC2-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Discussed"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RC2-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Discussed",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "body": "hello **world**"
+    },
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "body": "hello **world**",
+      "createdAt": "<ts>",
+      "deletedAt": null,
+      "editedAt": null,
+      "id": "<id:9>",
+      "mentions": [],
+      "parentCommentId": null,
+      "reactions": [],
+      "taskId": "<id:7>",
+      "userId": "<id:8>",
+      "userName": "admin"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "body": "agent says hi",
+      "parentCommentId": "<id:9>"
+    },
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "agentId": "<id:5>",
+      "agentName": "rb-comment-agent",
+      "body": "agent says hi",
+      "createdAt": "<ts>",
+      "deletedAt": null,
+      "editedAt": null,
+      "id": "<id:10>",
+      "mentions": [],
+      "parentCommentId": "<id:9>",
+      "reactions": [],
+      "taskId": "<id:7>",
+      "userId": null,
+      "userName": null
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "body": "reply to reply",
+      "parentCommentId": "<id:10>"
+    },
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "error": "Comment <id:10> is a reply; reply to its thread <id:9> instead"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "body": "orphan reply",
+      "parentCommentId": "unknowncmt1"
+    },
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "error": "Comment not found: unknowncmt1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "body": ""
+    },
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "body"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/tasks/<id:7>/comments",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "body"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "body": "x"
+    },
+    "req": "POST /api/tasks/doesnotexist1/comments",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/comments",
+    "res": {
+      "comments": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-comment-agent",
+          "body": "agent says hi",
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "editedAt": null,
+          "id": "<id:10>",
+          "mentions": [],
+          "parentCommentId": "<id:9>",
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "hello **world**",
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "editedAt": null,
+          "id": "<id:9>",
+          "mentions": [],
+          "parentCommentId": null,
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "total": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/comments?limit=1",
+    "res": {
+      "comments": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-comment-agent",
+          "body": "agent says hi",
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "editedAt": null,
+          "id": "<id:10>",
+          "mentions": [],
+          "parentCommentId": "<id:9>",
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": null,
+          "userName": null
+        }
+      ],
+      "total": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/comments?limit=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "limit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/tasks/doesnotexist1/comments",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "body": "edited by the human"
+    },
+    "req": "PATCH /api/comments/<id:9>",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "body": "edited by the human",
+      "createdAt": "<ts>",
+      "deletedAt": null,
+      "editedAt": "<ts>",
+      "id": "<id:9>",
+      "mentions": [],
+      "parentCommentId": null,
+      "reactions": [],
+      "taskId": "<id:7>",
+      "userId": "<id:8>",
+      "userName": "admin"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "body": "edited by agent"
+    },
+    "req": "PATCH /api/comments/<id:9>",
+    "res": {
+      "error": "Only the author can edit a comment"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "body": ""
+    },
+    "req": "PATCH /api/comments/<id:9>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "body"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "body": "x"
+    },
+    "req": "PATCH /api/comments/doesnotexist1",
+    "res": {
+      "error": "Comment not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "emoji": "👍"
+    },
+    "req": "POST /api/comments/<id:9>/reactions",
+    "res": {
+      "added": true,
+      "emoji": "👍",
+      "reactions": [
+        {
+          "by": [
+            "admin"
+          ],
+          "count": 1,
+          "emoji": "👍",
+          "mine": true
+        }
+      ],
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "emoji": "👍"
+    },
+    "req": "POST /api/comments/<id:9>/reactions",
+    "res": {
+      "added": false,
+      "emoji": "👍",
+      "reactions": [],
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "emoji": "✅"
+    },
+    "req": "POST /api/comments/<id:9>/reactions",
+    "res": {
+      "added": true,
+      "emoji": "✅",
+      "reactions": [
+        {
+          "by": [
+            "rb-comment-agent"
+          ],
+          "count": 1,
+          "emoji": "✅",
+          "mine": true
+        }
+      ],
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "emoji": "not-an-emoji"
+    },
+    "req": "POST /api/comments/<id:9>/reactions",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"👍\"|\"👎\"|\"✅\"|\"👀\"",
+          "path": [
+            "emoji"
+          ],
+          "values": [
+            "👍",
+            "👎",
+            "✅",
+            "👀"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "emoji": "👍"
+    },
+    "req": "POST /api/comments/doesnotexist1/reactions",
+    "res": {
+      "error": "Comment not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/comments",
+    "res": {
+      "comments": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-comment-agent",
+          "body": "agent says hi",
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "editedAt": null,
+          "id": "<id:10>",
+          "mentions": [],
+          "parentCommentId": "<id:9>",
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "edited by the human",
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "editedAt": "<ts>",
+          "id": "<id:9>",
+          "mentions": [],
+          "parentCommentId": null,
+          "reactions": [
+            {
+              "by": [
+                "rb-comment-agent"
+              ],
+              "count": 1,
+              "emoji": "✅",
+              "mine": false
+            }
+          ],
+          "taskId": "<id:7>",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "total": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/mentionables",
+    "res": [
+      {
+        "detail": "admin",
+        "id": "<id:8>",
+        "kind": "user",
+        "name": "admin"
+      },
+      {
+        "detail": null,
+        "id": "<id:5>",
+        "kind": "agent",
+        "name": "rb-comment-agent"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/unknownproject/mentionables",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/comments/<id:10>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/comments/<id:10>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/comments/<id:9>",
+    "res": {
+      "error": "Only the author or an admin can delete a comment"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/comments/<id:9>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {
+      "body": "after delete"
+    },
+    "req": "PATCH /api/comments/<id:9>",
+    "res": {
+      "error": "Comment is deleted"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "emoji": "👍"
+    },
+    "req": "POST /api/comments/<id:9>/reactions",
+    "res": {
+      "error": "Comment is deleted"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/comments/doesnotexist1",
+    "res": {
+      "error": "Comment not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/comments",
+    "res": {
+      "comments": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-comment-agent",
+          "body": "",
+          "createdAt": "<ts>",
+          "deletedAt": "<ts>",
+          "editedAt": null,
+          "id": "<id:10>",
+          "mentions": [],
+          "parentCommentId": "<id:9>",
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "",
+          "createdAt": "<ts>",
+          "deletedAt": "<ts>",
+          "editedAt": "<ts>",
+          "id": "<id:9>",
+          "mentions": [],
+          "parentCommentId": null,
+          "reactions": [],
+          "taskId": "<id:7>",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "total": 0
+    },
+    "status": 200
+  }
+]

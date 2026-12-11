@@ -1,0 +1,3684 @@
+[
+  {
+    "res": {
+      "id": 4,
+      "jsonrpc": "2.0",
+      "result": {
+        "tools": [
+          {
+            "description": "Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (see awm://guide). When credential is \"issued\", pass agentCredential as agentId from then on; never share it.",
+            "inputSchema": {
+              "properties": {
+                "name": {
+                  "description": "Unique per session, e.g. claude-code-3f2a9c.",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "project": {
+                  "description": "Repository folder name.",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "protocolVersion": {
+                  "description": "Protocol version of your AWM instructions.",
+                  "maximum": 1000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "repoUrl": {
+                  "description": "`git remote get-url origin`; omit without a remote.",
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "role": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "planner",
+                        "implementer",
+                        "reviewer",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Omitted keeps the stored role; null clears it."
+                },
+                "rootPath": {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "sessionLabel": {
+                  "maxLength": 200,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "project"
+              ],
+              "type": "object"
+            },
+            "name": "register_agent"
+          },
+          {
+            "description": "Lists accessible projects with task counts per status.",
+            "inputSchema": {
+              "properties": {},
+              "type": "object"
+            },
+            "name": "list_projects"
+          },
+          {
+            "description": "Lists open tasks (done hidden unless status \"done\" or includeDone), max limit per answer: total, truncated, nextCursor (pass as cursor). compact: false = lean items (description cut to 300 chars, hasNotes). \"none\" in a filter = without that value.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "appType": {
+                  "description": "Name or \"none\".",
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "compact": {
+                  "default": true,
+                  "description": "false = fuller items.",
+                  "type": "boolean"
+                },
+                "cursor": {
+                  "description": "Previous nextCursor.",
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "deleted": {
+                  "description": "Only deleted (trash).",
+                  "type": "boolean"
+                },
+                "due": {
+                  "description": "soon = open, due in 2 days.",
+                  "enum": [
+                    "overdue",
+                    "soon",
+                    "none",
+                    "any"
+                  ],
+                  "type": "string"
+                },
+                "fields": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "items": {
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "description": "{field: \"none\"|\"any\"|option(s)|bool|\"min..max\"}, ANDed.",
+                  "propertyNames": {
+                    "maxLength": 60,
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "includeArchived": {
+                  "description": "Archived too.",
+                  "type": "boolean"
+                },
+                "includeDone": {
+                  "description": "Done too.",
+                  "type": "boolean"
+                },
+                "label": {
+                  "description": "Name or \"none\".",
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "limit": {
+                  "default": 25,
+                  "description": "Default 25.",
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "milestone": {
+                  "description": "Name or \"none\".",
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                "parentId": {
+                  "description": "Children of this task (id or key), or \"none\" = top-level.",
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                "priority": {
+                  "enum": [
+                    "p0",
+                    "p1",
+                    "p2",
+                    "p3"
+                  ],
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "role": {
+                  "description": "Role of the assigned agent.",
+                  "enum": [
+                    "planner",
+                    "implementer",
+                    "reviewer",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "sprint": {
+                  "description": "Name, \"active\" or \"none\".",
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "in_review",
+                    "done",
+                    "blocked"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_tasks"
+          },
+          {
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "view": {
+                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
+                  "enum": [
+                    "brief",
+                    "full"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "get_task"
+          },
+          {
+            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns the task with subtask ids. May return related: similar earlier items.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "description": "Your agentId (assigns the task to you).",
+                  "type": "string"
+                },
+                "appType": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "blockedBy": {
+                  "description": "Task ids that must be done first.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "budgetUsd": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "criteria": {
+                  "description": "Acceptance criteria: observable conditions for done, created unticked (max 50).",
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "description": {
+                  "description": "Max 10000 chars. Markdown (GFM).",
+                  "maxLength": 10000,
+                  "type": "string"
+                },
+                "dueDate": {
+                  "format": "date",
+                  "type": "string"
+                },
+                "estimate": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "S",
+                        "M",
+                        "L",
+                        "XL"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "maximum": 43200,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "S | M | L | XL (S ~30m, M ~2h, L ~8h, XL ~24h) or minutes."
+                },
+                "fieldValues": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "fields": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "description": "Custom field values {field name: value}; null clears one; unnamed fields stay.",
+                  "propertyNames": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "labelIds": {
+                  "description": "UI use; prefer the name field.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "labels": {
+                  "description": "Label names (case-insensitive); an unknown name fails.",
+                  "items": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "milestone": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "milestoneId": {
+                  "description": "UI use; prefer the name field.",
+                  "type": "string"
+                },
+                "parentId": {
+                  "description": "Parent (epic) task id or key.",
+                  "type": "string"
+                },
+                "priority": {
+                  "description": "p0 urgent, p1 high, p2 normal (default), p3 low.",
+                  "enum": [
+                    "p0",
+                    "p1",
+                    "p2",
+                    "p3"
+                  ],
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "sprint": {
+                  "description": "Sprint name or \"active\".",
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "sprintId": {
+                  "description": "UI use; prefer the name field.",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "in_review",
+                    "done",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                "subtasks": {
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      {
+                        "properties": {
+                          "estimate": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "S",
+                                  "M",
+                                  "L",
+                                  "XL"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "maximum": 43200,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            ]
+                          },
+                          "model": {
+                            "enum": [
+                              "opus",
+                              "sonnet",
+                              "haiku"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "maxLength": 300,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "template": {
+                  "description": "Template name: appends its steps, fills gaps.",
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                "templateParams": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "title": {
+                  "description": "Max 300 chars.",
+                  "maxLength": 300,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object"
+            },
+            "name": "create_task"
+          },
+          {
+            "description": "Creates up to 200 tasks in one transaction; use it instead of repeated create_task. Items take the create_task fields plus a batch-local key; blockedBy and parentId may name keys of other items. Returns { tasks } in input order. May return related: similar earlier items.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "description": "Your agentId (assigns the tasks to you).",
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "tasks": {
+                  "items": {
+                    "properties": {
+                      "appType": {
+                        "maxLength": 40,
+                        "type": "string"
+                      },
+                      "blockedBy": {
+                        "description": "Batch keys or task ids that must be done first.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 20,
+                        "type": "array"
+                      },
+                      "budgetUsd": {
+                        "exclusiveMinimum": 0,
+                        "type": "number"
+                      },
+                      "criteria": {
+                        "description": "Acceptance criteria: observable conditions for done, created unticked (max 50).",
+                        "items": {
+                          "maxLength": 500,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      "description": {
+                        "description": "Max 10000 chars. Markdown (GFM).",
+                        "maxLength": 10000,
+                        "type": "string"
+                      },
+                      "dueDate": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "estimate": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "S",
+                              "M",
+                              "L",
+                              "XL"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "maximum": 43200,
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        ],
+                        "description": "S | M | L | XL (S ~30m, M ~2h, L ~8h, XL ~24h) or minutes."
+                      },
+                      "fieldValues": {
+                        "additionalProperties": {
+                          "anyOf": [
+                            {},
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "fields": {
+                        "additionalProperties": {
+                          "anyOf": [
+                            {},
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "description": "Custom field values {field name: value}; null clears one; unnamed fields stay.",
+                        "propertyNames": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "key": {
+                        "description": "Batch-local name, usable in blockedBy / parentId.",
+                        "maxLength": 64,
+                        "type": "string"
+                      },
+                      "labelIds": {
+                        "description": "UI use; prefer the name field.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 10,
+                        "type": "array"
+                      },
+                      "labels": {
+                        "description": "Label names (case-insensitive); an unknown name fails.",
+                        "items": {
+                          "maxLength": 40,
+                          "type": "string"
+                        },
+                        "maxItems": 10,
+                        "type": "array"
+                      },
+                      "milestone": {
+                        "maxLength": 80,
+                        "type": "string"
+                      },
+                      "milestoneId": {
+                        "description": "UI use; prefer the name field.",
+                        "type": "string"
+                      },
+                      "parentId": {
+                        "description": "Batch key, or parent (epic) task id or key.",
+                        "type": "string"
+                      },
+                      "priority": {
+                        "description": "p0 urgent, p1 high, p2 normal (default), p3 low.",
+                        "enum": [
+                          "p0",
+                          "p1",
+                          "p2",
+                          "p3"
+                        ],
+                        "type": "string"
+                      },
+                      "sprint": {
+                        "description": "Sprint name or \"active\".",
+                        "maxLength": 80,
+                        "type": "string"
+                      },
+                      "sprintId": {
+                        "description": "UI use; prefer the name field.",
+                        "type": "string"
+                      },
+                      "status": {
+                        "enum": [
+                          "todo",
+                          "in_progress",
+                          "in_review",
+                          "done",
+                          "blocked"
+                        ],
+                        "type": "string"
+                      },
+                      "subtasks": {
+                        "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "maxLength": 300,
+                              "type": "string"
+                            },
+                            {
+                              "properties": {
+                                "estimate": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "S",
+                                        "M",
+                                        "L",
+                                        "XL"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "maximum": 43200,
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  ]
+                                },
+                                "model": {
+                                  "enum": [
+                                    "opus",
+                                    "sonnet",
+                                    "haiku"
+                                  ],
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "maxLength": 300,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "title"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                      },
+                      "template": {
+                        "description": "Template name: appends its steps, fills gaps.",
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "templateParams": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "title": {
+                        "description": "Max 300 chars.",
+                        "maxLength": 300,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 200,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "tasks"
+              ],
+              "type": "object"
+            },
+            "name": "create_tasks"
+          },
+          {
+            "description": "Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. Finish: status \"done\" (\"in_review\" only if reviewRequired) with summary {changed, files, remaining} and dodConfirmed. Claim with claim_task, never assignedAgentId. archived: false restores. Returns {ok, task} plus maybe *Warning fields; with taskIds {ok, results}.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "appType": {
+                  "anyOf": [
+                    {
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "archived": {
+                  "description": "true archives a done task, false restores it.",
+                  "type": "boolean"
+                },
+                "assignedAgentId": {
+                  "description": "null (or unassign: true) removes the assignee; take tasks with claim_task.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "blockedBy": {
+                  "description": "Replaces the dependencies.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "budgetUsd": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "commits": {
+                  "description": "REPLACES the linked SHAs.",
+                  "items": {
+                    "pattern": "^[0-9a-fA-F]{7,40}$",
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 10000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Max 10000 chars. Markdown (GFM)."
+                },
+                "dodConfirmed": {
+                  "description": "Verified Definition-of-Done ids; send with done / in_review.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "dueDate": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "estimate": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "S",
+                            "M",
+                            "L",
+                            "XL"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "maximum": 43200,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "S | M | L | XL (S ~30m, M ~2h, L ~8h, XL ~24h) or minutes."
+                },
+                "fieldValues": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "fields": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "description": "Custom field values {field name: value}; null clears one; unnamed fields stay.",
+                  "propertyNames": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "files": {
+                  "description": "REPLACES the linked files.",
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                "labelIds": {
+                  "description": "REPLACES the task's labels by id ([] clears). UI use; prefer the name field.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "labels": {
+                  "description": "REPLACES the labels ([] clears). Names only; an unknown name fails.",
+                  "items": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "milestone": {
+                  "anyOf": [
+                    {
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Milestone name; null removes it."
+                },
+                "milestoneId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "UI use; prefer the name field."
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "maxLength": 20000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                },
+                "parentId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Parent (epic) task id or key; null = top-level."
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "priority": {
+                  "description": "p0 urgent, p1 high, p2 normal (default), p3 low.",
+                  "enum": [
+                    "p0",
+                    "p1",
+                    "p2",
+                    "p3"
+                  ],
+                  "type": "string"
+                },
+                "prs": {
+                  "description": "REPLACES the linked PR URLs.",
+                  "items": {
+                    "format": "uri",
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "sprint": {
+                  "anyOf": [
+                    {
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Sprint name or \"active\"; null = backlog."
+                },
+                "sprintId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "UI use; prefer the name field."
+                },
+                "status": {
+                  "description": "To finish a task use \"done\" (\"in_review\" only when register_agent reviewRequired is true).",
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "in_review",
+                    "done",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                "summary": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "changed": {
+                          "maxLength": 20000,
+                          "type": "string"
+                        },
+                        "files": {
+                          "default": [],
+                          "items": {
+                            "maxLength": 500,
+                            "type": "string"
+                          },
+                          "maxItems": 50,
+                          "type": "array"
+                        },
+                        "remaining": {
+                          "default": "",
+                          "maxLength": 20000,
+                          "type": "string"
+                        },
+                        "retro": {
+                          "properties": {
+                            "friction": {
+                              "default": [],
+                              "items": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "maxItems": 20,
+                              "type": "array"
+                            },
+                            "notes": {
+                              "maxLength": 5000,
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "changed"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to 20000 chars each (over 2000 is cut and the full text goes to a task document), files max 50; null clears. Markdown (GFM)."
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "taskIds": {
+                  "description": "Instead of taskId: up to 50 task ids or keys, same change on each, all or nothing.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "title": {
+                  "description": "Max 300 chars.",
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                "unassign": {
+                  "description": "true removes the assignee (same as assignedAgentId: null).",
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "name": "update_task"
+          },
+          {
+            "description": "Atomically takes a task (assigns you, in_progress; takes over orphaned ones). Fails if a live agent holds it, it is done/blocked/in review/not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational); \"full\" adds related.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "view": {
+                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
+                  "enum": [
+                    "brief",
+                    "full"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "claim_task"
+          },
+          {
+            "description": "Gives a task back (unassigns; in_progress -> todo) with an optional handoff note. With taskIds, several at once: {ok, results}.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "note": {
+                  "description": "Where you left off, what remains. Max 20000 chars. Markdown (GFM).",
+                  "maxLength": 20000,
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "taskIds": {
+                  "description": "Instead of taskId: up to 50 task ids or keys, same change on each, all or nothing.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "release_task"
+          },
+          {
+            "description": "Restores a deleted task, or with subtaskId a deleted subtask. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "description": "Restore this subtask instead of the task.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "restore_task"
+          },
+          {
+            "description": "Copies a task (with subtasks, labels, dependencies) as a new todo task at the end of the board; not status, assignee, notes or documents.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "milestone": {
+                  "anyOf": [
+                    {
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Milestone name; null = none; omitted = the original's."
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Default \"Copy: <title>\".",
+                  "maxLength": 300,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "clone_task"
+          },
+          {
+            "description": "Records a non-blocking relation: \"relates\" (symmetric) or \"duplicates\" (taskId duplicates the single target; close: true also sets taskId done). Not for ordering (blockedBy) or files (add_links).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "close": {
+                  "description": "With \"duplicates\": also set taskId done.",
+                  "type": "boolean"
+                },
+                "kind": {
+                  "description": "\"relates\" (symmetric) or \"duplicates\" (taskId duplicates the single target).",
+                  "enum": [
+                    "relates",
+                    "duplicates"
+                  ],
+                  "type": "string"
+                },
+                "targets": {
+                  "description": "Task ids of the same project.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "kind",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "name": "link_tasks"
+          },
+          {
+            "description": "Removes the relation (either direction) between taskId and each target.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "targets": {
+                  "description": "Task ids of the same project.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "targets"
+              ],
+              "type": "object"
+            },
+            "name": "unlink_tasks"
+          },
+          {
+            "description": "Appends subtasks to a task's plan. Returns { subtasks }, plus modelWarning.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "subtasks": {
+                  "description": "Alias of titles.",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      {
+                        "properties": {
+                          "estimate": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "S",
+                                  "M",
+                                  "L",
+                                  "XL"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "maximum": 43200,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            ]
+                          },
+                          "model": {
+                            "enum": [
+                              "opus",
+                              "sonnet",
+                              "haiku"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "maxLength": 300,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxItems": 100,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "titles": {
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning. (Also accepted as \"subtasks\".)",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      {
+                        "properties": {
+                          "estimate": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "S",
+                                  "M",
+                                  "L",
+                                  "XL"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "maximum": 43200,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            ]
+                          },
+                          "model": {
+                            "enum": [
+                              "opus",
+                              "sonnet",
+                              "haiku"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "maxLength": 300,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxItems": 100,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "add_subtasks"
+          },
+          {
+            "description": "Updates a subtask: set status \"in_progress\" before working on it and \"done\" right after. notes, files, commits REPLACE (add_note / add_links with subtaskId append). Moves a todo task to in_progress.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "commits": {
+                  "items": {
+                    "pattern": "^[0-9a-fA-F]{7,40}$",
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "effort": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "cacheReadTokens": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "inputTokens": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "model": {
+                          "maxLength": 100,
+                          "type": "string"
+                        },
+                        "outputTokens": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "seconds": {
+                          "maximum": 2592000,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "seconds"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Measured time; sent by the AWM plugin, leave it out."
+                },
+                "estimate": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "S",
+                            "M",
+                            "L",
+                            "XL"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "maximum": 43200,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "S | M | L | XL (S ~30m, M ~2h, L ~8h, XL ~24h) or minutes."
+                },
+                "files": {
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                "model": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "opus",
+                        "sonnet",
+                        "haiku"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Executing model: haiku mechanical, sonnet regular, opus risky."
+                },
+                "notes": {
+                  "anyOf": [
+                    {
+                      "maxLength": 20000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                },
+                "position": {
+                  "type": "integer"
+                },
+                "status": {
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "done",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Max 300 chars.",
+                  "maxLength": 300,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "subtaskId"
+              ],
+              "type": "object"
+            },
+            "name": "update_subtask"
+          },
+          {
+            "description": "Appends (de-duplicated) files you changed and commit SHAs to a task, or a subtask with subtaskId; prs go to the task only. May return warnings: other open tasks linking the same files (informational).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "commitMeta": {
+                  "description": "Metadata per SHA {sha, subject?, author?, committedAt?}; sent by the AWM plugin.",
+                  "items": {
+                    "properties": {
+                      "author": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "committedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "sha": {
+                        "pattern": "^[0-9a-fA-F]{7,40}$",
+                        "type": "string"
+                      },
+                      "subject": {
+                        "maxLength": 300,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sha"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "commits": {
+                  "description": "Commit SHAs (7-40 hex chars).",
+                  "items": {
+                    "pattern": "^[0-9a-fA-F]{7,40}$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "files": {
+                  "description": "Repo-relative paths you changed.",
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "prs": {
+                  "description": "PR URLs; task-level only.",
+                  "items": {
+                    "format": "uri",
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 20,
+                  "type": "array"
+                },
+                "subtaskId": {
+                  "description": "Link to this subtask instead of the task.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "add_links"
+          },
+          {
+            "description": "Mirrors a todo list onto the task's subtasks (match by title, create missing, apply status); prune: true trashes the rest.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "items": {
+                  "items": {
+                    "properties": {
+                      "model": {
+                        "enum": [
+                          "opus",
+                          "sonnet",
+                          "haiku"
+                        ],
+                        "type": "string"
+                      },
+                      "status": {
+                        "enum": [
+                          "todo",
+                          "in_progress",
+                          "done",
+                          "blocked"
+                        ],
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 300,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "prune": {
+                  "type": "boolean"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "items"
+              ],
+              "type": "object"
+            },
+            "name": "sync_subtasks"
+          },
+          {
+            "description": "Appends acceptance criteria (unticked) to a task.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "texts": {
+                  "description": "Observable conditions, max 500 chars each.",
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "taskId",
+                "texts"
+              ],
+              "type": "object"
+            },
+            "name": "add_criteria"
+          },
+          {
+            "description": "Ticks (done: true) or unticks an acceptance criterion, edits its text or moves it. Tick only what you verified.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "criterionId": {
+                  "type": "string"
+                },
+                "done": {
+                  "description": "true ticks, false unticks.",
+                  "type": "boolean"
+                },
+                "position": {
+                  "description": "1-based position in the list.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "text": {
+                  "maxLength": 500,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "criterionId"
+              ],
+              "type": "object"
+            },
+            "name": "update_criterion"
+          },
+          {
+            "description": "Removes an acceptance criterion.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "criterionId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "criterionId"
+              ],
+              "type": "object"
+            },
+            "name": "remove_criterion"
+          },
+          {
+            "description": "Adds one short note entry to a task (or a subtask with subtaskId): blockers, decisions, progress. Long Markdown goes into attach_document.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "note": {
+                  "description": "Alias of text.",
+                  "maxLength": 20000,
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Max 20000 chars. Markdown (GFM). (Also accepted as \"note\".)",
+                  "maxLength": 20000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "add_note"
+          },
+          {
+            "description": "Records a test/lint/typecheck/check run on a task; retried passes go to the flaky-test registry. plugin/scripts/awm-test.mjs calls it for you.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "command": {
+                  "maxLength": 1000,
+                  "type": "string"
+                },
+                "durationMs": "<volatile>",
+                "failures": {
+                  "default": [],
+                  "items": {
+                    "properties": {
+                      "file": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "message": {
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                "kind": {
+                  "enum": [
+                    "test",
+                    "lint",
+                    "typecheck",
+                    "check"
+                  ],
+                  "type": "string"
+                },
+                "retriedPass": {
+                  "default": [],
+                  "items": {
+                    "properties": {
+                      "file": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 200,
+                  "type": "array"
+                },
+                "status": {
+                  "enum": [
+                    "passed",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "total": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "taskId",
+                "kind",
+                "status",
+                "command"
+              ],
+              "type": "object"
+            },
+            "name": "report_check"
+          },
+          {
+            "description": "Adds a comment to a task's thread; @name notifies a user or messages an agent. For talking to people; add_note is the progress log.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "body": {
+                  "description": "Markdown (GFM).",
+                  "maxLength": 20000,
+                  "type": "string"
+                },
+                "replyTo": {
+                  "description": "Comment id to reply to.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "body"
+              ],
+              "type": "object"
+            },
+            "name": "add_comment"
+          },
+          {
+            "description": "Toggles your emoji reaction on a comment or message.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "emoji": {
+                  "enum": [
+                    "👍",
+                    "👎",
+                    "✅",
+                    "👀"
+                  ],
+                  "type": "string"
+                },
+                "targetId": {
+                  "type": "string"
+                },
+                "targetKind": {
+                  "enum": [
+                    "comment",
+                    "message"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "targetKind",
+                "targetId",
+                "emoji"
+              ],
+              "type": "object"
+            },
+            "name": "react"
+          },
+          {
+            "description": "Lists a task's comments, newest first; page back with beforeId.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "beforeId": {
+                  "description": "Only comments older than this comment id.",
+                  "type": "string"
+                },
+                "limit": {
+                  "default": 50,
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "list_comments"
+          },
+          {
+            "description": "Replaces the body of your own comment.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "body": {
+                  "description": "Markdown (GFM).",
+                  "maxLength": 20000,
+                  "type": "string"
+                },
+                "commentId": {
+                  "description": "Comment id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commentId",
+                "body"
+              ],
+              "type": "object"
+            },
+            "name": "edit_comment"
+          },
+          {
+            "description": "Deletes your own comment.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "commentId": {
+                  "description": "Comment id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "commentId"
+              ],
+              "type": "object"
+            },
+            "name": "delete_comment"
+          },
+          {
+            "description": "Attaches long Markdown (spec, plan, report) to a task or subtask as a named document (inline up to 20000 chars; larger or existing files: plugin script awm-doc.mjs). The same name stores a new version. Mention it in a short add_note.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "content": {
+                  "description": "At most 20000 chars. Markdown (GFM).",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "File name ending in .md, no path; the same name stores a new version.",
+                  "maxLength": 120,
+                  "pattern": "^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+\\.md$",
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "description": "Attach to this subtask instead of the task.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "name",
+                "content"
+              ],
+              "type": "object"
+            },
+            "name": "attach_document"
+          },
+          {
+            "description": "Lists a task's documents (metadata), or one subtask's.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "description": "Only this subtask's documents.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId"
+              ],
+              "type": "object"
+            },
+            "name": "list_documents"
+          },
+          {
+            "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "documentId": {
+                  "type": "string"
+                },
+                "maxChars": {
+                  "default": 60000,
+                  "description": "Max chars (default and max 60000).",
+                  "maximum": 60000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 0,
+                  "description": "Char offset; use the previous nextOffset.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "version": {
+                  "description": "Older version number (default: current).",
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "documentId"
+              ],
+              "type": "object"
+            },
+            "name": "get_document"
+          },
+          {
+            "description": "Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "decision = pick an option, approval = yes/no, info = a fact only the human has, blocker = the human must act.",
+                  "enum": [
+                    "decision",
+                    "approval",
+                    "info",
+                    "blocker"
+                  ],
+                  "type": "string"
+                },
+                "options": {
+                  "description": "Up to 6 short choices (max 80 chars each) to pick with one click.",
+                  "items": {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "maxItems": 6,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "question": {
+                  "description": "Max 2000 chars.",
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                "subtaskId": {
+                  "description": "The subtask it is about.",
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "toUser": {
+                  "description": "User name from register_agent users; omitted = anyone.",
+                  "maxLength": 40,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "question"
+              ],
+              "type": "object"
+            },
+            "name": "ask_human"
+          },
+          {
+            "description": "Waits up to timeoutSec (max 50 s: the MCP client aborts calls after ~60 s) for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "questionId": {
+                  "type": "string"
+                },
+                "timeoutSec": {
+                  "description": "Seconds to wait (0-50, default 45; larger values are clamped).",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "questionId"
+              ],
+              "type": "object"
+            },
+            "name": "wait_for_answer"
+          },
+          {
+            "description": "Withdraws an open question. reason (max 500 chars) = the decision or why it is moot, who decided and where (e.g. \"use X; decided by the user in the main chat\"); it is stored on the question and shown on the board.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "questionId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "maxLength": 500,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "questionId"
+              ],
+              "type": "object"
+            },
+            "name": "cancel_question"
+          },
+          {
+            "description": "Takes the project lease `name` (e.g. \"merge-deploy\"): one holder, FIFO queue. Returns {acquired, position, state}. With wait: true you queue and long-poll up to timeoutSec; call again until acquired. release_lease right after the work; it also ends when the holder goes stale or the TTL runs out.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Lease name, e.g. \"merge-deploy\".",
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "type": "string"
+                },
+                "note": {
+                  "description": "Short note shown on the board.",
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task the lease is held for (shown on the board).",
+                  "type": "string"
+                },
+                "timeoutSec": {
+                  "default": 0,
+                  "description": "With wait: seconds to long-poll (0-50, default 0; larger values are clamped: the MCP client aborts calls after ~60 s).",
+                  "maximum": 120,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "ttlSeconds": {
+                  "description": "Seconds you hold it unless renewed (default 1800).",
+                  "maximum": 7200,
+                  "minimum": 10,
+                  "type": "integer"
+                },
+                "wait": {
+                  "default": false,
+                  "description": "true = queue when held (default false: just report).",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "acquire_lease"
+          },
+          {
+            "description": "Extends a lease you hold; fails if you are not the holder or it expired.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "type": "string"
+                },
+                "ttlSeconds": {
+                  "description": "New TTL in seconds (10-7200).",
+                  "maximum": 7200,
+                  "minimum": 10,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "renew_lease"
+          },
+          {
+            "description": "Releases the lease you hold, or leaves the queue. Idempotent.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "release_lease"
+          },
+          {
+            "description": "Reserves the next free value of a project counter (\"migration\", \"protocol\", \"plugin-version\", ...) so parallel PRs never collide. floor = highest value on freshly pulled main (\"0\" or omitted: new counter). count reserves consecutive values. Same task again: same values while above the floor, else renumbered. Call again inside the merge-deploy lease at merge time. Use reservation.value.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "bump": {
+                  "description": "Semver counters: part to bump (default patch).",
+                  "enum": [
+                    "major",
+                    "minor",
+                    "patch"
+                  ],
+                  "type": "string"
+                },
+                "count": {
+                  "description": "Consecutive values to reserve (default 1, max 20).",
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "counter": {
+                  "description": "\"migration\", \"protocol\", \"plugin-version\" or your own.",
+                  "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                  "type": "string"
+                },
+                "floor": {
+                  "description": "Highest value on the freshly pulled main (e.g. \"0072\", \"38\", \"0.66.0\"); omit or \"0\" when the repo has none.",
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "note": {
+                  "description": "Short note shown on the board.",
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task the number is reserved for.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "counter",
+                "taskId",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "reserve_number"
+          },
+          {
+            "description": "Announces repo paths or globs a task will touch. Overlap with another open task only warns. Cleared when the task is done or released.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "paths": {
+                  "description": "Repo-relative paths or globs, 1-50.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "paths",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "reserve_paths"
+          },
+          {
+            "description": "Drops path reservations of a task (all when paths is omitted).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "paths": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "taskId",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "release_paths"
+          },
+          {
+            "description": "Lists the project's counters and active reservations.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "counter": {
+                  "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                  "type": "string"
+                },
+                "includeReleased": {
+                  "description": "Also the newest released ones.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "list_reservations"
+          },
+          {
+            "description": "Releases an active reservation when the work is abandoned. Idempotent.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "reservationId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reservationId",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "release_reservation"
+          },
+          {
+            "description": "Returns the full project notes and their version.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "get_project_notes"
+          },
+          {
+            "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones) for the awm:board-review agent.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "kinds": {
+                  "description": "Only these finding kinds.",
+                  "items": {
+                    "enum": [
+                      "stale_in_progress",
+                      "thin_todo",
+                      "duplicate_title",
+                      "orphaned",
+                      "old_question",
+                      "overdue_milestone"
+                    ],
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "get_board_review"
+          },
+          {
+            "description": "Saves durable project notes (conventions, not progress). \"append\" adds a paragraph (preferred); \"replace\" rewrites all (needs baseVersion). Max 10000 chars; register_agent shows the first 1500, so keep key rules on top.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "baseVersion": {
+                  "description": "Version you read; the call fails if the notes changed since.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "mode": {
+                  "description": "\"append\" (preferred) or \"replace\" (default).",
+                  "enum": [
+                    "replace",
+                    "append"
+                  ],
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "append: the paragraph to add; replace: the complete new notes (\"\" clears).",
+                  "maxLength": 10000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "name": "set_project_notes"
+          },
+          {
+            "description": "Proposes a project-wide decision (ADR) for the human to accept or reject; accepted ones reach every agent. Do not wait for the verdict.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "consequences": {
+                  "description": "Trade-offs, follow-ups. Markdown (GFM).",
+                  "maxLength": 5000,
+                  "type": "string"
+                },
+                "context": {
+                  "description": "The problem and constraints. Markdown (GFM).",
+                  "maxLength": 5000,
+                  "type": "string"
+                },
+                "decision": {
+                  "description": "What is decided. Markdown (GFM).",
+                  "maxLength": 5000,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "supersedes": {
+                  "description": "Number of the accepted ADR this replaces.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "taskId": {
+                  "description": "Task it came from.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Short title (max 200 chars).",
+                  "maxLength": 200,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "decision"
+              ],
+              "type": "object"
+            },
+            "name": "propose_decision"
+          },
+          {
+            "description": "Lists the decision log (ADRs), optionally one status. Accepted decisions are binding.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "proposed",
+                    "accepted",
+                    "rejected",
+                    "superseded"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_decisions"
+          },
+          {
+            "description": "Votes for | against a proposed ADR (\"none\" withdraws); advisory, the human decides.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "number": {
+                  "description": "ADR number.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "vote": {
+                  "enum": [
+                    "for",
+                    "against",
+                    "none"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "number",
+                "vote"
+              ],
+              "type": "object"
+            },
+            "name": "vote_decision"
+          },
+          {
+            "description": "Searches the whole board (tasks, handoffs, notes, decisions, documents, messages) for earlier work on a topic, semantic + keyword. Returns { mode, hits }.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "kinds": {
+                  "items": {
+                    "enum": [
+                      "task",
+                      "handoff",
+                      "subtask",
+                      "note",
+                      "message",
+                      "project_notes",
+                      "decision",
+                      "document",
+                      "field",
+                      "comment"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "limit": {
+                  "description": "Max hits (default 8).",
+                  "maximum": 20,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "projectId": {
+                  "description": "Only this project; omit for all you can access.",
+                  "type": "string"
+                },
+                "query": {
+                  "description": "What to look for: a topic, question or keyword.",
+                  "maxLength": 200,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "type": "object"
+            },
+            "name": "recall"
+          },
+          {
+            "description": "Lists task templates (create_task template + templateParams).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_templates"
+          },
+          {
+            "description": "Creates or replaces a task template (playbook) by name: steps, description, labels, task defaults (taskDescription, criteria, priority, estimate, appType), params [{name, description?, default?, required?}] for {{name}}, verification (final \"Verify:\" subtasks). Omitted keeps, null / [] clears. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "appType": {
+                  "anyOf": [
+                    {
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "criteria": {
+                  "items": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "estimate": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "S",
+                            "M",
+                            "L",
+                            "XL"
+                          ],
+                          "type": "string"
+                        },
+                        {
+                          "maximum": 43200,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "labels": {
+                  "items": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "name": {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                "params": {
+                  "items": {
+                    "additionalProperties": {},
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "priority": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "p0",
+                        "p1",
+                        "p2",
+                        "p3"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "subtasks": {
+                  "description": "Steps in order (1-50): a title or { title, estimate?, model? }.",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "maxLength": 300,
+                        "type": "string"
+                      },
+                      {
+                        "properties": {
+                          "estimate": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "S",
+                                      "M",
+                                      "L",
+                                      "XL"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  {
+                                    "maximum": 43200,
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "model": {
+                            "anyOf": [
+                              {
+                                "enum": [
+                                  "opus",
+                                  "sonnet",
+                                  "haiku"
+                                ],
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "title": {
+                            "maxLength": 300,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxItems": 50,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "taskDescription": {
+                  "anyOf": [
+                    {
+                      "maxLength": 10000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Default task description. Markdown (GFM)."
+                },
+                "verification": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "name",
+                "subtasks"
+              ],
+              "type": "object"
+            },
+            "name": "set_template"
+          },
+          {
+            "description": "Deletes a task template by name (tasks stay).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 50,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "delete_template"
+          },
+          {
+            "description": "Lists milestones (named task groups) with task counts and a forecast (etaDate, risk). Pass a name as milestone to list_tasks / create_task / update_task.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_milestones"
+          },
+          {
+            "description": "Creates a milestone by name, or updates the description / due date / app type of the existing one. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "appType": {
+                  "anyOf": [
+                    {
+                      "maxLength": 40,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "dueDate": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null clears, omitted keeps."
+                },
+                "name": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "set_milestone"
+          },
+          {
+            "description": "Deletes a milestone by name; its tasks stay without one.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "delete_milestone"
+          },
+          {
+            "description": "Lists sprints (planned / active / completed) with progress and velocity. Pass a name as sprint to list_tasks / create_task / update_task.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_sprints"
+          },
+          {
+            "description": "Creates a sprint by name, or updates goal / dates / capacity of the planned or active one. start: true starts it (one active per project). Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "capacityHours": {
+                  "anyOf": [
+                    {
+                      "exclusiveMinimum": 0,
+                      "maximum": 10000,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "> 0, <= 10000; null clears."
+                },
+                "endDate": {
+                  "description": "Not before startDate; omitted keeps it (new sprint: 14 days).",
+                  "format": "date",
+                  "type": "string"
+                },
+                "goal": {
+                  "anyOf": [
+                    {
+                      "maxLength": 2000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "name": {
+                  "description": "Not none / active / backlog.",
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "true starts the sprint (planned -> active).",
+                  "type": "boolean"
+                },
+                "startDate": {
+                  "description": "Omitted keeps it (new sprint: today).",
+                  "format": "date",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "set_sprint"
+          },
+          {
+            "description": "Completes a sprint (default: the active one) and decides what happens to its open tasks (openTasks). Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "description": "Omitted = the active sprint.",
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "openTasks": {
+                  "description": "What to do with open tasks.",
+                  "enum": [
+                    "backlog",
+                    "keep",
+                    "move"
+                  ],
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "toSprint": {
+                  "description": "Planned sprint to move open tasks to; required for \"move\".",
+                  "maxLength": 80,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "openTasks"
+              ],
+              "type": "object"
+            },
+            "name": "complete_sprint"
+          },
+          {
+            "description": "Lists recurring-task schedules: each creates a task \"<title> <date>\" on its cron.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_schedules"
+          },
+          {
+            "description": "Creates a recurring-task schedule by name, or updates the given fields (null clears description / template / milestone). A new one needs cron and title. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "cron": {
+                  "description": "5-field cron (e.g. \"0 9 * * 1\") or @daily / @weekly / @monthly.",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 10000,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Markdown (GFM). null clears."
+                },
+                "enabled": {
+                  "description": "false pauses the schedule (default true).",
+                  "type": "boolean"
+                },
+                "labels": {
+                  "description": "Label names (must exist); replaces the set, [] clears.",
+                  "items": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "milestone": {
+                  "anyOf": [
+                    {
+                      "maxLength": 80,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Milestone name; null clears."
+                },
+                "name": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "template": {
+                  "anyOf": [
+                    {
+                      "maxLength": 50,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Template name; null clears."
+                },
+                "timezone": {
+                  "description": "IANA zone, e.g. \"Europe/Warsaw\" (default UTC).",
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Each run appends its date.",
+                  "maxLength": 280,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "set_schedule"
+          },
+          {
+            "description": "Runs a schedule now: creates its task at once. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "run_schedule"
+          },
+          {
+            "description": "Deletes a schedule by name; tasks it created stay.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "delete_schedule"
+          },
+          {
+            "description": "Lists labels with task counts. Pass names as labels to create_task / update_task, or one to list_tasks label.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_labels"
+          },
+          {
+            "description": "Creates a label by name, or changes the colour of the existing one. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "color": {
+                  "enum": [
+                    "gray",
+                    "red",
+                    "orange",
+                    "amber",
+                    "yellow",
+                    "lime",
+                    "green",
+                    "teal",
+                    "cyan",
+                    "blue",
+                    "violet",
+                    "pink"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "set_label"
+          },
+          {
+            "description": "Deletes a label by name; its tasks no longer carry it.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "delete_label"
+          },
+          {
+            "description": "Lists app types with counts; pass a name as appType (create_task, update_task, set_milestone, list_tasks).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_app_types"
+          },
+          {
+            "description": "Creates an app type by name, or recolours it. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "color": {
+                  "enum": [
+                    "gray",
+                    "red",
+                    "orange",
+                    "amber",
+                    "yellow",
+                    "lime",
+                    "green",
+                    "teal",
+                    "cyan",
+                    "blue",
+                    "violet",
+                    "pink"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "set_app_type"
+          },
+          {
+            "description": "Deletes an app type by name.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "delete_app_type"
+          },
+          {
+            "description": "Lists the project's custom fields. Set values with the fields parameter of create_task / update_task, or set_field.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "list_fields"
+          },
+          {
+            "description": "Creates a custom field by name, or changes flags of an existing one (type fixed; options only added). A new field needs type and, for choice types, options. Only when the user asks.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "archived": {
+                  "description": "true archives (values kept), false restores.",
+                  "type": "boolean"
+                },
+                "filterable": {
+                  "description": "Offer a filter in the UI.",
+                  "type": "boolean"
+                },
+                "inList": {
+                  "description": "Show in list rows.",
+                  "type": "boolean"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "onCard": {
+                  "description": "Show on board cards.",
+                  "type": "boolean"
+                },
+                "options": {
+                  "description": "Option names to add (choice types).",
+                  "items": {
+                    "maxLength": 40,
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "required": {
+                  "description": "true: create_task must give a value.",
+                  "type": "boolean"
+                },
+                "type": {
+                  "description": "Required for a new field.",
+                  "enum": [
+                    "text",
+                    "number",
+                    "date",
+                    "choice",
+                    "multi_choice",
+                    "boolean"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "name": "define_field"
+          },
+          {
+            "description": "Sets one custom field value on a task by field name (same as update_task fields).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                "taskId": {
+                  "description": "Task id or key (AWM-12).",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "null clears."
+                }
+              },
+              "required": [
+                "taskId",
+                "name",
+                "value"
+              ],
+              "type": "object"
+            },
+            "name": "set_field"
+          },
+          {
+            "description": "Posts a short message to all agents of the project (omit toAgentId) or to one, for coordination.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "description": "Your agentId (the sender).",
+                  "type": "string"
+                },
+                "projectId": {
+                  "description": "Default: the project of agentId.",
+                  "type": "string"
+                },
+                "text": {
+                  "description": "Max 2000 chars.",
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                "toAgentId": {
+                  "description": "Omit to reach everyone.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "post_message"
+          },
+          {
+            "description": "One page of your unread project messages, oldest first (fromName null = the human). since (ISO) re-reads history unmarked. Page with cursor while nextCursor is set; they are marked read once you reach the oldest (or with markRead).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "cursor": {
+                  "description": "nextCursor of the previous page.",
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "direct = to you or from a human; default all.",
+                  "enum": [
+                    "direct",
+                    "broadcast",
+                    "all"
+                  ],
+                  "type": "string"
+                },
+                "limit": {
+                  "description": "1-100, default 20; older ones are counted in skipped.",
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "markRead": {
+                  "description": "Unread mode: \"page\" marks the inbox up to this page read and keeps nextCursor; \"all\" marks all.",
+                  "enum": [
+                    "page",
+                    "all"
+                  ],
+                  "type": "string"
+                },
+                "since": {
+                  "description": "ISO timestamp: re-read newer messages (marks nothing read).",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "read_messages"
+          },
+          {
+            "description": "What you are doing, shown on the agents map; null clears.",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "maxLength": 140,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "agentId",
+                "description"
+              ],
+              "type": "object"
+            },
+            "name": "set_agent_description"
+          },
+          {
+            "description": "Marks unread project messages read without returning them (up to upTo, else all).",
+            "inputSchema": {
+              "properties": {
+                "agentId": {
+                  "type": "string"
+                },
+                "upTo": {
+                  "description": "Message id: it and older are marked read; omit for all.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agentId"
+              ],
+              "type": "object"
+            },
+            "name": "mark_messages_read"
+          }
+        ]
+      }
+    },
+    "rpc": "tools/list"
+  }
+]

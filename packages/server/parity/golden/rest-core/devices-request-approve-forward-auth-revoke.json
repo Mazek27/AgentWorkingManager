@@ -1,0 +1,411 @@
+[
+  {
+    "body": {},
+    "req": "POST /api/devices/request",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "record": "POST /api/devices/request",
+    "value": {
+      "body": {
+        "deviceId": "<id:1>",
+        "name": "Phone",
+        "status": "pending"
+      },
+      "cookies": [
+        [
+          "awm_device_request",
+          "Max-Age=604800",
+          "Path=/",
+          "HttpOnly",
+          "SameSite=Lax"
+        ]
+      ],
+      "status": 201
+    }
+  },
+  {
+    "record": "POST /api/devices/request (second)",
+    "value": {
+      "body": {
+        "deviceId": "<id:2>",
+        "name": "Stranger",
+        "status": "pending"
+      },
+      "status": 201
+    }
+  },
+  {
+    "record": "GET /api/devices/request (no cookie)",
+    "value": {
+      "body": {
+        "status": "none"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "GET /api/devices/request (pending)",
+    "value": {
+      "body": {
+        "deviceId": "<id:1>",
+        "name": "Phone",
+        "status": "pending"
+      },
+      "status": 200
+    }
+  },
+  {
+    "req": "GET /api/devices",
+    "res": {
+      "devices": [
+        {
+          "approvedAt": null,
+          "approvedBy": null,
+          "createdAt": "<ts>",
+          "id": "<id:2>",
+          "lastIp": "<volatile>",
+          "lastSeenAt": null,
+          "name": "Stranger",
+          "rejectedAt": null,
+          "revokedAt": null,
+          "sessions": [],
+          "status": "pending",
+          "tokenIssuedAt": null,
+          "user": null,
+          "userAgent": "<volatile>"
+        },
+        {
+          "approvedAt": null,
+          "approvedBy": null,
+          "createdAt": "<ts>",
+          "id": "<id:1>",
+          "lastIp": "<volatile>",
+          "lastSeenAt": null,
+          "name": "Phone",
+          "rejectedAt": null,
+          "revokedAt": null,
+          "sessions": [],
+          "status": "pending",
+          "tokenIssuedAt": null,
+          "user": null,
+          "userAgent": "<volatile>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "record": "device list size",
+    "value": 2
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:3>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Device Member",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "req": "GET /api/devices",
+    "res": {
+      "error": "Forbidden: only an admin can manage devices"
+    },
+    "status": 403
+  },
+  {
+    "req": "POST /api/devices/<id:1>/approve",
+    "res": {
+      "error": "Forbidden: only an admin can manage devices"
+    },
+    "status": 403
+  },
+  {
+    "req": "POST /api/devices/nosuchdevice/approve",
+    "res": {
+      "error": "Device not found: nosuchdevice"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "userId": "nosuchuser0"
+    },
+    "req": "POST /api/devices/<id:1>/approve",
+    "res": {
+      "error": "User not found or deactivated: nosuchuser0"
+    },
+    "status": 400
+  },
+  {
+    "req": "POST /api/devices/<id:1>/approve",
+    "res": {
+      "approvedAt": "<ts>",
+      "approvedBy": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "createdAt": "<ts>",
+      "id": "<id:1>",
+      "lastIp": "<volatile>",
+      "lastSeenAt": null,
+      "name": "Phone",
+      "rejectedAt": null,
+      "revokedAt": null,
+      "sessions": [],
+      "status": "approved",
+      "tokenIssuedAt": null,
+      "user": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "userAgent": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "record": "GET /api/devices/request (approved)",
+    "value": {
+      "body": {
+        "connected": true,
+        "deviceId": "<id:1>",
+        "name": "Phone",
+        "status": "approved"
+      },
+      "cookies": [
+        [
+          "awm_device",
+          "Max-Age=34560000",
+          "Path=/",
+          "HttpOnly",
+          "SameSite=Lax"
+        ],
+        [
+          "awm_device_request",
+          "Max-Age=0",
+          "Path=/"
+        ]
+      ],
+      "status": 200
+    }
+  },
+  {
+    "record": "GET /api/forward-auth (device token)",
+    "value": {
+      "device": "Phone",
+      "status": 200,
+      "user": "admin"
+    }
+  },
+  {
+    "req": "GET /api/forward-auth",
+    "res": {
+      "error": "Device not authorized"
+    },
+    "status": 401
+  },
+  {
+    "record": "GET /api/forward-auth (anonymous navigation)",
+    "value": {
+      "status": 401
+    }
+  },
+  {
+    "body": {
+      "name": ""
+    },
+    "req": "PATCH /api/devices/<id:1>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Device name is required",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Phone renamed"
+    },
+    "req": "PATCH /api/devices/<id:1>",
+    "res": {
+      "approvedAt": "<ts>",
+      "approvedBy": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "createdAt": "<ts>",
+      "id": "<id:1>",
+      "lastIp": "<volatile>",
+      "lastSeenAt": "<ts>",
+      "name": "Phone renamed",
+      "rejectedAt": null,
+      "revokedAt": null,
+      "sessions": [],
+      "status": "approved",
+      "tokenIssuedAt": "<ts>",
+      "user": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "userAgent": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/devices/nosuchdevice",
+    "res": {
+      "error": "Device not found: nosuchdevice"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/devices/<id:2>/reject",
+    "res": {
+      "approvedAt": null,
+      "approvedBy": null,
+      "createdAt": "<ts>",
+      "id": "<id:2>",
+      "lastIp": "<volatile>",
+      "lastSeenAt": null,
+      "name": "Stranger",
+      "rejectedAt": "<ts>",
+      "revokedAt": null,
+      "sessions": [],
+      "status": "rejected",
+      "tokenIssuedAt": null,
+      "user": null,
+      "userAgent": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/devices/nosuchdevice/reject",
+    "res": {
+      "error": "Device not found: nosuchdevice"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/devices/<id:1>/revoke",
+    "res": {
+      "approvedAt": "<ts>",
+      "approvedBy": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "createdAt": "<ts>",
+      "id": "<id:1>",
+      "lastIp": "<volatile>",
+      "lastSeenAt": "<ts>",
+      "name": "Phone renamed",
+      "rejectedAt": null,
+      "revokedAt": "<ts>",
+      "sessions": [],
+      "status": "revoked",
+      "tokenIssuedAt": "<ts>",
+      "user": {
+        "id": "<id:4>",
+        "name": "admin"
+      },
+      "userAgent": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/devices/nosuchdevice/revoke",
+    "res": {
+      "error": "Device not found: nosuchdevice"
+    },
+    "status": 404
+  },
+  {
+    "record": "GET /api/forward-auth (revoked)",
+    "value": {
+      "status": 401
+    }
+  },
+  {
+    "req": "DELETE /api/devices/<id:1>/sessions/nosuchsession",
+    "res": {
+      "error": "Device session not found: nosuchsession"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/devices/<id:2>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/devices/nosuchdevice",
+    "res": {
+      "error": "Device not found: nosuchdevice"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/devices",
+    "res": {
+      "devices": [
+        {
+          "approvedAt": "<ts>",
+          "approvedBy": {
+            "id": "<id:4>",
+            "name": "admin"
+          },
+          "createdAt": "<ts>",
+          "id": "<id:1>",
+          "lastIp": "<volatile>",
+          "lastSeenAt": "<ts>",
+          "name": "Phone renamed",
+          "rejectedAt": null,
+          "revokedAt": "<ts>",
+          "sessions": [],
+          "status": "revoked",
+          "tokenIssuedAt": "<ts>",
+          "user": {
+            "id": "<id:4>",
+            "name": "admin"
+          },
+          "userAgent": "<volatile>"
+        }
+      ]
+    },
+    "status": 200
+  }
+]

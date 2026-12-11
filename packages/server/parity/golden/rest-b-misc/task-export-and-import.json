@@ -1,0 +1,1527 @@
+[
+  {
+    "body": {
+      "name": "rb-import-src"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RIS",
+      "name": "rb-import-src",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-import-dst"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "RID",
+      "name": "rb-import-dst",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "subtasks": [
+        "s1"
+      ],
+      "title": "Exported one"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "status": "todo",
+            "title": "s1"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:10>",
+          "taskId": "<id:11>",
+          "type": "subtask.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "payload": {
+            "key": "RIS-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Exported one"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:11>",
+          "type": "task.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:11>",
+      "isReady": true,
+      "key": "RIS-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:11>",
+          "title": "s1",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Exported one",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Exported two"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "RIS-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Exported two"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "RIS-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Exported two",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "status": "done"
+    },
+    "req": "PATCH /api/tasks/<id:15>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.status_changed",
+          "userId": "<id:12>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "RIS-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Exported two"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "RIS-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "done",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Exported two",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks",
+    "res": {
+      "counts": {
+        "subtasks": 1,
+        "tasks": 2
+      },
+      "exportedAt": "<ts>",
+      "format": "awm-export",
+      "generator": {
+        "name": "awm",
+        "protocolVersion": 52,
+        "version": "0.1.0"
+      },
+      "includeArchived": true,
+      "labels": [],
+      "milestones": [],
+      "project": {
+        "id": "<id:4>",
+        "key": "RIS",
+        "name": "rb-import-src"
+      },
+      "relations": [],
+      "scope": "all",
+      "tasks": [
+        {
+          "archived": false,
+          "assignee": null,
+          "blockedBy": [],
+          "comments": [],
+          "completedAt": null,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "description": null,
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "key": "RIS-1",
+          "labels": [],
+          "links": {
+            "commits": [],
+            "files": [],
+            "prs": []
+          },
+          "milestone": null,
+          "noteEntries": [],
+          "notes": null,
+          "parentRef": null,
+          "position": 1,
+          "priority": "p1",
+          "ref": "<id:11>",
+          "status": "todo",
+          "subtasks": [
+            {
+              "commits": [],
+              "estimate": null,
+              "files": [],
+              "model": null,
+              "notes": null,
+              "status": "todo",
+              "title": "s1"
+            }
+          ],
+          "summary": null,
+          "title": "Exported one",
+          "updatedAt": "<ts>"
+        },
+        {
+          "archived": false,
+          "assignee": null,
+          "blockedBy": [],
+          "comments": [],
+          "completedAt": "<ts>",
+          "createdAt": "<ts>",
+          "criteria": [],
+          "description": null,
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "key": "RIS-2",
+          "labels": [],
+          "links": {
+            "commits": [],
+            "files": [],
+            "prs": []
+          },
+          "milestone": null,
+          "noteEntries": [],
+          "notes": null,
+          "parentRef": null,
+          "position": 2,
+          "priority": "p2",
+          "ref": "<id:15>",
+          "status": "done",
+          "subtasks": [],
+          "summary": null,
+          "title": "Exported two",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "version": 1
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks?scope=open",
+    "res": {
+      "counts": {
+        "subtasks": 1,
+        "tasks": 1
+      },
+      "exportedAt": "<ts>",
+      "format": "awm-export",
+      "generator": {
+        "name": "awm",
+        "protocolVersion": 52,
+        "version": "0.1.0"
+      },
+      "includeArchived": true,
+      "labels": [],
+      "milestones": [],
+      "project": {
+        "id": "<id:4>",
+        "key": "RIS",
+        "name": "rb-import-src"
+      },
+      "relations": [],
+      "scope": "open",
+      "tasks": [
+        {
+          "archived": false,
+          "assignee": null,
+          "blockedBy": [],
+          "comments": [],
+          "completedAt": null,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "description": null,
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "key": "RIS-1",
+          "labels": [],
+          "links": {
+            "commits": [],
+            "files": [],
+            "prs": []
+          },
+          "milestone": null,
+          "noteEntries": [],
+          "notes": null,
+          "parentRef": null,
+          "position": 1,
+          "priority": "p1",
+          "ref": "<id:11>",
+          "status": "todo",
+          "subtasks": [
+            {
+              "commits": [],
+              "estimate": null,
+              "files": [],
+              "model": null,
+              "notes": null,
+              "status": "todo",
+              "title": "s1"
+            }
+          ],
+          "summary": null,
+          "title": "Exported one",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "version": 1
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks?scope=done&documents=true",
+    "res": {
+      "counts": {
+        "subtasks": 0,
+        "tasks": 1
+      },
+      "exportedAt": "<ts>",
+      "format": "awm-export",
+      "generator": {
+        "name": "awm",
+        "protocolVersion": 52,
+        "version": "0.1.0"
+      },
+      "includeArchived": true,
+      "labels": [],
+      "milestones": [],
+      "project": {
+        "id": "<id:4>",
+        "key": "RIS",
+        "name": "rb-import-src"
+      },
+      "relations": [],
+      "scope": "done",
+      "tasks": [
+        {
+          "archived": false,
+          "assignee": null,
+          "blockedBy": [],
+          "comments": [],
+          "completedAt": "<ts>",
+          "createdAt": "<ts>",
+          "criteria": [],
+          "description": null,
+          "documents": [],
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "key": "RIS-2",
+          "labels": [],
+          "links": {
+            "commits": [],
+            "files": [],
+            "prs": []
+          },
+          "milestone": null,
+          "noteEntries": [],
+          "notes": null,
+          "parentRef": null,
+          "position": 2,
+          "priority": "p2",
+          "ref": "<id:15>",
+          "status": "done",
+          "subtasks": [],
+          "summary": null,
+          "title": "Exported two",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "version": 1
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks?format=csv",
+    "res": "ref,title,description,status,priority,estimate,labels,milestone,blocked_by,archived,assignee,created_at,updated_at,completed_at,subtasks,notes,summary_changed,summary_remaining,files,commits,prs,external_ref,key,parent,due_date,criteria\r\n<id:11>,Exported one,,todo,p1,,,,,false,,<ts>,<ts>,,[ ] s1,,,,,,,,RIS-1,,,\r\n<id:15>,Exported two,,done,p2,,,,,false,,<ts>,<ts>,<ts>,,,,,,,,,RIS-2,,,\r\n",
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks?format=xml",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"json\"|\"csv\"",
+          "path": [
+            "format"
+          ],
+          "values": [
+            "json",
+            "csv"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/export/tasks?scope=nothing",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"all\"|\"open\"|\"done\"",
+          "path": [
+            "scope"
+          ],
+          "values": [
+            "all",
+            "open",
+            "done"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/unknownproject/export/tasks",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":52},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "dryRun": true,
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 1
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 0,
+        "subtasks": 1,
+        "tasks": 2
+      },
+      "dryRun": true,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 1,
+          "title": "Exported one"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Exported two"
+        }
+      ],
+      "source": "awm-json",
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":52},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "dryRun": false,
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 1
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 0,
+        "subtasks": 1,
+        "tasks": 2
+      },
+      "created": {
+        "labels": 0,
+        "milestones": 0,
+        "subtasks": 1,
+        "taskIds": [
+          "<id:17>",
+          "<id:18>"
+        ],
+        "tasks": 2
+      },
+      "dryRun": false,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 1,
+          "title": "Exported one"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Exported two"
+        }
+      ],
+      "source": "awm-json",
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":52},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "dryRun": false,
+      "options": {
+        "skipDuplicateTitles": true
+      },
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {},
+        "duplicateTitles": 2,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 2,
+        "subtasks": 0,
+        "tasks": 0
+      },
+      "created": {
+        "labels": 0,
+        "milestones": 0,
+        "subtasks": 0,
+        "taskIds": [],
+        "tasks": 0
+      },
+      "dryRun": false,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [],
+      "source": "awm-json",
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "title,description\nCsv one,first\nCsv two,second\n",
+      "dryRun": false,
+      "options": {
+        "columns": [
+          "title",
+          "description"
+        ],
+        "hasHeader": true
+      },
+      "source": "csv"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "columns": [
+        {
+          "field": "title",
+          "header": "title",
+          "index": 0,
+          "sample": [
+            "Csv one",
+            "Csv two"
+          ]
+        },
+        {
+          "field": "description",
+          "header": "description",
+          "index": 1,
+          "sample": [
+            "first",
+            "second"
+          ]
+        }
+      ],
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "todo": 2
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 0,
+        "subtasks": 0,
+        "tasks": 2
+      },
+      "created": {
+        "labels": 0,
+        "milestones": 0,
+        "subtasks": 0,
+        "taskIds": [
+          "<id:19>",
+          "<id:20>"
+        ],
+        "tasks": 2
+      },
+      "detected": {
+        "preset": "awm"
+      },
+      "dryRun": false,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Csv one"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Csv two"
+        }
+      ],
+      "source": "csv",
+      "statusValues": [],
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "record": "unreadable json status",
+    "value": 400
+  },
+  {
+    "body": {
+      "content": "",
+      "dryRun": true,
+      "source": "excel"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"awm-json\"|\"csv\"|\"trello\"",
+          "path": [
+            "source"
+          ],
+          "values": [
+            "awm-json",
+            "csv",
+            "trello"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "a,b",
+      "dryRun": "yes",
+      "source": "csv"
+    },
+    "req": "POST /api/projects/<id:8>/import",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received string",
+          "path": [
+            "dryRun"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "title\nx",
+      "dryRun": true,
+      "source": "csv"
+    },
+    "req": "POST /api/projects/unknownproject/import",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:8>/tasks",
+    "res": [
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": null,
+        "dodCheck": null,
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:17>",
+        "isReady": true,
+        "key": "RID-1",
+        "labels": [],
+        "milestoneId": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p1",
+        "projectId": "<id:8>",
+        "sprintId": null,
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Exported one",
+        "updatedAt": "<ts>"
+      },
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": null,
+        "dodCheck": {
+          "checkedAt": "<ts>",
+          "items": [
+            {
+              "confirmed": false,
+              "id": "<id:5>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:6>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:7>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ]
+        },
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:18>",
+        "isReady": true,
+        "key": "RID-2",
+        "labels": [],
+        "milestoneId": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:8>",
+        "sprintId": null,
+        "status": "done",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 0,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Exported two",
+        "updatedAt": "<ts>"
+      },
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": "first",
+        "dodCheck": null,
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:19>",
+        "isReady": true,
+        "key": "RID-3",
+        "labels": [],
+        "milestoneId": null,
+        "number": 3,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 3,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:8>",
+        "sprintId": null,
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 0,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Csv one",
+        "updatedAt": "<ts>"
+      },
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": "second",
+        "dodCheck": null,
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:20>",
+        "isReady": true,
+        "key": "RID-4",
+        "labels": [],
+        "milestoneId": null,
+        "number": 4,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 4,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:8>",
+        "sprintId": null,
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 0,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Csv two",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "not a url"
+    },
+    "req": "POST /api/projects/<id:8>/import/remote",
+    "res": {
+      "error": "Remote URL: Invalid URL"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "http://127.0.0.1:9"
+    },
+    "req": "POST /api/projects/<id:8>/import/remote",
+    "res": {
+      "error": "Remote AWM unreachable: http://127.0.0.1:9/api/projects (bad port)"
+    },
+    "status": 502
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x"
+    },
+    "req": "POST /api/projects/<id:8>/import/remote",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "url"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "http://127.0.0.1:9"
+    },
+    "req": "POST /api/projects/unknownproject/import/remote",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  }
+]

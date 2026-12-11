@@ -1,0 +1,1162 @@
+[
+  {
+    "body": {
+      "key": "REV",
+      "name": "Review Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "REV",
+      "name": "Review Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "subtasks": [
+        {
+          "title": "first step"
+        },
+        {
+          "title": "second step"
+        }
+      ],
+      "title": "Report task A"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "status": "todo",
+            "title": "second step"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:6>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "status": "todo",
+            "title": "first step"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:10>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "key": "REV-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtaskCount": 2,
+            "title": "Report task A"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "REV-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "2 subtask(s) have no model (opus|sonnet|haiku): first step; second step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 2,
+        "total": 2
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 2,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "first step",
+          "updatedAt": "<ts>"
+        },
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:6>",
+          "model": null,
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "second step",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Report task A",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "description": "body of B",
+      "projectId": "<id:4>",
+      "title": "Report task B"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "REV-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task B"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": "body of B",
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "REV-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Report task B",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Report task C"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "REV-3",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task C"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "REV-3",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 3,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 3,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Report task C",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "status": "done",
+      "summary": {
+        "changed": "finished B",
+        "files": [
+          "b.ts"
+        ],
+        "remaining": "nothing"
+      }
+    },
+    "req": "PATCH /api/tasks/<id:13>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "changed": "finished B",
+            "files": [
+              "b.ts"
+            ],
+            "remaining": "nothing"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.handoff",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:17>",
+          "payload": {
+            "added": {
+              "commits": [],
+              "files": [
+                "b.ts"
+              ]
+            },
+            "before": {
+              "commits": [],
+              "files": []
+            },
+            "removed": {
+              "commits": [],
+              "files": []
+            },
+            "subtaskId": null
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "links.changed",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.status_changed",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "REV-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task B"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": "body of B",
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [
+        "b.ts"
+      ],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": true,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "REV-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "done",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": {
+        "agentId": null,
+        "agentName": null,
+        "changed": "finished B",
+        "createdAt": "<ts>",
+        "files": [
+          "b.ts"
+        ],
+        "remaining": "nothing",
+        "userId": "<id:8>",
+        "userName": "admin"
+      },
+      "title": "Report task B",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review",
+    "res": {
+      "counts": {
+        "duplicate_title": 1,
+        "old_question": 0,
+        "orphaned": 0,
+        "overdue_milestone": 0,
+        "stale_in_progress": 0,
+        "thin_todo": 2
+      },
+      "findings": {
+        "items": [
+          {
+            "ageDays": 0,
+            "detail": "no description",
+            "kind": "thin_todo",
+            "taskId": "<id:7>",
+            "taskKey": "REV-1",
+            "title": "Report task A"
+          },
+          {
+            "ageDays": 0,
+            "detail": "no description, 0 steps (min 2)",
+            "kind": "thin_todo",
+            "taskId": "<id:15>",
+            "taskKey": "REV-3",
+            "title": "Report task C"
+          },
+          {
+            "detail": "Similar to \"Report task A\" (0.92)",
+            "kind": "duplicate_title",
+            "otherTaskId": "<id:7>",
+            "otherTitle": "Report task A",
+            "score": 0.92,
+            "taskId": "<id:15>",
+            "taskKey": "REV-3",
+            "title": "Report task C"
+          }
+        ],
+        "total": 3
+      },
+      "generatedAt": "<volatile>",
+      "project": {
+        "id": "<id:4>",
+        "name": "Review Project"
+      },
+      "settings": {
+        "duplicateThreshold": 0.8,
+        "minSteps": 2,
+        "questionDays": 2,
+        "staleDays": 3
+      },
+      "total": 3
+    },
+    "status": 200
+  },
+  {
+    "record": "review markdown",
+    "value": "# Review Project board review\n_<minute>; stale after 1 d, questions after 2 d, min 1 steps, duplicates at 0.8_\n\n## Thin todo (2)\n- **Report task A** (thin todo, 0 d): no description\n- **Report task C** (thin todo, 0 d): no description, 0 steps (min 1)\n\n## Duplicate titles (1)\n- **Report task C** (duplicate title): Similar to \"Report task A\" (0.92)"
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review?staleDays=-5",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "staleDays"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review?format=pdf",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"json\"|\"md\"",
+          "path": [
+            "format"
+          ],
+          "values": [
+            "json",
+            "md"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": null,
+      "cron": "0 8 * * 1-5",
+      "duplicateThreshold": 0.8,
+      "enabled": false,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": null,
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "enabled"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "cron": "0 8 * * 1",
+      "enabled": true,
+      "staleDays": 3,
+      "timezone": "UTC"
+    },
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 8 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": "<volatile>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "cron": "0 8 * * 1",
+      "enabled": true,
+      "staleDays": 3,
+      "timezone": "UTC"
+    },
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 8 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": "<volatile>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 8 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": "<volatile>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/review/run",
+    "res": {
+      "messageId": "<volatile>",
+      "report": {
+        "counts": {
+          "duplicate_title": 1,
+          "old_question": 0,
+          "orphaned": 0,
+          "overdue_milestone": 0,
+          "stale_in_progress": 0,
+          "thin_todo": 2
+        },
+        "findings": {
+          "items": [
+            {
+              "ageDays": 0,
+              "detail": "no description",
+              "kind": "thin_todo",
+              "taskId": "<id:7>",
+              "taskKey": "REV-1",
+              "title": "Report task A"
+            },
+            {
+              "ageDays": 0,
+              "detail": "no description, 0 steps (min 2)",
+              "kind": "thin_todo",
+              "taskId": "<id:15>",
+              "taskKey": "REV-3",
+              "title": "Report task C"
+            },
+            {
+              "detail": "Similar to \"Report task A\" (0.92)",
+              "kind": "duplicate_title",
+              "otherTaskId": "<id:7>",
+              "otherTitle": "Report task A",
+              "score": 0.92,
+              "taskId": "<id:15>",
+              "taskKey": "REV-3",
+              "title": "Report task C"
+            }
+          ],
+          "total": 3
+        },
+        "generatedAt": "<volatile>",
+        "project": {
+          "id": "<id:4>",
+          "name": "Review Project"
+        },
+        "settings": {
+          "duplicateThreshold": 0.8,
+          "minSteps": 2,
+          "questionDays": 2,
+          "staleDays": 3
+        },
+        "total": 3
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 8 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": {
+        "counts": {
+          "duplicate_title": 1,
+          "old_question": 0,
+          "orphaned": 0,
+          "overdue_milestone": 0,
+          "stale_in_progress": 0,
+          "thin_todo": 2
+        },
+        "findings": {
+          "items": [
+            {
+              "ageDays": 0,
+              "detail": "no description",
+              "kind": "thin_todo",
+              "taskId": "<id:7>",
+              "taskKey": "REV-1",
+              "title": "Report task A"
+            },
+            {
+              "ageDays": 0,
+              "detail": "no description, 0 steps (min 2)",
+              "kind": "thin_todo",
+              "taskId": "<id:15>",
+              "taskKey": "REV-3",
+              "title": "Report task C"
+            },
+            {
+              "detail": "Similar to \"Report task A\" (0.92)",
+              "kind": "duplicate_title",
+              "otherTaskId": "<id:7>",
+              "otherTitle": "Report task A",
+              "score": 0.92,
+              "taskId": "<id:15>",
+              "taskKey": "REV-3",
+              "title": "Report task C"
+            }
+          ],
+          "total": 3
+        },
+        "generatedAt": "<volatile>",
+        "project": {
+          "id": "<id:4>",
+          "name": "Review Project"
+        },
+        "settings": {
+          "duplicateThreshold": 0.8,
+          "minSteps": 2,
+          "questionDays": 2,
+          "staleDays": 3
+        },
+        "total": 3
+      },
+      "lastRunAt": "<volatile>",
+      "minSteps": 2,
+      "nextRunAt": "<volatile>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/review-settings",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": null,
+      "cron": "0 8 * * 1-5",
+      "duplicateThreshold": 0.8,
+      "enabled": false,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": null,
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/review",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/review-settings",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/projects/nosuchproject/review/run",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "enabled": false
+    },
+    "req": "PUT /api/projects/nosuchproject/review-settings",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/nosuchproject/review-settings",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  }
+]

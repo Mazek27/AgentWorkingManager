@@ -1,0 +1,811 @@
+[
+  {
+    "body": {
+      "name": "rb-overview"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RO",
+      "name": "rb-overview",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-overview-agent",
+      "project": "rb-overview",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-overview",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "priority": "p0",
+      "projectId": "<id:4>",
+      "subtasks": [
+        "a"
+      ],
+      "title": "Overview task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "status": "todo",
+            "title": "a"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "subtask.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "key": "RO-1",
+            "priority": "p0",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Overview task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RO-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): a. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p0",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:7>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:8>",
+          "title": "a",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Overview task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "POST /api/tasks/<id:8>/claim",
+    "res": {
+      "activity": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-overview-agent",
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.status_changed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-overview-agent",
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "previousAgentId": null,
+            "stale": false
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.claimed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "status": "todo",
+            "title": "a"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "subtask.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "key": "RO-1",
+            "priority": "p0",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Overview task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": {
+        "description": null,
+        "id": "<id:5>",
+        "lastSeenAt": "<ts>",
+        "name": "rb-overview-agent",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:4>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": null,
+        "sessionLabel": null,
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      },
+      "assignedAgentId": "<id:5>",
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RO-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p0",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:7>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:8>",
+          "title": "a",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Overview task",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:5>",
+      "question": "Overview question?",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"questionId\":\"<id:13>\",\"taskId\":\"<id:8>\",\"status\":\"open\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "questionId": "<id:13>",
+        "status": "open",
+        "taskId": "<id:8>"
+      }
+    },
+    "tool": "ask_human"
+  },
+  {
+    "req": "GET /api/overview",
+    "res": {
+      "agents": [
+        {
+          "description": null,
+          "id": "<id:5>",
+          "lastSeenAt": "<ts>",
+          "name": "rb-overview-agent",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "projectName": "rb-overview",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        }
+      ],
+      "atRiskMilestones": [],
+      "tasks": [
+        {
+          "actualMinutes": 0,
+          "appType": null,
+          "appTypeId": null,
+          "archivedAt": null,
+          "assignedAgent": {
+            "description": null,
+            "id": "<id:5>",
+            "lastSeenAt": "<ts>",
+            "name": "rb-overview-agent",
+            "parentAgentId": null,
+            "pauseReason": null,
+            "pausedAt": null,
+            "pausedBy": null,
+            "projectId": "<id:4>",
+            "registeredAt": "<ts>",
+            "removedAt": null,
+            "role": null,
+            "sessionLabel": null,
+            "staleAt": null,
+            "stopReason": null,
+            "stopRequestedAt": null
+          },
+          "assignedAgentId": "<id:5>",
+          "blockedBy": [],
+          "budgetUsd": null,
+          "childCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "createdAt": "<ts>",
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "deletedAt": null,
+          "dodCheck": null,
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "fields": {},
+          "gateCheck": null,
+          "hasHandoff": false,
+          "hasNotes": false,
+          "id": "<id:8>",
+          "isReady": true,
+          "key": "RO-1",
+          "labels": [],
+          "milestoneId": null,
+          "number": 1,
+          "openQuestions": 1,
+          "orphaned": false,
+          "parentId": null,
+          "position": 1,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:4>",
+          "projectName": "rb-overview",
+          "sprintId": null,
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "title": "Overview task",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "throughput": [
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-10-19"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-10-26"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-11-02"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-11-09"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-11-16"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-11-23"
+        },
+        {
+          "completed": 0,
+          "created": 0,
+          "partial": false,
+          "weekStart": "2026-11-30"
+        },
+        {
+          "completed": 0,
+          "created": 3,
+          "partial": true,
+          "weekStart": "2026-12-07"
+        }
+      ],
+      "throughputDaily": [
+        {
+          "completed": 0,
+          "date": "2026-12-05",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-06",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-07",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-08",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-09",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-10",
+          "partial": false
+        },
+        {
+          "completed": 0,
+          "date": "2026-12-11",
+          "partial": true
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/overview?view=summary",
+    "res": {
+      "agents": [
+        {
+          "description": null,
+          "id": "<id:5>",
+          "lastSeenAt": "<ts>",
+          "name": "rb-overview-agent",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "projectName": "rb-overview",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        }
+      ],
+      "atRiskMilestones": [],
+      "counts": {
+        "blocked": 0,
+        "in_progress": 0,
+        "in_review": 0,
+        "needs_input": 1
+      },
+      "tasks": [
+        {
+          "assignedAgent": {
+            "id": "<id:5>",
+            "lastSeenAt": "<ts>",
+            "name": "rb-overview-agent",
+            "staleAt": null
+          },
+          "assignedAgentId": "<id:5>",
+          "id": "<id:8>",
+          "key": "RO-1",
+          "openQuestions": 1,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-overview",
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "title": "Overview task",
+          "updatedAt": "<ts>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/overview?view=bogus",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid input: expected \"summary\"",
+          "path": [
+            "view"
+          ],
+          "values": [
+            "summary"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  }
+]

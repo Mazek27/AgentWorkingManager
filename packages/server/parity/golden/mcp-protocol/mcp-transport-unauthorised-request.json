@@ -1,0 +1,9 @@
+[
+  {
+    "record": "no token",
+    "value": {
+      "body": "{\"error\":\"Unauthorized\"}",
+      "status": 401
+    }
+  }
+]

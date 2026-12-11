@@ -1,0 +1,913 @@
+[
+  {
+    "body": {
+      "name": "rb-me"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RM",
+      "name": "rb-me",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "email": "a@example.com"
+    },
+    "req": "PUT /api/me/email",
+    "res": {
+      "createdAt": "<ts>",
+      "deactivatedAt": null,
+      "email": "a@example.com",
+      "id": "<id:5>",
+      "isBootstrap": true,
+      "lastSeenAt": "<ts>",
+      "name": "admin",
+      "role": "admin"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/me/notifications",
+    "res": {
+      "nextBefore": null,
+      "notifications": [
+        {
+          "activityId": "<id:6>",
+          "actorName": "rb-overview-agent",
+          "body": "Overview task: Overview question?\nasked by rb-overview-agent · rb-overview",
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "kind": "needsInput",
+          "projectId": "<id:8>",
+          "readAt": null,
+          "reason": "watching",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "title": "Needs input",
+          "url": "/projects/<id:8>/tasks/<id:9>"
+        },
+        {
+          "activityId": "<id:10>",
+          "actorName": "rb-overview-agent",
+          "body": "Overview task -> In progress\nby rb-overview-agent · rb-overview",
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "kind": "statusChanged",
+          "projectId": "<id:8>",
+          "readAt": null,
+          "reason": "watching",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "title": "Status changed",
+          "url": "/projects/<id:8>/tasks/<id:9>"
+        }
+      ],
+      "unreadCount": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/me/notifications?unread=true&limit=5",
+    "res": {
+      "nextBefore": null,
+      "notifications": [
+        {
+          "activityId": "<id:6>",
+          "actorName": "rb-overview-agent",
+          "body": "Overview task: Overview question?\nasked by rb-overview-agent · rb-overview",
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "kind": "needsInput",
+          "projectId": "<id:8>",
+          "readAt": null,
+          "reason": "watching",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "title": "Needs input",
+          "url": "/projects/<id:8>/tasks/<id:9>"
+        },
+        {
+          "activityId": "<id:10>",
+          "actorName": "rb-overview-agent",
+          "body": "Overview task -> In progress\nby rb-overview-agent · rb-overview",
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "kind": "statusChanged",
+          "projectId": "<id:8>",
+          "readAt": null,
+          "reason": "watching",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "title": "Status changed",
+          "url": "/projects/<id:8>/tasks/<id:9>"
+        }
+      ],
+      "unreadCount": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/me/notifications/unread-count",
+    "res": {
+      "unreadCount": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "all": true
+    },
+    "req": "POST /api/me/notifications/read",
+    "res": {
+      "unreadCount": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "ids": [
+        "x"
+      ]
+    },
+    "req": "POST /api/me/notifications/read",
+    "res": {
+      "unreadCount": 0
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/me/notification-settings",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {}
+      },
+      "personalWebhookProjectIds": [],
+      "projects": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kinds": {
+        "needsInput": {
+          "channels": [
+            "inApp"
+          ],
+          "scope": "all"
+        }
+      }
+    },
+    "req": "PUT /api/me/notification-settings",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kinds": {
+        "needsInput": {
+          "channels": [
+            "carrier-pigeon"
+          ]
+        }
+      }
+    },
+    "req": "PUT /api/me/notification-settings",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"inApp\"|\"push\"|\"webhook\"|\"email\"",
+          "path": [
+            "kinds",
+            "needsInput",
+            "channels",
+            0
+          ],
+          "values": [
+            "inApp",
+            "push",
+            "webhook",
+            "email"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "PUT /api/me/notification-settings",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "record",
+          "message": "Invalid input: expected record, received undefined",
+          "path": [
+            "kinds"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/me/notification-settings",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kinds": {},
+      "muted": true
+    },
+    "req": "PUT /api/me/notification-settings/projects/<id:4>",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": [
+        {
+          "override": {
+            "kinds": {},
+            "muted": true
+          },
+          "projectId": "<id:4>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kinds": {}
+    },
+    "req": "PUT /api/me/notification-settings/projects/unknownproject",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/me/notification-settings",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": [
+        {
+          "override": {
+            "kinds": {},
+            "muted": true
+          },
+          "projectId": "<id:4>"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/me/notification-settings/projects/<id:4>",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": []
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/me/notification-settings/projects/<id:4>",
+    "res": {
+      "defaults": {
+        "kinds": {
+          "agentRegistered": {
+            "channels": []
+          },
+          "agentStale": {
+            "channels": []
+          },
+          "blocked": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "watched"
+          },
+          "done": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "due": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "inReview": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "mentioned": {
+            "channels": [
+              "inApp",
+              "push"
+            ]
+          },
+          "needsInput": {
+            "channels": [
+              "inApp",
+              "push"
+            ],
+            "scope": "all"
+          },
+          "orphaned": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          },
+          "projectDigest": {
+            "channels": []
+          },
+          "statusChanged": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "watched"
+          }
+        }
+      },
+      "global": {
+        "kinds": {
+          "needsInput": {
+            "channels": [
+              "inApp"
+            ],
+            "scope": "all"
+          }
+        }
+      },
+      "personalWebhookProjectIds": [],
+      "projects": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "email": "not an email"
+    },
+    "req": "PUT /api/me/email",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_format",
+          "format": "email",
+          "message": "Invalid email address",
+          "origin": "string",
+          "path": [
+            "email"
+          ],
+          "pattern": "/^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$/"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "email": null
+    },
+    "req": "PUT /api/me/email",
+    "res": {
+      "createdAt": "<ts>",
+      "deactivatedAt": null,
+      "email": null,
+      "id": "<id:5>",
+      "isBootstrap": true,
+      "lastSeenAt": "<ts>",
+      "name": "admin",
+      "role": "admin"
+    },
+    "status": 200
+  }
+]

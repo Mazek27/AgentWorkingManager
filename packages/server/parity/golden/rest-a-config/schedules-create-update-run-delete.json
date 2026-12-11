@@ -1,0 +1,468 @@
+[
+  {
+    "body": {
+      "name": "Schedules Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "SP2",
+      "name": "Schedules Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "chore"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "chore",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "Weekly",
+      "subtasks": [
+        "a",
+        "b"
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "appType": null,
+      "createdAt": "<ts>",
+      "criteria": [],
+      "description": null,
+      "estimate": null,
+      "id": "<id:6>",
+      "labels": [],
+      "name": "Weekly",
+      "params": [],
+      "priority": null,
+      "projectId": "<id:4>",
+      "steps": [
+        {
+          "estimate": null,
+          "model": null,
+          "title": "a"
+        },
+        {
+          "estimate": null,
+          "model": null,
+          "title": "b"
+        }
+      ],
+      "subtasks": [
+        "a",
+        "b"
+      ],
+      "taskDescription": null,
+      "updatedAt": "<ts>",
+      "verification": []
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "Ops"
+    },
+    "req": "POST /api/projects/<id:4>/milestones",
+    "res": {
+      "appTypeId": null,
+      "createdAt": "<ts>",
+      "description": null,
+      "dueDate": null,
+      "id": "<id:7>",
+      "name": "Ops",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/schedules",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "cron"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "title"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "cron": "not a cron",
+      "name": "Bad",
+      "title": "x"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Invalid cron \"not a cron\": expected 5 fields (minute hour day-of-month month day-of-week), got 3",
+          "path": [
+            "cron"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 1",
+      "name": "Bad Zone",
+      "timezone": "Mars/Base",
+      "title": "x"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Unknown time zone (use an IANA name such as UTC or Europe/Warsaw)",
+          "path": [
+            "timezone"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 1",
+      "description": "look around",
+      "labels": [
+        "chore"
+      ],
+      "milestone": "Ops",
+      "name": "Weekly review",
+      "template": "Weekly",
+      "timezone": "UTC",
+      "title": "Weekly review"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 9 * * 1",
+      "description": "look around",
+      "enabled": true,
+      "id": "<id:8>",
+      "labels": [
+        "chore"
+      ],
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastRunAt": null,
+      "lastTaskId": null,
+      "milestone": "Ops",
+      "milestoneId": "<id:7>",
+      "name": "Weekly review",
+      "nextRunAt": "<volatile>",
+      "projectId": "<id:4>",
+      "template": "Weekly",
+      "templateId": "<id:6>",
+      "timezone": "UTC",
+      "title": "Weekly review",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 2",
+      "name": "weekly REVIEW",
+      "title": "dup"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "error": "Schedule name already exists: weekly REVIEW"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 2",
+      "name": "Bad Template",
+      "template": "nosuch",
+      "title": "t"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "error": "Template not found: nosuch (available: Weekly)"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/schedules",
+    "res": [
+      {
+        "consecutiveFailures": 0,
+        "createdAt": "<ts>",
+        "cron": "0 9 * * 1",
+        "description": "look around",
+        "enabled": true,
+        "id": "<id:8>",
+        "labels": [
+          "chore"
+        ],
+        "lastError": null,
+        "lastFailedAt": null,
+        "lastRunAt": null,
+        "lastTaskId": null,
+        "milestone": "Ops",
+        "milestoneId": "<id:7>",
+        "name": "Weekly review",
+        "nextRunAt": "<volatile>",
+        "projectId": "<id:4>",
+        "template": "Weekly",
+        "templateId": "<id:6>",
+        "timezone": "UTC",
+        "title": "Weekly review",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "description": null,
+      "enabled": false,
+      "labels": [],
+      "template": null
+    },
+    "req": "PATCH /api/schedules/<id:8>",
+    "res": {
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 9 * * 1",
+      "description": null,
+      "enabled": false,
+      "id": "<id:8>",
+      "labels": [],
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastRunAt": null,
+      "lastTaskId": null,
+      "milestone": "Ops",
+      "milestoneId": "<id:7>",
+      "name": "Weekly review",
+      "nextRunAt": null,
+      "projectId": "<id:4>",
+      "template": null,
+      "templateId": null,
+      "timezone": "UTC",
+      "title": "Weekly review",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "cron": "nope"
+    },
+    "req": "PATCH /api/schedules/<id:8>",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Invalid cron \"nope\": expected 5 fields (minute hour day-of-month month day-of-week), got 1",
+          "path": [
+            "cron"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "enabled": true
+    },
+    "req": "PATCH /api/schedules/nosuchschedule",
+    "res": {
+      "error": "Schedule not found: nosuchschedule"
+    },
+    "status": 404
+  },
+  {
+    "record": "POST /api/schedules/:id/run",
+    "value": {
+      "body": {
+        "schedule": {
+          "consecutiveFailures": 0,
+          "createdAt": "<ts>",
+          "cron": "0 9 * * 1",
+          "description": null,
+          "enabled": false,
+          "id": "<id:8>",
+          "labels": [],
+          "lastError": null,
+          "lastFailedAt": null,
+          "lastRunAt": "<volatile>",
+          "lastTaskId": "<id:9>",
+          "milestone": "Ops",
+          "milestoneId": "<id:7>",
+          "name": "Weekly review",
+          "nextRunAt": null,
+          "projectId": "<id:4>",
+          "template": null,
+          "templateId": null,
+          "timezone": "UTC",
+          "title": "Weekly review",
+          "updatedAt": "<ts>"
+        },
+        "taskId": "<id:9>"
+      },
+      "status": 201
+    }
+  },
+  {
+    "req": "POST /api/schedules/nosuchschedule/run",
+    "res": {
+      "error": "Schedule not found: nosuchschedule"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/schedules/<id:8>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/schedules/<id:8>",
+    "res": {
+      "error": "Schedule not found: <id:8>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/schedules",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 1",
+      "name": "x",
+      "title": "y"
+    },
+    "req": "POST /api/projects/nosuchproject/schedules",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  }
+]
