@@ -303,7 +303,7 @@ pub enum WebhookDeliveryEvent {
 #[serde(untagged)]
 pub enum ConfigValue {
     Bool(bool),
-    Num(f64),
+    Num(#[serde(serialize_with = "crate::js_num::f64")] f64),
     Text(String),
 }
 
@@ -1427,6 +1427,7 @@ m! {
         #[serde(default = "d_steps")]
         pub min_steps: u32,
         #[serde(default = "d_dup")]
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub duplicate_threshold: f64,
     }
     /// One finding. `taskId` is null for milestone-level findings.
@@ -1447,6 +1448,7 @@ m! {
         pub other_title: Option<String>,
         /// `duplicate_title`: title similarity 0..1.
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub score: Option<f64>,
     }
     pub struct ReviewFindings { pub total: u32, pub items: Vec<ReviewFinding> }
@@ -1465,12 +1467,16 @@ m! {
         #[serde(default = "d_json")]
         pub format: ExportFormat,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub stale_days: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub question_days: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub min_steps: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub duplicate_threshold: Option<f64>,
     }
     /// `PUT /api/projects/:id/review-settings`.
@@ -1495,6 +1501,7 @@ m! {
         pub stale_days: i64,
         pub question_days: i64,
         pub min_steps: i64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub duplicate_threshold: f64,
         pub allow_proposals: bool,
         pub post_message: bool,
@@ -1635,6 +1642,7 @@ m! {
         pub generated_at: String,
         /// USD cost estimate; null = nothing priced; absent in older servers.
         #[serde(default, deserialize_with = "double_option", skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::dopt::serialize")]
         pub cost_usd: Option<Option<f64>>,
         #[schemars(with = "BTreeMap<String, u32>")]
         pub status_counts: BTreeMap<Status, u32>,
@@ -1658,8 +1666,10 @@ m! {
         pub since: Option<String>,
     }
     pub struct ChangeMetric {
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub current: f64,
         /// null = not reconstructable.
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub previous: Option<f64>,
     }
     pub struct ProjectChanges {
@@ -2205,8 +2215,10 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub date: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub score: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub cosine: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub open_questions: Option<u32>,
@@ -2414,6 +2426,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub due_date: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub position: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub created_at: Option<String>,
@@ -2456,6 +2469,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub version: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub protocol_version: Option<f64>,
         #[serde(flatten)]
         pub extra: Extra,
@@ -2769,8 +2783,10 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub options: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub min: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub max: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub description: Option<String>,

@@ -7,7 +7,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe('embedConfigFromEnv', () => {
   it('defaults', () => {
     expect(embedConfigFromEnv({})).toEqual({
-      enabled: 'auto',
+      enabled: 'off',
       url: 'http://llm:11434',
       model: 'bge-m3',
       timeoutMs: 30000,
@@ -26,7 +26,7 @@ describe('embedConfigFromEnv', () => {
     expect(embedConfigFromEnv({ AWM_EMBED: 'true' }).enabled).toBe('on');
     expect(embedConfigFromEnv({ AWM_EMBED: '0' }).enabled).toBe('off');
     expect(embedConfigFromEnv({ AWM_EMBED: 'on' }).enabled).toBe('on');
-    expect(embedConfigFromEnv({ AWM_EMBED: 'weird' }).enabled).toBe('auto');
+    expect(embedConfigFromEnv({ AWM_EMBED: 'auto' }).enabled).toBe('off');
   });
 });
 
