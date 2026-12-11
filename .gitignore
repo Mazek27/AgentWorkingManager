@@ -21,3 +21,6 @@ packages/web/playwright-report/
 # IDE / per-machine tool config
 .idea/
 /.mcp.json
+
+# Rust
+target/

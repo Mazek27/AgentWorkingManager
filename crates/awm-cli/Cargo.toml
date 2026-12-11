@@ -1,0 +1,17 @@
+[package]
+name = "awm-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "awm"
+path = "src/main.rs"
+
+[dependencies]
+awm-core.workspace = true
+
+[lints]
+workspace = true

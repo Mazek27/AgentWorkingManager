@@ -1,0 +1,17 @@
+# Rust rewrite of packages/server (ADR docs/plans/rust-rewrite-adr.md). Crates are added by directory: `crates/*`.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+awm-core = { path = "crates/awm-core" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
