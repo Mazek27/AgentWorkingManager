@@ -10,7 +10,9 @@ mod contract_deep; // ... property types, presence and limits
 mod contract_deep_tests; // the check fails for a wrong type, optionality or limit
 pub mod errors; // zod issue shape, prettifyError, REST/MCP/WS error bodies
 pub mod helpers;
-pub mod issues; // ValidationError: zod issue lists, builders for the limit checks // cron, notify, pathPatterns, repoUrl, trace, taskKey, mentions, commitMeta, modelPrices
+pub mod issues; // ValidationError: zod issue lists, builders for the limit checks
+#[cfg(test)]
+mod issues_cases; // the recorded zod issue lists of every input schema
 pub mod model_a; // index.ts lines 1-2696
 pub mod model_b; // index.ts lines 2697-4992
 pub mod model_c; // index.ts lines 4993-6761
