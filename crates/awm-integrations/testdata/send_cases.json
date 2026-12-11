@@ -1,0 +1,383 @@
+{
+ "signatures": [
+  {
+   "secret": "super-secret-value",
+   "timestamp": 1760000000,
+   "body": "{\"a\":1}",
+   "expected": "sha256=725306690c46da93ccbfa928b998edd397dc964603f1af126ab52fa1577fca1c"
+  },
+  {
+   "secret": "kkkkkkkkkkkkkkkk",
+   "timestamp": "1760000000",
+   "body": "",
+   "expected": "sha256=cbe5cf26e5054441a57e229d7a84749455b323a5be22775071a407402d133f9f"
+  },
+  {
+   "secret": "sekret-é-😀-key-16",
+   "timestamp": 0,
+   "body": "{\"text\":\"Zażółć 😀 \\u2028\"}",
+   "expected": "sha256=dc5457ea3257ef548cdb74e706075c41f1736719f227dd3eb392951007494c97"
+  },
+  {
+   "secret": "0123456789abcdef",
+   "timestamp": 1760000001,
+   "body": "line\nbreak\r\n é",
+   "expected": "sha256=3e4181259ebb6383f22048b2ec80279fba777216e3c975b3c47c3b79bb2f21d6"
+  },
+  {
+   "secret": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "timestamp": 4102444800,
+   "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "expected": "sha256=e2e4eaca6668533fd20111fe590a7315e856f86dc071eab03cc2e3fef0de9254"
+  }
+ ],
+ "requests": [
+  {
+   "name": "json signed with custom header",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":\"super-secret-value\",\"headers\":{\"Authorization\":\"Bearer x\",\"X-Other\":\"é\"}}}",
+   "nowMs": 1760000000500,
+   "userAgent": "AWM-Webhook/test",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}",
+    "headers": [
+     [
+      "Content-Type",
+      "application/json"
+     ],
+     [
+      "User-Agent",
+      "AWM-Webhook/test"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "1760000000"
+     ],
+     [
+      "X-AWM-Signature",
+      "sha256=d6e0aae22508198b51dce188149ccd948722efe87642263a57f2543c29b546a9"
+     ],
+     [
+      "Authorization",
+      "Bearer x"
+     ],
+     [
+      "X-Other",
+      "é"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "no secret",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":null}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}",
+    "headers": [
+     [
+      "Content-Type",
+      "application/json"
+     ],
+     [
+      "User-Agent",
+      "ua"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ntfy",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"ntfy\",\"secret\":null,\"headers\":null}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "awm: UI added a note to task \"Task\"\n\nhi é 😀",
+    "headers": [
+     [
+      "Content-Type",
+      "text/plain; charset=utf-8"
+     ],
+     [
+      "User-Agent",
+      "ua"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "0"
+     ],
+     [
+      "Title",
+      "AWM: awm"
+     ],
+     [
+      "Tags",
+      "memo"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ntfy with url and secret",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p\",\"name\":\"Zażółć\"},\"task\":{\"id\":\"t1\",\"title\":\"Fix login\",\"status\":\"done\"},\"subtask\":null,\"agent\":{\"id\":\"g1\",\"name\":\"claude-code\"},\"data\":{\"text\":\"żółć\"},\"url\":\"http://localhost:4000/projects/p1/tasks/t1\"}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"ntfy\",\"secret\":\"sekret-sekret-sekret\",\"headers\":null}}",
+   "nowMs": 1760000123999,
+   "userAgent": "AWM/1",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "Zażółć: claude-code added a note to task \"Fix login\"\n\nżółć",
+    "headers": [
+     [
+      "Content-Type",
+      "text/plain; charset=utf-8"
+     ],
+     [
+      "User-Agent",
+      "AWM/1"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "1760000123"
+     ],
+     [
+      "X-AWM-Signature",
+      "sha256=b052224a5b28792085e43a1041230c80ef1aa6ee5f74c90f5bce373ea75ee705"
+     ],
+     [
+      "Title",
+      "AWM: Zazo?c"
+     ],
+     [
+      "Tags",
+      "memo"
+     ],
+     [
+      "Click",
+      "http://localhost:4000/projects/p1/tasks/t1"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "slack",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"task.status_changed\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p\",\"name\":\"é <x>\"},\"task\":{\"id\":\"t1\",\"title\":\"Fix login\",\"status\":\"done\"},\"subtask\":null,\"agent\":{\"id\":\"g1\",\"name\":\"claude-code\"},\"data\":{\"from\":\"in_progress\",\"to\":\"done\"},\"url\":\"http://localhost:4000/projects/p1/tasks/t1\"}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"slack\",\"secret\":\"sekret-sekret-sekret\",\"headers\":null}}",
+   "nowMs": 1760000000000,
+   "userAgent": "AWM/1",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "{\"text\":\"é &lt;x&gt;: claude-code task \\\"Fix login\\\" in_progress → done\\n<http://localhost:4000/projects/p1/tasks/t1|Fix login>\"}",
+    "headers": [
+     [
+      "Content-Type",
+      "application/json"
+     ],
+     [
+      "User-Agent",
+      "AWM/1"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "1760000000"
+     ],
+     [
+      "X-AWM-Signature",
+      "sha256=7b9197ea23f5cece8bd03ce1209b10dd59c3fe3226ade81b62618f77d9f725a0"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "discord",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Fix login\",\"status\":\"done\"},\"subtask\":null,\"agent\":{\"id\":\"g1\",\"name\":\"claude-code\"},\"data\":{\"text\":\"😀\"},\"url\":\"http://localhost:4000/projects/p1/tasks/t1\"}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"discord\",\"secret\":null,\"headers\":null}}",
+   "nowMs": 999,
+   "userAgent": "AWM/1",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "{\"content\":\"awm: claude-code added a note to task \\\"Fix login\\\"\\n> 😀\\n<http://localhost:4000/projects/p1/tasks/t1>\",\"allowed_mentions\":{\"parse\":[]}}",
+    "headers": [
+     [
+      "Content-Type",
+      "application/json"
+     ],
+     [
+      "User-Agent",
+      "AWM/1"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "header overrides a format header",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"ntfy\",\"secret\":null,\"headers\":{\"Title\":\"Mine\",\"click\":\"x\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "awm: UI added a note to task \"Task\"\n\nhi é 😀",
+    "headers": [
+     [
+      "Content-Type",
+      "text/plain; charset=utf-8"
+     ],
+     [
+      "User-Agent",
+      "ua"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "0"
+     ],
+     [
+      "Title",
+      "Mine"
+     ],
+     [
+      "Tags",
+      "memo"
+     ],
+     [
+      "click",
+      "x"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "CR/LF in value",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"X-Evil\":\"a\\r\\nHost: x\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "error": "invalid header X-Evil: CR/LF not allowed"
+  },
+  {
+   "name": "NUL in value",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"X-Evil\":\"a\\u0000b\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "error": "invalid header X-Evil: CR/LF not allowed"
+  },
+  {
+   "name": "reserved name",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"X-AWM-Signature\":\"x\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "error": "invalid header: Header X-AWM-Signature is set by AWM"
+  },
+  {
+   "name": "reserved name host",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"Host\":\"x\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "error": "invalid header: Header Host is set by AWM"
+  },
+  {
+   "name": "bad name",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"X Y\":\"x\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "error": "invalid header: Header names: 1-64 letters, digits or dashes"
+  },
+  {
+   "name": "empty header value ok",
+   "job": "{\"delivery\":{\"id\":\"d1\",\"event\":\"note.added\",\"envelope\":{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}},\"webhook\":{\"id\":\"w1\",\"url\":\"https://example.com/hook\",\"format\":\"json\",\"secret\":null,\"headers\":{\"X-Empty\":\"\"}}}",
+   "nowMs": 0,
+   "userAgent": "ua",
+   "expected": {
+    "url": "https://example.com/hook",
+    "body": "{\"version\":1,\"event\":\"note.added\",\"activityId\":\"a1\",\"occurredAt\":\"2026-10-08T12:00:00.000Z\",\"project\":{\"id\":\"p1\",\"name\":\"awm\"},\"task\":{\"id\":\"t1\",\"title\":\"Task\",\"status\":\"todo\"},\"subtask\":null,\"agent\":null,\"data\":{\"text\":\"hi é 😀\"},\"url\":null}",
+    "headers": [
+     [
+      "Content-Type",
+      "application/json"
+     ],
+     [
+      "User-Agent",
+      "ua"
+     ],
+     [
+      "X-AWM-Event",
+      "note.added"
+     ],
+     [
+      "X-AWM-Delivery",
+      "d1"
+     ],
+     [
+      "X-AWM-Timestamp",
+      "0"
+     ],
+     [
+      "X-Empty",
+      ""
+     ]
+    ]
+   }
+  }
+ ]
+}
