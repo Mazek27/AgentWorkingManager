@@ -12,7 +12,7 @@ import { DEFAULT_LIMITS, type LimitsConfig } from './limits.js';
 let services: Services;
 let closers: Array<() => void> = [];
 
-function makeApp(limits: Partial<LimitsConfig> = {}, remoteFetch?: typeof fetch): Hono {
+function makeApp(limits: Partial<LimitsConfig> = {}, remoteFetch?: typeof fetch, local = true): Hono {
   const { sqlite, db } = openDb(':memory:');
   const bus = new EventBus();
   services = createServices(db, bus, remoteFetch ? { remoteImport: { fetch: remoteFetch, maxBytes: 4096 } } : {});
@@ -22,6 +22,7 @@ function makeApp(limits: Partial<LimitsConfig> = {}, remoteFetch?: typeof fetch)
     mcp: createMcpHandler(services),
     port: 4000,
     staticDir: '/nonexistent-awm-static-dir',
+    isLoopbackPeer: () => local,
     limits: { ...DEFAULT_LIMITS, ...limits },
   });
   const raw = app.request.bind(app) as (input: string, init?: RequestInit) => Response | Promise<Response>;
@@ -221,6 +222,13 @@ describe('POST /api/projects/:id/import/remote', () => {
     self.app = makeApp({}, remoteFetch);
     return self.app;
   }
+
+  it('403 for a non-local peer on a board with auth off', async () => {
+    const app = makeApp({}, undefined, false);
+    const { project } = seed();
+    const res = await post(app, project.id, { url: 'http://127.0.0.1:4000', dryRun: true });
+    expect(res.status).toBe(403);
+  });
 
   it('pulls a project of another AWM by name and imports it (dry run, then real)', async () => {
     const app = makeRemoteApp();

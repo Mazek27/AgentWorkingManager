@@ -8,6 +8,7 @@ import { isLoopbackAddress } from '../net.js';
 import type { InvitesService } from '../services/invites.js';
 import { currentUser, runAsUser } from '../services/request-user.js';
 import { maskUser, type UsersService } from '../services/users.js';
+import { AGENT_HEADER } from './actor.js';
 import { rememberBearerAgentCredential, splitBearerAgentCredential } from './agent-credentials.js';
 import { isSecureRequest } from './client-ip.js';
 import { isWebSocketUpgrade } from './csrf.js';
@@ -48,6 +49,22 @@ export const isLoopbackPeer: LoopbackPeerCheck = (c) => {
     return false;
   }
 };
+
+/** Requests whose peer is local (loopback / `AWM_LOCAL_PEERS`), recorded by the auth guard. */
+const localRequests = new WeakSet<Request>();
+
+/** True when this request came from a local peer (the owner on the board host); false for an unknown peer. */
+export const isLocalRequest = (c: Context): boolean => localRequests.has(c.req.raw);
+
+/**
+ * Admin-only actions that reach agent machines or LAN hosts (gate commands, remote import): an admin user, or, with no
+ * identified user (auth off / token only), only a local peer. Never an agent request.
+ */
+export function canAdminRequest(c: Context): boolean {
+  if (c.req.header(AGENT_HEADER)?.trim()) return false;
+  const user = currentUser();
+  return user === null ? isLocalRequest(c) : user.role === 'admin';
+}
 
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
@@ -150,6 +167,7 @@ export function createAuthGuard(
   const loopbackPeer = opts.isLoopbackPeer ?? isLoopbackPeer;
   return async (c, next) => {
     if (c.req.method === 'OPTIONS') return next();
+    if (loopbackPeer(c)) localRequests.add(c.req.raw);
     const p = c.req.path;
     // An invitee has no credential yet; a stale cookie of another user must not change who accepts.
     if (isPublicInviteRequest(c.req.method, p)) return runAsUser(null, () => next());
