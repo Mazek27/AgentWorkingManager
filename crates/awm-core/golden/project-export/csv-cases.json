@@ -1,0 +1,1566 @@
+{
+ "guard": [
+  {
+   "in": "",
+   "guard": "",
+   "unguard": ""
+  },
+  {
+   "in": "plain",
+   "guard": "plain",
+   "unguard": "plain"
+  },
+  {
+   "in": "a,b",
+   "guard": "a,b",
+   "unguard": "a,b"
+  },
+  {
+   "in": "a;b",
+   "guard": "a;b",
+   "unguard": "a;b"
+  },
+  {
+   "in": "a\tb",
+   "guard": "a\tb",
+   "unguard": "a\tb"
+  },
+  {
+   "in": "q\"uote",
+   "guard": "q\"uote",
+   "unguard": "q\"uote"
+  },
+  {
+   "in": "\"",
+   "guard": "\"",
+   "unguard": "\""
+  },
+  {
+   "in": "\"\"",
+   "guard": "\"\"",
+   "unguard": "\"\""
+  },
+  {
+   "in": "line\nbreak",
+   "guard": "line\nbreak",
+   "unguard": "line\nbreak"
+  },
+  {
+   "in": "cr\rbreak",
+   "guard": "cr\rbreak",
+   "unguard": "cr\rbreak"
+  },
+  {
+   "in": "crlf\r\nx",
+   "guard": "crlf\r\nx",
+   "unguard": "crlf\r\nx"
+  },
+  {
+   "in": "=1+1",
+   "guard": "'=1+1",
+   "unguard": "=1+1"
+  },
+  {
+   "in": "+1",
+   "guard": "'+1",
+   "unguard": "+1"
+  },
+  {
+   "in": "-1",
+   "guard": "'-1",
+   "unguard": "-1"
+  },
+  {
+   "in": "@x",
+   "guard": "'@x",
+   "unguard": "@x"
+  },
+  {
+   "in": "\tx",
+   "guard": "'\tx",
+   "unguard": "\tx"
+  },
+  {
+   "in": "\rx",
+   "guard": "'\rx",
+   "unguard": "\rx"
+  },
+  {
+   "in": "'=x",
+   "guard": "''=x",
+   "unguard": "=x"
+  },
+  {
+   "in": "''-1",
+   "guard": "'''-1",
+   "unguard": "'-1"
+  },
+  {
+   "in": "'plain",
+   "guard": "'plain",
+   "unguard": "'plain"
+  },
+  {
+   "in": "it's",
+   "guard": "it's",
+   "unguard": "it's"
+  },
+  {
+   "in": "a=b",
+   "guard": "a=b",
+   "unguard": "a=b"
+  },
+  {
+   "in": "Zażółć 日本語 😀",
+   "guard": "Zażółć 日本語 😀",
+   "unguard": "Zażółć 日本語 😀"
+  },
+  {
+   "in": " lead",
+   "guard": " lead",
+   "unguard": " lead"
+  },
+  {
+   "in": "trail ",
+   "guard": "trail ",
+   "unguard": "trail "
+  },
+  {
+   "in": "'",
+   "guard": "'",
+   "unguard": "'"
+  },
+  {
+   "in": "'\t",
+   "guard": "''\t",
+   "unguard": "\t"
+  }
+ ],
+ "joinList": [
+  {
+   "in": [],
+   "joined": "",
+   "split": []
+  },
+  {
+   "in": [
+    "a"
+   ],
+   "joined": "a",
+   "split": [
+    "a"
+   ]
+  },
+  {
+   "in": [
+    "a",
+    "b;c",
+    "d\\e",
+    "x\\;y",
+    ";",
+    "\\"
+   ],
+   "joined": "a; b\\;c; d\\\\e; x\\\\\\;y; \\;; \\\\",
+   "split": [
+    "a",
+    "b;c",
+    "d\\e",
+    "x\\;y",
+    ";",
+    "\\"
+   ]
+  },
+  {
+   "in": [
+    "",
+    "x"
+   ],
+   "joined": "; x",
+   "split": [
+    "x"
+   ]
+  },
+  {
+   "in": [
+    "日本",
+    "😀;x"
+   ],
+   "joined": "日本; 😀\\;x",
+   "split": [
+    "日本",
+    "😀;x"
+   ]
+  }
+ ],
+ "splitList": [
+  {
+   "in": "",
+   "out": []
+  },
+  {
+   "in": " a ;b;; c ",
+   "out": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "in": "a\\;b;c",
+   "out": [
+    "a;b",
+    "c"
+   ]
+  },
+  {
+   "in": "trail\\",
+   "out": [
+    "trail\\"
+   ]
+  },
+  {
+   "in": "\\\\;x",
+   "out": [
+    "\\",
+    "x"
+   ]
+  },
+  {
+   "in": ";;",
+   "out": []
+  }
+ ],
+ "sniff": [
+  {
+   "in": "a,b\n1,2",
+   "out": ","
+  },
+  {
+   "in": "a,b\r\n1,2\r\n",
+   "out": ","
+  },
+  {
+   "in": "a,b\r1,2\r",
+   "out": ","
+  },
+  {
+   "in": "a,b\n\"x, \"\"y\"\"\",\"l1\nl2\"\n",
+   "out": ","
+  },
+  {
+   "in": "\"a\r\nb\",c",
+   "out": ","
+  },
+  {
+   "in": "﻿a,b\n\n1,2\n\n",
+   "out": ","
+  },
+  {
+   "in": "a,b,c\n1,,3\n4\n\"\",x",
+   "out": ","
+  },
+  {
+   "in": "a,b\n,",
+   "out": ","
+  },
+  {
+   "in": "a;b;c\n1,2,3",
+   "out": ";"
+  },
+  {
+   "in": "a\tb\tc",
+   "out": "\t"
+  },
+  {
+   "in": "\"a;b\",c,d",
+   "out": ","
+  },
+  {
+   "in": "single",
+   "out": ","
+  },
+  {
+   "in": "a;b\n1;2",
+   "out": ";"
+  },
+  {
+   "in": "a\tb\n1\t2",
+   "out": "\t"
+  },
+  {
+   "in": "",
+   "out": ","
+  },
+  {
+   "in": "\n\n",
+   "out": ","
+  },
+  {
+   "in": "\"unterminated",
+   "out": ","
+  },
+  {
+   "in": "a,\"b\"c,d",
+   "out": ","
+  },
+  {
+   "in": "x,\"y\"\n\"z\",",
+   "out": ","
+  },
+  {
+   "in": "\"a\"\"b\"\"\"",
+   "out": ","
+  },
+  {
+   "in": "a,b\n\n\n1,2",
+   "out": ","
+  },
+  {
+   "in": "﻿",
+   "out": ","
+  },
+  {
+   "in": ",",
+   "out": ","
+  },
+  {
+   "in": "a,\n,b",
+   "out": ","
+  }
+ ],
+ "parse": [
+  {
+   "in": "a,b\n1,2",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n1,2",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n1,2",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n1,2",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r\n1,2\r\n",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r\n1,2\r\n",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r\n1,2\r\n",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r\n1,2\r\n",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r1,2\r",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r1,2\r",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r1,2\r",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\r1,2\r",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\"x, \"\"y\"\"\",\"l1\nl2\"\n",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "x, \"y\"",
+     "l1\nl2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\"x, \"\"y\"\"\",\"l1\nl2\"\n",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "x, \"y\"",
+     "l1\nl2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\"x, \"\"y\"\"\",\"l1\nl2\"\n",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "x, \"y\",\"l1"
+    ],
+    [
+     "l2\""
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\"x, \"\"y\"\"\",\"l1\nl2\"\n",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "x, \"y\",\"l1"
+    ],
+    [
+     "l2\""
+    ]
+   ]
+  },
+  {
+   "in": "\"a\r\nb\",c",
+   "delimiter": null,
+   "out": [
+    [
+     "a\r\nb",
+     "c"
+    ]
+   ]
+  },
+  {
+   "in": "\"a\r\nb\",c",
+   "delimiter": ",",
+   "out": [
+    [
+     "a\r\nb",
+     "c"
+    ]
+   ]
+  },
+  {
+   "in": "\"a\r\nb\",c",
+   "delimiter": ";",
+   "out": [
+    [
+     "a\r\nb,c"
+    ]
+   ]
+  },
+  {
+   "in": "\"a\r\nb\",c",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a\r\nb,c"
+    ]
+   ]
+  },
+  {
+   "in": "﻿a,b\n\n1,2\n\n",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "﻿a,b\n\n1,2\n\n",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "﻿a,b\n\n1,2\n\n",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "﻿a,b\n\n1,2\n\n",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b,c\n1,,3\n4\n\"\",x",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "1",
+     "",
+     "3"
+    ],
+    [
+     "4"
+    ],
+    [
+     "",
+     "x"
+    ]
+   ]
+  },
+  {
+   "in": "a,b,c\n1,,3\n4\n\"\",x",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "1",
+     "",
+     "3"
+    ],
+    [
+     "4"
+    ],
+    [
+     "",
+     "x"
+    ]
+   ]
+  },
+  {
+   "in": "a,b,c\n1,,3\n4\n\"\",x",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b,c"
+    ],
+    [
+     "1,,3"
+    ],
+    [
+     "4"
+    ],
+    [
+     ",x"
+    ]
+   ]
+  },
+  {
+   "in": "a,b,c\n1,,3\n4\n\"\",x",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b,c"
+    ],
+    [
+     "1,,3"
+    ],
+    [
+     "4"
+    ],
+    [
+     ",x"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n,",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n,",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n,",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     ","
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n,",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     ","
+    ]
+   ]
+  },
+  {
+   "in": "a;b;c\n1,2,3",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "1,2,3"
+    ]
+   ]
+  },
+  {
+   "in": "a;b;c\n1,2,3",
+   "delimiter": ",",
+   "out": [
+    [
+     "a;b;c"
+    ],
+    [
+     "1",
+     "2",
+     "3"
+    ]
+   ]
+  },
+  {
+   "in": "a;b;c\n1,2,3",
+   "delimiter": ";",
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ],
+    [
+     "1,2,3"
+    ]
+   ]
+  },
+  {
+   "in": "a;b;c\n1,2,3",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a;b;c"
+    ],
+    [
+     "1,2,3"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\tc",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\tc",
+   "delimiter": ",",
+   "out": [
+    [
+     "a\tb\tc"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\tc",
+   "delimiter": ";",
+   "out": [
+    [
+     "a\tb\tc"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\tc",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ]
+  },
+  {
+   "in": "\"a;b\",c,d",
+   "delimiter": null,
+   "out": [
+    [
+     "a;b",
+     "c",
+     "d"
+    ]
+   ]
+  },
+  {
+   "in": "\"a;b\",c,d",
+   "delimiter": ",",
+   "out": [
+    [
+     "a;b",
+     "c",
+     "d"
+    ]
+   ]
+  },
+  {
+   "in": "\"a;b\",c,d",
+   "delimiter": ";",
+   "out": [
+    [
+     "a;b,c,d"
+    ]
+   ]
+  },
+  {
+   "in": "\"a;b\",c,d",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a;b,c,d"
+    ]
+   ]
+  },
+  {
+   "in": "single",
+   "delimiter": null,
+   "out": [
+    [
+     "single"
+    ]
+   ]
+  },
+  {
+   "in": "single",
+   "delimiter": ",",
+   "out": [
+    [
+     "single"
+    ]
+   ]
+  },
+  {
+   "in": "single",
+   "delimiter": ";",
+   "out": [
+    [
+     "single"
+    ]
+   ]
+  },
+  {
+   "in": "single",
+   "delimiter": "\t",
+   "out": [
+    [
+     "single"
+    ]
+   ]
+  },
+  {
+   "in": "a;b\n1;2",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a;b\n1;2",
+   "delimiter": ",",
+   "out": [
+    [
+     "a;b"
+    ],
+    [
+     "1;2"
+    ]
+   ]
+  },
+  {
+   "in": "a;b\n1;2",
+   "delimiter": ";",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a;b\n1;2",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a;b"
+    ],
+    [
+     "1;2"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\n1\t2",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\n1\t2",
+   "delimiter": ",",
+   "out": [
+    [
+     "a\tb"
+    ],
+    [
+     "1\t2"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\n1\t2",
+   "delimiter": ";",
+   "out": [
+    [
+     "a\tb"
+    ],
+    [
+     "1\t2"
+    ]
+   ]
+  },
+  {
+   "in": "a\tb\n1\t2",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "",
+   "delimiter": null,
+   "out": []
+  },
+  {
+   "in": "",
+   "delimiter": ",",
+   "out": []
+  },
+  {
+   "in": "",
+   "delimiter": ";",
+   "out": []
+  },
+  {
+   "in": "",
+   "delimiter": "\t",
+   "out": []
+  },
+  {
+   "in": "\n\n",
+   "delimiter": null,
+   "out": []
+  },
+  {
+   "in": "\n\n",
+   "delimiter": ",",
+   "out": []
+  },
+  {
+   "in": "\n\n",
+   "delimiter": ";",
+   "out": []
+  },
+  {
+   "in": "\n\n",
+   "delimiter": "\t",
+   "out": []
+  },
+  {
+   "in": "\"unterminated",
+   "delimiter": null,
+   "out": [
+    [
+     "unterminated"
+    ]
+   ]
+  },
+  {
+   "in": "\"unterminated",
+   "delimiter": ",",
+   "out": [
+    [
+     "unterminated"
+    ]
+   ]
+  },
+  {
+   "in": "\"unterminated",
+   "delimiter": ";",
+   "out": [
+    [
+     "unterminated"
+    ]
+   ]
+  },
+  {
+   "in": "\"unterminated",
+   "delimiter": "\t",
+   "out": [
+    [
+     "unterminated"
+    ]
+   ]
+  },
+  {
+   "in": "a,\"b\"c,d",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "bc",
+     "d"
+    ]
+   ]
+  },
+  {
+   "in": "a,\"b\"c,d",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "bc",
+     "d"
+    ]
+   ]
+  },
+  {
+   "in": "a,\"b\"c,d",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,\"b\"c,d"
+    ]
+   ]
+  },
+  {
+   "in": "a,\"b\"c,d",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,\"b\"c,d"
+    ]
+   ]
+  },
+  {
+   "in": "x,\"y\"\n\"z\",",
+   "delimiter": null,
+   "out": [
+    [
+     "x",
+     "y"
+    ],
+    [
+     "z",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": "x,\"y\"\n\"z\",",
+   "delimiter": ",",
+   "out": [
+    [
+     "x",
+     "y"
+    ],
+    [
+     "z",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": "x,\"y\"\n\"z\",",
+   "delimiter": ";",
+   "out": [
+    [
+     "x,\"y\""
+    ],
+    [
+     "z,"
+    ]
+   ]
+  },
+  {
+   "in": "x,\"y\"\n\"z\",",
+   "delimiter": "\t",
+   "out": [
+    [
+     "x,\"y\""
+    ],
+    [
+     "z,"
+    ]
+   ]
+  },
+  {
+   "in": "\"a\"\"b\"\"\"",
+   "delimiter": null,
+   "out": [
+    [
+     "a\"b\""
+    ]
+   ]
+  },
+  {
+   "in": "\"a\"\"b\"\"\"",
+   "delimiter": ",",
+   "out": [
+    [
+     "a\"b\""
+    ]
+   ]
+  },
+  {
+   "in": "\"a\"\"b\"\"\"",
+   "delimiter": ";",
+   "out": [
+    [
+     "a\"b\""
+    ]
+   ]
+  },
+  {
+   "in": "\"a\"\"b\"\"\"",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a\"b\""
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\n\n1,2",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\n\n1,2",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     "b"
+    ],
+    [
+     "1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\n\n1,2",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "a,b\n\n\n1,2",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,b"
+    ],
+    [
+     "1,2"
+    ]
+   ]
+  },
+  {
+   "in": "﻿",
+   "delimiter": null,
+   "out": []
+  },
+  {
+   "in": "﻿",
+   "delimiter": ",",
+   "out": []
+  },
+  {
+   "in": "﻿",
+   "delimiter": ";",
+   "out": []
+  },
+  {
+   "in": "﻿",
+   "delimiter": "\t",
+   "out": []
+  },
+  {
+   "in": ",",
+   "delimiter": null,
+   "out": [
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": ",",
+   "delimiter": ",",
+   "out": [
+    [
+     "",
+     ""
+    ]
+   ]
+  },
+  {
+   "in": ",",
+   "delimiter": ";",
+   "out": [
+    [
+     ","
+    ]
+   ]
+  },
+  {
+   "in": ",",
+   "delimiter": "\t",
+   "out": [
+    [
+     ","
+    ]
+   ]
+  },
+  {
+   "in": "a,\n,b",
+   "delimiter": null,
+   "out": [
+    [
+     "a",
+     ""
+    ],
+    [
+     "",
+     "b"
+    ]
+   ]
+  },
+  {
+   "in": "a,\n,b",
+   "delimiter": ",",
+   "out": [
+    [
+     "a",
+     ""
+    ],
+    [
+     "",
+     "b"
+    ]
+   ]
+  },
+  {
+   "in": "a,\n,b",
+   "delimiter": ";",
+   "out": [
+    [
+     "a,"
+    ],
+    [
+     ",b"
+    ]
+   ]
+  },
+  {
+   "in": "a,\n,b",
+   "delimiter": "\t",
+   "out": [
+    [
+     "a,"
+    ],
+    [
+     ",b"
+    ]
+   ]
+  }
+ ],
+ "stringify": [
+  {
+   "delimiter": ",",
+   "rows": [
+    [
+     "",
+     "plain",
+     "a,b",
+     "a;b",
+     "a\tb",
+     "q\"uote",
+     "\"",
+     "\"\"",
+     "line\nbreak"
+    ],
+    [
+     "cr\rbreak",
+     "crlf\r\nx",
+     "=1+1",
+     "+1",
+     "-1",
+     "@x",
+     "\tx",
+     "\rx",
+     "'=x"
+    ],
+    [
+     "''-1",
+     "'plain",
+     "it's",
+     "a=b",
+     "Zażółć 日本語 😀",
+     " lead",
+     "trail ",
+     "'",
+     "'\t"
+    ]
+   ],
+   "out": ",plain,\"a,b\",a;b,a\tb,\"q\"\"uote\",\"\"\"\",\"\"\"\"\"\",\"line\nbreak\"\r\n\"cr\rbreak\",\"crlf\r\nx\",=1+1,+1,-1,@x,\tx,\"\rx\",'=x\r\n''-1,'plain,it's,a=b,Zażółć 日本語 😀, lead,trail ,','\t\r\n"
+  },
+  {
+   "delimiter": ",",
+   "rows": [],
+   "out": ""
+  },
+  {
+   "delimiter": ",",
+   "rows": [
+    []
+   ],
+   "out": "\r\n"
+  },
+  {
+   "delimiter": ";",
+   "rows": [
+    [
+     "",
+     "plain",
+     "a,b",
+     "a;b",
+     "a\tb",
+     "q\"uote",
+     "\"",
+     "\"\"",
+     "line\nbreak"
+    ],
+    [
+     "cr\rbreak",
+     "crlf\r\nx",
+     "=1+1",
+     "+1",
+     "-1",
+     "@x",
+     "\tx",
+     "\rx",
+     "'=x"
+    ],
+    [
+     "''-1",
+     "'plain",
+     "it's",
+     "a=b",
+     "Zażółć 日本語 😀",
+     " lead",
+     "trail ",
+     "'",
+     "'\t"
+    ]
+   ],
+   "out": ";plain;a,b;\"a;b\";a\tb;\"q\"\"uote\";\"\"\"\";\"\"\"\"\"\";\"line\nbreak\"\r\n\"cr\rbreak\";\"crlf\r\nx\";=1+1;+1;-1;@x;\tx;\"\rx\";'=x\r\n''-1;'plain;it's;a=b;Zażółć 日本語 😀; lead;trail ;';'\t\r\n"
+  },
+  {
+   "delimiter": ";",
+   "rows": [],
+   "out": ""
+  },
+  {
+   "delimiter": ";",
+   "rows": [
+    []
+   ],
+   "out": "\r\n"
+  },
+  {
+   "delimiter": "\t",
+   "rows": [
+    [
+     "",
+     "plain",
+     "a,b",
+     "a;b",
+     "a\tb",
+     "q\"uote",
+     "\"",
+     "\"\"",
+     "line\nbreak"
+    ],
+    [
+     "cr\rbreak",
+     "crlf\r\nx",
+     "=1+1",
+     "+1",
+     "-1",
+     "@x",
+     "\tx",
+     "\rx",
+     "'=x"
+    ],
+    [
+     "''-1",
+     "'plain",
+     "it's",
+     "a=b",
+     "Zażółć 日本語 😀",
+     " lead",
+     "trail ",
+     "'",
+     "'\t"
+    ]
+   ],
+   "out": "\tplain\ta,b\ta;b\t\"a\tb\"\t\"q\"\"uote\"\t\"\"\"\"\t\"\"\"\"\"\"\t\"line\nbreak\"\r\n\"cr\rbreak\"\t\"crlf\r\nx\"\t=1+1\t+1\t-1\t@x\t\"\tx\"\t\"\rx\"\t'=x\r\n''-1\t'plain\tit's\ta=b\tZażółć 日本語 😀\t lead\ttrail \t'\t\"'\t\"\r\n"
+  },
+  {
+   "delimiter": "\t",
+   "rows": [],
+   "out": ""
+  },
+  {
+   "delimiter": "\t",
+   "rows": [
+    []
+   ],
+   "out": "\r\n"
+  }
+ ]
+}
