@@ -73,7 +73,10 @@ fn section<T>(
         lines.push(format!("- {}", line(item)));
     }
     if total as usize > items.len() {
-        lines.push(format!("- … and {} more {noun}", total as usize - items.len()));
+        lines.push(format!(
+            "- … and {} more {noun}",
+            total as usize - items.len()
+        ));
     }
 }
 
@@ -324,7 +327,7 @@ pub fn render_digest_markdown(d: &ProjectDigest) -> String {
         d.orphaned.total,
         d.overdue.total,
         d.agents.total,
-        review.map_or(0, |r| r.total.into()),
+        review.map_or(0, |r| r.total),
     ];
     if d.active_sprint.is_none() && totals.iter().all(|t| *t == 0) {
         lines.push(String::new());

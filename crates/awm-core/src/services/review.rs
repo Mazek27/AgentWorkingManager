@@ -18,8 +18,8 @@ use super::context::{Actor, ServiceContext};
 use super::cron_due::next_cron_run_iso;
 use super::orphaned::orphaned_tasks;
 use super::review_heuristics::{DuplicateItem, find_duplicates};
-use super::schedules::schedule_retry_delay_ms;
 use super::review_markdown::{REVIEW_FINDING_KINDS, kind_str, review_counts_text};
+use super::schedules::schedule_retry_delay_ms;
 use super::tips_markdown::{flat, is_js_space};
 use crate::errors::AwmError;
 use crate::util::{iso, new_id, now};
@@ -704,7 +704,11 @@ impl ReviewService {
                         return to_settings(&project_id, cur.as_ref());
                     }
                     let next_run_at = if input.enabled {
-                        next_cron_run_iso(&input.cron, (this.clock)().timestamp_millis(), &timezone)?
+                        next_cron_run_iso(
+                            &input.cron,
+                            (this.clock)().timestamp_millis(),
+                            &timezone,
+                        )?
                     } else {
                         None
                     };

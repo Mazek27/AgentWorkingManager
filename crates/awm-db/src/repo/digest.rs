@@ -55,10 +55,7 @@ pub async fn opened_items(
 }
 
 /// Live tasks per status: `(status, count)`.
-pub async fn status_counts(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<(String, i64)>> {
+pub async fn status_counts(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<(String, i64)>> {
     sqlx::query_as(concat!(
         "SELECT t.status, COUNT(*) FROM tasks t WHERE ",
         live!(),
@@ -150,10 +147,7 @@ pub async fn blocked_steps(
 }
 
 /// Body of the newest note entry of a step.
-pub async fn newest_step_note(
-    conn: &mut SqliteConnection,
-    subtask_id: &str,
-) -> R<Option<String>> {
+pub async fn newest_step_note(conn: &mut SqliteConnection, subtask_id: &str) -> R<Option<String>> {
     // -- dialect: sqlite (rowid breaks the tie of one millisecond)
     sqlx::query_scalar(
         "SELECT body FROM note_entries WHERE subtask_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -249,11 +243,7 @@ pub async fn in_review(
     .await
 }
 
-pub async fn overdue_total(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    today: &str,
-) -> R<i64> {
+pub async fn overdue_total(conn: &mut SqliteConnection, project_id: &str, today: &str) -> R<i64> {
     sqlx::query_scalar(concat!(
         "SELECT COUNT(*) FROM tasks t WHERE ",
         live!(),
