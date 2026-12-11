@@ -7,6 +7,7 @@
       "!pnpm-lock.yaml",
       "!**/*.md",
       "!**/drizzle/meta",
+      "!crates/awm-db/tests/fixtures",
       "!plugin/.claude-plugin/types",
       "!packages/server/src/services/__fixtures__",
       "!packages/shared/src/repoUrl.cases.json"

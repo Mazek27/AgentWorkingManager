@@ -5,7 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkHooks, checkMigrations, checkPluginVersions, checkProtocol } from './check-consistency.mjs';
+import {
+  checkHooks,
+  checkMigrations,
+  checkPluginVersions,
+  checkProtocol,
+  checkRustMigrations,
+} from './check-consistency.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const script = resolve(root, 'scripts/check-consistency.mjs');
@@ -142,4 +148,12 @@ test('CLI on the real repo: --no-base exits 0', () => {
 test('CLI on the real repo: default base exits 0', () => {
   const r = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('Rust migration ids must equal the Node ones', () => {
+  const node = mig('0000_init', '0001_a');
+  const rust = (...ids) => ids.map((i) => `Entry {\n id: "${i}",\n}`).join('\n');
+  assert.deepEqual(checkRustMigrations(node, rust('0000_init', '0001_a')).errors, []);
+  has(checkRustMigrations(node, rust('0000_init')), /"0001_a" is missing in the Rust list/);
+  has(checkRustMigrations(node, rust('0000_init', '0001_a', '0002_b')), /"0002_b" is not in migrations.ts/);
 });
