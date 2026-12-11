@@ -9,6 +9,7 @@ mod contract_deep; // ... property types, presence and limits
 mod contract_deep_tests; // the check fails for a wrong type, optionality or limit
 pub mod errors; // zod issue shape, prettifyError, REST/MCP/WS error bodies
 pub mod helpers; // cron, notify, pathPatterns, repoUrl, trace, taskKey, mentions, commitMeta, modelPrices
+pub mod js_num; // integral f64 printed as JSON.stringify does
 pub mod model_a; // index.ts lines 1-2696
 pub mod model_b; // index.ts lines 2697-4992
 pub mod model_c; // index.ts lines 4993-6761
