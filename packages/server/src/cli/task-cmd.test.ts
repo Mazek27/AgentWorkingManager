@@ -670,6 +670,7 @@ describe('awm task migrate', () => {
       mcp: createMcpHandler(services),
       port: 4000,
       staticDir: '/nonexistent-awm-static-dir',
+      isLoopbackPeer: () => true,
     });
     close = () => sqlite.close();
   });

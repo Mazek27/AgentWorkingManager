@@ -271,9 +271,12 @@ describe('project gates: service', () => {
 
 describe('project gates: REST', () => {
   let app: Hono;
+  let local = true;
 
   beforeEach(() => {
+    local = true;
     app = createApp({
+      isLoopbackPeer: () => local,
       services: svc,
       bus: new EventBus(),
       mcp: createMcpHandler(svc),
@@ -320,6 +323,17 @@ describe('project gates: REST', () => {
       expect(res.status, JSON.stringify(gates)).toBe(400);
     }
     expect(svc.projects.mustGet(p.id).gates).toEqual(DEFAULT_PROJECT_GATES);
+  });
+
+  it('403 for an anonymous command change from a non-local peer; other fields stay open', async () => {
+    const pid = svc.projects.create({ name: 'demo' }).id;
+    local = false;
+    const res = await patch(pid, { gates: { buildCommand: 'pnpm build' } });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: GATE_COMMANDS_FORBIDDEN });
+    expect((await patch(pid, { gates: { maxLines: 300 } })).status).toBe(200);
+    local = true;
+    expect((await patch(pid, { gates: { buildCommand: 'pnpm build' } })).status).toBe(200);
   });
 
   it('403 for a command change with an agent header (known or unknown) or a member token; 200 for an admin token', async () => {
