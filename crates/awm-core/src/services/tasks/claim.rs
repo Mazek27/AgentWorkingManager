@@ -14,6 +14,7 @@ use crate::services::note_entries::NoteEntriesService;
 use crate::services::overlap::{
     OverlapService, OverlapTask, WarnFileOverlapsInput, current_overlap_warnings,
 };
+use crate::services::task_queries;
 use crate::util::now;
 use awm_db::Tx;
 use awm_db::repo::agents as agents_repo;
@@ -22,9 +23,9 @@ use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, Agent, Project, Status, TaskWithCounts};
 use awm_shared::model_b::{
-    CLAIM_DEPENDENCY_HANDOFF_LIMIT, HANDOFF_BRIEF_TEXT_MAX, HandoffBrief, HandoffEventType,
-    OverlapWarning, REGISTER_HANDOFF_LIMIT, Retro, TaskDetail, TaskHandoff, TaskHandoffEvent,
-    TaskHandoffHistory, TaskSummary, validate_retro,
+    CLAIM_DEPENDENCY_HANDOFF_LIMIT, HandoffBrief, HandoffEventType, OverlapWarning,
+    REGISTER_HANDOFF_LIMIT, Retro, TaskDetail, TaskHandoff, TaskHandoffEvent, TaskHandoffHistory,
+    validate_retro,
 };
 use awm_shared::model_d::ServerEvent;
 use serde_json::{Value, json};
@@ -84,28 +85,6 @@ fn prefixed(id: &str, e: AwmError) -> AwmError {
         },
         AwmError::Internal(m) => AwmError::Internal(p(m)),
     }
-}
-
-/// `parseSummary` + `toBrief`: `None` for a corrupt stored summary.
-fn brief_of(
-    (task_id, title, status, summary): sql::BriefRow,
-) -> Result<Option<HandoffBrief>, AwmError> {
-    let Some(s) = summary
-        .as_deref()
-        .and_then(|s| serde_json::from_str::<TaskSummary>(s).ok())
-    else {
-        return Ok(None);
-    };
-    Ok(Some(HandoffBrief {
-        task_id,
-        title,
-        status: parse_enum!(&status)?,
-        agent_name: s.agent_name,
-        user_name: s.user_name,
-        created_at: s.created_at,
-        changed: clip_utf16(&s.changed, HANDOFF_BRIEF_TEXT_MAX),
-        remaining: clip_utf16(&s.remaining, HANDOFF_BRIEF_TEXT_MAX),
-    }))
 }
 
 impl TasksService {
@@ -454,11 +433,7 @@ impl TasksService {
         project_id: &str,
         limit: i64,
     ) -> Result<Vec<HandoffBrief>, AwmError> {
-        let mut out = Vec::new();
-        for r in sql::recent_handoffs(conn, project_id, limit).await? {
-            out.extend(brief_of(r)?);
-        }
-        Ok(out)
+        task_queries::recent_handoffs(conn, project_id, limit).await
     }
 
     /// Handoffs of the task's prerequisites (blockedBy order) that have one, at most `limit` (default
@@ -469,12 +444,12 @@ impl TasksService {
         limit: Option<usize>,
     ) -> Result<Vec<HandoffBrief>, AwmError> {
         let mut c = self.ctx.db.pool().acquire().await?;
-        let mut out = Vec::new();
-        for r in sql::dependency_handoffs(&mut c, task_id).await? {
-            out.extend(brief_of(r)?);
-        }
-        out.truncate(limit.unwrap_or(CLAIM_DEPENDENCY_HANDOFF_LIMIT));
-        Ok(out)
+        task_queries::dependency_handoffs(
+            &mut c,
+            task_id,
+            limit.unwrap_or(CLAIM_DEPENDENCY_HANDOFF_LIMIT),
+        )
+        .await
     }
 
     /// The task's handoff history from its `task.handoff` rows, with the `task.claimed` / `task.released` rows in

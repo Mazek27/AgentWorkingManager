@@ -6,14 +6,15 @@ use super::container::{Service, Services};
 use super::context::ServiceContext;
 use super::request_user::current_user;
 use super::task_events::emit_task_changed;
-use crate::errors::{AwmError, DELETED_TASK_HINT};
+use super::task_queries::{must_get_live_task_ref, summary_of};
+use crate::errors::AwmError;
 use crate::util::{new_id, now};
 use awm_db::repo::handoff_feedback as repo;
 use awm_db::rows::HandoffFeedbackRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_b::{
     HandoffFeedback, HandoffFeedbackKind, HandoffFeedbackReason, HandoffFeedbackStats,
-    HandoffReasonCount, SetHandoffFeedbackInput, TaskSummary,
+    HandoffReasonCount, SetHandoffFeedbackInput,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -37,28 +38,6 @@ fn to_feedback(r: HandoffFeedbackRow) -> HandoffFeedback {
         user_id: r.user_id,
         created_at: r.created_at,
         updated_at: r.updated_at,
-    }
-}
-
-// STAND-IN (AWM-727): `summaryOf` of task-queries (parseSummary: corrupt JSON is `None`, never an error).
-async fn summary_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Option<TaskSummary>, AwmError> {
-    let raw = repo::raw_summary(conn, task_id).await?.flatten();
-    Ok(raw.and_then(|r| serde_json::from_str(&r).ok()))
-}
-
-// STAND-IN (AWM-727): `mustGetLiveTaskRef` of task-queries; returns the project id.
-async fn live_task_project(conn: &mut SqliteConnection, task_id: &str) -> Result<String, AwmError> {
-    match repo::task_ref(conn, task_id).await? {
-        None => Err(AwmError::not_found("Task", task_id, None)),
-        Some((_, Some(_))) => Err(AwmError::not_found(
-            "Task",
-            task_id,
-            Some(DELETED_TASK_HINT),
-        )),
-        Some((project_id, None)) => Ok(project_id),
     }
 }
 
@@ -150,7 +129,7 @@ impl HandoffFeedbackService {
         self.ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    let project_id = live_task_project(tx.conn(), &task_id).await?;
+                    let (_, project_id) = must_get_live_task_ref(tx.conn(), &task_id).await?;
                     let summary = summary_of(tx.conn(), &task_id).await?.ok_or_else(|| {
                         AwmError::Conflict("Task has no handoff to rate".to_string())
                     })?;
@@ -216,7 +195,7 @@ impl HandoffFeedbackService {
         self.ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    let project_id = live_task_project(tx.conn(), &task_id).await?;
+                    let (_, project_id) = must_get_live_task_ref(tx.conn(), &task_id).await?;
                     let Some(summary) = summary_of(tx.conn(), &task_id).await? else {
                         return Ok(());
                     };

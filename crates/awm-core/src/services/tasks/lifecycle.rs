@@ -9,26 +9,28 @@
 //!
 //! STAND-INs in this file (each replaced by the service that owns it): questions (`emitOpenForTask`), counters
 //! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`), commit metadata
-//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), `parsePrUrl`, the note entry write (`NoteEntriesService`
+//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), the note entry write (`NoteEntriesService`
 //! is not reachable from `TasksService`) and the overlap service (passed in by the caller, see `add_links_tx`).
 
 use super::standins as si;
 use super::{TasksService, obj};
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT};
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
+use crate::services::commit_meta::{self, CommitMetaIn};
 use crate::services::context::Actor;
+use crate::services::links;
 use crate::services::overlap::{OverlapService, OverlapTask, WarnFileOverlapsInput};
+use crate::services::pr_status::parse_pr_url;
 use crate::services::request_user::human_user_columns;
+
 use crate::util::{iso, new_id, now};
 use awm_db::Tx;
 use awm_db::repo::note_entries as note_repo;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::lifecycle as sql;
-use awm_db::rows::{CommitMetaRow, NoteEntriesRow, TasksRow};
+use awm_db::rows::{NoteEntriesRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{
-    ActivityType, CommitMetaSource, LINK_LIMITS, Status, validate_github_repo,
-};
+use awm_shared::model_a::{ActivityType, CommitMetaSource, LINK_LIMITS, Status};
 use awm_shared::model_b::{NoteEntry, PrLinkSource, PrMatchedIn, TaskDetail};
 use awm_shared::model_c::{
     AddLinksInput, AddNoteInput, AddedLinks, BulkDeleteTasksInput, BulkTasksResult,
@@ -87,118 +89,12 @@ fn subtask_stamp(updated_at: &str, at: Option<&str>, ts: &str) -> String {
     }
 }
 
-/// STAND-IN (shared `parsePrUrl`): `(owner/repo, number)` of a github.com pull request URL. Shortcut: a URL with
-/// userinfo or a port is refused like Node, but exotic host spellings the WHATWG parser normalises are not handled.
-fn parse_pr_url(url: &str) -> Option<(String, u64)> {
-    let rest = url.trim().strip_prefix("https://")?;
-    let (host, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, ""),
-    };
-    if !["github.com", "www.github.com"].contains(&host.to_lowercase().as_str()) {
-        return None;
-    }
-    let path = path.split(['?', '#']).next().unwrap_or("");
-    let mut seg = path.split('/').filter(|s| !s.is_empty());
-    let (owner, name, kind, num) = (seg.next()?, seg.next()?, seg.next()?, seg.next()?);
-    if kind != "pull"
-        || num.len() > 10
-        || num.starts_with('0')
-        || !num.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    let repo = format!("{owner}/{name}");
-    validate_github_repo(&repo).ok()?;
-    Some((repo, num.parse().ok()?))
-}
-
-/// `mergeCommits` with its `added` list (the stand-in in `standins.rs` returns only `next`).
-fn merge_commits_added(existing: &[String], incoming: &[String]) -> (Vec<String>, Vec<String>) {
-    let mut next = existing.to_vec();
-    let mut added: Vec<String> = Vec::new();
-    for raw in incoming {
-        let c = raw.trim().to_lowercase();
-        if c.is_empty() || next.iter().any(|e| e.starts_with(&c)) {
-            continue;
-        }
-        match next.iter().position(|e| c.starts_with(e.as_str())) {
-            Some(i) => {
-                let old = std::mem::replace(&mut next[i], c.clone());
-                added.retain(|a| *a != old);
-            }
-            None => next.push(c.clone()),
-        }
-        added.push(c);
-    }
-    (next, added)
-}
-
 fn tail(next: &[String], existing: &[String]) -> Vec<String> {
     next[existing.len()..].to_vec()
 }
 
 fn status_of(row: &TasksRow) -> Result<Status, AwmError> {
     parse_enum!(&row.status)
-}
-
-fn commit_meta_rank(s: &str) -> u8 {
-    match s {
-        "manual" => 1,
-        "github" => 2,
-        _ => 3,
-    }
-}
-
-/// `(sha, subject, author, committedAt)` of a commit metadata input.
-type MetaIn = (String, Option<String>, Option<String>, Option<String>);
-
-/// STAND-IN (task_queries): `upsertCommitMeta`; precedence plugin > github > manual, an identical row is left alone.
-async fn upsert_commit_meta(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    rows: &[MetaIn],
-    source: CommitMetaSource,
-    ts: &str,
-) -> Result<Vec<String>, AwmError> {
-    let source = enum_str!(&source);
-    let mut changed = Vec::new();
-    for (sha, subject, author, committed_at) in rows {
-        let sha = sha.trim().to_lowercase();
-        let next = CommitMetaRow {
-            project_id: project_id.to_string(),
-            sha: sha.clone(),
-            subject: subject.clone(),
-            author: author.clone(),
-            author_login: None,
-            committed_at: committed_at.as_ref().map(|c| {
-                DateTime::parse_from_rfc3339(c)
-                    .map(|d| iso(d.with_timezone(&Utc)))
-                    .unwrap_or_else(|_| c.clone())
-            }),
-            source: source.clone(),
-            fetched_at: ts.to_string(),
-            error: None,
-        };
-        match sql::commit_meta(conn, project_id, &sha).await? {
-            Some(old) => {
-                if source == "manual" || commit_meta_rank(&source) < commit_meta_rank(&old.source) {
-                    continue;
-                }
-                let same = CommitMetaRow {
-                    fetched_at: old.fetched_at.clone(),
-                    ..next.clone()
-                };
-                if old == same {
-                    continue;
-                }
-                sql::update_commit_meta(conn, &next).await?;
-            }
-            None => sql::insert_commit_meta(conn, &next).await?,
-        }
-        changed.push(sha);
-    }
-    Ok(changed)
 }
 
 impl TasksService {
@@ -760,8 +656,10 @@ impl TasksService {
             &roots,
         );
         let files_added = tail(&files_next, &cur_files);
-        let (commits_next, commits_added) =
-            merge_commits_added(&cur_commits, input.commits.as_deref().unwrap_or_default());
+        let links::Merge {
+            next: commits_next,
+            added: commits_added,
+        } = links::merge_commits(&cur_commits, input.commits.as_deref().unwrap_or_default());
         let prs_next = si::merge_prs(&cur_prs, prs_in);
         let prs_added = tail(&prs_next, &cur_prs);
         if files_next.len() > LINK_LIMITS.files_per_entity {
@@ -807,15 +705,16 @@ impl TasksService {
                 .collect();
             stored.sort_by_key(|c| std::cmp::Reverse(c.len()));
             if let Some(s) = stored.first() {
-                meta_rows.push((
-                    (*s).clone(),
-                    m.subject.clone(),
-                    m.author.clone(),
-                    m.committed_at.clone(),
-                ));
+                meta_rows.push(CommitMetaIn {
+                    sha: (*s).clone(),
+                    subject: m.subject.clone(),
+                    author: m.author.clone(),
+                    committed_at: m.committed_at.clone(),
+                    ..Default::default()
+                });
             }
         }
-        let meta_changed = !upsert_commit_meta(
+        let meta_changed = !commit_meta::upsert_commit_meta(
             tx.conn(),
             &task.project_id,
             &meta_rows,
