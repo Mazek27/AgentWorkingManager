@@ -1,0 +1,360 @@
+//! Ported from `event-relay.test.ts` and `event-relay.integration.test.ts`. The "two processes" are two `Db` handles
+//! (own pools) on one file database; the Node-shaped rows are the exact text `insertServerEvent` writes
+//! (`JSON.stringify(event)`, `new Date(ms).toISOString()`), so a row written by Node is read as Node writes it.
+
+use super::*;
+use awm_shared::model_d::ServerEventType;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let p = std::env::temp_dir().join(format!(
+            "awm-relay-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        Self(p)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+type Seen = Arc<Mutex<Vec<ServerEvent>>>;
+
+fn ev(t: ServerEventType, task: &str) -> ServerEvent {
+    ServerEvent {
+        task_id: Some(task.into()),
+        ..ServerEvent::new(t, "p1")
+    }
+}
+
+async fn open(path: &std::path::Path) -> Db<ServerEvent> {
+    let db = Db::<ServerEvent>::open(path).await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db
+}
+
+async fn mem() -> Db<ServerEvent> {
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db
+}
+
+fn relayed_on(bus: &EventBus) -> Seen {
+    let seen: Seen = Arc::default();
+    let s = seen.clone();
+    bus.subscribe(move |e| s.lock().unwrap().push(e.clone()), true);
+    seen
+}
+
+async fn raw_insert(db: &Db<ServerEvent>, origin: &str, payload: &str, created_at: &str) {
+    awm_db::sqlx::query(
+        "INSERT INTO server_events (project_id, origin, payload, created_at) VALUES (NULL, ?, ?, ?)",
+    )
+    .bind(origin)
+    .bind(payload)
+    .bind(created_at)
+    .execute(db.pool())
+    .await
+    .unwrap();
+}
+
+async fn count(db: &Db<ServerEvent>) -> i64 {
+    awm_db::sqlx::query_scalar("SELECT count(*) FROM server_events")
+        .fetch_one(db.pool())
+        .await
+        .unwrap()
+}
+
+fn opts(origin: &str) -> EventRelayOptions {
+    EventRelayOptions {
+        poll: Duration::from_secs(3600),
+        ..EventRelayOptions::new(origin)
+    }
+}
+
+// Ported from event-relay.test.ts "eventRelayEnabled is on unless AWM_EVENT_RELAY is off"
+#[test]
+fn enabled_unless_off() {
+    assert!(event_relay_enabled(None));
+    assert!(event_relay_enabled(Some("on")));
+    assert!(!event_relay_enabled(Some(" OFF ")));
+}
+
+// Ported from "outbox emit inserts a row with origin, project and payload"
+#[tokio::test]
+async fn emit_inserts_a_row_with_origin_project_and_payload() {
+    let db = mem().await;
+    let bus = EventBus::new();
+    let outbox = attach_outbox(&bus, &db, "host:1:abc");
+    let e = ev(ServerEventType::TaskChanged, "t1");
+    bus.emit(&e);
+    outbox.flush().await;
+    let rows: Vec<(Option<String>, String, String, String)> =
+        awm_db::sqlx::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
+            .fetch_all(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0.as_deref(), Some("p1"));
+    assert_eq!(rows[0].1, "host:1:abc");
+    assert_eq!(serde_json::from_str::<ServerEvent>(&rows[0].2).unwrap(), e);
+    assert!(DateTime::parse_from_rfc3339(&rows[0].3).is_ok());
+}
+
+// Ported from "detach stops inserting"
+#[tokio::test]
+async fn detach_stops_inserting() {
+    let db = mem().await;
+    let bus = EventBus::new();
+    let outbox = attach_outbox(&bus, &db, "o");
+    outbox.detach();
+    bus.emit(&ev(ServerEventType::TaskChanged, "t1"));
+    outbox.flush().await;
+    assert_eq!(count(&db).await, 0);
+}
+
+// Ported from "a failing outbox does not throw and listeners still run" (a closed pool is the failing database)
+#[tokio::test]
+async fn a_failing_outbox_does_not_stop_listeners() {
+    let db = mem().await;
+    let bus = EventBus::new();
+    let seen: Seen = Arc::default();
+    let s = seen.clone();
+    bus.subscribe(move |e| s.lock().unwrap().push(e.clone()), false);
+    let outbox = attach_outbox(&bus, &db, "o");
+    db.pool().close().await;
+    bus.emit(&ev(ServerEventType::TaskChanged, "t1"));
+    outbox.flush().await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+// Ported from "startEventRelay starts at max(seq), relays other origins once, skips its own rows and never re-inserts"
+#[tokio::test]
+async fn relays_other_origins_once_and_never_reinserts() {
+    let dir = TempDir::new();
+    let path = dir.0.join("awm.db");
+    let (mine, other) = (open(&path).await, open(&path).await);
+    let e1 = ev(ServerEventType::TaskChanged, "t1");
+    let e2 = ev(ServerEventType::TaskChanged, "t2");
+    insert_server_event(&other, &e1, "other", 1).await.unwrap(); // history before start: not replayed
+    let bus = EventBus::new();
+    let outbox = attach_outbox(&bus, &mine, "self");
+    let seen = relayed_on(&bus);
+    let relay = start_event_relay(&bus, &mine, opts("self")).await;
+    assert_eq!(relay.poll().await, 0);
+    insert_server_event(&other, &e2, "other", 2).await.unwrap();
+    insert_server_event(&other, &e1, "self", 3).await.unwrap();
+    assert_eq!(relay.poll().await, 1);
+    assert_eq!(*seen.lock().unwrap(), vec![e2]);
+    assert_eq!(relay.poll().await, 0);
+    outbox.flush().await;
+    assert_eq!(count(&mine).await, 3);
+}
+
+// Ported from "skips invalid payloads without throwing"
+#[tokio::test]
+async fn skips_invalid_payloads() {
+    let dir = TempDir::new();
+    let path = dir.0.join("awm.db");
+    let (mine, other) = (open(&path).await, open(&path).await);
+    let bus = EventBus::new();
+    let seen = relayed_on(&bus);
+    let relay = start_event_relay(&bus, &mine, opts("self")).await;
+    raw_insert(&other, "other", "{not json", "2026-01-01T00:00:00.000Z").await;
+    raw_insert(
+        &other,
+        "other",
+        r#"{"type":"nope"}"#,
+        "2026-01-01T00:00:00.000Z",
+    )
+    .await;
+    let e2 = ev(ServerEventType::TaskChanged, "t2");
+    insert_server_event(&other, &e2, "other", 1).await.unwrap();
+    assert_eq!(relay.poll().await, 1);
+    assert_eq!(*seen.lock().unwrap(), vec![e2]);
+}
+
+// Ported from "prunes rows past the retention only when leader, at most once per pruneEveryMs"
+#[tokio::test]
+async fn prunes_only_when_leader_at_most_once_per_interval() {
+    let db = mem().await;
+    let t0 = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+        .unwrap()
+        .timestamp_millis();
+    let e = ev(ServerEventType::TaskChanged, "t1");
+    insert_server_event(&db, &e, "o", t0 - 6 * 60_000)
+        .await
+        .unwrap();
+    insert_server_event(&db, &e, "o", t0 - 60_000)
+        .await
+        .unwrap();
+    let leader = Arc::new(Mutex::new(false));
+    let now = Arc::new(Mutex::new(t0));
+    let (l, n) = (leader.clone(), now.clone());
+    let relay = start_event_relay(
+        &EventBus::new(),
+        &db,
+        EventRelayOptions {
+            is_leader: Some(Arc::new(move || *l.lock().unwrap())),
+            now: Arc::new(move || *n.lock().unwrap()),
+            ..opts("self")
+        },
+    )
+    .await;
+    relay.poll().await;
+    assert_eq!(count(&db).await, 2);
+    *leader.lock().unwrap() = true;
+    relay.poll().await;
+    assert_eq!(count(&db).await, 1);
+    insert_server_event(&db, &e, "o", t0 - 10 * 60_000)
+        .await
+        .unwrap();
+    *now.lock().unwrap() = t0 + 30_000;
+    relay.poll().await; // within prune_every_ms: no prune
+    assert_eq!(count(&db).await, 2);
+    *now.lock().unwrap() = t0 + 60_000;
+    relay.poll().await; // cutoff t0 - 4 min: the 10-min-old row goes, the 1-min-old one stays
+    assert_eq!(count(&db).await, 1);
+}
+
+// Ported from "pruneServerEvents returns the number of deleted rows"
+#[tokio::test]
+async fn prune_returns_the_number_deleted() {
+    let db = mem().await;
+    let t0 = 1_800_000_000_000;
+    let e = ev(ServerEventType::TaskChanged, "t1");
+    insert_server_event(&db, &e, "o", t0 - 6 * 60_000)
+        .await
+        .unwrap();
+    insert_server_event(&db, &e, "o", t0).await.unwrap();
+    assert_eq!(prune_server_events(&db, 5 * 60_000, t0).await.unwrap(), 1);
+}
+
+// Ported from "stop() clears the timer"
+#[tokio::test]
+async fn stop_ends_the_timer() {
+    let dir = TempDir::new();
+    let path = dir.0.join("awm.db");
+    let (mine, other) = (open(&path).await, open(&path).await);
+    let bus = EventBus::new();
+    let seen = relayed_on(&bus);
+    let mut relay = start_event_relay(
+        &bus,
+        &mine,
+        EventRelayOptions {
+            poll: Duration::from_millis(20),
+            ..opts("self")
+        },
+    )
+    .await;
+    let e = ev(ServerEventType::TaskChanged, "t1");
+    insert_server_event(&other, &e, "other", 1).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    relay.stop();
+    insert_server_event(&other, &e, "other", 2).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+// Ported from event-relay.integration.test.ts "a REST write on A reaches B exactly once ..." and "a CLI-style
+// writer": one outbox row per emit, the other process sees it once, relayed events are not written again.
+#[tokio::test]
+async fn emit_on_a_reaches_b_once_with_one_row() {
+    let dir = TempDir::new();
+    let path = dir.0.join("awm.db");
+    let (a, b) = (open(&path).await, open(&path).await);
+    let (bus_a, bus_b) = (EventBus::new(), EventBus::new());
+    let out_a = attach_outbox(&bus_a, &a, "a");
+    let out_b = attach_outbox(&bus_b, &b, "b");
+    let (on_a, on_b) = (relayed_on(&bus_a), relayed_on(&bus_b));
+    let mut opts_a = opts("a");
+    opts_a.poll = Duration::from_millis(20);
+    let _ra = start_event_relay(&bus_a, &a, opts_a).await;
+    let mut opts_b = opts("b");
+    opts_b.poll = Duration::from_millis(20);
+    let _rb = start_event_relay(&bus_b, &b, opts_b).await;
+    let e = ev(ServerEventType::TaskChanged, "t1");
+    bus_a.emit(&e);
+    out_a.flush().await;
+    tokio::time::sleep(Duration::from_millis(300)).await; // several polls: a re-relay would show up
+    out_b.flush().await;
+    assert_eq!(*on_a.lock().unwrap(), vec![e.clone()]);
+    assert_eq!(*on_b.lock().unwrap(), vec![e]);
+    assert_eq!(count(&a).await, 1);
+}
+
+// AWM-748: Node and Rust on one database (ADR-6).
+mod interop {
+    use super::*;
+
+    /// A row exactly as the Node `insertServerEvent` writes it: `JSON.stringify(event)` (key order of the
+    /// emitting code, `undefined` fields absent) and `new Date(ms).toISOString()`.
+    const NODE_PAYLOAD: &str = r#"{"type":"task.changed","projectId":"p1","taskId":"t9","status":"in_progress","from":"todo"}"#;
+    const NODE_STAMP: &str = "2026-12-11T16:59:50.838Z";
+
+    #[tokio::test]
+    async fn a_row_written_by_node_is_delivered_by_rust() {
+        let dir = TempDir::new();
+        let path = dir.0.join("awm.db");
+        let (rust, node) = (open(&path).await, open(&path).await);
+        let bus = EventBus::new();
+        let seen = relayed_on(&bus);
+        let relay = start_event_relay(&bus, &rust, opts("rust:1")).await;
+        // Node also writes `project_id` and an origin of the form `host:pid:random` (`processHolderId`).
+        awm_db::sqlx::query(
+            "INSERT INTO server_events (project_id, origin, payload, created_at) VALUES ('p1', 'box:4242:k3Jd9sLq', ?, ?)",
+        )
+        .bind(NODE_PAYLOAD)
+        .bind(NODE_STAMP)
+        .execute(node.pool())
+        .await
+        .unwrap();
+        assert_eq!(relay.poll().await, 1);
+        let got = seen.lock().unwrap().clone();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].r#type, ServerEventType::TaskChanged);
+        assert_eq!(got[0].task_id.as_deref(), Some("t9"));
+        assert_eq!(got[0].status, Some(awm_shared::model_a::Status::InProgress));
+    }
+
+    #[tokio::test]
+    async fn a_row_written_by_rust_has_the_shape_node_reads() {
+        let db = mem().await;
+        let e = ServerEvent {
+            status: Some(awm_shared::model_a::Status::InProgress),
+            from: Some(awm_shared::model_a::Status::Todo),
+            ..ev(ServerEventType::TaskChanged, "t9")
+        };
+        // 2026-12-11T16:59:50.838Z
+        insert_server_event(&db, &e, "box:4242:k3Jd9sLq", 1_797_008_390_838)
+            .await
+            .unwrap();
+        let (project, origin, payload, stamp): (Option<String>, String, String, String) =
+            awm_db::sqlx::query_as(
+                "SELECT project_id, origin, payload, created_at FROM server_events",
+            )
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(project.as_deref(), Some("p1"));
+        assert_eq!(origin, "box:4242:k3Jd9sLq");
+        // camelCase keys, absent optionals (Node's `ServerEventSchema` rejects `null` for them), no extras.
+        assert_eq!(
+            payload,
+            r#"{"type":"task.changed","projectId":"p1","taskId":"t9","status":"in_progress","from":"todo"}"#
+        );
+        assert_eq!(stamp, NODE_STAMP);
+    }
+}
