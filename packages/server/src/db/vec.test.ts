@@ -13,6 +13,7 @@ import { runMigrations } from './migrate.js';
 import {
   DEFAULT_EMBED_DIMS,
   embedDims,
+  embedDisabled,
   ensureVecTable,
   loadVec,
   resetVecWarning,
@@ -39,8 +40,8 @@ describe('loadVec', () => {
   it('loads sqlite-vec into the connection (idempotent)', () => {
     const sqlite = migrated();
     expect(vecLoaded(sqlite)).toBe(false);
-    expect(loadVec(sqlite, {})).toBe(true);
-    expect(loadVec(sqlite, {})).toBe(true);
+    expect(loadVec(sqlite, { AWM_EMBED: 'on' })).toBe(true);
+    expect(loadVec(sqlite, { AWM_EMBED: 'on' })).toBe(true);
     expect(vecLoaded(sqlite)).toBe(true);
     expect(sqlite.prepare('SELECT vec_version()').pluck().get()).toMatch(/^v0\./);
     sqlite.close();
@@ -65,8 +66,8 @@ describe('loadVec', () => {
         throw new Error('cannot open shared object');
       },
     } as unknown as Database.Database;
-    expect(loadVec(broken, {})).toBe(false);
-    expect(loadVec(broken, {})).toBe(false);
+    expect(loadVec(broken, { AWM_EMBED: 'on' })).toBe(false);
+    expect(loadVec(broken, { AWM_EMBED: 'on' })).toBe(false);
     const warns = logs.records.filter((r) => r.level === 'warn');
     expect(warns).toHaveLength(1);
     expect(warns[0]!.subsystem).toBe('embeddings');
@@ -78,7 +79,7 @@ describe('loadVec', () => {
 describe('ensureVecTable', () => {
   it('creates search_vec (text doc_id, cosine) usable for KNN', () => {
     const sqlite = migrated();
-    loadVec(sqlite, {});
+    loadVec(sqlite, { AWM_EMBED: 'on' });
     expect(ensureVecTable(sqlite, 3)).toBe(true);
     expect(ensureVecTable(sqlite, 3)).toBe(true);
     expect(vecAvailable(sqlite)).toBe(true);
@@ -99,7 +100,7 @@ describe('ensureVecTable', () => {
 
   it('a different dimension drops and recreates search_vec and clears search_embeddings', () => {
     const sqlite = migrated();
-    loadVec(sqlite, {});
+    loadVec(sqlite, { AWM_EMBED: 'on' });
     ensureVecTable(sqlite, 3);
     sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:a', vec([1, 0, 0]));
     sqlite
@@ -125,7 +126,7 @@ describe('ensureVecTable', () => {
 
   it('rejects an invalid dimension', () => {
     const sqlite = migrated();
-    loadVec(sqlite, {});
+    loadVec(sqlite, { AWM_EMBED: 'on' });
     expect(() => ensureVecTable(sqlite, 0)).toThrow(/Invalid embedding dimension/);
     sqlite.close();
   });
