@@ -17,11 +17,8 @@ const posInt = (v: string | undefined, def: number): number => {
 
 export function embedConfigFromEnv(env: NodeJS.ProcessEnv = process.env): EmbedConfig {
   const raw = (env.AWM_EMBED ?? '').trim().toLowerCase();
-  const enabled: EmbedMode = ['on', '1', 'true'].includes(raw)
-    ? 'on'
-    : ['off', '0', 'false'].includes(raw)
-      ? 'off'
-      : 'auto';
+  // Off unless opted in (ADR-8): `auto` and unset mean off.
+  const enabled: EmbedMode = ['on', '1', 'true'].includes(raw) ? 'on' : 'off';
   const url = (env.AWM_EMBED_URL?.trim() || 'http://llm:11434').replace(/\/+$/, '');
   const model = env.AWM_EMBED_MODEL?.trim() || 'bge-m3';
   return {
