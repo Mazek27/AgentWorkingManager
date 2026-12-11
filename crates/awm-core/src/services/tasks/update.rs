@@ -1591,26 +1591,17 @@ impl TasksService {
         Ok(())
     }
 
-    /// STAND-IN (path reservations: `clearForTask(task, 'task_done', actor)`): deletes the task's path reservations
-    /// and records `task.paths_released {patterns, reason}`.
+    /// `clearForTask(task, 'task_done', actor)`.
     async fn release_done_task_paths(
         &self,
         tx: &mut Tx<ServerEvent>,
         task: &TasksRow,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        let patterns = sql::delete_path_reservations(tx.conn(), &task.id).await?;
-        if patterns.is_empty() {
-            return Ok(());
-        }
-        let input = Self::base_activity(
-            &task.project_id,
-            &task.id,
-            actor,
-            ActivityType::TaskPathsReleased,
-            obj(json!({"patterns": patterns, "reason": "task_done"})),
-        );
-        self.record(tx, input).await
+        self.path_reservations
+            .clear_for_task(tx, &task.id, &task.project_id, "task_done", actor)
+            .await
+            .map(|_| ())
     }
 
     /// `comments.add(taskId, {body}, actor)` inside the caller's transaction; returns the comment id.

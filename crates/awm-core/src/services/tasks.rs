@@ -94,6 +94,7 @@ pub struct TasksService {
     pub(crate) questions: Arc<super::questions::QuestionsService>,
     pub(crate) comments: Arc<super::comments::CommentsService>,
     pub(crate) documents: Arc<super::documents::DocumentsService>,
+    pub(crate) path_reservations: Arc<super::path_reservations::PathReservationsService>,
 }
 
 impl Service for TasksService {
@@ -106,6 +107,7 @@ impl Service for TasksService {
             questions: svc.get::<super::questions::QuestionsService>(),
             comments: svc.get::<super::comments::CommentsService>(),
             documents: svc.get::<super::documents::DocumentsService>(),
+            path_reservations: svc.get(),
         }
     }
 }
