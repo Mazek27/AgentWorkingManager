@@ -98,7 +98,7 @@ export function deviceConfigLogLines(cfg: DeviceConfig): string[] {
   return lines;
 }
 
-/** Host without port, lowercase (`Kamery.home:8080` -> `kamery.home`, `[::1]:80` -> `[::1]`); undefined when empty. */
+/** Host without port, lowercase (`Cam.home:8080` -> `cam.home`, `[::1]:80` -> `[::1]`); undefined when empty. */
 export function hostWithoutPort(value: string | null | undefined): string | undefined {
   const v = value?.trim().toLowerCase();
   if (!v) return undefined;
@@ -134,7 +134,7 @@ export function validRd(cfg: DeviceConfig, rd: string | undefined, portalHost: s
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   if (url.username || url.password) return null;
-  // `new URL` accepts `http:kamery.home` and backslashes; only take what was written as `scheme://`.
+  // `new URL` accepts `http:cam.home` and backslashes; only take what was written as `scheme://`.
   if (!/^https?:\/\//i.test(rd)) return null;
   return isServiceHost(cfg, url.hostname.toLowerCase(), portalHost) ? url : null;
 }

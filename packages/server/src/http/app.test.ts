@@ -3605,7 +3605,7 @@ describe('Host allowlist for a wildcard bind', () => {
     expect(await status('localhost:4000')).toBe(200);
     expect(await status('127.0.0.1:4000')).toBe(200);
     expect(await status('[fe80::1]:4000')).toBe(403); // link-local skipped
-    expect(await status('192.168.1.21:4000')).toBe(403);
+    expect(await status('192.168.1.99:4000')).toBe(403);
     expect(await status('evil.example:4000')).toBe(403);
   });
 

@@ -13,7 +13,7 @@ vi.mock('react', async (importOriginal) => ({
   useEffect: (effect: () => void | (() => void)) => void effect(),
 }));
 
-const RD = 'https://kamery.home/live?x=1';
+const RD = 'https://cam.home/live?x=1';
 const ROUTE = `/devices/connect?rd=${encodeURIComponent(RD)}`;
 
 const assign = vi.fn();

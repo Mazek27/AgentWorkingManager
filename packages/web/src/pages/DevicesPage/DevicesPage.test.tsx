@@ -21,7 +21,7 @@ const device = (extra: Partial<Device> = {}): Device => ({
   sessions: [
     {
       id: 's1',
-      host: 'kamery.home',
+      host: 'cam.home',
       createdAt: '2026-10-01T00:00:00.000Z',
       lastSeenAt: '2026-10-02T00:00:00.000Z',
       lastIp: null,
@@ -55,7 +55,7 @@ describe('DevicesPage', () => {
     const html = render([device()]);
     expect(html).toContain('acts as Anna');
     expect(html).toContain('192.168.1.50');
-    expect(html).toContain('kamery.home');
+    expect(html).toContain('cam.home');
     expect(html).toContain('Revoke');
     expect(html).toContain('aria-label="Rename Anna phone"');
     expect(html).toContain('aria-label="Delete Anna phone"');

@@ -4,7 +4,7 @@ import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { connectTarget, DeviceConnectPage, validRd } from './DeviceConnectPage';
 
-const render = (state: DeviceRequestState | null, route = '/devices/connect?rd=https%3A%2F%2Fkamery.home%2F') =>
+const render = (state: DeviceRequestState | null, route = '/devices/connect?rd=https%3A%2F%2Fcam.home%2F') =>
   renderStatic(<DeviceConnectPage />, {
     route,
     path: '/devices/connect',
@@ -43,12 +43,10 @@ describe('DeviceConnectPage', () => {
   });
 
   it('validates rd and builds the reload target', () => {
-    expect(validRd('https://kamery.home/a?b=1')).toBe(true);
+    expect(validRd('https://cam.home/a?b=1')).toBe(true);
     expect(validRd('/relative')).toBe(false);
-    expect(validRd('https://u:p@kamery.home/')).toBe(false);
+    expect(validRd('https://u:p@cam.home/')).toBe(false);
     expect(validRd(null)).toBe(false);
-    expect(connectTarget('https://kamery.home/a?b=1')).toBe(
-      '/devices/connect?rd=https%3A%2F%2Fkamery.home%2Fa%3Fb%3D1',
-    );
+    expect(connectTarget('https://cam.home/a?b=1')).toBe('/devices/connect?rd=https%3A%2F%2Fcam.home%2Fa%3Fb%3D1');
   });
 });
