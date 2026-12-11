@@ -10,7 +10,8 @@
       "!crates/awm-db/tests/fixtures",
       "!plugin/.claude-plugin/types",
       "!packages/server/src/services/__fixtures__",
-      "!packages/shared/src/repoUrl.cases.json"
+      "!packages/shared/src/repoUrl.cases.json",
+      "!crates/awm-shared/contract/schemas.json"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120, "lineEnding": "lf" },

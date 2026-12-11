@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check . && node scripts/cargo.mjs --optional @lint",
     "format": "biome check --write .",
-    "check": "node scripts/check-consistency.mjs && node scripts/cargo.mjs --optional @test",
+    "check": "node scripts/check-consistency.mjs && node scripts/export-contract.mjs --check && node scripts/cargo.mjs --optional @test",
     "test:scripts": "node --test scripts/*.test.mjs",
     "serve": "pnpm --filter @awm/server start",
     "awm": "node packages/server/dist/cli.js",

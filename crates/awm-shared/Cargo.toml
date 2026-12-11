@@ -1,0 +1,20 @@
+[package]
+name = "awm-shared"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+regex.workspace = true
+# helpers: IANA time zones for cron (no Intl in Rust), look-around / backrefs for mentions + repoUrl, NFD for project keys
+jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
+fancy-regex = "0.16"
+unicode-normalization = "0.1"
+
+[lints]
+workspace = true
