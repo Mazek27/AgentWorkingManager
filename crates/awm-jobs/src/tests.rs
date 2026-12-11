@@ -169,8 +169,8 @@ async fn the_leader_gate_starts_every_loop_once_and_stop_ends_them() {
     jobs.start();
     assert!(jobs.is_running());
     let loops = jobs.running.lock().unwrap().len();
-    // stale, archive, retention, notification, device codes, maintenance (+ seed), backup (+ seed), 6 scheduler jobs
-    assert_eq!(loops, 15);
+    // stale, archive, retention, notification, device codes, maintenance (+ seed), backup (+ seed), 7 scheduler jobs
+    assert_eq!(loops, 16);
     jobs.start(); // acquiring the lease twice does not double the loops
     assert_eq!(jobs.running.lock().unwrap().len(), loops);
     jobs.stop();
@@ -189,7 +189,7 @@ async fn disabled_jobs_are_not_started() {
     jobs.cfg.maintenance_every_ms = 0;
     jobs.cfg.backup.enabled = false;
     jobs.start();
-    // stale, archive, notification, device codes + 6 scheduler jobs
-    assert_eq!(jobs.running.lock().unwrap().len(), 10);
+    // stale, archive, notification, device codes + 7 scheduler jobs
+    assert_eq!(jobs.running.lock().unwrap().len(), 11);
     jobs.shutdown().await;
 }

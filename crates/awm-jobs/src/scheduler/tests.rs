@@ -8,7 +8,10 @@ use crate::testutil::{Fx, fx};
 use awm_core::leader::now_ms;
 use awm_core::services::commit_meta::MemoryRatePause;
 use awm_core::services::context::Actor;
+use awm_core::services::digest::DigestService;
+use awm_core::services::webhooks::WebhooksService;
 use awm_integrations::github::GithubClientOptions;
+use awm_shared::model_d::SetProjectDigestInput;
 
 async fn schedule(f: &Fx, project: &str) -> String {
     f.services
@@ -97,4 +100,61 @@ async fn the_github_pollers_and_orphan_resume_do_nothing_when_github_is_off_or_n
     commit_meta_tick(&f.services, &github, &pause).await;
     orphan_resume_tick(&f.services, now_ms()).await;
     assert_eq!(pause.until(), 0);
+}
+
+// Ported from `server-digest-boot.test.ts`: a digest that was due while the server was down is queued by the first
+// tick, with the public URL of the board in its links, and runs once.
+#[tokio::test]
+async fn a_due_digest_is_queued_with_the_public_url_and_runs_once() {
+    let f = fx().await;
+    let (_, project) = f.register("alice", "demo").await;
+    let webhooks = f.services.get::<WebhooksService>();
+    webhooks.update_settings(|s| s.public_url = Some("http://localhost:4123".into()));
+    let hook = webhooks
+        .create(
+            &project,
+            serde_json::from_value(json!({
+                "name": "chat", "url": "https://hooks.example.com/services/T0/B0/abcdefgh",
+                "events": ["task.status_changed"], "format": "slack"
+            }))
+            .unwrap(),
+            &Actor::default(),
+        )
+        .await
+        .unwrap();
+    f.services
+        .get::<DigestService>()
+        .set_settings(
+            &project,
+            &SetProjectDigestInput {
+                cron: "0 9 * * 1".into(),
+                timezone: None,
+                webhook_id: hook.id,
+            },
+            &Actor::default(),
+        )
+        .await
+        .unwrap();
+    let r = project_digest_tick(&f.services, now_ms()).await.unwrap();
+    assert_eq!(r.sent.len(), 0, "not due yet");
+    f.sql("UPDATE project_digests SET next_run_at = '2000-01-02T00:00:00.000Z', last_run_at = '2000-01-01T00:00:00.000Z'")
+        .await;
+    let r = project_digest_tick(&f.services, now_ms()).await.unwrap();
+    assert_eq!((r.sent.len(), r.failed.len()), (1, 0));
+    let q = "SELECT count(*) FROM webhook_deliveries WHERE event = 'project.digest'";
+    assert_eq!(f.count(q).await, 1);
+    let envelope: String = awm_db::sqlx::query_scalar(
+        "SELECT envelope FROM webhook_deliveries WHERE event = 'project.digest'",
+    )
+    .fetch_one(f.db.pool())
+    .await
+    .unwrap();
+    let url = serde_json::from_str::<serde_json::Value>(&envelope).unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(url.starts_with("http://localhost:4123/projects/"), "{url}");
+    let r = project_digest_tick(&f.services, now_ms()).await.unwrap();
+    assert_eq!(r.sent.len(), 0, "the next run is in the future");
+    assert_eq!(f.count(q).await, 1);
 }

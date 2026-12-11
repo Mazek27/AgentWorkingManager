@@ -1,0 +1,1750 @@
+[
+  {
+    "name": "single item",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Task 1",
+      "text": "Task 1\nbody 1\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Task 1</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "batch of 3",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 2",
+        "body": "body 2",
+        "url": "/tasks/t2",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 3",
+        "body": "body 3",
+        "url": "/tasks/t3",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: 3 updates",
+      "text": "Task 1\nbody 1\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\nTask 2\nbody 2\nProj · Ann\nhttps://awm.example.com/tasks/t2\n\nTask 3\nbody 3\nProj · Ann\nhttps://awm.example.com/tasks/t3\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">3 updates</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t2\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 2</a><div style=\"color:#3f3f46\">body 2</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t3\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 3</a><div style=\"color:#3f3f46\">body 3</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "batch of 25",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 2",
+        "body": "body 2",
+        "url": "/tasks/t2",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 3",
+        "body": "body 3",
+        "url": "/tasks/t3",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 4",
+        "body": "body 4",
+        "url": "/tasks/t4",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 5",
+        "body": "body 5",
+        "url": "/tasks/t5",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 6",
+        "body": "body 6",
+        "url": "/tasks/t6",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 7",
+        "body": "body 7",
+        "url": "/tasks/t7",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 8",
+        "body": "body 8",
+        "url": "/tasks/t8",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 9",
+        "body": "body 9",
+        "url": "/tasks/t9",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 10",
+        "body": "body 10",
+        "url": "/tasks/t10",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 11",
+        "body": "body 11",
+        "url": "/tasks/t11",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 12",
+        "body": "body 12",
+        "url": "/tasks/t12",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 13",
+        "body": "body 13",
+        "url": "/tasks/t13",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 14",
+        "body": "body 14",
+        "url": "/tasks/t14",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 15",
+        "body": "body 15",
+        "url": "/tasks/t15",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 16",
+        "body": "body 16",
+        "url": "/tasks/t16",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 17",
+        "body": "body 17",
+        "url": "/tasks/t17",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 18",
+        "body": "body 18",
+        "url": "/tasks/t18",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 19",
+        "body": "body 19",
+        "url": "/tasks/t19",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 20",
+        "body": "body 20",
+        "url": "/tasks/t20",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 21",
+        "body": "body 21",
+        "url": "/tasks/t21",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 22",
+        "body": "body 22",
+        "url": "/tasks/t22",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 23",
+        "body": "body 23",
+        "url": "/tasks/t23",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 24",
+        "body": "body 24",
+        "url": "/tasks/t24",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      },
+      {
+        "title": "Task 25",
+        "body": "body 25",
+        "url": "/tasks/t25",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: 25 updates",
+      "text": "Task 1\nbody 1\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\nTask 2\nbody 2\nProj · Ann\nhttps://awm.example.com/tasks/t2\n\nTask 3\nbody 3\nProj · Ann\nhttps://awm.example.com/tasks/t3\n\nTask 4\nbody 4\nProj · Ann\nhttps://awm.example.com/tasks/t4\n\nTask 5\nbody 5\nProj · Ann\nhttps://awm.example.com/tasks/t5\n\nTask 6\nbody 6\nProj · Ann\nhttps://awm.example.com/tasks/t6\n\nTask 7\nbody 7\nProj · Ann\nhttps://awm.example.com/tasks/t7\n\nTask 8\nbody 8\nProj · Ann\nhttps://awm.example.com/tasks/t8\n\nTask 9\nbody 9\nProj · Ann\nhttps://awm.example.com/tasks/t9\n\nTask 10\nbody 10\nProj · Ann\nhttps://awm.example.com/tasks/t10\n\nTask 11\nbody 11\nProj · Ann\nhttps://awm.example.com/tasks/t11\n\nTask 12\nbody 12\nProj · Ann\nhttps://awm.example.com/tasks/t12\n\nTask 13\nbody 13\nProj · Ann\nhttps://awm.example.com/tasks/t13\n\nTask 14\nbody 14\nProj · Ann\nhttps://awm.example.com/tasks/t14\n\nTask 15\nbody 15\nProj · Ann\nhttps://awm.example.com/tasks/t15\n\nTask 16\nbody 16\nProj · Ann\nhttps://awm.example.com/tasks/t16\n\nTask 17\nbody 17\nProj · Ann\nhttps://awm.example.com/tasks/t17\n\nTask 18\nbody 18\nProj · Ann\nhttps://awm.example.com/tasks/t18\n\nTask 19\nbody 19\nProj · Ann\nhttps://awm.example.com/tasks/t19\n\nTask 20\nbody 20\nProj · Ann\nhttps://awm.example.com/tasks/t20\n\n+5 more\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">25 updates</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t2\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 2</a><div style=\"color:#3f3f46\">body 2</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t3\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 3</a><div style=\"color:#3f3f46\">body 3</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t4\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 4</a><div style=\"color:#3f3f46\">body 4</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t5\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 5</a><div style=\"color:#3f3f46\">body 5</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t6\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 6</a><div style=\"color:#3f3f46\">body 6</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t7\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 7</a><div style=\"color:#3f3f46\">body 7</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t8\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 8</a><div style=\"color:#3f3f46\">body 8</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t9\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 9</a><div style=\"color:#3f3f46\">body 9</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t10\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 10</a><div style=\"color:#3f3f46\">body 10</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t11\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 11</a><div style=\"color:#3f3f46\">body 11</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t12\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 12</a><div style=\"color:#3f3f46\">body 12</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t13\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 13</a><div style=\"color:#3f3f46\">body 13</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t14\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 14</a><div style=\"color:#3f3f46\">body 14</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t15\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 15</a><div style=\"color:#3f3f46\">body 15</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t16\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 16</a><div style=\"color:#3f3f46\">body 16</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t17\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 17</a><div style=\"color:#3f3f46\">body 17</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t18\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 18</a><div style=\"color:#3f3f46\">body 18</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t19\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 19</a><div style=\"color:#3f3f46\">body 19</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t20\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 20</a><div style=\"color:#3f3f46\">body 20</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr><tr><td style=\"padding:10px 0;color:#71717a\">+5 more</td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "escapes user text and drops non-path urls",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "<script>alert(1)</script>",
+        "body": "\"x\" & <b>",
+        "url": "javascript:alert(1)",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: <script>alert(1)</script>",
+      "text": "<script>alert(1)</script>\n\"x\" & <b>\nProj · Ann\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">&lt;script&gt;alert(1)&lt;/script&gt;</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><span style=\"font-weight:600\">&lt;script&gt;alert(1)&lt;/script&gt;</span><div style=\"color:#3f3f46\">&quot;x&quot; &amp; &lt;b&gt;</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "protocol-relative url",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "//evil.io/x",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Task 1",
+      "text": "Task 1\nbody 1\nProj · Ann\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Task 1</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><span style=\"font-weight:600\">Task 1</span><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "CR/LF in the subject",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Hi\r\nBcc: evil@x.io",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Hi Bcc: evil@x.io",
+      "text": "Hi\r\nBcc: evil@x.io\nbody 1\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Hi\r\nBcc: evil@x.io</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Hi\r\nBcc: evil@x.io</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "long subject",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nbody 1\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "trailing slashes in the public url",
+    "kind": "notification",
+    "publicUrl": "https://a.io///",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Task 1",
+      "text": "Task 1\nbody 1\nProj · Ann\nhttps://a.io/tasks/t1\n\n--\nManage notifications: https://a.io/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Task 1</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://a.io/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://a.io/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "no body and no meta",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": null,
+        "actorName": null
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Task 1",
+      "text": "Task 1\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Task 1</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "only an actor",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "Task 1",
+        "body": "body 1",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": null,
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: Task 1",
+      "text": "Task 1\nbody 1\nAnn\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Task 1</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">Task 1</a><div style=\"color:#3f3f46\">body 1</div><div style=\"font-size:12px;color:#71717a\">Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "unicode",
+    "kind": "notification",
+    "publicUrl": "https://awm.example.com",
+    "input": [
+      {
+        "title": "ünï ↔ 日本語 😀",
+        "body": "😀😀😀",
+        "url": "/tasks/t1",
+        "kind": "done",
+        "reason": "watching",
+        "projectName": "Proj",
+        "actorName": "Ann"
+      }
+    ],
+    "expected": {
+      "subject": "AWM: ünï ↔ 日本語 😀",
+      "text": "ünï ↔ 日本語 😀\n😀😀😀\nProj · Ann\nhttps://awm.example.com/tasks/t1\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">ünï ↔ 日本語 😀</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"padding:10px 0;border-bottom:1px solid #f4f4f5\"><a href=\"https://awm.example.com/tasks/t1\" style=\"color:#2563eb;text-decoration:none;font-weight:600\">ünï ↔ 日本語 😀</a><div style=\"color:#3f3f46\">😀😀😀</div><div style=\"font-size:12px;color:#71717a\">Proj · Ann</div></td></tr></table></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "empty digest",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n_Nothing to report for this period._\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><p style=\"color:#71717a\"><em>Nothing to report for this period.</em></p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "full digest",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": 3.2,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 2,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 9,
+        "items": [
+          {
+            "taskId": "t",
+            "title": "Ship <login>",
+            "completedAt": "2026-10-02T09:00:00.000Z",
+            "completedBy": "alice",
+            "summary": "Login \"shipped\".",
+            "remaining": "docs & tests",
+            "commits": 2
+          },
+          {
+            "taskId": "t",
+            "title": "No extras",
+            "completedAt": "2026-10-02T09:00:00.000Z",
+            "completedBy": null,
+            "summary": null,
+            "remaining": "",
+            "commits": 0
+          },
+          {
+            "taskId": "t",
+            "title": "One commit",
+            "completedAt": "2026-10-02T09:00:00.000Z",
+            "completedBy": "bob",
+            "summary": null,
+            "remaining": "",
+            "commits": 1
+          },
+          {
+            "taskId": "t",
+            "title": "Only summary",
+            "completedAt": "2026-10-02T09:00:00.000Z",
+            "completedBy": null,
+            "summary": "multi\n  line   summary",
+            "remaining": "",
+            "commits": 0
+          },
+          {
+            "taskId": "t",
+            "title": "Empty by",
+            "completedAt": "2026-10-02T09:00:00.000Z",
+            "completedBy": "",
+            "summary": "",
+            "remaining": "",
+            "commits": 0
+          }
+        ]
+      },
+      "opened": {
+        "total": 5,
+        "items": [
+          {
+            "taskId": "o0",
+            "title": "Opened todo",
+            "status": "todo",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          },
+          {
+            "taskId": "o1",
+            "title": "Opened in_progress",
+            "status": "in_progress",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          },
+          {
+            "taskId": "o2",
+            "title": "Opened in_review",
+            "status": "in_review",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          },
+          {
+            "taskId": "o3",
+            "title": "Opened blocked",
+            "status": "blocked",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          },
+          {
+            "taskId": "o4",
+            "title": "Opened done",
+            "status": "done",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          }
+        ]
+      },
+      "blocked": {
+        "total": 6,
+        "items": [
+          {
+            "taskId": "b1",
+            "subtaskId": null,
+            "title": "Migrate DB",
+            "taskTitle": "Migrate DB",
+            "reason": "waiting for the DBA",
+            "agentName": "bob"
+          },
+          {
+            "taskId": "b1",
+            "subtaskId": "s1",
+            "title": "restore",
+            "taskTitle": "Migrate DB",
+            "reason": "no staging access",
+            "agentName": "bob"
+          },
+          {
+            "taskId": "b2",
+            "subtaskId": null,
+            "title": "No reason",
+            "taskTitle": "No reason",
+            "reason": null,
+            "agentName": null
+          },
+          {
+            "taskId": "b3",
+            "subtaskId": "s3",
+            "title": "step",
+            "taskTitle": "<T>",
+            "reason": null,
+            "agentName": "carol"
+          }
+        ]
+      },
+      "questions": {
+        "total": 2,
+        "items": [
+          {
+            "questionId": "q1",
+            "taskId": "t",
+            "taskTitle": "Pick a framework",
+            "question": "React or Vue?",
+            "askedBy": "alice",
+            "askedAt": "2026-10-03T09:00:00.000Z"
+          },
+          {
+            "questionId": "q2",
+            "taskId": "t",
+            "taskTitle": "T",
+            "question": "Anonymous?",
+            "askedBy": null,
+            "askedAt": "2026-10-03T09:00:00.000Z"
+          }
+        ]
+      },
+      "inReview": {
+        "total": 2,
+        "items": [
+          {
+            "taskId": "r1",
+            "title": "Built it",
+            "agentName": "alice",
+            "summary": "Built feature 1.",
+            "updatedAt": "2026-10-03T10:00:00.000Z",
+            "waitingSince": "2026-10-03T10:00:00.000Z"
+          },
+          {
+            "taskId": "r2",
+            "title": "No agent",
+            "agentName": null,
+            "summary": null,
+            "updatedAt": "2026-10-03T10:00:00.000Z",
+            "waitingSince": "2026-10-03T11:30:00.000Z"
+          }
+        ]
+      },
+      "orphaned": {
+        "total": 1,
+        "items": [
+          {
+            "taskId": "x",
+            "title": "Lost",
+            "agentName": "dave",
+            "staleSince": "2026-10-04T12:00:00.000Z"
+          }
+        ]
+      },
+      "overdue": {
+        "total": 2,
+        "items": [
+          {
+            "taskId": "d",
+            "title": "D",
+            "dueDate": "2026-10-04",
+            "daysOverdue": 1,
+            "agentName": null
+          },
+          {
+            "taskId": "d2",
+            "title": "D2",
+            "dueDate": "2026-10-01",
+            "daysOverdue": 5,
+            "agentName": "erin"
+          }
+        ]
+      },
+      "activeSprint": {
+        "name": "S2 <x>",
+        "startDate": "2026-10-05",
+        "endDate": "2026-10-06",
+        "daysLeft": 1,
+        "stats": {
+          "total": 4,
+          "done": 1,
+          "open": 3,
+          "estimatedMinutes": 135,
+          "doneMinutes": 45,
+          "unestimated": 1
+        }
+      },
+      "completedSprints": {
+        "total": 2,
+        "items": [
+          {
+            "name": "S1",
+            "completedAt": "2026-10-01T00:00:00.000Z",
+            "stats": {
+              "total": 3,
+              "done": 3,
+              "open": 3,
+              "estimatedMinutes": 135,
+              "doneMinutes": 45,
+              "unestimated": 1,
+              "carriedOver": 0,
+              "openTasks": "backlog",
+              "toSprintId": null
+            }
+          },
+          {
+            "name": "S0 & co",
+            "completedAt": "2026-09-30T00:00:00.000Z",
+            "stats": {
+              "total": 5,
+              "done": 2,
+              "open": 3,
+              "estimatedMinutes": 135,
+              "doneMinutes": 45,
+              "unestimated": 1,
+              "carriedOver": 3,
+              "openTasks": "backlog",
+              "toSprintId": null
+            }
+          }
+        ]
+      },
+      "agents": {
+        "total": 2,
+        "items": [
+          {
+            "agentId": "a1",
+            "name": "alice",
+            "changes": 12,
+            "tasksClosed": 3,
+            "commits": 7
+          },
+          {
+            "agentId": "a2",
+            "name": "bob",
+            "changes": 1,
+            "tasksClosed": 1,
+            "commits": 1
+          }
+        ]
+      },
+      "review": {
+        "project": {
+          "id": "p1",
+          "name": "demo"
+        },
+        "generatedAt": "2026-10-05T08:00:00.000Z",
+        "settings": {
+          "staleDays": 3,
+          "questionDays": 2,
+          "minSteps": 2,
+          "duplicateThreshold": 0.8
+        },
+        "counts": {
+          "stale_in_progress": 1,
+          "thin_todo": 0,
+          "duplicate_title": 1,
+          "orphaned": 0,
+          "old_question": 0,
+          "overdue_milestone": 0
+        },
+        "total": 5,
+        "findings": {
+          "total": 5,
+          "items": [
+            {
+              "kind": "stale_in_progress",
+              "taskId": "t1",
+              "title": "Stale <one>",
+              "detail": "no activity for 4 days",
+              "ageDays": 4
+            },
+            {
+              "kind": "duplicate_title",
+              "taskId": "t1",
+              "title": "Dup",
+              "detail": "same as \"other\""
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · in review 2 · done 2 · blocked 1\n\n**Cost:** ~$3.20 (estimate from captured tokens)\n\n## Sprint S2 \\<x\\>\nends 2026-10-06 (1 day left): 1/4 tasks, 0.8h of 2.3h estimated\n\n## Closed (9)\n- **Ship \\<login\\>** — Login \"shipped\". (by alice, 2 commits) Left: docs & tests\n- **No extras**\n- **One commit** (by bob, 1 commit)\n- **Only summary** — multi line summary\n- **Empty by**\n- … and 4 more tasks\n\n## Opened (5)\n- **Opened todo** (todo)\n- **Opened in\\_progress** (in progress)\n- **Opened in\\_review** (in review)\n- **Opened blocked** (blocked)\n- **Opened done** (done)\n\n## Blocked (6)\n- **Migrate DB** — waiting for the DBA (bob)\n- **restore** (step of Migrate DB) — no staging access (bob)\n- **No reason**\n- **step** (step of \\<T\\>) (carol)\n- … and 2 more blocked items\n\n## Open questions (2)\n- React or Vue? — on **Pick a framework**, asked by alice\n- Anonymous? — on **T**\n\n## In review (2)\n- **Built it** — Built feature 1. (alice), waiting since 2026-10-03 10:00\n- **No agent**, waiting since 2026-10-03 11:30\n\n## Orphaned (1)\n- **Lost** — dave stopped responding 2026-10-04 12:00\n\n## Overdue (2)\n- **D** — due 2026-10-04 (1 day overdue)\n- **D2** — due 2026-10-01 (5 days overdue) (erin)\n\n## Agents (2)\n- **alice** — 12 changes, 3 tasks closed, 7 commits\n- **bob** — 1 change, 1 task closed, 1 commit\n\n## Sprints completed (2)\n- **S1** — 3/3 tasks done\n- **S0 & co** — 2/5 tasks done, 3 carried over\n\n## Board review (5)\n- **Stale \\<one\\>** (stale in progress, 4 d): no activity for 4 days\n- **Dup** (duplicate title): same as \"other\"\n- … and 3 more findings\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · in review 2 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Sprint S2 &lt;x&gt;</h3><div>ends 2026-10-06 (1 day left): 1/4 tasks, 0.8h of 2.3h estimated</div><h3 style=\"margin:16px 0 6px;font-size:15px\">Closed (9)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Ship &lt;login&gt;</strong> — Login &quot;shipped&quot;. (by alice, 2 commits) Left: docs &amp; tests</li><li style=\"margin:0 0 6px\"><strong>No extras</strong></li><li style=\"margin:0 0 6px\"><strong>One commit</strong> (by bob, 1 commit)</li><li style=\"margin:0 0 6px\"><strong>Only summary</strong> — multi\n  line   summary</li><li style=\"margin:0 0 6px\"><strong>Empty by</strong></li><li style=\"margin:0 0 6px;color:#71717a\">… and 4 more tasks</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Opened (5)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Opened todo</strong> (todo)</li><li style=\"margin:0 0 6px\"><strong>Opened in_progress</strong> (in progress)</li><li style=\"margin:0 0 6px\"><strong>Opened in_review</strong> (in review)</li><li style=\"margin:0 0 6px\"><strong>Opened blocked</strong> (blocked)</li><li style=\"margin:0 0 6px\"><strong>Opened done</strong> (done)</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Blocked (6)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Migrate DB</strong> — waiting for the DBA (bob)</li><li style=\"margin:0 0 6px\"><strong>restore</strong> (step of Migrate DB) — no staging access (bob)</li><li style=\"margin:0 0 6px\"><strong>No reason</strong></li><li style=\"margin:0 0 6px\"><strong>step</strong> (step of &lt;T&gt;) (carol)</li><li style=\"margin:0 0 6px;color:#71717a\">… and 2 more blocked items</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Open questions (2)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\">React or Vue? — on <strong>Pick a framework</strong>, asked by alice</li><li style=\"margin:0 0 6px\">Anonymous? — on <strong>T</strong></li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">In review (2)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Built it</strong> — Built feature 1. (alice), waiting since 2026-10-03 10:00</li><li style=\"margin:0 0 6px\"><strong>No agent</strong>, waiting since 2026-10-03 11:30</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Orphaned (1)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Lost</strong> — dave stopped responding 2026-10-04 12:00</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Overdue (2)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>D</strong> — due 2026-10-04 (1 day overdue)</li><li style=\"margin:0 0 6px\"><strong>D2</strong> — due 2026-10-01 (5 days overdue) (erin)</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Agents (2)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>alice</strong> — 12 changes, 3 tasks closed, 7 commits</li><li style=\"margin:0 0 6px\"><strong>bob</strong> — 1 change, 1 task closed, 1 commit</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Sprints completed (2)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>S1</strong> — 3/3 tasks done</li><li style=\"margin:0 0 6px\"><strong>S0 &amp; co</strong> — 2/5 tasks done, 3 carried over</li></ul><h3 style=\"margin:16px 0 6px;font-size:15px\">Board review (5)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Stale &lt;one&gt;</strong> (stale in progress, 4 d): no activity for 4 days</li><li style=\"margin:0 0 6px\"><strong>Dup</strong> (duplicate title): same as &quot;other&quot;</li><li style=\"margin:0 0 6px;color:#71717a\">… and 3 more findings</li></ul></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "escapes and counts above the list",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p",
+        "name": "P<i>"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 3,
+        "items": [
+          {
+            "taskId": "a",
+            "title": "<b>x</b>",
+            "status": "todo",
+            "createdAt": "2026-03-01T10:00:00.000Z"
+          }
+        ]
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: P<i> digest",
+      "text": "# P\\<i\\> digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n## Opened (3)\n- **\\<b\\>x\\</b\\>** (todo)\n- … and 2 more tasks\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">P&lt;i&gt; digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Opened (3)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>&lt;b&gt;x&lt;/b&gt;</strong> (todo)</li><li style=\"margin:0 0 6px;color:#71717a\">… and 2 more tasks</li></ul></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "review findings only",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": {
+        "project": {
+          "id": "p1",
+          "name": "demo"
+        },
+        "generatedAt": "2026-10-05T08:00:00.000Z",
+        "settings": {
+          "staleDays": 3,
+          "questionDays": 2,
+          "minSteps": 2,
+          "duplicateThreshold": 0.8
+        },
+        "counts": {
+          "stale_in_progress": 1,
+          "thin_todo": 0,
+          "duplicate_title": 0,
+          "orphaned": 0,
+          "old_question": 0,
+          "overdue_milestone": 0
+        },
+        "total": 1,
+        "findings": {
+          "total": 1,
+          "items": [
+            {
+              "kind": "stale_in_progress",
+              "taskId": "t1",
+              "title": "<x>",
+              "detail": "no activity",
+              "ageDays": 4
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n## Board review (1)\n- **\\<x\\>** (stale in progress, 4 d): no activity\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Board review (1)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>&lt;x&gt;</strong> (stale in progress, 4 d): no activity</li></ul></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "review with no findings",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": {
+        "project": {
+          "id": "p1",
+          "name": "demo"
+        },
+        "generatedAt": "2026-10-05T08:00:00.000Z",
+        "settings": {
+          "staleDays": 3,
+          "questionDays": 2,
+          "minSteps": 2,
+          "duplicateThreshold": 0.8
+        },
+        "counts": {
+          "stale_in_progress": 0,
+          "thin_todo": 0,
+          "duplicate_title": 0,
+          "orphaned": 0,
+          "old_question": 0,
+          "overdue_milestone": 0
+        },
+        "total": 0,
+        "findings": {
+          "total": 0,
+          "items": []
+        }
+      }
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n_Nothing to report for this period._\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><p style=\"color:#71717a\"><em>Nothing to report for this period.</em></p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "more review findings than the digest lists",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": {
+        "project": {
+          "id": "p1",
+          "name": "demo"
+        },
+        "generatedAt": "2026-10-05T08:00:00.000Z",
+        "settings": {
+          "staleDays": 3,
+          "questionDays": 2,
+          "minSteps": 2,
+          "duplicateThreshold": 0.8
+        },
+        "counts": {
+          "stale_in_progress": 0,
+          "thin_todo": 25,
+          "duplicate_title": 0,
+          "orphaned": 0,
+          "old_question": 0,
+          "overdue_milestone": 0
+        },
+        "total": 30,
+        "findings": {
+          "total": 30,
+          "items": [
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 0",
+              "detail": "needs steps",
+              "ageDays": 0
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 1",
+              "detail": "needs steps",
+              "ageDays": 1
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 2",
+              "detail": "needs steps",
+              "ageDays": 2
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 3",
+              "detail": "needs steps",
+              "ageDays": 3
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 4",
+              "detail": "needs steps",
+              "ageDays": 4
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 5",
+              "detail": "needs steps",
+              "ageDays": 5
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 6",
+              "detail": "needs steps",
+              "ageDays": 6
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 7",
+              "detail": "needs steps",
+              "ageDays": 7
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 8",
+              "detail": "needs steps",
+              "ageDays": 8
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 9",
+              "detail": "needs steps",
+              "ageDays": 9
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 10",
+              "detail": "needs steps",
+              "ageDays": 10
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 11",
+              "detail": "needs steps",
+              "ageDays": 11
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 12",
+              "detail": "needs steps",
+              "ageDays": 12
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 13",
+              "detail": "needs steps",
+              "ageDays": 13
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 14",
+              "detail": "needs steps",
+              "ageDays": 14
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 15",
+              "detail": "needs steps",
+              "ageDays": 15
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 16",
+              "detail": "needs steps",
+              "ageDays": 16
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 17",
+              "detail": "needs steps",
+              "ageDays": 17
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 18",
+              "detail": "needs steps",
+              "ageDays": 18
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 19",
+              "detail": "needs steps",
+              "ageDays": 19
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 20",
+              "detail": "needs steps",
+              "ageDays": 20
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 21",
+              "detail": "needs steps",
+              "ageDays": 21
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 22",
+              "detail": "needs steps",
+              "ageDays": 22
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 23",
+              "detail": "needs steps",
+              "ageDays": 23
+            },
+            {
+              "kind": "thin_todo",
+              "taskId": "t1",
+              "title": "Thin 24",
+              "detail": "needs steps",
+              "ageDays": 24
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n## Board review (30)\n- **Thin 0** (thin todo, 0 d): needs steps\n- **Thin 1** (thin todo, 1 d): needs steps\n- **Thin 2** (thin todo, 2 d): needs steps\n- **Thin 3** (thin todo, 3 d): needs steps\n- **Thin 4** (thin todo, 4 d): needs steps\n- **Thin 5** (thin todo, 5 d): needs steps\n- **Thin 6** (thin todo, 6 d): needs steps\n- **Thin 7** (thin todo, 7 d): needs steps\n- **Thin 8** (thin todo, 8 d): needs steps\n- **Thin 9** (thin todo, 9 d): needs steps\n- **Thin 10** (thin todo, 10 d): needs steps\n- **Thin 11** (thin todo, 11 d): needs steps\n- **Thin 12** (thin todo, 12 d): needs steps\n- **Thin 13** (thin todo, 13 d): needs steps\n- **Thin 14** (thin todo, 14 d): needs steps\n- **Thin 15** (thin todo, 15 d): needs steps\n- **Thin 16** (thin todo, 16 d): needs steps\n- **Thin 17** (thin todo, 17 d): needs steps\n- **Thin 18** (thin todo, 18 d): needs steps\n- **Thin 19** (thin todo, 19 d): needs steps\n- … and 10 more findings\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Board review (30)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>Thin 0</strong> (thin todo, 0 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 1</strong> (thin todo, 1 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 2</strong> (thin todo, 2 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 3</strong> (thin todo, 3 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 4</strong> (thin todo, 4 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 5</strong> (thin todo, 5 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 6</strong> (thin todo, 6 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 7</strong> (thin todo, 7 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 8</strong> (thin todo, 8 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 9</strong> (thin todo, 9 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 10</strong> (thin todo, 10 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 11</strong> (thin todo, 11 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 12</strong> (thin todo, 12 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 13</strong> (thin todo, 13 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 14</strong> (thin todo, 14 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 15</strong> (thin todo, 15 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 16</strong> (thin todo, 16 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 17</strong> (thin todo, 17 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 18</strong> (thin todo, 18 d): needs steps</li><li style=\"margin:0 0 6px\"><strong>Thin 19</strong> (thin todo, 19 d): needs steps</li><li style=\"margin:0 0 6px;color:#71717a\">… and 10 more findings</li></ul></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "active sprint only",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": {
+        "name": "S",
+        "startDate": "2026-10-05",
+        "endDate": "2026-10-06",
+        "daysLeft": 2,
+        "stats": {
+          "total": 4,
+          "done": 1,
+          "open": 3,
+          "estimatedMinutes": 100,
+          "doneMinutes": 5,
+          "unestimated": 1
+        }
+      },
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n## Sprint S\nends 2026-10-06 (2 days left): 1/4 tasks, 0.1h of 1.7h estimated\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Sprint S</h3><div>ends 2026-10-06 (2 days left): 1/4 tasks, 0.1h of 1.7h estimated</div></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "in review shown when above 0",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 0,
+        "in_progress": 0,
+        "in_review": 3,
+        "blocked": 0,
+        "done": 0
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 0 · in progress 0 · in review 3 · done 0 · blocked 0\n\n_Nothing to report for this period._\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 0 · in progress 0 · in review 3 · blocked 0 · done 0</p><p style=\"color:#71717a\"><em>Nothing to report for this period.</em></p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "status counts missing a status",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: demo digest",
+      "text": "# demo digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 2 · in progress 0 · done 0 · blocked 0\n\n_Nothing to report for this period._\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">demo digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 2 · in progress 0 · blocked 0 · done 0</p><p style=\"color:#71717a\"><em>Nothing to report for this period.</em></p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "unicode titles",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p",
+        "name": "ünï 日本語 😀"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 1,
+        "items": [
+          {
+            "taskId": "u",
+            "title": "ünï ↔ 日本語 😀",
+            "status": "todo",
+            "createdAt": "2026-10-03T09:00:00.000Z"
+          }
+        ]
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: ünï 日本語 😀 digest",
+      "text": "# ünï 日本語 😀 digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n## Opened (1)\n- **ünï ↔ 日本語 😀** (todo)\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">ünï 日本語 😀 digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><h3 style=\"margin:16px 0 6px;font-size:15px\">Opened (1)</h3><ul style=\"margin:0;padding-left:20px\"><li style=\"margin:0 0 6px\"><strong>ünï ↔ 日本語 😀</strong> (todo)</li></ul></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "long project name in the subject",
+    "kind": "digest",
+    "publicUrl": "https://awm.example.com",
+    "input": {
+      "project": {
+        "id": "p",
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      },
+      "since": "2026-09-29T00:00:00.000Z",
+      "until": "2026-10-06T00:00:00.000Z",
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "costUsd": null,
+      "statusCounts": {
+        "todo": 1,
+        "in_progress": 1,
+        "in_review": 0,
+        "blocked": 1,
+        "done": 2
+      },
+      "closed": {
+        "total": 0,
+        "items": []
+      },
+      "opened": {
+        "total": 0,
+        "items": []
+      },
+      "blocked": {
+        "total": 0,
+        "items": []
+      },
+      "questions": {
+        "total": 0,
+        "items": []
+      },
+      "inReview": {
+        "total": 0,
+        "items": []
+      },
+      "orphaned": {
+        "total": 0,
+        "items": []
+      },
+      "overdue": {
+        "total": 0,
+        "items": []
+      },
+      "activeSprint": null,
+      "completedSprints": {
+        "total": 0,
+        "items": []
+      },
+      "agents": {
+        "total": 0,
+        "items": []
+      },
+      "review": null
+    },
+    "expected": {
+      "subject": "AWM: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "text": "# nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn digest\n_2026-09-29 00:00 to 2026-10-06 00:00 UTC_\n\n**Board now:** todo 1 · in progress 1 · done 2 · blocked 1\n\n_Nothing to report for this period._\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn digest</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><div style=\"color:#71717a;font-size:12px\">2026-09-29 00:00 to 2026-10-06 00:00 UTC</div><p style=\"margin:12px 0\"><strong>Board now:</strong> todo 1 · in progress 1 · blocked 1 · done 2</p><p style=\"color:#71717a\"><em>Nothing to report for this period.</em></p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "test mail",
+    "kind": "test",
+    "publicUrl": "https://awm.example.com",
+    "input": "a<b>@x.io",
+    "expected": {
+      "subject": "AWM: test mail",
+      "text": "This is a test mail from AWM (https://awm.example.com). Email notifications for a<b>@x.io are working.\n\n--\nManage notifications: https://awm.example.com/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Test mail</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><p style=\"margin:0\">This is a test mail from AWM (https://awm.example.com). Email notifications for a&lt;b&gt;@x.io are working.</p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://awm.example.com/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  },
+  {
+    "name": "test mail, trailing slash",
+    "kind": "test",
+    "publicUrl": "https://a.io/",
+    "input": "ann@example.com",
+    "expected": {
+      "subject": "AWM: test mail",
+      "text": "This is a test mail from AWM (https://a.io). Email notifications for ann@example.com are working.\n\n--\nManage notifications: https://a.io/settings/notifications",
+      "html": "<!doctype html><html><body style=\"margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#18181b\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f4f4f5\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border:1px solid #e4e4e7;border-radius:8px\"><tr><td style=\"padding:20px 24px;border-bottom:1px solid #e4e4e7;font-size:18px;font-weight:600\">Test mail</td></tr><tr><td style=\"padding:16px 24px;font-size:14px;line-height:1.5\"><p style=\"margin:0\">This is a test mail from AWM (https://a.io). Email notifications for ann@example.com are working.</p></td></tr><tr><td style=\"padding:16px 24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a\"><a href=\"https://a.io/settings/notifications\" style=\"color:#71717a\">Manage notifications</a></td></tr></table></td></tr></table></body></html>"
+    }
+  }
+]
