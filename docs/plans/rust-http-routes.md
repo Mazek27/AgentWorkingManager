@@ -56,6 +56,6 @@ async fn create(State(app): State<Arc<AppState>>, ActingAgent(actor): ActingAgen
 
 ## 5. Not in `awm-http` yet (other tickets)
 
-`/api/ws`, `/mcp`, `/metrics` body, `/api/health/details`, `/api/meta`, `AWM_TRUST_PROXY` `subnet` keyword, `Range`
+`/api/ws`, `/metrics` body (`/mcp` is `crates/awm-http/src/mcp/`, recipe `docs/plans/rust-mcp-tools.md`), `/api/health/details`, `/api/meta`, `AWM_TRUST_PROXY` `subnet` keyword, `Range`
 requests on static files, `authLogLines` (startup auth log lines), dev CORS origins (Rust behaves like
 `NODE_ENV=production`).

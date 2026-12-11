@@ -3,11 +3,13 @@
 
 pub mod auth;
 pub mod config;
+pub mod error_capture;
 pub mod errors;
 pub mod event_relay;
 pub mod events;
 pub mod leader;
 pub mod log;
+pub mod metrics;
 pub mod net;
 pub mod services;
 pub mod util;
