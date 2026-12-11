@@ -119,6 +119,7 @@ name = "awm-integrations"
 version = "0.1.0"
 dependencies = [
  "awm-core",
+ "awm-db",
  "awm-shared",
  "chrono",
  "hmac",
