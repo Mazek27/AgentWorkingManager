@@ -1217,9 +1217,9 @@ pub struct TaskBudget {
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: String,
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    pub name: String,
     pub root_path: Option<String>,
     pub root_paths: Vec<String>,
     pub repo_url: Option<String>,

@@ -2931,11 +2931,12 @@ pub fn validate_archive_done_input(v: &ArchiveDoneInput) -> V {
 pub struct ProjectWithCounts {
     #[serde(flatten)]
     pub project: Project,
+    // Field order is the Node JSON order (MCP results are compared as text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_count: Option<i64>,
     pub task_counts: TaskCounts,
     pub archived_count: i64,
     pub open_questions: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub member_count: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orphaned_count: Option<i64>,
 }
