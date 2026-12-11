@@ -1,0 +1,163 @@
+[
+  {
+    "body": {
+      "name": "Parity One"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": ["push", "pr-create", "pr-merge"],
+        "testCommand": null,
+        "testPathPatterns": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/__tests__/**"]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "PO",
+      "name": "Parity One",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": ["push", "pr-create", "pr-merge"],
+        "testCommand": null,
+        "testPathPatterns": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/__tests__/**"]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "PO",
+      "name": "Parity One",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "db": {
+      "projects": [
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:4>",
+          "key": "PO",
+          "name": "Parity One",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": null,
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        }
+      ]
+    }
+  }
+]

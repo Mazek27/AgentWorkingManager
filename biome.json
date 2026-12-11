@@ -26,6 +26,10 @@
   "css": { "parser": { "tailwindDirectives": true } },
   "overrides": [
     {
+      "includes": ["packages/server/parity/**"],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
+    {
       "includes": ["packages/server/src/http/ws.ts"],
       "linter": { "rules": { "correctness": { "noVoidTypeReturn": "off" } } }
     },
