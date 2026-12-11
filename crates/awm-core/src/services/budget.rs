@@ -7,14 +7,13 @@ use super::container::{Service, Services};
 use super::context::Actor;
 use super::note_entries::NoteEntriesService;
 use super::task_events::emit_task_changed;
+use super::task_queries;
 use crate::errors::AwmError;
 use crate::util::now;
 use awm_db::Tx;
 use awm_db::repo::budget as repo;
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::helpers::model_prices::{
-    DEFAULT_MODEL_PRICES, EffortTokens, ModelPrices, effort_cost_usd, price_for_model,
-};
+use awm_shared::helpers::model_prices::{DEFAULT_MODEL_PRICES, ModelPrices};
 use awm_shared::model_a::{ActivityType, BUDGET_WARN_THRESHOLDS, Effort, TaskBudget};
 use awm_shared::model_d::ServerEvent;
 use serde_json::{Map, Value, json};
@@ -108,37 +107,16 @@ fn js_num(n: f64) -> Value {
     }
 }
 
-fn round4(n: f64) -> f64 {
-    (n * 10_000.0).round() / 10_000.0
-}
-
-// STAND-IN (task_queries, not ported yet): `effortTotals(subs)?.costUsd ?? 0` of the stored effort JSON of the live
-// subtasks. Efforts without any token count are not priced; no priced entry (or no effort) gives 0.
+/// `effortTotals(subs)?.costUsd ?? 0` (task_queries) of the stored effort JSON of the live subtasks.
 fn effort_cost_of(efforts: &[Option<String>], prices: &ModelPrices) -> f64 {
-    let (mut cost, mut priced) = (0.0, 0);
-    for e in efforts
+    let parsed: Vec<Effort> = efforts
         .iter()
         .flatten()
         .filter_map(|j| serde_json::from_str::<Effort>(j).ok())
-    {
-        let i = &e.input;
-        if i.input_tokens.is_none() && i.output_tokens.is_none() && i.cache_read_tokens.is_none() {
-            continue;
-        }
-        if let Some((_, price)) = price_for_model(prices, i.model.as_deref()) {
-            let tokens = |n: Option<i64>| n.map(|n| n.max(0) as u64);
-            cost += effort_cost_usd(
-                EffortTokens {
-                    input_tokens: tokens(i.input_tokens),
-                    output_tokens: tokens(i.output_tokens),
-                    cache_read_tokens: tokens(i.cache_read_tokens),
-                },
-                &price,
-            );
-            priced += 1;
-        }
-    }
-    if priced > 0 { round4(cost) } else { 0.0 }
+        .collect();
+    task_queries::effort_totals_of(&parsed, prices)
+        .and_then(|t| t.cost_usd.flatten())
+        .unwrap_or(0.0)
 }
 
 impl BudgetService {
