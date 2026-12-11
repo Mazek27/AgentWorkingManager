@@ -43,33 +43,63 @@ const titled = tasks.filter((t) => words(t.title).length >= 3);
 const queries = [];
 const add = (kind, q, extra = {}) => q && queries.push({ type: 'search', kind, q: q.slice(0, 200), ...extra });
 for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 8)))) add('one word', longest(t.title));
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 8)))) add('two words', words(t.title).slice(0, 2).join(' '));
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 8)))) add('three words', words(t.title).slice(0, 3).join(' '));
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 8))))
+  add('two words', words(t.title).slice(0, 2).join(' '));
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 8))))
+  add('three words', words(t.title).slice(0, 3).join(' '));
 for (const t of pick(tasks, Math.max(1, Math.floor(tasks.length / 4))).slice(0, 4)) add('key', t.key);
-for (const t of pick(tasks, Math.max(1, Math.floor(tasks.length / 4))).slice(0, 2)) add('key lower', t.key.toLowerCase());
+for (const t of pick(tasks, Math.max(1, Math.floor(tasks.length / 4))).slice(0, 2))
+  add('key lower', t.key.toLowerCase());
 for (const t of pick(tasks, Math.max(1, Math.floor(tasks.length / 4))).slice(0, 3)) add('id', t.id);
 for (const t of pick(tasks, Math.max(1, Math.floor(tasks.length / 4))).slice(0, 2)) add('#id', `#${t.id}`);
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 5)) add('any word', `${t.title} zzqx unrelated words`, { anyWord: true });
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 4)) add('punctuation', `"${longest(t.title)}" -x (y): ${words(t.title)[0]}*`);
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 2)) add('limit and kinds', longest(t.title), { limit: 5, kinds: ['task', 'handoff', 'note'] });
-for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 2)) add('project filter', longest(t.title), { projectId: t.projectId });
-const nonAscii = tasks.filter((t) => /[^\x00-\x7f]/.test(t.title)).flatMap((t) => words(t.title).filter((w) => /[^\x00-\x7f]/.test(w)));
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 5))
+  add('any word', `${t.title} zzqx unrelated words`, { anyWord: true });
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 4))
+  add('punctuation', `"${longest(t.title)}" -x (y): ${words(t.title)[0]}*`);
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 2))
+  add('limit and kinds', longest(t.title), { limit: 5, kinds: ['task', 'handoff', 'note'] });
+for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 6))).slice(0, 2))
+  add('project filter', longest(t.title), { projectId: t.projectId });
+const nonAscii = tasks
+  .filter((t) => /\P{ASCII}/u.test(t.title))
+  .flatMap((t) => words(t.title).filter((w) => /\P{ASCII}/u.test(w)));
 for (const w of pick(nonAscii, Math.max(1, Math.floor(nonAscii.length / 5))).slice(0, 5)) add('non-ascii', w);
-for (const w of pick(nonAscii, Math.max(1, Math.floor(nonAscii.length / 5))).slice(0, 3)) add('non-ascii stripped', w.normalize('NFD').replace(/\p{M}/gu, ''));
+for (const w of pick(nonAscii, Math.max(1, Math.floor(nonAscii.length / 5))).slice(0, 3))
+  add('non-ascii stripped', w.normalize('NFD').replace(/\p{M}/gu, ''));
 add('only punctuation', ' - * " ');
 add('empty match', 'zzqxnothing');
 for (const t of pick(titled, Math.max(1, Math.floor(titled.length / 10))).slice(0, 10))
-  queries.push({ type: 'related', kind: 'related', projectId: t.projectId, title: t.title, description: t.description, exclude: [t.id] });
+  queries.push({
+    type: 'related',
+    kind: 'related',
+    projectId: t.projectId,
+    title: t.title,
+    description: t.description,
+    exclude: [t.id],
+  });
 
 // ---- Node
 const run = (q) => {
   if (q.type === 'related') {
     const text = `${q.title} ${q.description ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 200).trim();
     if (!text) return [];
-    const sq = SearchQuery.parse({ q: text, mode: 'hybrid', kinds: ['handoff', 'decision', 'task', 'project_notes'], projectId: q.projectId, limit: 10 });
-    return svc.search.searchHybrid(sq, '*', { anyWordFallback: true }).then((r) => r.results.filter((h) => !(h.taskId && q.exclude.includes(h.taskId))).slice(0, 5));
+    const sq = SearchQuery.parse({
+      q: text,
+      mode: 'hybrid',
+      kinds: ['handoff', 'decision', 'task', 'project_notes'],
+      projectId: q.projectId,
+      limit: 10,
+    });
+    return svc.search
+      .searchHybrid(sq, '*', { anyWordFallback: true })
+      .then((r) => r.results.filter((h) => !(h.taskId && q.exclude.includes(h.taskId))).slice(0, 5));
   }
-  const sq = SearchQuery.parse({ q: q.q, ...(q.limit ? { limit: q.limit } : {}), ...(q.kinds ? { kinds: q.kinds } : {}), ...(q.projectId ? { projectId: q.projectId } : {}) });
+  const sq = SearchQuery.parse({
+    q: q.q,
+    ...(q.limit ? { limit: q.limit } : {}),
+    ...(q.kinds ? { kinds: q.kinds } : {}),
+    ...(q.projectId ? { projectId: q.projectId } : {}),
+  });
   return svc.search.search(sq, '*', { anyWord: q.anyWord === true }).results;
 };
 const nodeOut = [];
@@ -79,16 +109,43 @@ sqlite.close();
 // ---- Rust (an ignored test of awm-core reads the queries and writes its hits)
 writeFileSync(join(work, 'queries.json'), JSON.stringify(queries));
 const rustOutPath = 'target/search-parity/rust.json'; // relative to the repo root: the Rust runner may be a container
-const r = spawnSync('node', [join(root, 'scripts/cargo.mjs'), 'test', '-p', 'awm-core', 'search::tests::parity_with_node', '--', '--ignored', '--nocapture'], {
-  cwd: root,
-  stdio: ['ignore', 'inherit', 'inherit'],
-  env: { ...process.env, AWM_SEARCH_PARITY_DB: relative(root, resolve(rustDb)), AWM_SEARCH_PARITY_QUERIES: 'target/search-parity/queries.json', AWM_SEARCH_PARITY_OUT: rustOutPath },
-});
+const r = spawnSync(
+  'node',
+  [
+    join(root, 'scripts/cargo.mjs'),
+    'test',
+    '-p',
+    'awm-core',
+    'search::tests::parity_with_node',
+    '--',
+    '--ignored',
+    '--nocapture',
+  ],
+  {
+    cwd: root,
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {
+      ...process.env,
+      AWM_SEARCH_PARITY_DB: relative(root, resolve(rustDb)),
+      AWM_SEARCH_PARITY_QUERIES: 'target/search-parity/queries.json',
+      AWM_SEARCH_PARITY_OUT: rustOutPath,
+    },
+  },
+);
 if (r.status !== 0) process.exit(r.status ?? 1);
 const rustOut = JSON.parse(readFileSync(join(root, rustOutPath), 'utf8'));
 
 // ---- compare
-const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+const canon = (v) =>
+  Array.isArray(v)
+    ? v.map(canon)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, canon(v[k])]),
+        )
+      : v;
 let bad = 0;
 const byKind = {};
 queries.forEach((q, i) => {
@@ -105,7 +162,8 @@ queries.forEach((q, i) => {
   a.forEach((h, j) => {
     if (!b[j]) return;
     if (h.id !== b[j].id || h.kind !== b[j].kind) fields.add(`order@${j}`);
-    for (const k of new Set([...Object.keys(h), ...Object.keys(b[j])])) if (JSON.stringify(h[k]) !== JSON.stringify(b[j][k])) fields.add(k);
+    for (const k of new Set([...Object.keys(h), ...Object.keys(b[j])]))
+      if (JSON.stringify(h[k]) !== JSON.stringify(b[j][k])) fields.add(k);
   });
   console.log(`DIFF query #${i} (${q.kind}): ${[...fields].join(', ')}`);
 });
