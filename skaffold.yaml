@@ -39,7 +39,7 @@ portForward:
     port: 4000
     localPort: 4000          # keep 4000: the server's Host allowlist includes the port
 profiles:
-  - name: no-forward         # when the LoadBalancer already exposes localhost:4000
+  - name: no-forward         # when something else already forwards localhost:4000
     patches:
       - op: remove
         path: /portForward

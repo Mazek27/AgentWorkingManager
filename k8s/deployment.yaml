@@ -24,7 +24,7 @@ spec:
             - { name: AWM_HOST, value: "0.0.0.0" }
             - { name: AWM_PORT, value: "4000" }
             - { name: AWM_DB_PATH, value: /data/awm.db }
-            - { name: AWM_AUTH, value: "off" }       # local tool: no API token (the pod binds 0.0.0.0, which would otherwise require one)
+            - { name: AWM_HOME, value: /data }       # token file /data/token on the PVC: the generated API token survives restarts (auth stays on: the pod binds 0.0.0.0)
           ports:
             - { name: http, containerPort: 4000 }
           volumeMounts:
