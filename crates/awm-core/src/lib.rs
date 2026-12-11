@@ -1,6 +1,7 @@
 //! Services, domain errors, configuration and logging of the AWM server (replaces
 //! `packages/server/src/{services,errors.ts,log.ts,util.ts,net.ts}` and the env reading of `server.ts` / `cli.ts`).
 
+pub mod auth;
 pub mod config;
 pub mod errors;
 pub mod events;
