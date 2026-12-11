@@ -1,0 +1,298 @@
+[
+  {
+    "params": {
+      "arguments": {},
+      "name": "no_such_tool"
+    },
+    "res": {
+      "id": 25,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "MCP error -32602: Tool no_such_tool not found",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "name": "get_task"
+    },
+    "res": {
+      "id": 26,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "MCP error -32602: Input validation error: get_task: missing required argument \"taskId\". Example: {\"taskId\":\"...\",\"agentId\":\"...\"}",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {},
+      "name": "get_task"
+    },
+    "res": {
+      "id": 27,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "MCP error -32602: Input validation error: get_task: missing required argument \"taskId\". Example: {\"taskId\":\"...\",\"agentId\":\"...\"}",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "taskId": 5
+      },
+      "name": "get_task"
+    },
+    "res": {
+      "id": 28,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_task: Invalid input: expected string, received number at taskId",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "taskId": "doesnotexist1"
+      },
+      "name": "get_task"
+    },
+    "res": {
+      "id": 29,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "Task not found: doesnotexist1",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "taskId": "x",
+        "view": "bogus"
+      },
+      "name": "get_task"
+    },
+    "res": {
+      "id": 30,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_task: Invalid option: expected one of \"brief\"|\"full\" at view",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "surprise": true
+      },
+      "name": "list_projects"
+    },
+    "res": {
+      "id": 31,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "{\"projects\":[{\"id\":\"<id:4>\",\"name\":\"Parity Res Project\",\"key\":\"PRP\",\"rootPath\":null,\"rootPaths\":[],\"repoUrl\":null,\"githubRepo\":null,\"description\":null,\"definitionOfDone\":[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}],\"agentCleanup\":{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true},\"autoResume\":{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2},\"wipLimit\":0,\"reviewRequired\":false,\"requireCriteria\":false,\"gates\":{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600},\"visibility\":\"open\",\"prMergeAction\":\"none\",\"prKeyMatch\":true,\"toolTrace\":false,\"budgetUsd\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"memberCount\":1,\"taskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0,\"in_review\":0},\"archivedCount\":0,\"openQuestions\":0,\"orphanedCount\":0}]}",
+            "type": "text"
+          }
+        ],
+        "structuredContent": {
+          "projects": [
+            {
+              "agentCleanup": {
+                "enabled": true,
+                "idleMinutes": 10,
+                "onTaskDone": true
+              },
+              "archivedCount": 0,
+              "autoResume": {
+                "delayMin": 30,
+                "enabled": false,
+                "maxAttempts": 2
+              },
+              "budgetUsd": null,
+              "createdAt": "<ts>",
+              "definitionOfDone": [
+                {
+                  "id": "<id:1>",
+                  "text": "Merged to the default branch via PR"
+                },
+                {
+                  "id": "<id:2>",
+                  "text": "Typecheck and tests green on the merged main"
+                },
+                {
+                  "id": "<id:3>",
+                  "text": "No commits left on an unpushed branch"
+                }
+              ],
+              "description": null,
+              "gates": {
+                "baseBranch": null,
+                "buildCommand": null,
+                "commandTimeoutSec": 600,
+                "enabled": false,
+                "ignorePaths": [
+                  "**/pnpm-lock.yaml",
+                  "**/package-lock.json",
+                  "**/yarn.lock"
+                ],
+                "maxFiles": null,
+                "maxLines": null,
+                "mode": "warn",
+                "protectedPaths": [],
+                "requireTestChange": false,
+                "steps": [
+                  "push",
+                  "pr-create",
+                  "pr-merge"
+                ],
+                "testCommand": null,
+                "testPathPatterns": [
+                  "**/*.test.*",
+                  "**/*.spec.*",
+                  "**/test/**",
+                  "**/tests/**",
+                  "**/__tests__/**"
+                ]
+              },
+              "githubRepo": null,
+              "id": "<id:4>",
+              "key": "PRP",
+              "memberCount": 1,
+              "name": "Parity Res Project",
+              "openQuestions": 0,
+              "orphanedCount": 0,
+              "prKeyMatch": true,
+              "prMergeAction": "none",
+              "repoUrl": null,
+              "requireCriteria": false,
+              "reviewRequired": false,
+              "rootPath": null,
+              "rootPaths": [],
+              "taskCounts": {
+                "blocked": 0,
+                "done": 0,
+                "in_progress": 0,
+                "in_review": 0,
+                "todo": 1,
+                "total": 1
+              },
+              "toolTrace": false,
+              "updatedAt": "<ts>",
+              "visibility": "open",
+              "wipLimit": 0
+            }
+          ]
+        }
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": "nope",
+      "name": "list_projects"
+    },
+    "res": {
+      "error": {
+        "code": -32603,
+        "message": "[\n  {\n    \"expected\": \"record\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"arguments\"\n    ],\n    \"message\": \"Invalid input: expected record, received string\"\n  }\n]"
+      },
+      "id": 32,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "title": "no project and no agent"
+      },
+      "name": "create_task"
+    },
+    "res": {
+      "id": 33,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "Pass projectId or agentId",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "arguments": {
+        "agentId": "unknownagent1",
+        "title": "t"
+      },
+      "name": "create_task"
+    },
+    "res": {
+      "id": 34,
+      "jsonrpc": "2.0",
+      "result": {
+        "content": [
+          {
+            "text": "Agent not found: unknownagent1",
+            "type": "text"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "rpc": "tools/call"
+  }
+]

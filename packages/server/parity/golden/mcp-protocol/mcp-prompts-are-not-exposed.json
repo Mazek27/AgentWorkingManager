@@ -1,0 +1,27 @@
+[
+  {
+    "res": {
+      "error": {
+        "code": -32601,
+        "message": "Method not found"
+      },
+      "id": 18,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "prompts/list"
+  },
+  {
+    "params": {
+      "name": "x"
+    },
+    "res": {
+      "error": {
+        "code": -32601,
+        "message": "Method not found"
+      },
+      "id": 19,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "prompts/get"
+  }
+]

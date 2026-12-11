@@ -1,0 +1,129 @@
+[
+  {
+    "req": "GET /api/auth/me",
+    "res": {
+      "authRequired": true,
+      "canInvite": true,
+      "canManageUsers": true,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:1>",
+        "isBootstrap": true,
+        "lastSeenAt": "<ts>",
+        "name": "admin",
+        "role": "admin"
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/auth",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "token"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "token": "<secret>"
+    },
+    "req": "POST /api/auth",
+    "res": {
+      "error": "Invalid token"
+    },
+    "status": 401
+  },
+  {
+    "record": "POST /api/auth with the server token",
+    "value": {
+      "cookies": [
+        [
+          "awm_token",
+          "Max-Age=2592000",
+          "Path=/api",
+          "HttpOnly",
+          "SameSite=Strict"
+        ]
+      ],
+      "status": 204
+    }
+  },
+  {
+    "req": "DELETE /api/auth",
+    "res": null,
+    "status": 204
+  },
+  {
+    "record": "DELETE /api/auth cookies",
+    "value": [
+      [
+        "awm_token",
+        "Max-Age=0",
+        "Path=/api"
+      ]
+    ]
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:2>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Auth Viewer",
+        "role": "viewer"
+      }
+    }
+  },
+  {
+    "req": "GET /api/auth/me",
+    "res": {
+      "authRequired": true,
+      "canInvite": false,
+      "canManageUsers": false,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:2>",
+        "isBootstrap": false,
+        "lastSeenAt": "<ts>",
+        "name": "Auth Viewer",
+        "role": "viewer"
+      }
+    },
+    "status": 200
+  },
+  {
+    "record": "POST /api/auth with a user token",
+    "value": {
+      "status": 204
+    }
+  },
+  {
+    "record": "GET /api/auth/me without a token",
+    "value": {
+      "body": {
+        "error": "Unauthorized"
+      },
+      "status": 401
+    }
+  }
+]

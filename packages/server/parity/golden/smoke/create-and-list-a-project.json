@@ -37,15 +37,29 @@
         "buildCommand": null,
         "commandTimeoutSec": 600,
         "enabled": false,
-        "ignorePaths": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"],
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
         "maxFiles": null,
         "maxLines": null,
         "mode": "warn",
         "protectedPaths": [],
         "requireTestChange": false,
-        "steps": ["push", "pr-create", "pr-merge"],
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
         "testCommand": null,
-        "testPathPatterns": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/__tests__/**"]
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
       },
       "githubRepo": null,
       "id": "<id:4>",
@@ -100,15 +114,29 @@
         "buildCommand": null,
         "commandTimeoutSec": 600,
         "enabled": false,
-        "ignorePaths": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"],
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
         "maxFiles": null,
         "maxLines": null,
         "mode": "warn",
         "protectedPaths": [],
         "requireTestChange": false,
-        "steps": ["push", "pr-create", "pr-merge"],
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
         "testCommand": null,
-        "testPathPatterns": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/__tests__/**"]
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
       },
       "githubRepo": null,
       "id": "<id:4>",

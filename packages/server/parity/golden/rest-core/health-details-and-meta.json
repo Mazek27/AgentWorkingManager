@@ -1,0 +1,140 @@
+[
+  {
+    "req": "GET /api/health",
+    "res": {
+      "embeddings": "<volatile>",
+      "features": {
+        "agentAuth": "off",
+        "email": false,
+        "ws": true,
+        "wsReads": true
+      },
+      "name": "awm",
+      "protocolVersion": 52,
+      "serverVersion": "<volatile>",
+      "status": "ok"
+    },
+    "status": 200
+  },
+  {
+    "record": "health cache header",
+    "value": "no-store"
+  },
+  {
+    "req": "GET /api/health?ready=1",
+    "res": {
+      "embeddings": "<volatile>",
+      "features": {
+        "agentAuth": "off",
+        "email": false,
+        "ws": true,
+        "wsReads": true
+      },
+      "name": "awm",
+      "protocolVersion": 52,
+      "serverVersion": "<volatile>",
+      "status": "ok"
+    },
+    "status": 200
+  },
+  {
+    "record": "GET /api/health without a token",
+    "value": {
+      "status": 200
+    }
+  },
+  {
+    "req": "GET /api/meta",
+    "res": {
+      "embeddings": "<volatile>",
+      "features": {
+        "agentAuth": "off",
+        "email": false,
+        "ws": true,
+        "wsReads": true
+      },
+      "name": "awm",
+      "protocolVersion": 52,
+      "serverVersion": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "record": "GET /api/meta without a token",
+    "value": {
+      "status": 401
+    }
+  },
+  {
+    "req": "GET /api/health/details",
+    "res": {
+      "backup": "<volatile>",
+      "db": "<volatile>",
+      "email": {
+        "enabled": false
+      },
+      "embeddings": "<volatile>",
+      "errors": "<volatile>",
+      "leader": true,
+      "outbox": {
+        "mail": {
+          "failed": 0,
+          "pending": 0
+        },
+        "webhooks": {
+          "failed": 0,
+          "pending": 0
+        }
+      },
+      "protocolVersion": 52,
+      "serverVersion": "<volatile>",
+      "startedAt": "<volatile>",
+      "status": "ok",
+      "uptimeSec": "<volatile>"
+    },
+    "status": 200
+  },
+  {
+    "record": "details cache header",
+    "value": "no-store"
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:1>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Details Viewer",
+        "role": "viewer"
+      }
+    }
+  },
+  {
+    "req": "GET /api/health/details",
+    "res": {
+      "error": "Forbidden: only an admin can read the health details"
+    },
+    "status": 403
+  },
+  {
+    "req": "GET /api/meta",
+    "res": {
+      "embeddings": "<volatile>",
+      "features": {
+        "agentAuth": "off",
+        "email": false,
+        "ws": true,
+        "wsReads": true
+      },
+      "name": "awm",
+      "protocolVersion": 52,
+      "serverVersion": "<volatile>"
+    },
+    "status": 200
+  }
+]

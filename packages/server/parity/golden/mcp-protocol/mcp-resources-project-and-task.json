@@ -1,0 +1,346 @@
+[
+  {
+    "record": "registered",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": "for resources",
+      "title": "Resource task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:4>\",\"projectId\":\"<id:2>\",\"title\":\"Resource task\",\"description\":\"for resources\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PRP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"res-agent\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:3>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:4>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"res-agent\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Resource task\",\"key\":\"PRP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "res-agent",
+            "createdAt": "<ts>",
+            "id": "<id:3>",
+            "payload": {
+              "key": "PRP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Resource task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:4>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "res-agent",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": "for resources",
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:4>",
+        "isReady": true,
+        "key": "PRP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Resource task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PRP",
+      "name": "Parity Res Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "res": {
+      "id": 10,
+      "jsonrpc": "2.0",
+      "result": {
+        "resources": [
+          {
+            "description": "The full agent protocol: every rule of the short MCP instructions with its details (planning, labels, fields, criteria, review gate, decisions, roles, leases, numbers).",
+            "mimeType": "text/markdown",
+            "name": "guide",
+            "title": "AWM agent protocol guide",
+            "uri": "awm://guide"
+          },
+          {
+            "description": "1 tasks, 0 in progress, 0 blocked",
+            "mimeType": "application/json",
+            "name": "Parity Res Project tasks",
+            "title": "Parity Res Project tasks",
+            "uri": "awm://project/<id:2>/tasks"
+          },
+          {
+            "description": "[todo] Parity Res Project #<id:4>",
+            "mimeType": "application/json",
+            "name": "Resource task",
+            "title": "Resource task",
+            "uri": "awm://task/<id:4>"
+          }
+        ]
+      }
+    },
+    "rpc": "resources/list"
+  },
+  {
+    "params": {
+      "uri": "awm://project/<id:2>/tasks"
+    },
+    "res": {
+      "id": 11,
+      "jsonrpc": "2.0",
+      "result": {
+        "contents": [
+          {
+            "mimeType": "application/json",
+            "text": "{\"tasks\":[{\"id\":\"<id:4>\",\"projectId\":\"<id:2>\",\"title\":\"Resource task\",\"description\":\"for resources\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PRP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"res-agent\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[]}]}",
+            "uri": "awm://project/<id:2>/tasks"
+          }
+        ]
+      }
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {
+      "uri": "awm://task/<id:4>"
+    },
+    "res": {
+      "id": 12,
+      "jsonrpc": "2.0",
+      "result": {
+        "contents": [
+          {
+            "mimeType": "application/json",
+            "text": "{\"id\":\"<id:4>\",\"projectId\":\"<id:2>\",\"title\":\"Resource task\",\"description\":\"for resources\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PRP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"res-agent\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:3>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:4>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"res-agent\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Resource task\",\"key\":\"PRP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"definitionOfDone\":[{\"id\":\"<id:5>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:6>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:7>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+            "uri": "awm://task/<id:4>"
+          }
+        ]
+      }
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {
+      "uri": "awm://task/doesnotexist1"
+    },
+    "res": {
+      "error": {
+        "code": -32002,
+        "data": {
+          "uri": "awm://task/doesnotexist1"
+        },
+        "message": "MCP error -32002: Task not found: doesnotexist1"
+      },
+      "id": 13,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {
+      "uri": "awm://project/doesnotexist1/tasks"
+    },
+    "res": {
+      "error": {
+        "code": -32002,
+        "data": {
+          "uri": "awm://project/doesnotexist1/tasks"
+        },
+        "message": "MCP error -32002: Project not found: doesnotexist1"
+      },
+      "id": 14,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {
+      "uri": "awm://nope"
+    },
+    "res": {
+      "error": {
+        "code": -32602,
+        "message": "MCP error -32602: Resource awm://nope not found"
+      },
+      "id": 15,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {
+      "uri": "awm://task/"
+    },
+    "res": {
+      "error": {
+        "code": -32602,
+        "message": "MCP error -32602: Resource awm://task/ not found"
+      },
+      "id": 16,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "params": {},
+    "res": {
+      "error": {
+        "code": -32603,
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"uri\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      },
+      "id": 17,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  }
+]

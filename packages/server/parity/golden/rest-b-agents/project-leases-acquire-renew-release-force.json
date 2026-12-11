@@ -1,0 +1,1029 @@
+[
+  {
+    "body": {
+      "name": "rb-leases"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RL",
+      "name": "rb-leases",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-leases-other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "RLO",
+      "name": "rb-leases-other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-lease-a1",
+      "project": "rb-leases",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:9>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-leases",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "rb-lease-a2",
+      "project": "rb-leases",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:10>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [
+        {
+          "id": "<id:9>",
+          "name": "rb-lease-a1"
+        }
+      ],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-leases",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "rb-lease-stranger",
+      "project": "rb-leases-other",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:11>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:8>",
+      "projectName": "rb-leases-other",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Lease holder"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "RL-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Lease holder"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:14>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "RL-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Lease holder",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/leases",
+    "res": {
+      "leases": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "note": "merging",
+      "taskId": "<id:13>",
+      "ttlSeconds": 600
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "acquired": true,
+      "position": null,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 600
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/leases",
+    "res": {
+      "leases": [
+        {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:9>",
+              "name": "rb-lease-a1",
+              "staleAt": null
+            },
+            "agentId": "<id:9>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:13>",
+            "taskKey": "RL-1",
+            "ttlSeconds": 600
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:4>",
+          "queue": []
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "acquired": false,
+      "position": null,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 600
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "timeoutSec": 0,
+      "wait": true
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "acquired": false,
+      "position": 1,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 600
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": [
+          {
+            "agent": {
+              "id": "<id:10>",
+              "name": "rb-lease-a2",
+              "staleAt": null
+            },
+            "agentId": "<id:10>",
+            "enqueuedAt": "<ts>",
+            "note": null,
+            "position": 1,
+            "seenAt": "<ts>",
+            "taskId": null,
+            "taskKey": null
+          }
+        ]
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "acquired": true,
+      "position": null,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 600
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": [
+          {
+            "agent": {
+              "id": "<id:10>",
+              "name": "rb-lease-a2",
+              "staleAt": null
+            },
+            "agentId": "<id:10>",
+            "enqueuedAt": "<ts>",
+            "note": null,
+            "position": 1,
+            "seenAt": "<ts>",
+            "taskId": null,
+            "taskKey": null
+          }
+        ]
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "ttlSeconds": 900
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/renew",
+    "res": {
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 900
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": [
+          {
+            "agent": {
+              "id": "<id:10>",
+              "name": "rb-lease-a2",
+              "staleAt": null
+            },
+            "agentId": "<id:10>",
+            "enqueuedAt": "<ts>",
+            "note": null,
+            "position": 1,
+            "seenAt": "<ts>",
+            "taskId": null,
+            "taskKey": null
+          }
+        ]
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/renew",
+    "res": {
+      "error": "Lease \"merge-deploy\": not the holder"
+    },
+    "status": 409
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/never-held/renew",
+    "res": {
+      "error": "Lease \"never-held\": not the holder"
+    },
+    "status": 409
+  },
+  {
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/release",
+    "res": {
+      "left": true,
+      "released": false,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": "merging",
+          "renewedAt": "<ts>",
+          "taskId": "<id:13>",
+          "taskKey": "RL-1",
+          "ttlSeconds": 900
+        },
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/release",
+    "res": {
+      "left": false,
+      "released": true,
+      "state": {
+        "holder": null,
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/release",
+    "res": {
+      "left": false,
+      "released": false,
+      "state": {
+        "holder": null,
+        "name": "merge-deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "error": "Header x-awm-agent-id must name a registered agent"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "error": "Header x-awm-agent-id must name a registered agent"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "error": "The agent belongs to another project"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/Bad Name/acquire",
+    "res": {
+      "error": "Invalid lease name \"Bad Name\""
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "ttlSeconds": 1
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=10",
+          "minimum": 10,
+          "origin": "number",
+          "path": [
+            "ttlSeconds"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "taskId": "unknowntask1"
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "error": "Task not found: unknowntask1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    },
+    "req": "POST /api/projects/<id:4>/leases/merge-deploy/acquire",
+    "res": {
+      "details": [
+        {
+          "code": "too_big",
+          "inclusive": true,
+          "maximum": 500,
+          "message": "Too big: expected string to have <=500 characters",
+          "origin": "string",
+          "path": [
+            "note"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/unknownproject/leases/merge-deploy/acquire",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/unknownproject/leases/merge-deploy/renew",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/projects/unknownproject/leases/merge-deploy/release",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/unknownproject/leases",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "ttlSeconds": 600
+    },
+    "req": "POST /api/projects/<id:4>/leases/deploy/acquire",
+    "res": {
+      "acquired": true,
+      "position": null,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:9>",
+            "name": "rb-lease-a1",
+            "staleAt": null
+          },
+          "agentId": "<id:9>",
+          "expiresAt": "<ts>",
+          "note": null,
+          "renewedAt": "<ts>",
+          "taskId": null,
+          "taskKey": null,
+          "ttlSeconds": 600
+        },
+        "name": "deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/leases/deploy",
+    "res": {
+      "error": "Only an admin can force-release a lease"
+    },
+    "status": 403
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/leases/deploy",
+    "res": {
+      "holder": null,
+      "name": "deploy",
+      "projectId": "<id:4>",
+      "queue": []
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/leases/deploy",
+    "res": {
+      "error": "Lease not found: deploy"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/leases/Bad Name",
+    "res": {
+      "error": "Invalid lease name \"Bad Name\""
+    },
+    "status": 400
+  },
+  {
+    "req": "DELETE /api/projects/unknownproject/leases/deploy",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/leases",
+    "res": {
+      "leases": []
+    },
+    "status": 200
+  }
+]

@@ -72,6 +72,8 @@ A changed test file runs on its own. Only docs or config changed: no tests.
 
 The server, web and plugin vitest configs set `retry: 1` because their timer-based tests can miss a timing window on a loaded machine (rationale in each config). A test that passes only on its retry is reported as passed, so don't lean on it: a test you see fail once, fix or file as flaky.
 
+Parity suite (`packages/server/parity`, black-box: HTTP / MCP / WebSocket against a spawned server on a temp database): `pnpm parity` runs it against the built Node server (`pnpm build` first), `pnpm parity --target <binary>` against another implementation (the Rust binary; it must accept `serve --host --port --token --db --no-push`) and prints the failing scenarios per checklist line. Scenarios compare their normalised transcript with golden files in `parity/golden`, recorded from the Node server (`pnpm parity --record`; never record from the Rust binary). Run it when you change observable server behaviour (REST, MCP tools, WebSocket, activity log rows) and for every ticket that ports a piece of it to Rust; a changed answer means updating the golden files in the same commit, deliberately. It is not part of `vitest related` and not run by the default suites.
+
 Optional before merging a web change (kanban, palette, task page, login, live updates): `pnpm e2e` (builds, then runs the Playwright specs in `packages/web/e2e` against a throwaway server, Chromium only; README "Browser tests"). It is not part of `vitest related` and there is no CI.
 
 ## Conventions

@@ -1,0 +1,768 @@
+[
+  {
+    "body": {
+      "name": "ws-proto-reads"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "WPR2",
+      "name": "ws-proto-reads",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "record": "features",
+    "value": {
+      "reads": true
+    }
+  },
+  {
+    "record": "req ok",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>"
+      },
+      "res": {
+        "body": {
+          "agentCleanup": {
+            "enabled": true,
+            "idleMinutes": 10,
+            "onTaskDone": true
+          },
+          "autoResume": {
+            "delayMin": 30,
+            "enabled": false,
+            "maxAttempts": 2
+          },
+          "budgetUsd": null,
+          "createdAt": "<ts>",
+          "definitionOfDone": [
+            {
+              "id": "<id:1>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "id": "<id:2>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "id": "<id:3>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ],
+          "description": null,
+          "gates": {
+            "baseBranch": null,
+            "buildCommand": null,
+            "commandTimeoutSec": 600,
+            "enabled": false,
+            "ignorePaths": [
+              "**/pnpm-lock.yaml",
+              "**/package-lock.json",
+              "**/yarn.lock"
+            ],
+            "maxFiles": null,
+            "maxLines": null,
+            "mode": "warn",
+            "protectedPaths": [],
+            "requireTestChange": false,
+            "steps": [
+              "push",
+              "pr-create",
+              "pr-merge"
+            ],
+            "testCommand": null,
+            "testPathPatterns": [
+              "**/*.test.*",
+              "**/*.spec.*",
+              "**/test/**",
+              "**/tests/**",
+              "**/__tests__/**"
+            ]
+          },
+          "githubRepo": null,
+          "id": "<id:4>",
+          "key": "WPR2",
+          "name": "ws-proto-reads",
+          "prKeyMatch": true,
+          "prMergeAction": "none",
+          "repoUrl": null,
+          "requireCriteria": false,
+          "reviewRequired": false,
+          "rootPath": null,
+          "rootPaths": [],
+          "toolTrace": false,
+          "updatedAt": "<ts>",
+          "visibility": "open",
+          "wipLimit": 0
+        },
+        "id": "ok",
+        "status": 200
+      }
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "WPR2",
+      "name": "ws-proto-reads",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "req <id:5>",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>/tasks?limit=5"
+      },
+      "res": {
+        "body": [],
+        "id": "<id:5>",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "req <id:6>",
+    "value": {
+      "msg": {
+        "method": "get",
+        "path": "/api/projects/<id:4>"
+      },
+      "res": {
+        "body": {
+          "agentCleanup": {
+            "enabled": true,
+            "idleMinutes": 10,
+            "onTaskDone": true
+          },
+          "autoResume": {
+            "delayMin": 30,
+            "enabled": false,
+            "maxAttempts": 2
+          },
+          "budgetUsd": null,
+          "createdAt": "<ts>",
+          "definitionOfDone": [
+            {
+              "id": "<id:1>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "id": "<id:2>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "id": "<id:3>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ],
+          "description": null,
+          "gates": {
+            "baseBranch": null,
+            "buildCommand": null,
+            "commandTimeoutSec": 600,
+            "enabled": false,
+            "ignorePaths": [
+              "**/pnpm-lock.yaml",
+              "**/package-lock.json",
+              "**/yarn.lock"
+            ],
+            "maxFiles": null,
+            "maxLines": null,
+            "mode": "warn",
+            "protectedPaths": [],
+            "requireTestChange": false,
+            "steps": [
+              "push",
+              "pr-create",
+              "pr-merge"
+            ],
+            "testCommand": null,
+            "testPathPatterns": [
+              "**/*.test.*",
+              "**/*.spec.*",
+              "**/test/**",
+              "**/tests/**",
+              "**/__tests__/**"
+            ]
+          },
+          "githubRepo": null,
+          "id": "<id:4>",
+          "key": "WPR2",
+          "name": "ws-proto-reads",
+          "prKeyMatch": true,
+          "prMergeAction": "none",
+          "repoUrl": null,
+          "requireCriteria": false,
+          "reviewRequired": false,
+          "rootPath": null,
+          "rootPaths": [],
+          "toolTrace": false,
+          "updatedAt": "<ts>",
+          "visibility": "open",
+          "wipLimit": 0
+        },
+        "id": "<id:6>",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "req accept",
+    "value": {
+      "msg": {
+        "headers": {
+          "accept": "application/json"
+        },
+        "method": "GET",
+        "path": "/api/projects/<id:4>"
+      },
+      "res": {
+        "body": {
+          "agentCleanup": {
+            "enabled": true,
+            "idleMinutes": 10,
+            "onTaskDone": true
+          },
+          "autoResume": {
+            "delayMin": 30,
+            "enabled": false,
+            "maxAttempts": 2
+          },
+          "budgetUsd": null,
+          "createdAt": "<ts>",
+          "definitionOfDone": [
+            {
+              "id": "<id:1>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "id": "<id:2>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "id": "<id:3>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ],
+          "description": null,
+          "gates": {
+            "baseBranch": null,
+            "buildCommand": null,
+            "commandTimeoutSec": 600,
+            "enabled": false,
+            "ignorePaths": [
+              "**/pnpm-lock.yaml",
+              "**/package-lock.json",
+              "**/yarn.lock"
+            ],
+            "maxFiles": null,
+            "maxLines": null,
+            "mode": "warn",
+            "protectedPaths": [],
+            "requireTestChange": false,
+            "steps": [
+              "push",
+              "pr-create",
+              "pr-merge"
+            ],
+            "testCommand": null,
+            "testPathPatterns": [
+              "**/*.test.*",
+              "**/*.spec.*",
+              "**/test/**",
+              "**/tests/**",
+              "**/__tests__/**"
+            ]
+          },
+          "githubRepo": null,
+          "id": "<id:4>",
+          "key": "WPR2",
+          "name": "ws-proto-reads",
+          "prKeyMatch": true,
+          "prMergeAction": "none",
+          "repoUrl": null,
+          "requireCriteria": false,
+          "reviewRequired": false,
+          "rootPath": null,
+          "rootPaths": [],
+          "toolTrace": false,
+          "updatedAt": "<ts>",
+          "visibility": "open",
+          "wipLimit": 0
+        },
+        "id": "accept",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "req <id:7>",
+    "value": {
+      "msg": {
+        "headers": {
+          "if-none-match": "\"nothing\"",
+          "x-dropped": "yes"
+        },
+        "method": "GET",
+        "path": "/api/projects/<id:4>"
+      },
+      "res": {
+        "body": {
+          "agentCleanup": {
+            "enabled": true,
+            "idleMinutes": 10,
+            "onTaskDone": true
+          },
+          "autoResume": {
+            "delayMin": 30,
+            "enabled": false,
+            "maxAttempts": 2
+          },
+          "budgetUsd": null,
+          "createdAt": "<ts>",
+          "definitionOfDone": [
+            {
+              "id": "<id:1>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "id": "<id:2>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "id": "<id:3>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ],
+          "description": null,
+          "gates": {
+            "baseBranch": null,
+            "buildCommand": null,
+            "commandTimeoutSec": 600,
+            "enabled": false,
+            "ignorePaths": [
+              "**/pnpm-lock.yaml",
+              "**/package-lock.json",
+              "**/yarn.lock"
+            ],
+            "maxFiles": null,
+            "maxLines": null,
+            "mode": "warn",
+            "protectedPaths": [],
+            "requireTestChange": false,
+            "steps": [
+              "push",
+              "pr-create",
+              "pr-merge"
+            ],
+            "testCommand": null,
+            "testPathPatterns": [
+              "**/*.test.*",
+              "**/*.spec.*",
+              "**/test/**",
+              "**/tests/**",
+              "**/__tests__/**"
+            ]
+          },
+          "githubRepo": null,
+          "id": "<id:4>",
+          "key": "WPR2",
+          "name": "ws-proto-reads",
+          "prKeyMatch": true,
+          "prMergeAction": "none",
+          "repoUrl": null,
+          "requireCriteria": false,
+          "reviewRequired": false,
+          "rootPath": null,
+          "rootPaths": [],
+          "toolTrace": false,
+          "updatedAt": "<ts>",
+          "visibility": "open",
+          "wipLimit": 0
+        },
+        "id": "<id:7>",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "req missing",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/doesnotexist1"
+      },
+      "res": {
+        "body": {
+          "error": "Project not found: doesnotexist1"
+        },
+        "id": "missing",
+        "status": 404
+      }
+    }
+  },
+  {
+    "record": "req unknown route",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/definitely-not-a-route"
+      },
+      "res": {
+        "body": {
+          "error": "Not found"
+        },
+        "id": "unknown route",
+        "status": 404
+      }
+    }
+  },
+  {
+    "record": "req invalid query",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>/tasks?limit=zero"
+      },
+      "res": {
+        "body": [],
+        "id": "invalid query",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "req post",
+    "value": {
+      "msg": {
+        "method": "POST",
+        "path": "/api/projects"
+      },
+      "res": {
+        "body": {
+          "error": "Only GET is served over the WebSocket; use REST"
+        },
+        "id": "post",
+        "status": 405
+      }
+    }
+  },
+  {
+    "record": "req delete",
+    "value": {
+      "msg": {
+        "method": "DELETE",
+        "path": "/api/projects/<id:4>"
+      },
+      "res": {
+        "body": {
+          "error": "Only GET is served over the WebSocket; use REST"
+        },
+        "id": "delete",
+        "status": 405
+      }
+    }
+  },
+  {
+    "record": "req outside api",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/health"
+      },
+      "res": {
+        "body": {
+          "error": "Path must start with /api/"
+        },
+        "id": "outside api",
+        "status": 400
+      }
+    }
+  },
+  {
+    "record": "req dotdot escape",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/../health"
+      },
+      "res": {
+        "body": {
+          "error": "Path must start with /api/"
+        },
+        "id": "dotdot escape",
+        "status": 400
+      }
+    }
+  },
+  {
+    "record": "req hash",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>#x"
+      },
+      "res": {
+        "body": {
+          "error": "Path must start with /api/"
+        },
+        "id": "hash",
+        "status": 400
+      }
+    }
+  },
+  {
+    "record": "req <id:8>",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects\\x"
+      },
+      "res": {
+        "body": {
+          "error": "Path must start with /api/"
+        },
+        "id": "<id:8>",
+        "status": 400
+      }
+    }
+  },
+  {
+    "record": "req ws not served",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/ws"
+      },
+      "res": {
+        "body": {
+          "error": "Not served over the WebSocket; use REST"
+        },
+        "id": "ws not served",
+        "status": 406
+      }
+    }
+  },
+  {
+    "record": "req push not served",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/push/vapid-key"
+      },
+      "res": {
+        "body": {
+          "error": "Not served over the WebSocket; use REST"
+        },
+        "id": "push not served",
+        "status": 406
+      }
+    }
+  },
+  {
+    "record": "req task export not served",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>/export/tasks?format=json"
+      },
+      "res": {
+        "body": {
+          "error": "Not served over the WebSocket; use REST"
+        },
+        "id": "task export not served",
+        "status": 406
+      }
+    }
+  },
+  {
+    "record": "req markdown export is not JSON",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>/export?format=md"
+      },
+      "res": {
+        "body": {
+          "error": "Not a JSON response; use REST"
+        },
+        "id": "markdown export is not JSON",
+        "status": 406
+      }
+    }
+  },
+  {
+    "record": "req json export",
+    "value": {
+      "msg": {
+        "method": "GET",
+        "path": "/api/projects/<id:4>/export"
+      },
+      "res": {
+        "body": {
+          "costUsd": null,
+          "entries": [],
+          "generatedAt": "<ts>",
+          "project": {
+            "id": "<id:4>",
+            "name": "ws-proto-reads"
+          },
+          "since": null,
+          "total": 0,
+          "until": null
+        },
+        "id": "json export",
+        "status": 200
+      }
+    }
+  },
+  {
+    "record": "two in flight",
+    "value": {
+      "a": 200,
+      "b": 200
+    }
+  }
+]

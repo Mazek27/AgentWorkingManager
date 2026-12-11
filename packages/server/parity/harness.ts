@@ -102,6 +102,8 @@ export async function startTarget(extraEnv: Record<string, string> = {}): Promis
         AWM_TOKEN_LOOPBACK: '1',
         AWM_AGENT_AUTH: 'off',
         AWM_RATE_LIMIT: '0',
+        // Keyword-only search on both servers (the Rust server has no embeddings, ADR-8).
+        AWM_EMBED: 'off',
         // Closed port: the embeddings worker fails at once instead of looking for a real model.
         AWM_EMBED_URL: 'http://127.0.0.1:9',
         AWM_EMBED_TIMEOUT_MS: '1000',

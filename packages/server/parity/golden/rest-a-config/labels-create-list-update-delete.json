@@ -1,0 +1,599 @@
+[
+  {
+    "body": {
+      "name": "Labels Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "LP",
+      "name": "Labels Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/labels",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "color": "plaid",
+      "name": "x"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"gray\"|\"red\"|\"orange\"|\"amber\"|\"yellow\"|\"lime\"|\"green\"|\"teal\"|\"cyan\"|\"blue\"|\"violet\"|\"pink\"",
+          "path": [
+            "color"
+          ],
+          "values": [
+            "gray",
+            "red",
+            "orange",
+            "amber",
+            "yellow",
+            "lime",
+            "green",
+            "teal",
+            "cyan",
+            "blue",
+            "violet",
+            "pink"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "bug"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "bug",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "color": "green",
+      "name": "feature"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "green",
+      "createdAt": "<ts>",
+      "id": "<id:6>",
+      "name": "feature",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "BUG"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "error": "Label name already exists: BUG"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "labels": [
+        "bug"
+      ],
+      "projectId": "<id:4>",
+      "title": "Labelled"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "payload": {
+            "key": "LP-1",
+            "labels": [
+              "bug"
+            ],
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Labelled"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "LP-1",
+      "labels": [
+        {
+          "color": "gray",
+          "id": "<id:5>",
+          "name": "bug"
+        }
+      ],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Labelled",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/labels",
+    "res": [
+      {
+        "color": "gray",
+        "createdAt": "<ts>",
+        "id": "<id:5>",
+        "name": "bug",
+        "projectId": "<id:4>",
+        "taskCount": 1,
+        "updatedAt": "<ts>"
+      },
+      {
+        "color": "green",
+        "createdAt": "<ts>",
+        "id": "<id:6>",
+        "name": "feature",
+        "projectId": "<id:4>",
+        "taskCount": 0,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "color": "orange",
+      "name": "defect"
+    },
+    "req": "PATCH /api/labels/<id:5>",
+    "res": {
+      "color": "orange",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "defect",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "feature"
+    },
+    "req": "PATCH /api/labels/<id:5>",
+    "res": {
+      "error": "Label name already exists: feature"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "color": "plaid"
+    },
+    "req": "PATCH /api/labels/<id:5>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"gray\"|\"red\"|\"orange\"|\"amber\"|\"yellow\"|\"lime\"|\"green\"|\"teal\"|\"cyan\"|\"blue\"|\"violet\"|\"pink\"",
+          "path": [
+            "color"
+          ],
+          "values": [
+            "gray",
+            "red",
+            "orange",
+            "amber",
+            "yellow",
+            "lime",
+            "green",
+            "teal",
+            "cyan",
+            "blue",
+            "violet",
+            "pink"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/labels/nosuchlabel",
+    "res": {
+      "error": "Label not found: nosuchlabel"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:8>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "payload": {
+            "key": "LP-1",
+            "labels": [
+              "bug"
+            ],
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Labelled"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "LP-1",
+      "labels": [
+        {
+          "color": "orange",
+          "id": "<id:5>",
+          "name": "defect"
+        }
+      ],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Labelled",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/labels/<id:5>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/labels/<id:5>",
+    "res": {
+      "error": "Label not found: <id:5>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/labels",
+    "res": [
+      {
+        "color": "green",
+        "createdAt": "<ts>",
+        "id": "<id:6>",
+        "name": "feature",
+        "projectId": "<id:4>",
+        "taskCount": 0,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/labels",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "POST /api/projects/nosuchproject/labels",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "labels": [
+        {
+          "color": "red",
+          "created_at": "<ts>",
+          "id": "<id:10>",
+          "name": "bug",
+          "project_id": "<id:11>",
+          "updated_at": "<ts>"
+        },
+        {
+          "color": "gray",
+          "created_at": "<ts>",
+          "id": "<id:12>",
+          "name": "chore",
+          "project_id": "<id:13>",
+          "updated_at": "<ts>"
+        },
+        {
+          "color": "green",
+          "created_at": "<ts>",
+          "id": "<id:6>",
+          "name": "feature",
+          "project_id": "<id:4>",
+          "updated_at": "<ts>"
+        }
+      ],
+      "task_labels": []
+    }
+  }
+]

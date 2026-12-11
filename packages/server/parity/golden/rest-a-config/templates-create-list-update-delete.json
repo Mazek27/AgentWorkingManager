@@ -1,0 +1,430 @@
+[
+  {
+    "body": {
+      "name": "Templates Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "TP",
+      "name": "Templates Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "color": "red",
+      "name": "bug"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "red",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "bug",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "web"
+    },
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:6>",
+      "name": "web",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/templates",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "array",
+          "message": "Invalid input: expected array, received undefined",
+          "path": [
+            "subtasks"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Empty",
+      "subtasks": []
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "subtasks"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "appType": "web",
+      "criteria": [
+        "Tagged"
+      ],
+      "description": "ship it",
+      "labels": [
+        "bug"
+      ],
+      "name": "Release",
+      "params": [
+        {
+          "name": "version",
+          "required": true
+        }
+      ],
+      "priority": "p1",
+      "subtasks": [
+        "Build",
+        {
+          "estimate": "S",
+          "model": "sonnet",
+          "title": "Test"
+        }
+      ],
+      "taskDescription": "Release {{version}}"
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "appType": "web",
+      "createdAt": "<ts>",
+      "criteria": [
+        "Tagged"
+      ],
+      "description": "ship it",
+      "estimate": null,
+      "id": "<id:7>",
+      "labels": [
+        "bug"
+      ],
+      "name": "Release",
+      "params": [
+        {
+          "name": "version",
+          "required": true
+        }
+      ],
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "steps": [
+        {
+          "estimate": null,
+          "model": null,
+          "title": "Build"
+        },
+        {
+          "estimate": "S",
+          "model": "sonnet",
+          "title": "Test"
+        }
+      ],
+      "subtasks": [
+        "Build",
+        "Test"
+      ],
+      "taskDescription": "Release {{version}}",
+      "updatedAt": "<ts>",
+      "verification": []
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "release",
+      "subtasks": [
+        "dup"
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "error": "Template name already exists: release"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "labels": [
+        "nolabel"
+      ],
+      "name": "Bad Label",
+      "subtasks": [
+        "x"
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "error": "Label not found: nolabel (available: bug)"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/templates",
+    "res": [
+      {
+        "appType": "web",
+        "createdAt": "<ts>",
+        "criteria": [
+          "Tagged"
+        ],
+        "description": "ship it",
+        "estimate": null,
+        "id": "<id:7>",
+        "labels": [
+          "bug"
+        ],
+        "name": "Release",
+        "params": [
+          {
+            "name": "version",
+            "required": true
+          }
+        ],
+        "priority": "p1",
+        "projectId": "<id:4>",
+        "steps": [
+          {
+            "estimate": null,
+            "model": null,
+            "title": "Build"
+          },
+          {
+            "estimate": "S",
+            "model": "sonnet",
+            "title": "Test"
+          }
+        ],
+        "subtasks": [
+          "Build",
+          "Test"
+        ],
+        "taskDescription": "Release {{version}}",
+        "updatedAt": "<ts>",
+        "verification": []
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "description": null,
+      "priority": null,
+      "subtasks": [
+        "Only step"
+      ]
+    },
+    "req": "PATCH /api/templates/<id:7>",
+    "res": {
+      "appType": "web",
+      "createdAt": "<ts>",
+      "criteria": [
+        "Tagged"
+      ],
+      "description": null,
+      "estimate": null,
+      "id": "<id:7>",
+      "labels": [
+        "bug"
+      ],
+      "name": "Release",
+      "params": [
+        {
+          "name": "version",
+          "required": true
+        }
+      ],
+      "priority": null,
+      "projectId": "<id:4>",
+      "steps": [
+        {
+          "estimate": null,
+          "model": null,
+          "title": "Only step"
+        }
+      ],
+      "subtasks": [
+        "Only step"
+      ],
+      "taskDescription": "Release {{version}}",
+      "updatedAt": "<ts>",
+      "verification": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": ""
+    },
+    "req": "PATCH /api/templates/<id:7>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/templates/nosuchtemplate",
+    "res": {
+      "error": "Template not found: nosuchtemplate"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/templates/<id:7>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/templates/<id:7>",
+    "res": {
+      "error": "Template not found: <id:7>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/templates",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x",
+      "subtasks": [
+        "y"
+      ]
+    },
+    "req": "POST /api/projects/nosuchproject/templates",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "task_templates": []
+    }
+  }
+]

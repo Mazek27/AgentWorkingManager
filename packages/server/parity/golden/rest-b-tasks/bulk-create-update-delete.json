@@ -1,0 +1,679 @@
+[
+  {
+    "body": {
+      "name": "rb-bulk"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RB",
+      "name": "rb-bulk",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-bulk-other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "RBO",
+      "name": "rb-bulk-other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "tasks": [
+        {
+          "key": "one",
+          "subtasks": [
+            "s1"
+          ],
+          "title": "Bulk one"
+        },
+        {
+          "blockedBy": [
+            "one"
+          ],
+          "key": "two",
+          "title": "Bulk two"
+        },
+        {
+          "priority": "p0",
+          "title": "Bulk three"
+        }
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "tasks": [
+        {
+          "blockedBy": [],
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "one",
+          "position": 1,
+          "status": "todo",
+          "subtaskIds": [
+            "<id:10>"
+          ],
+          "taskKey": "RB-1",
+          "title": "Bulk one"
+        },
+        {
+          "blockedBy": [
+            "<id:9>"
+          ],
+          "id": "<id:11>",
+          "isReady": false,
+          "key": "two",
+          "position": 2,
+          "status": "todo",
+          "subtaskIds": [],
+          "taskKey": "RB-2",
+          "title": "Bulk two"
+        },
+        {
+          "blockedBy": [],
+          "id": "<id:12>",
+          "isReady": true,
+          "position": 3,
+          "status": "todo",
+          "subtaskIds": [],
+          "taskKey": "RB-3",
+          "title": "Bulk three"
+        }
+      ]
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "tasks": []
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "tasks"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "tasks": [
+        {
+          "blockedBy": [
+            "nokey"
+          ],
+          "title": "a"
+        }
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "error": "Task not found: nokey"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "tasks": [
+        {
+          "key": "dup",
+          "title": "a"
+        },
+        {
+          "key": "dup",
+          "title": "b"
+        }
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "task keys must be unique within the batch",
+          "path": [
+            "tasks"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "tasks": [
+        {
+          "title": "a"
+        }
+      ]
+    },
+    "req": "POST /api/projects/unknownproject/tasks/bulk",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "ids": [
+        "<id:9>",
+        "<id:11>",
+        "<id:12>"
+      ],
+      "patch": {
+        "priority": "p3"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "changed": [
+        "<id:9>",
+        "<id:11>",
+        "<id:12>"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "ids": [],
+      "patch": {
+        "priority": "p3"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "ids"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "ids": [
+        "unknowntask1"
+      ],
+      "patch": {
+        "priority": "p3"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "error": "Task not found: unknowntask1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "projectId": "<id:8>",
+      "title": "foreign"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "payload": {
+            "key": "RBO-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "foreign"
+          },
+          "projectId": "<id:8>",
+          "subtaskId": null,
+          "taskId": "<id:14>",
+          "type": "task.created",
+          "userId": "<id:15>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:14>",
+      "isReady": true,
+      "key": "RBO-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:8>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "foreign",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "ids": [
+        "<id:14>"
+      ],
+      "patch": {
+        "priority": "p3"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>/tasks/bulk",
+    "res": {
+      "error": "Task #<id:14> belongs to another project"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "ids": [
+        "<id:9>"
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk-delete",
+    "res": {
+      "changed": [
+        "<id:9>"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "ids": [
+        "<id:9>"
+      ]
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk-delete",
+    "res": {
+      "error": "Task not found: <id:9> (deleted; restore_task to undo)"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "ids": []
+    },
+    "req": "POST /api/projects/<id:4>/tasks/bulk-delete",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "ids"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/tasks",
+    "res": [
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": null,
+        "dodCheck": null,
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:11>",
+        "isReady": true,
+        "key": "RB-2",
+        "labels": [],
+        "milestoneId": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p3",
+        "projectId": "<id:4>",
+        "sprintId": null,
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 0,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Bulk two",
+        "updatedAt": "<ts>"
+      },
+      {
+        "actualMinutes": null,
+        "appType": null,
+        "appTypeId": null,
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "blockedBy": [],
+        "budgetUsd": null,
+        "childCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "createdAt": "<ts>",
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "deletedAt": null,
+        "description": null,
+        "dodCheck": null,
+        "dueDate": null,
+        "estimate": null,
+        "externalRef": null,
+        "fields": {},
+        "gateCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:12>",
+        "isReady": true,
+        "key": "RB-3",
+        "labels": [],
+        "milestoneId": null,
+        "number": 3,
+        "openQuestions": 0,
+        "orphaned": false,
+        "parentId": null,
+        "position": 3,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p3",
+        "projectId": "<id:4>",
+        "sprintId": null,
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 0,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "title": "Bulk three",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  }
+]

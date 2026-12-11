@@ -1,0 +1,1095 @@
+[
+  {
+    "body": {
+      "key": "CNT",
+      "name": "Counters Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "CNT",
+      "name": "Counters Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "key": "CNO",
+      "name": "Counters Other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "CNO",
+      "name": "Counters Other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Counter task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "CNT-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Counter task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:10>",
+      "isReady": true,
+      "key": "CNT-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Counter task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:8>",
+      "title": "Foreign task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "CNO-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Foreign task"
+          },
+          "projectId": "<id:8>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "CNO-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:8>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Foreign task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counters",
+    "res": {
+      "counters": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counters?counter=Bad_Name",
+    "res": {
+      "error": "Invalid counter name \"Bad_Name\""
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "taskId"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/Bad_Name/reserve",
+    "res": {
+      "error": "Invalid counter name \"Bad_Name\""
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "taskId": "nosuchtask"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "error": "Task not found: nosuchtask"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "taskId": "<id:13>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "error": "The task belongs to another project"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "floor": "12",
+      "note": "schema",
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "counter": {
+        "current": "0013",
+        "floor": "0012",
+        "kind": "int",
+        "name": "migration",
+        "next": "0014",
+        "reservations": [
+          {
+            "agent": null,
+            "counter": "migration",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "note": "schema",
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:10>",
+            "taskKey": "CNT-1",
+            "userId": null,
+            "value": "0013"
+          }
+        ],
+        "width": 4
+      },
+      "reservation": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "note": "schema",
+        "projectId": "<id:4>",
+        "releaseReason": null,
+        "releasedAt": null,
+        "status": "active",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0013"
+      },
+      "reused": false,
+      "superseded": null,
+      "values": [
+        "0013"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "floor": "12",
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "counter": {
+        "current": "0013",
+        "floor": "0012",
+        "kind": "int",
+        "name": "migration",
+        "next": "0014",
+        "reservations": [
+          {
+            "agent": null,
+            "counter": "migration",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "note": "schema",
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:10>",
+            "taskKey": "CNT-1",
+            "userId": null,
+            "value": "0013"
+          }
+        ],
+        "width": 4
+      },
+      "reservation": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "note": "schema",
+        "projectId": "<id:4>",
+        "releaseReason": null,
+        "releasedAt": null,
+        "status": "active",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0013"
+      },
+      "reused": true,
+      "superseded": null,
+      "values": [
+        "0013"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "count": 2,
+      "floor": "20",
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "counter": {
+        "current": "0022",
+        "floor": "0020",
+        "kind": "int",
+        "name": "migration",
+        "next": "0023",
+        "reservations": [
+          {
+            "agent": null,
+            "counter": "migration",
+            "createdAt": "<ts>",
+            "id": "<id:15>",
+            "note": null,
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:10>",
+            "taskKey": "CNT-1",
+            "userId": null,
+            "value": "0021"
+          },
+          {
+            "agent": null,
+            "counter": "migration",
+            "createdAt": "<ts>",
+            "id": "<id:16>",
+            "note": null,
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:10>",
+            "taskKey": "CNT-1",
+            "userId": null,
+            "value": "0022"
+          }
+        ],
+        "width": 4
+      },
+      "reservation": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:15>",
+        "note": null,
+        "projectId": "<id:4>",
+        "releaseReason": null,
+        "releasedAt": null,
+        "status": "active",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0021"
+      },
+      "reused": false,
+      "superseded": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "note": "schema",
+        "projectId": "<id:4>",
+        "releaseReason": "superseded",
+        "releasedAt": "<ts>",
+        "status": "released",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0013"
+      },
+      "values": [
+        "0021",
+        "0022"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "bump": "minor",
+      "floor": "0.63.13",
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/plugin-version/reserve",
+    "res": {
+      "counter": {
+        "current": "0.64.0",
+        "floor": "0.63.13",
+        "kind": "semver",
+        "name": "plugin-version",
+        "next": "0.64.1",
+        "reservations": [
+          {
+            "agent": null,
+            "counter": "plugin-version",
+            "createdAt": "<ts>",
+            "id": "<id:17>",
+            "note": null,
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:10>",
+            "taskKey": "CNT-1",
+            "userId": null,
+            "value": "0.64.0"
+          }
+        ],
+        "width": 0
+      },
+      "reservation": {
+        "agent": null,
+        "counter": "plugin-version",
+        "createdAt": "<ts>",
+        "id": "<id:17>",
+        "note": null,
+        "projectId": "<id:4>",
+        "releaseReason": null,
+        "releasedAt": null,
+        "status": "active",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0.64.0"
+      },
+      "reused": false,
+      "superseded": null,
+      "values": [
+        "0.64.0"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "floor": "abc",
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/protocol/reserve",
+    "res": {
+      "error": "Floor \"abc\" is not a valid integer for counter \"protocol\" (omit it or pass \"0\" for a new counter)"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counters",
+    "res": {
+      "counters": [
+        {
+          "current": "0022",
+          "floor": "0020",
+          "kind": "int",
+          "name": "migration",
+          "next": "0023",
+          "reservations": [
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:15>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0021"
+            },
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:16>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0022"
+            }
+          ],
+          "width": 4
+        },
+        {
+          "current": "0.64.0",
+          "floor": "0.63.13",
+          "kind": "semver",
+          "name": "plugin-version",
+          "next": "0.64.1",
+          "reservations": [
+            {
+              "agent": null,
+              "counter": "plugin-version",
+              "createdAt": "<ts>",
+              "id": "<id:17>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0.64.0"
+            }
+          ],
+          "width": 0
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counters?counter=migration",
+    "res": {
+      "counters": [
+        {
+          "current": "0022",
+          "floor": "0020",
+          "kind": "int",
+          "name": "migration",
+          "next": "0023",
+          "reservations": [
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:15>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0021"
+            },
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:16>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0022"
+            }
+          ],
+          "width": 4
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/reservations/<id:14>/release",
+    "res": {
+      "reservation": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "note": "schema",
+        "projectId": "<id:4>",
+        "releaseReason": "superseded",
+        "releasedAt": "<ts>",
+        "status": "released",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0013"
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/reservations/<id:14>/release",
+    "res": {
+      "reservation": {
+        "agent": null,
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "note": "schema",
+        "projectId": "<id:4>",
+        "releaseReason": "superseded",
+        "releasedAt": "<ts>",
+        "status": "released",
+        "taskId": "<id:10>",
+        "taskKey": "CNT-1",
+        "userId": null,
+        "value": "0013"
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:8>/reservations/<id:14>/release",
+    "res": {
+      "error": "Reservation not found: <id:14>"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/projects/<id:4>/reservations/nosuchreservation/release",
+    "res": {
+      "error": "Reservation not found: nosuchreservation"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counters?includeReleased=true",
+    "res": {
+      "counters": [
+        {
+          "current": "0022",
+          "floor": "0020",
+          "kind": "int",
+          "name": "migration",
+          "next": "0023",
+          "reservations": [
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:15>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0021"
+            },
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:16>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0022"
+            },
+            {
+              "agent": null,
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:14>",
+              "note": "schema",
+              "projectId": "<id:4>",
+              "releaseReason": "superseded",
+              "releasedAt": "<ts>",
+              "status": "released",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0013"
+            }
+          ],
+          "width": 4
+        },
+        {
+          "current": "0.64.0",
+          "floor": "0.63.13",
+          "kind": "semver",
+          "name": "plugin-version",
+          "next": "0.64.1",
+          "reservations": [
+            {
+              "agent": null,
+              "counter": "plugin-version",
+              "createdAt": "<ts>",
+              "id": "<id:17>",
+              "note": null,
+              "projectId": "<id:4>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:10>",
+              "taskKey": "CNT-1",
+              "userId": null,
+              "value": "0.64.0"
+            }
+          ],
+          "width": 0
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/counters",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/projects/nosuchproject/counters/migration/reserve",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/projects/nosuchproject/reservations/x/release",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "number_reservations": [
+        {
+          "agent_id": null,
+          "counter": "migration",
+          "created_at": "<ts>",
+          "id": "<id:14>",
+          "note": "schema",
+          "project_id": "<id:4>",
+          "release_reason": "superseded",
+          "released_at": "<ts>",
+          "status": "released",
+          "task_id": "<id:10>",
+          "user_id": null,
+          "value": "0013"
+        },
+        {
+          "agent_id": null,
+          "counter": "migration",
+          "created_at": "<ts>",
+          "id": "<id:15>",
+          "note": null,
+          "project_id": "<id:4>",
+          "release_reason": null,
+          "released_at": null,
+          "status": "active",
+          "task_id": "<id:10>",
+          "user_id": null,
+          "value": "0021"
+        },
+        {
+          "agent_id": null,
+          "counter": "migration",
+          "created_at": "<ts>",
+          "id": "<id:16>",
+          "note": null,
+          "project_id": "<id:4>",
+          "release_reason": null,
+          "released_at": null,
+          "status": "active",
+          "task_id": "<id:10>",
+          "user_id": null,
+          "value": "0022"
+        },
+        {
+          "agent_id": null,
+          "counter": "plugin-version",
+          "created_at": "<ts>",
+          "id": "<id:17>",
+          "note": null,
+          "project_id": "<id:4>",
+          "release_reason": null,
+          "released_at": null,
+          "status": "active",
+          "task_id": "<id:10>",
+          "user_id": null,
+          "value": "0.64.0"
+        }
+      ],
+      "project_counters": [
+        {
+          "created_at": "<ts>",
+          "floor": "0020",
+          "kind": "int",
+          "name": "migration",
+          "project_id": "<id:4>",
+          "updated_at": "<ts>",
+          "width": 4
+        },
+        {
+          "created_at": "<ts>",
+          "floor": "0.63.13",
+          "kind": "semver",
+          "name": "plugin-version",
+          "project_id": "<id:4>",
+          "updated_at": "<ts>",
+          "width": 0
+        }
+      ]
+    }
+  }
+]

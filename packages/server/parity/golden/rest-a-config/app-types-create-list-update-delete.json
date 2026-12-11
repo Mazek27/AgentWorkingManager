@@ -1,0 +1,432 @@
+[
+  {
+    "body": {
+      "name": "App Types Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ATP",
+      "name": "App Types Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/app-types",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "backend"
+    },
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "backend",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "color": "blue",
+      "name": "frontend"
+    },
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "color": "blue",
+      "createdAt": "<ts>",
+      "id": "<id:6>",
+      "name": "frontend",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "BACKEND"
+    },
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "error": "App type name already exists: BACKEND"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "appType": "backend",
+      "projectId": "<id:4>",
+      "title": "Typed task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "payload": {
+            "appType": "backend",
+            "key": "ATP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Typed task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": {
+        "color": "gray",
+        "id": "<id:5>",
+        "inheritedFrom": null,
+        "name": "backend"
+      },
+      "appTypeId": "<id:5>",
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "ATP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Typed task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/app-types",
+    "res": [
+      {
+        "color": "gray",
+        "createdAt": "<ts>",
+        "id": "<id:5>",
+        "milestoneCount": 0,
+        "name": "backend",
+        "projectId": "<id:4>",
+        "taskCount": 1,
+        "updatedAt": "<ts>"
+      },
+      {
+        "color": "blue",
+        "createdAt": "<ts>",
+        "id": "<id:6>",
+        "milestoneCount": 0,
+        "name": "frontend",
+        "projectId": "<id:4>",
+        "taskCount": 0,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "color": "violet",
+      "name": "server"
+    },
+    "req": "PATCH /api/app-types/<id:5>",
+    "res": {
+      "color": "violet",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "server",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "frontend"
+    },
+    "req": "PATCH /api/app-types/<id:5>",
+    "res": {
+      "error": "App type name already exists: frontend"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "color": "plaid"
+    },
+    "req": "PATCH /api/app-types/<id:5>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"gray\"|\"red\"|\"orange\"|\"amber\"|\"yellow\"|\"lime\"|\"green\"|\"teal\"|\"cyan\"|\"blue\"|\"violet\"|\"pink\"",
+          "path": [
+            "color"
+          ],
+          "values": [
+            "gray",
+            "red",
+            "orange",
+            "amber",
+            "yellow",
+            "lime",
+            "green",
+            "teal",
+            "cyan",
+            "blue",
+            "violet",
+            "pink"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/app-types/nosuchtype",
+    "res": {
+      "error": "App type not found: nosuchtype"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/app-types/<id:5>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/app-types/<id:5>",
+    "res": {
+      "error": "App type not found: <id:5>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/app-types",
+    "res": [
+      {
+        "color": "blue",
+        "createdAt": "<ts>",
+        "id": "<id:6>",
+        "milestoneCount": 0,
+        "name": "frontend",
+        "projectId": "<id:4>",
+        "taskCount": 0,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/app-types",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "POST /api/projects/nosuchproject/app-types",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "app_types": [
+        {
+          "color": "gray",
+          "created_at": "<ts>",
+          "id": "<id:10>",
+          "name": "web",
+          "project_id": "<id:11>",
+          "updated_at": "<ts>"
+        },
+        {
+          "color": "blue",
+          "created_at": "<ts>",
+          "id": "<id:6>",
+          "name": "frontend",
+          "project_id": "<id:4>",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

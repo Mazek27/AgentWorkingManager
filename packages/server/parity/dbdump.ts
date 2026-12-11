@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, openSync, readSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
-const SKIP_TABLE = /^(sqlite_|__drizzle|.*_fts|.*_vec|vec_|embeddings?$|server_events$)/;
+const SKIP_TABLE = /^(sqlite_|_migrations|__drizzle|search_|leases$|.*_fts|.*_vec|vec_|embeddings?$|server_events$)/;
 
 function isSqlite(file: string): boolean {
   const fd = openSync(file, 'r');

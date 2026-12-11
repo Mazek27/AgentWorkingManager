@@ -1,0 +1,1337 @@
+[
+  {
+    "body": {
+      "key": "IMP",
+      "name": "Import Source"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "IMP",
+      "name": "Import Source",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "subtasks": [
+        {
+          "title": "first step"
+        },
+        {
+          "title": "second step"
+        }
+      ],
+      "title": "Report task A"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "status": "todo",
+            "title": "second step"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:6>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "status": "todo",
+            "title": "first step"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:10>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "key": "IMP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtaskCount": 2,
+            "title": "Report task A"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "IMP-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "2 subtask(s) have no model (opus|sonnet|haiku): first step; second step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p1",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 2,
+        "total": 2
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 2,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "first step",
+          "updatedAt": "<ts>"
+        },
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:6>",
+          "model": null,
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "second step",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Report task A",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "description": "body of B",
+      "projectId": "<id:4>",
+      "title": "Report task B"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "IMP-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task B"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": "body of B",
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "IMP-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Report task B",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Report task C"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "IMP-3",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task C"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "IMP-3",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 3,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 3,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Report task C",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "status": "done",
+      "summary": {
+        "changed": "finished B",
+        "files": [
+          "b.ts"
+        ],
+        "remaining": "nothing"
+      }
+    },
+    "req": "PATCH /api/tasks/<id:13>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "changed": "finished B",
+            "files": [
+              "b.ts"
+            ],
+            "remaining": "nothing"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.handoff",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:17>",
+          "payload": {
+            "added": {
+              "commits": [],
+              "files": [
+                "b.ts"
+              ]
+            },
+            "before": {
+              "commits": [],
+              "files": []
+            },
+            "removed": {
+              "commits": [],
+              "files": []
+            },
+            "subtaskId": null
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "links.changed",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.status_changed",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "IMP-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Report task B"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": "body of B",
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [
+        "b.ts"
+      ],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": true,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "IMP-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "done",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": {
+        "agentId": null,
+        "agentName": null,
+        "changed": "finished B",
+        "createdAt": "<ts>",
+        "files": [
+          "b.ts"
+        ],
+        "remaining": "nothing",
+        "userId": "<id:8>",
+        "userName": "admin"
+      },
+      "title": "Report task B",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "key": "IMT",
+      "name": "Import Target"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:19>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:20>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:21>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:22>",
+      "key": "IMT",
+      "name": "Import Target",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"awm-json\"|\"csv\"|\"trello\"",
+          "path": [
+            "source"
+          ],
+          "values": [
+            "awm-json",
+            "csv",
+            "trello"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "content"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "dryRun"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "not json",
+      "dryRun": true,
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "error": "Not valid JSON: Unexpected token 'o', \"not json\" is not valid JSON"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":52},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "dryRun": true,
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 2
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 3,
+        "skipped": 0,
+        "subtasks": 2,
+        "tasks": 3
+      },
+      "dryRun": true,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 2,
+          "title": "Report task A"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Report task B"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Report task C"
+        }
+      ],
+      "source": "awm-json",
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":52},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "dryRun": false,
+      "source": "awm-json"
+    },
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 2
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 3,
+        "skipped": 0,
+        "subtasks": 2,
+        "tasks": 3
+      },
+      "created": {
+        "labels": 0,
+        "milestones": 0,
+        "subtasks": 2,
+        "taskIds": [
+          "<id:23>",
+          "<id:24>",
+          "<id:25>"
+        ],
+        "tasks": 3
+      },
+      "dryRun": false,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 2,
+          "title": "Report task A"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Report task B"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p2",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Report task C"
+        }
+      ],
+      "source": "awm-json",
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "title,status,priority\nImported by csv,todo,p1\nSecond csv row,done,p3\n",
+      "dryRun": true,
+      "source": "csv"
+    },
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "columns": [
+        {
+          "field": "title",
+          "header": "title",
+          "index": 0,
+          "sample": [
+            "Imported by csv",
+            "Second csv row"
+          ]
+        },
+        {
+          "field": "status",
+          "header": "status",
+          "index": 1,
+          "sample": [
+            "todo",
+            "done"
+          ]
+        },
+        {
+          "field": "priority",
+          "header": "priority",
+          "index": 2,
+          "sample": [
+            "p1",
+            "p3"
+          ]
+        }
+      ],
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 1
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 0,
+        "subtasks": 0,
+        "tasks": 2
+      },
+      "detected": {
+        "preset": "awm"
+      },
+      "dryRun": true,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Imported by csv"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p3",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Second csv row"
+        }
+      ],
+      "source": "csv",
+      "statusValues": [
+        {
+          "count": 1,
+          "mapsTo": "todo",
+          "value": "todo"
+        },
+        {
+          "count": 1,
+          "mapsTo": "done",
+          "value": "done"
+        }
+      ],
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "title,status,priority\nImported by csv,todo,p1\nSecond csv row,done,p3\n",
+      "dryRun": false,
+      "source": "csv"
+    },
+    "req": "POST /api/projects/<id:22>/import",
+    "res": {
+      "columns": [
+        {
+          "field": "title",
+          "header": "title",
+          "index": 0,
+          "sample": [
+            "Imported by csv",
+            "Second csv row"
+          ]
+        },
+        {
+          "field": "status",
+          "header": "status",
+          "index": 1,
+          "sample": [
+            "todo",
+            "done"
+          ]
+        },
+        {
+          "field": "priority",
+          "header": "priority",
+          "index": 2,
+          "sample": [
+            "p1",
+            "p3"
+          ]
+        }
+      ],
+      "counts": {
+        "blockedByEdges": 0,
+        "byStatus": {
+          "done": 1,
+          "todo": 1
+        },
+        "duplicateTitles": 0,
+        "labelsExisting": 0,
+        "labelsNew": [],
+        "milestonesExisting": 0,
+        "milestonesNew": [],
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "rows": 2,
+        "skipped": 0,
+        "subtasks": 0,
+        "tasks": 2
+      },
+      "created": {
+        "labels": 0,
+        "milestones": 0,
+        "subtasks": 0,
+        "taskIds": [
+          "<id:26>",
+          "<id:27>"
+        ],
+        "tasks": 2
+      },
+      "detected": {
+        "preset": "awm"
+      },
+      "dryRun": false,
+      "errorCount": 0,
+      "errors": [],
+      "ok": true,
+      "sample": [
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p1",
+          "status": "todo",
+          "subtasks": 0,
+          "title": "Imported by csv"
+        },
+        {
+          "labels": [],
+          "milestone": null,
+          "priority": "p3",
+          "status": "done",
+          "subtasks": 0,
+          "title": "Second csv row"
+        }
+      ],
+      "source": "csv",
+      "statusValues": [
+        {
+          "count": 1,
+          "mapsTo": "todo",
+          "value": "todo"
+        },
+        {
+          "count": 1,
+          "mapsTo": "done",
+          "value": "done"
+        }
+      ],
+      "warningCount": 0,
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "title,status,priority\nImported by csv,todo,p1\nSecond csv row,done,p3\n",
+      "dryRun": true,
+      "source": "csv"
+    },
+    "req": "POST /api/projects/nosuchproject/import",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:22>/counts",
+    "res": {
+      "archived": 0,
+      "byStatus": {
+        "blocked": 0,
+        "done": 2,
+        "in_progress": 0,
+        "in_review": 0,
+        "todo": 3
+      },
+      "trash": {
+        "subtasks": 0,
+        "tasks": 0
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:22>/import/remote",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "url"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "project"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "dryRun"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "not a url"
+    },
+    "req": "POST /api/projects/<id:22>/import/remote",
+    "res": {
+      "error": "Remote URL: Invalid URL"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "http://127.0.0.1:9"
+    },
+    "req": "POST /api/projects/nosuchproject/import/remote",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "http://127.0.0.1:9"
+    },
+    "req": "POST /api/projects/<id:22>/import/remote",
+    "res": {
+      "error": "Remote AWM unreachable: http://127.0.0.1:9/api/projects (bad port)"
+    },
+    "status": 502
+  },
+  {
+    "record": "remote import to a closed port",
+    "value": 502
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:28>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Import Member",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "body": {
+      "dryRun": true,
+      "project": "x",
+      "url": "http://127.0.0.1:9"
+    },
+    "req": "POST /api/projects/<id:22>/import/remote",
+    "res": {
+      "error": "Forbidden: only an admin can run a remote import"
+    },
+    "status": 403
+  }
+]

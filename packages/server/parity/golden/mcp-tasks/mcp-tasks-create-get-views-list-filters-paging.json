@@ -1,0 +1,1618 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PTP",
+      "name": "Parity Tasks Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criteria": [
+        "It works",
+        "It is tested"
+      ],
+      "description": "with a plan",
+      "dueDate": "2030-01-15",
+      "estimate": "L",
+      "priority": "p1",
+      "subtasks": [
+        "Step one",
+        {
+          "estimate": "M",
+          "model": "sonnet",
+          "title": "Step two"
+        }
+      ],
+      "title": "First task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Step two\",\"status\":\"todo\",\"estimate\":\"M\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Step one\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"First task\",\"key\":\"PTP-1\",\"subtaskCount\":2,\"criteriaCount\":2,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":\"L\",\"dueDate\":\"2030-01-15\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "estimate": "M",
+              "model": "sonnet",
+              "status": "todo",
+              "title": "Step two"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "status": "todo",
+              "title": "Step one"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:10>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "criteriaCount": 2,
+              "dueDate": "2030-01-15",
+              "estimate": "L",
+              "key": "PTP-1",
+              "priority": "p1",
+              "status": "todo",
+              "subtaskCount": 2,
+              "title": "First task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": false,
+            "id": "<id:12>",
+            "text": "It works"
+          },
+          {
+            "done": false,
+            "id": "<id:13>",
+            "text": "It is tested"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 2
+        },
+        "description": "with a plan",
+        "documents": [],
+        "dodCheck": null,
+        "dueDate": "2030-01-15",
+        "estimate": "L",
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PTP-1",
+        "labels": [],
+        "milestoneId": null,
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p1",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 2,
+          "total": 2
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 1
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:10>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step one",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "estimate": "M",
+            "files": [],
+            "id": "<id:7>",
+            "model": "sonnet",
+            "notes": null,
+            "position": 2,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step two",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "First task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "priority": "p3",
+      "projectId": "<id:2>",
+      "status": "blocked",
+      "title": "Second task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Second task\",\"description\":null,\"status\":\"blocked\",\"assignedAgentId\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p3\",\"number\":2,\"key\":\"PTP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:16>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second task\",\"key\":\"PTP-2\",\"subtaskCount\":0,\"status\":\"blocked\",\"priority\":\"p3\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PTP-1\",\"taskId\":\"<id:8>\",\"taskTitle\":\"First task\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Tasks Project\",\"title\":\"First **task**\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "key": "PTP-2",
+              "priority": "p3",
+              "status": "blocked",
+              "subtaskCount": 0,
+              "title": "Second task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:15>",
+            "type": "task.created",
+            "userId": "<id:16>",
+            "userName": "admin"
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:15>",
+        "isReady": true,
+        "key": "PTP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p3",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "related": [
+          {
+            "date": "<ts>",
+            "kind": "task",
+            "projectName": "Parity Tasks Project",
+            "snippet": "",
+            "taskId": "<id:8>",
+            "taskKey": "PTP-1",
+            "taskStatus": "todo",
+            "taskTitle": "First task",
+            "title": "First **task**"
+          }
+        ],
+        "relations": [],
+        "status": "blocked",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Second task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "blockedBy": [
+        "<id:8>"
+      ],
+      "title": "Third task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"title\":\"Third task\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":3,\"key\":\"PTP-3\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[\"<id:8>\"],\"isReady\":false,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:18>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.dependencies_changed\",\"payload\":{\"added\":[\"<id:8>\"],\"removed\":[]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:18>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Third task\",\"key\":\"PTP-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[{\"id\":\"<id:8>\",\"key\":\"PTP-1\",\"title\":\"First task\",\"status\":\"todo\"}],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PTP-2\",\"taskId\":\"<id:15>\",\"taskTitle\":\"Second task\",\"taskStatus\":\"blocked\",\"projectName\":\"Parity Tasks Project\",\"title\":\"Second **task**\",\"snippet\":\"\",\"date\":\"<ts>\"},{\"kind\":\"task\",\"taskKey\":\"PTP-1\",\"taskId\":\"<id:8>\",\"taskTitle\":\"First task\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Tasks Project\",\"title\":\"First **task**\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:17>",
+            "payload": {
+              "added": [
+                "<id:8>"
+              ],
+              "removed": []
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:18>",
+            "type": "task.dependencies_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:19>",
+            "payload": {
+              "key": "PTP-3",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Third task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:18>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [
+          "<id:8>"
+        ],
+        "blockedByTasks": [
+          {
+            "id": "<id:8>",
+            "key": "PTP-1",
+            "status": "todo",
+            "title": "First task"
+          }
+        ],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:18>",
+        "isReady": false,
+        "key": "PTP-3",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 3,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 3,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "related": [
+          {
+            "date": "<ts>",
+            "kind": "task",
+            "projectName": "Parity Tasks Project",
+            "snippet": "",
+            "taskId": "<id:15>",
+            "taskKey": "PTP-2",
+            "taskStatus": "blocked",
+            "taskTitle": "Second task",
+            "title": "Second **task**"
+          },
+          {
+            "date": "<ts>",
+            "kind": "task",
+            "projectName": "Parity Tasks Project",
+            "snippet": "",
+            "taskId": "<id:8>",
+            "taskKey": "PTP-1",
+            "taskStatus": "todo",
+            "taskTitle": "First task",
+            "title": "First **task**"
+          }
+        ],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Third task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [
+          {
+            "id": "<id:18>",
+            "key": "PTP-3",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": false,
+            "id": "<id:12>",
+            "text": "It works"
+          },
+          {
+            "done": false,
+            "id": "<id:13>",
+            "text": "It is tested"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 2
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": "with a plan",
+        "documents": [],
+        "dodCheck": null,
+        "dueDate": "2030-01-15",
+        "estimate": "L",
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PTP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p1",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 2,
+          "total": 2
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 1
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:10>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step one",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "estimate": "M",
+            "files": [],
+            "id": "<id:7>",
+            "model": "sonnet",
+            "notes": null,
+            "position": 2,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step two",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "First task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "taskId": "PTP-1",
+      "view": "brief"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [
+          {
+            "id": "<id:18>",
+            "key": "PTP-3",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": false,
+            "id": "<id:12>",
+            "text": "It works"
+          },
+          {
+            "done": false,
+            "id": "<id:13>",
+            "text": "It is tested"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 2
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": "with a plan",
+        "documents": [],
+        "dodCheck": null,
+        "dueDate": "2030-01-15",
+        "estimate": "L",
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PTP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p1",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 2,
+          "total": 2
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 1
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:10>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step one",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "estimate": "M",
+            "files": [],
+            "id": "<id:7>",
+            "model": "sonnet",
+            "notes": null,
+            "position": 2,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Step two",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "First task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "taskId": "<id:15>",
+      "view": "full"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Second task\",\"description\":null,\"status\":\"blocked\",\"assignedAgentId\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p3\",\"number\":2,\"key\":\"PTP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:16>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second task\",\"key\":\"PTP-2\",\"subtaskCount\":0,\"status\":\"blocked\",\"priority\":\"p3\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "key": "PTP-2",
+              "priority": "p3",
+              "status": "blocked",
+              "subtaskCount": 0,
+              "title": "Second task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:15>",
+            "type": "task.created",
+            "userId": "<id:16>",
+            "userName": "admin"
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:15>",
+        "isReady": true,
+        "key": "PTP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p3",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "blocked",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Second task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"title\":\"First task\",\"status\":\"todo\",\"priority\":\"p1\",\"isReady\":true,\"key\":\"PTP-1\",\"assignee\":\"agent-a\",\"subtasks\":{\"done\":0,\"total\":2}},{\"id\":\"<id:15>\",\"title\":\"Second task\",\"status\":\"blocked\",\"priority\":\"p3\",\"isReady\":true,\"key\":\"PTP-2\"},{\"id\":\"<id:18>\",\"title\":\"Third task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":false,\"key\":\"PTP-3\",\"assignee\":\"agent-a\",\"blockedBy\":[\"PTP-1\"]}],\"total\":3,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtasks": {
+              "done": 0,
+              "total": 2
+            },
+            "title": "First task"
+          },
+          {
+            "id": "<id:15>",
+            "isReady": true,
+            "key": "PTP-2",
+            "priority": "p3",
+            "status": "blocked",
+            "title": "Second task"
+          },
+          {
+            "assignee": "agent-a",
+            "blockedBy": [
+              "PTP-1"
+            ],
+            "id": "<id:18>",
+            "isReady": false,
+            "key": "PTP-3",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "total": 3,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "blocked"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:15>\",\"title\":\"Second task\",\"status\":\"blocked\",\"priority\":\"p3\",\"isReady\":true,\"key\":\"PTP-2\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "id": "<id:15>",
+            "isReady": true,
+            "key": "PTP-2",
+            "priority": "p3",
+            "status": "blocked",
+            "title": "Second task"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "compact": false,
+      "priority": "p1",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0}}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignedAgent": {
+              "id": "<id:1>",
+              "name": "agent-a"
+            },
+            "assignedAgentId": "<id:1>",
+            "blockedBy": [],
+            "createdAt": "<ts>",
+            "criteriaCounts": {
+              "done": 0,
+              "total": 2
+            },
+            "description": "with a plan",
+            "dueDate": "2030-01-15",
+            "estimate": "L",
+            "hasHandoff": false,
+            "hasNotes": false,
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "labels": [],
+            "milestoneId": null,
+            "number": 1,
+            "openQuestions": 0,
+            "orphaned": false,
+            "position": 1,
+            "prChecks": null,
+            "prCount": 0,
+            "prState": null,
+            "priority": "p1",
+            "projectId": "<id:2>",
+            "status": "todo",
+            "subtaskCounts": {
+              "blocked": 0,
+              "done": 0,
+              "in_progress": 0,
+              "todo": 2,
+              "total": 2
+            },
+            "subtaskModels": {
+              "haiku": 0,
+              "none": 1,
+              "opus": 0,
+              "sonnet": 1
+            },
+            "title": "First task",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "limit": 3,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"title\":\"First task\",\"status\":\"todo\",\"priority\":\"p1\",\"isReady\":true,\"key\":\"PTP-1\",\"assignee\":\"agent-a\",\"subtasks\":{\"done\":0,\"total\":2}},{\"id\":\"<id:15>\",\"title\":\"Second task\",\"status\":\"blocked\",\"priority\":\"p3\",\"isReady\":true,\"key\":\"PTP-2\"},{\"id\":\"<id:18>\",\"title\":\"Third task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":false,\"key\":\"PTP-3\",\"assignee\":\"agent-a\",\"blockedBy\":[\"PTP-1\"]}],\"total\":3,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtasks": {
+              "done": 0,
+              "total": 2
+            },
+            "title": "First task"
+          },
+          {
+            "id": "<id:15>",
+            "isReady": true,
+            "key": "PTP-2",
+            "priority": "p3",
+            "status": "blocked",
+            "title": "Second task"
+          },
+          {
+            "assignee": "agent-a",
+            "blockedBy": [
+              "PTP-1"
+            ],
+            "id": "<id:18>",
+            "isReady": false,
+            "key": "PTP-3",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "total": 3,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "cursor": "garbage",
+      "limit": 1,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Invalid cursor: pass the nextCursor of the previous page",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "done"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[],\"total\":0,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [],
+        "total": 0,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "deleted": true,
+      "includeArchived": true,
+      "includeDone": true,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[],\"total\":0,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [],
+        "total": 0,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "label": "none",
+      "milestone": "none",
+      "projectId": "<id:2>",
+      "sprint": "none"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"title\":\"First task\",\"status\":\"todo\",\"priority\":\"p1\",\"isReady\":true,\"key\":\"PTP-1\",\"assignee\":\"agent-a\",\"subtasks\":{\"done\":0,\"total\":2}},{\"id\":\"<id:15>\",\"title\":\"Second task\",\"status\":\"blocked\",\"priority\":\"p3\",\"isReady\":true,\"key\":\"PTP-2\"},{\"id\":\"<id:18>\",\"title\":\"Third task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":false,\"key\":\"PTP-3\",\"assignee\":\"agent-a\",\"blockedBy\":[\"PTP-1\"]}],\"total\":3,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtasks": {
+              "done": 0,
+              "total": 2
+            },
+            "title": "First task"
+          },
+          {
+            "id": "<id:15>",
+            "isReady": true,
+            "key": "PTP-2",
+            "priority": "p3",
+            "status": "blocked",
+            "title": "Second task"
+          },
+          {
+            "assignee": "agent-a",
+            "blockedBy": [
+              "PTP-1"
+            ],
+            "id": "<id:18>",
+            "isReady": false,
+            "key": "PTP-3",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "total": 3,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: create_task: missing required argument \"title\". Example: {\"title\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": ""
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_task: Too small: expected string to have >=1 characters at title",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "priority": "p9",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool create_task: Invalid option: expected one of \"p0\"|\"p1\"|\"p2\"|\"p3\" at priority",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "blockedBy": [
+        "doesnotexist1"
+      ],
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "milestone": "no such milestone",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Milestone not found: no such milestone (none defined)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "template": "no-such-template",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Template not found: no-such-template (none defined)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "taskId": "NOPE-99"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: NOPE-99",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "status": "bogus"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_tasks: Invalid option: expected one of \"todo\"|\"in_progress\"|\"in_review\"|\"done\"|\"blocked\" at status",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "milestone": "no such milestone",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Milestone not found: no such milestone (none defined)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "db": {
+      "acceptance_criteria": [],
+      "subtasks": [
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:8>",
+          "title": "Step one",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": "\"M\"",
+          "files": "[]",
+          "id": "<id:7>",
+          "model": "sonnet",
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "task_id": "<id:8>",
+          "title": "Step two",
+          "updated_at": "<ts>"
+        }
+      ],
+      "tasks": [
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": "<id:1>",
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": "with a plan",
+          "dod_check": null,
+          "due_date": "2030-01-15",
+          "estimate": "\"L\"",
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:8>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 1,
+          "parent_id": null,
+          "position": 1,
+          "priority": "p1",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "First task",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": null,
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:15>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 2,
+          "parent_id": null,
+          "position": 2,
+          "priority": "p3",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "blocked",
+          "summary": null,
+          "title": "Second task",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": "<id:1>",
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:18>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 3,
+          "parent_id": null,
+          "position": 3,
+          "priority": "p2",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "Third task",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

@@ -3,7 +3,7 @@
     "req": "GET /api/health",
     "res": {
       "embeddings": {
-        "enabled": true,
+        "enabled": false,
         "ready": false
       },
       "features": {

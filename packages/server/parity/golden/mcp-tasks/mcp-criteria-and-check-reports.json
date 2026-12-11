@@ -1,0 +1,863 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PCP",
+      "name": "Parity Criteria Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtasks": [
+        "Only step"
+      ],
+      "title": "Criteria host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Criteria host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PCP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Only step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Only step\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Criteria host\",\"key\":\"PCP-1\",\"subtaskCount\":1,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Only step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "status": "todo",
+              "title": "Only step"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "key": "PCP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 1,
+              "title": "Criteria host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PCP-1",
+        "labels": [],
+        "milestoneId": null,
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Only step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Only step",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Criteria host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>",
+      "texts": [
+        "Works",
+        "Documented",
+        "Fast"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"criteria\":[{\"id\":\"<id:10>\",\"text\":\"Works\",\"done\":false},{\"id\":\"<id:11>\",\"text\":\"Documented\",\"done\":false},{\"id\":\"<id:12>\",\"text\":\"Fast\",\"done\":false}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "criteria": [
+          {
+            "done": false,
+            "id": "<id:10>",
+            "text": "Works"
+          },
+          {
+            "done": false,
+            "id": "<id:11>",
+            "text": "Documented"
+          },
+          {
+            "done": false,
+            "id": "<id:12>",
+            "text": "Fast"
+          }
+        ]
+      }
+    },
+    "tool": "add_criteria"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>",
+      "texts": []
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_criteria: Too small: expected array to have >=1 items at texts",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_criteria"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1",
+      "texts": [
+        "x"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_criteria"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: add_criteria: missing required argument \"texts\". Example: {\"texts\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_criteria"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "<id:10>",
+      "done": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:8>\",\"criterion\":{\"id\":\"<id:10>\",\"text\":\"Works\",\"done\":true},\"criteriaOpen\":2}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "criteriaOpen": 2,
+        "criterion": {
+          "done": true,
+          "id": "<id:10>",
+          "text": "Works"
+        },
+        "ok": true,
+        "taskId": "<id:8>"
+      }
+    },
+    "tool": "update_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "<id:11>",
+      "position": 2,
+      "text": "Documented well"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:8>\",\"criterion\":{\"id\":\"<id:11>\",\"text\":\"Documented well\",\"done\":false},\"criteriaOpen\":2}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "criteriaOpen": 2,
+        "criterion": {
+          "done": false,
+          "id": "<id:11>",
+          "text": "Documented well"
+        },
+        "ok": true,
+        "taskId": "<id:8>"
+      }
+    },
+    "tool": "update_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "doesnotexist1",
+      "done": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Criterion not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "<id:10>",
+      "done": "yes"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_criterion: Invalid input: expected boolean, received string at done",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "<id:12>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"removed\":\"<id:12>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "removed": "<id:12>"
+      }
+    },
+    "tool": "remove_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "<id:12>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Criterion not found: <id:12>",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "remove_criterion"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criterionId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Criterion not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "remove_criterion"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Criteria host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PCP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":1},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Only step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[{\"id\":\"<id:10>\",\"text\":\"Works\",\"done\":true},{\"id\":\"<id:11>\",\"text\":\"Documented well\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": true,
+            "id": "<id:10>",
+            "text": "Works"
+          },
+          {
+            "done": false,
+            "id": "<id:11>",
+            "text": "Documented well"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 1,
+          "total": 2
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PCP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Only step",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Criteria host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "command": "pnpm test",
+      "durationMs": "<volatile>",
+      "kind": "test",
+      "status": "passed",
+      "taskId": "<id:8>",
+      "total": 10
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"check\":{\"id\":\"<id:13>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"kind\":\"test\",\"status\":\"passed\",\"command\":\"pnpm test\",\"durationMs\":1200,\"total\":10,\"failures\":[],\"retriedPass\":[],\"createdAt\":\"<ts>\"},\"flaky\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "check": {
+          "agentId": "<id:1>",
+          "command": "pnpm test",
+          "createdAt": "<ts>",
+          "durationMs": "<volatile>",
+          "failures": [],
+          "id": "<id:13>",
+          "kind": "test",
+          "retriedPass": [],
+          "status": "passed",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "total": 10
+        },
+        "flaky": [],
+        "ok": true
+      }
+    },
+    "tool": "report_check"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "command": "pnpm lint",
+      "failures": [
+        {
+          "file": "a.ts",
+          "message": "unused",
+          "name": "noVar"
+        }
+      ],
+      "kind": "lint",
+      "retriedPass": [
+        {
+          "file": "b.test.ts",
+          "name": "flaky one"
+        }
+      ],
+      "status": "failed",
+      "subtaskId": "<id:7>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"check\":{\"id\":\"<id:14>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"kind\":\"lint\",\"status\":\"failed\",\"command\":\"pnpm lint\",\"durationMs\":null,\"total\":null,\"failures\":[{\"file\":\"a.ts\",\"name\":\"noVar\",\"message\":\"unused\"}],\"retriedPass\":[{\"file\":\"b.test.ts\",\"name\":\"flaky one\"}],\"createdAt\":\"<ts>\"},\"flaky\":[{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"file\":\"b.test.ts\",\"name\":\"flaky one\",\"count\":1,\"firstSeen\":\"<ts>\",\"lastSeen\":\"<ts>\",\"taskIds\":[\"<id:8>\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "check": {
+          "agentId": "<id:1>",
+          "command": "pnpm lint",
+          "createdAt": "<ts>",
+          "durationMs": null,
+          "failures": [
+            {
+              "file": "a.ts",
+              "message": "unused",
+              "name": "noVar"
+            }
+          ],
+          "id": "<id:14>",
+          "kind": "lint",
+          "retriedPass": [
+            {
+              "file": "b.test.ts",
+              "name": "flaky one"
+            }
+          ],
+          "status": "failed",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "total": null
+        },
+        "flaky": [
+          {
+            "count": 1,
+            "file": "b.test.ts",
+            "firstSeen": "<ts>",
+            "id": "<id:15>",
+            "lastSeen": "<ts>",
+            "name": "flaky one",
+            "projectId": "<id:2>",
+            "taskIds": [
+              "<id:8>"
+            ]
+          }
+        ],
+        "ok": true
+      }
+    },
+    "tool": "report_check"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "command": "x",
+      "kind": "test",
+      "status": "passed",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "report_check"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "command": "x",
+      "kind": "bogus",
+      "status": "passed",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool report_check: Invalid option: expected one of \"test\"|\"lint\"|\"typecheck\"|\"check\" at kind",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "report_check"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "kind": "test",
+      "status": "passed",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: report_check: missing required argument \"command\". Example: {\"command\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "report_check"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Criteria host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PCP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":1},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Only step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[{\"id\":\"<id:10>\",\"text\":\"Works\",\"done\":true},{\"id\":\"<id:11>\",\"text\":\"Documented well\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": true,
+            "id": "<id:10>",
+            "text": "Works"
+          },
+          {
+            "done": false,
+            "id": "<id:11>",
+            "text": "Documented well"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 1,
+          "total": 2
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PCP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Only step",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Criteria host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "db": {
+      "acceptance_criteria": []
+    }
+  }
+]

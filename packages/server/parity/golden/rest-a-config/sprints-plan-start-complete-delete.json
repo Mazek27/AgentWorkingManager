@@ -1,0 +1,1105 @@
+[
+  {
+    "body": {
+      "name": "Sprints Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "SP",
+      "name": "Sprints Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/sprints",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "active"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "sprint name cannot be none / active / backlog",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "endDate": "2030-02-01",
+      "name": "Backwards",
+      "startDate": "2030-02-10"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "endDate must not be before startDate",
+          "path": [
+            "endDate"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "capacityHours": 40,
+      "endDate": "2030-01-14",
+      "goal": "learn",
+      "name": "Sprint 1",
+      "startDate": "2030-01-01"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "capacityHours": 40,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-01-14",
+      "goal": "learn",
+      "id": "<id:5>",
+      "name": "Sprint 1",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-01",
+      "startedAt": null,
+      "state": "planned",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "endDate": "2030-01-28",
+      "name": "Sprint 2",
+      "startDate": "2030-01-15"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "capacityHours": null,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-01-28",
+      "goal": null,
+      "id": "<id:6>",
+      "name": "Sprint 2",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-15",
+      "startedAt": null,
+      "state": "planned",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "endDate": "2030-02-11",
+      "name": "Sprint 3",
+      "startDate": "2030-01-29"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "capacityHours": null,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-02-11",
+      "goal": null,
+      "id": "<id:7>",
+      "name": "Sprint 3",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-29",
+      "startedAt": null,
+      "state": "planned",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "sprint 1"
+    },
+    "req": "POST /api/projects/<id:4>/sprints",
+    "res": {
+      "error": "Sprint name already exists: sprint 1"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "sprintId": "<id:5>",
+      "title": "Sprint task 1"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:8>",
+          "payload": {
+            "key": "SP-1",
+            "priority": "p2",
+            "sprint": "Sprint 1",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Sprint task 1"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "type": "task.created",
+          "userId": "<id:10>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:9>",
+      "isReady": true,
+      "key": "SP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": "<id:5>",
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Sprint task 1",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "sprintId": "<id:5>",
+      "title": "Sprint task 2"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "key": "SP-2",
+            "priority": "p2",
+            "sprint": "Sprint 1",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Sprint task 2"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:12>",
+          "type": "task.created",
+          "userId": "<id:10>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:12>",
+      "isReady": true,
+      "key": "SP-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": "<id:5>",
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Sprint task 2",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "status": "done"
+    },
+    "req": "PATCH /api/tasks/<id:9>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "type": "task.status_changed",
+          "userId": "<id:10>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:8>",
+          "payload": {
+            "key": "SP-1",
+            "priority": "p2",
+            "sprint": "Sprint 1",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Sprint task 1"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "type": "task.created",
+          "userId": "<id:10>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:9>",
+      "isReady": true,
+      "key": "SP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": "<id:5>",
+      "status": "done",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Sprint task 1",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "capacityHours": null,
+      "goal": null,
+      "name": "Sprint One"
+    },
+    "req": "PATCH /api/sprints/<id:5>",
+    "res": {
+      "capacityHours": null,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-01-14",
+      "goal": null,
+      "id": "<id:5>",
+      "name": "Sprint One",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-01",
+      "startedAt": null,
+      "state": "planned",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "endDate": "2029-12-01"
+    },
+    "req": "PATCH /api/sprints/<id:5>",
+    "res": {
+      "error": "endDate must not be before startDate"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/sprints/nosuchsprint",
+    "res": {
+      "error": "Sprint not found: nosuchsprint"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/sprints/<id:5>/start",
+    "res": {
+      "capacityHours": null,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-01-14",
+      "goal": null,
+      "id": "<id:5>",
+      "name": "Sprint One",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-01",
+      "startedAt": "<volatile>",
+      "state": "active",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/sprints/<id:5>/start",
+    "res": {
+      "error": "Sprint Sprint One is already active"
+    },
+    "status": 409
+  },
+  {
+    "req": "POST /api/sprints/<id:6>/start",
+    "res": {
+      "error": "Sprint Sprint One is already active"
+    },
+    "status": 409
+  },
+  {
+    "req": "POST /api/sprints/nosuchsprint/start",
+    "res": {
+      "error": "Sprint not found: nosuchsprint"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/sprints",
+    "res": [
+      {
+        "capacityHours": null,
+        "completedAt": null,
+        "completedStats": null,
+        "createdAt": "<ts>",
+        "endDate": "2030-01-14",
+        "goal": null,
+        "id": "<id:5>",
+        "name": "Sprint One",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-01",
+        "startedAt": "<volatile>",
+        "state": "active",
+        "stats": {
+          "done": 1,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "total": 2,
+          "unestimated": 2
+        },
+        "updatedAt": "<ts>"
+      },
+      {
+        "capacityHours": null,
+        "completedAt": null,
+        "completedStats": null,
+        "createdAt": "<ts>",
+        "endDate": "2030-01-28",
+        "goal": null,
+        "id": "<id:6>",
+        "name": "Sprint 2",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-15",
+        "startedAt": null,
+        "state": "planned",
+        "stats": {
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 0,
+          "total": 0,
+          "unestimated": 0
+        },
+        "updatedAt": "<ts>"
+      },
+      {
+        "capacityHours": null,
+        "completedAt": null,
+        "completedStats": null,
+        "createdAt": "<ts>",
+        "endDate": "2030-02-11",
+        "goal": null,
+        "id": "<id:7>",
+        "name": "Sprint 3",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-29",
+        "startedAt": null,
+        "state": "planned",
+        "stats": {
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 0,
+          "total": 0,
+          "unestimated": 0
+        },
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/sprints/<id:5>/complete",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"backlog\"|\"keep\"|\"move\"",
+          "path": [
+            "openTasks"
+          ],
+          "values": [
+            "backlog",
+            "keep",
+            "move"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "openTasks": "move"
+    },
+    "req": "POST /api/sprints/<id:5>/complete",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "toSprintId is required when openTasks is move",
+          "path": [
+            "toSprintId"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "openTasks": "move",
+      "toSprintId": "nosuchsprint"
+    },
+    "req": "POST /api/sprints/<id:5>/complete",
+    "res": {
+      "error": "Sprint not found: nosuchsprint"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "openTasks": "move",
+      "toSprintId": "<id:6>"
+    },
+    "req": "POST /api/sprints/<id:5>/complete",
+    "res": {
+      "moved": [
+        "<id:12>"
+      ],
+      "sprint": {
+        "capacityHours": null,
+        "completedAt": "<ts>",
+        "completedStats": {
+          "carriedOver": 1,
+          "done": 1,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "openTasks": "move",
+          "toSprintId": "<id:6>",
+          "total": 2,
+          "unestimated": 2
+        },
+        "createdAt": "<ts>",
+        "endDate": "2030-01-14",
+        "goal": null,
+        "id": "<id:5>",
+        "name": "Sprint One",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-01",
+        "startedAt": "<volatile>",
+        "state": "completed",
+        "stats": {
+          "done": 1,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "total": 2,
+          "unestimated": 2
+        },
+        "updatedAt": "<ts>"
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "openTasks": "backlog"
+    },
+    "req": "POST /api/sprints/<id:5>/complete",
+    "res": {
+      "error": "Sprint Sprint One is completed (read-only)"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "name": "Closed"
+    },
+    "req": "PATCH /api/sprints/<id:5>",
+    "res": {
+      "error": "Sprint Sprint One is completed (read-only)"
+    },
+    "status": 409
+  },
+  {
+    "req": "POST /api/sprints/<id:6>/start",
+    "res": {
+      "capacityHours": null,
+      "completedAt": null,
+      "createdAt": "<ts>",
+      "endDate": "2030-01-28",
+      "goal": null,
+      "id": "<id:6>",
+      "name": "Sprint 2",
+      "projectId": "<id:4>",
+      "startDate": "2030-01-15",
+      "startedAt": "<volatile>",
+      "state": "active",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "openTasks": "backlog"
+    },
+    "req": "POST /api/sprints/<id:6>/complete",
+    "res": {
+      "moved": [
+        "<id:12>"
+      ],
+      "sprint": {
+        "capacityHours": null,
+        "completedAt": "<ts>",
+        "completedStats": {
+          "carriedOver": 1,
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "openTasks": "backlog",
+          "toSprintId": null,
+          "total": 1,
+          "unestimated": 1
+        },
+        "createdAt": "<ts>",
+        "endDate": "2030-01-28",
+        "goal": null,
+        "id": "<id:6>",
+        "name": "Sprint 2",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-15",
+        "startedAt": "<volatile>",
+        "state": "completed",
+        "stats": {
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "total": 1,
+          "unestimated": 1
+        },
+        "updatedAt": "<ts>"
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "openTasks": "keep"
+    },
+    "req": "POST /api/sprints/nosuchsprint/complete",
+    "res": {
+      "error": "Sprint not found: nosuchsprint"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/sprints/<id:7>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/sprints/<id:7>",
+    "res": {
+      "error": "Sprint not found: <id:7>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/sprints",
+    "res": [
+      {
+        "capacityHours": null,
+        "completedAt": "<ts>",
+        "completedStats": {
+          "carriedOver": 1,
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "openTasks": "backlog",
+          "toSprintId": null,
+          "total": 1,
+          "unestimated": 1
+        },
+        "createdAt": "<ts>",
+        "endDate": "2030-01-28",
+        "goal": null,
+        "id": "<id:6>",
+        "name": "Sprint 2",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-15",
+        "startedAt": "<volatile>",
+        "state": "completed",
+        "stats": {
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "total": 1,
+          "unestimated": 1
+        },
+        "updatedAt": "<ts>"
+      },
+      {
+        "capacityHours": null,
+        "completedAt": "<ts>",
+        "completedStats": {
+          "carriedOver": 1,
+          "done": 1,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "openTasks": "move",
+          "toSprintId": "<id:6>",
+          "total": 2,
+          "unestimated": 2
+        },
+        "createdAt": "<ts>",
+        "endDate": "2030-01-14",
+        "goal": null,
+        "id": "<id:5>",
+        "name": "Sprint One",
+        "projectId": "<id:4>",
+        "startDate": "2030-01-01",
+        "startedAt": "<volatile>",
+        "state": "completed",
+        "stats": {
+          "done": 1,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 1,
+          "total": 2,
+          "unestimated": 2
+        },
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/sprints",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "POST /api/projects/nosuchproject/sprints",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "sprints": [
+        {
+          "capacity_hours": null,
+          "completed_at": "<ts>",
+          "completed_stats": "{\"total\":2,\"done\":1,\"open\":1,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2,\"carriedOver\":1,\"openTasks\":\"move\",\"toSprintId\":\"<id:6>\"}",
+          "created_at": "<ts>",
+          "end_date": "2030-01-14",
+          "goal": null,
+          "id": "<id:5>",
+          "name": "Sprint One",
+          "project_id": "<id:4>",
+          "start_date": "2030-01-01",
+          "started_at": "<ts>",
+          "state": "completed",
+          "updated_at": "<ts>"
+        },
+        {
+          "capacity_hours": null,
+          "completed_at": "<ts>",
+          "completed_stats": "{\"total\":1,\"done\":0,\"open\":1,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":1,\"carriedOver\":1,\"openTasks\":\"backlog\",\"toSprintId\":null}",
+          "created_at": "<ts>",
+          "end_date": "2030-01-28",
+          "goal": null,
+          "id": "<id:6>",
+          "name": "Sprint 2",
+          "project_id": "<id:4>",
+          "start_date": "2030-01-15",
+          "started_at": "<ts>",
+          "state": "completed",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

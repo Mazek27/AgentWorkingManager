@@ -1,0 +1,138 @@
+[
+  {
+    "res": {
+      "error": {
+        "code": -32601,
+        "message": "Method not found"
+      },
+      "id": 20,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "does/not/exist"
+  },
+  {
+    "params": {},
+    "res": {
+      "error": {
+        "code": -32603,
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      },
+      "id": 21,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "name": 7
+    },
+    "res": {
+      "error": {
+        "code": -32603,
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+      },
+      "id": 22,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "tools/call"
+  },
+  {
+    "params": {
+      "uri": 5
+    },
+    "res": {
+      "error": {
+        "code": -32603,
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"uri\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+      },
+      "id": 23,
+      "jsonrpc": "2.0"
+    },
+    "rpc": "resources/read"
+  },
+  {
+    "res": {
+      "id": 24,
+      "jsonrpc": "2.0",
+      "result": {}
+    },
+    "rpc": "ping"
+  },
+  {
+    "record": "not json",
+    "value": {
+      "body": {
+        "error": {
+          "code": -32700,
+          "message": "Parse error: Invalid JSON"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      },
+      "status": 400
+    }
+  },
+  {
+    "record": "not a jsonrpc message",
+    "value": {
+      "body": {
+        "error": {
+          "code": -32700,
+          "message": "Parse error: Invalid JSON-RPC message"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      },
+      "status": 400
+    }
+  },
+  {
+    "record": "wrong jsonrpc version",
+    "value": {
+      "body": {
+        "error": {
+          "code": -32700,
+          "message": "Parse error: Invalid JSON-RPC message"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      },
+      "status": 400
+    }
+  },
+  {
+    "record": "notification gets no body",
+    "value": {
+      "body": "",
+      "status": 202
+    }
+  },
+  {
+    "record": "missing accept header",
+    "value": {
+      "body": {
+        "error": {
+          "code": -32000,
+          "message": "Not Acceptable: Client must accept both application/json and text/event-stream"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      },
+      "status": 406
+    }
+  },
+  {
+    "record": "wrong content type",
+    "value": {
+      "body": {
+        "error": {
+          "code": -32000,
+          "message": "Unsupported Media Type: Content-Type must be application/json"
+        },
+        "id": null,
+        "jsonrpc": "2.0"
+      },
+      "status": 415
+    }
+  }
+]

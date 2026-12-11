@@ -1,0 +1,608 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PMP",
+      "name": "Parity Milestones Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"milestones\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "milestones": []
+      }
+    },
+    "tool": "list_milestones"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": "First release",
+      "dueDate": "2030-03-01",
+      "name": "v1",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"v1\",\"description\":\"First release\",\"dueDate\":\"2030-03-01\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "description": "First release",
+        "dueDate": "2030-03-01",
+        "name": "v1"
+      }
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": "First release (edited)",
+      "name": "v1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"v1\",\"description\":\"First release (edited)\",\"dueDate\":\"2030-03-01\",\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": false,
+        "description": "First release (edited)",
+        "dueDate": "2030-03-01",
+        "name": "v1"
+      }
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "dueDate": null,
+      "name": "v2",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"v2\",\"description\":null,\"dueDate\":null,\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "description": null,
+        "dueDate": null,
+        "name": "v2"
+      }
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "name": "web",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"web\",\"color\":\"gray\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "gray",
+        "created": true,
+        "name": "web"
+      }
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "appType": "web",
+      "name": "v3",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"v3\",\"description\":null,\"dueDate\":null,\"appType\":\"web\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "appType": "web",
+        "created": true,
+        "description": null,
+        "dueDate": null,
+        "name": "v3"
+      }
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "dueDate": "tomorrow",
+      "name": "bad",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_milestone: Invalid ISO date at dueDate",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_milestone: Too small: expected string to have >=1 characters at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_milestone: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "appType": "no-such-app",
+      "name": "bad",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "App type not found: no-such-app (available: web)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "name": "x",
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "milestone": "v1",
+      "title": "In v1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"In v1\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":\"<id:8>\",\"priority\":\"p2\",\"number\":1,\"key\":\"PMP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"In v1\",\"key\":\"PMP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"milestone\":\"v1\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "key": "PMP-1",
+              "milestone": "v1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "In v1"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PMP-1",
+        "labels": [],
+        "milestoneId": "<id:8>",
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "In v1",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "milestone": "v1",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"In v1\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PMP-1\",\"assignee\":\"agent-a\",\"milestone\":\"v1\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PMP-1",
+            "milestone": "v1",
+            "priority": "p2",
+            "status": "todo",
+            "title": "In v1"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"milestones\":[{\"name\":\"v1\",\"description\":\"First release (edited)\",\"dueDate\":\"2030-03-01\",\"taskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"in_review\":0,\"done\":0,\"blocked\":0},\"etaDate\":null,\"risk\":\"at_risk\",\"uncertain\":true},{\"name\":\"v2\",\"description\":null,\"dueDate\":null,\"taskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"in_review\":0,\"done\":0,\"blocked\":0},\"etaDate\":null,\"risk\":\"ok\",\"uncertain\":true},{\"name\":\"v3\",\"description\":null,\"dueDate\":null,\"appType\":\"web\",\"taskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"in_review\":0,\"done\":0,\"blocked\":0},\"etaDate\":null,\"risk\":\"ok\",\"uncertain\":true}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "milestones": [
+          {
+            "description": "First release (edited)",
+            "dueDate": "2030-03-01",
+            "etaDate": null,
+            "name": "v1",
+            "risk": "<volatile>",
+            "taskCounts": {
+              "blocked": 0,
+              "done": 0,
+              "in_progress": 0,
+              "in_review": 0,
+              "todo": 1,
+              "total": 1
+            },
+            "uncertain": true
+          },
+          {
+            "description": null,
+            "dueDate": null,
+            "etaDate": null,
+            "name": "v2",
+            "risk": "<volatile>",
+            "taskCounts": {
+              "blocked": 0,
+              "done": 0,
+              "in_progress": 0,
+              "in_review": 0,
+              "todo": 0,
+              "total": 0
+            },
+            "uncertain": true
+          },
+          {
+            "appType": "web",
+            "description": null,
+            "dueDate": null,
+            "etaDate": null,
+            "name": "v3",
+            "risk": "<volatile>",
+            "taskCounts": {
+              "blocked": 0,
+              "done": 0,
+              "in_progress": 0,
+              "in_review": 0,
+              "todo": 0,
+              "total": 0
+            },
+            "uncertain": true
+          }
+        ]
+      }
+    },
+    "tool": "list_milestones"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "v2",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"deleted\":\"v2\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "deleted": "v2"
+      }
+    },
+    "tool": "delete_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "v2",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Milestone not found: v2 (available: v1, v3)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_milestone"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: delete_milestone: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_milestone"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_milestones"
+  },
+  {
+    "db": {
+      "milestones": [
+        {
+          "app_type_id": null,
+          "created_at": "<ts>",
+          "description": "First release (edited)",
+          "due_date": "2030-03-01",
+          "id": "<id:8>",
+          "name": "v1",
+          "project_id": "<id:2>",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": "<id:9>",
+          "created_at": "<ts>",
+          "description": null,
+          "due_date": null,
+          "id": "<id:10>",
+          "name": "v3",
+          "project_id": "<id:2>",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

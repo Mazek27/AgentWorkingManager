@@ -1,0 +1,517 @@
+[
+  {
+    "body": {
+      "name": "Views Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "VP",
+      "name": "Views Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "Views Other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "VO",
+      "name": "Views Other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/views",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"board\"|\"list\"",
+          "path": [
+            "tab"
+          ],
+          "values": [
+            "board",
+            "list"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "record",
+          "message": "Invalid input: expected record, received undefined",
+          "path": [
+            "query"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Bad",
+      "query": {},
+      "tab": "gantt"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"board\"|\"list\"",
+          "path": [
+            "tab"
+          ],
+          "values": [
+            "board",
+            "list"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Bad",
+      "query": {
+        "nonsense": "1"
+      },
+      "tab": "list"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "details": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "nonsense"
+          ],
+          "message": "Unrecognized key: \"nonsense\"",
+          "path": [
+            "query"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Open P1",
+      "query": {
+        "priority": "p1",
+        "status": "todo"
+      },
+      "tab": "list"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "createdAt": "<ts>",
+      "id": "<id:9>",
+      "isDefault": false,
+      "name": "Open P1",
+      "projectId": "<id:4>",
+      "query": {
+        "priority": "p1",
+        "status": "todo"
+      },
+      "tab": "list",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "isDefault": true,
+      "name": "Board",
+      "query": {},
+      "tab": "board"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "isDefault": true,
+      "name": "Board",
+      "projectId": "<id:4>",
+      "query": {},
+      "tab": "board",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "open p1",
+      "query": {},
+      "tab": "list"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "error": "View name already exists: open p1"
+    },
+    "status": 409
+  },
+  {
+    "req": "GET /api/projects/<id:4>/views",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "isDefault": true,
+        "name": "Board",
+        "projectId": "<id:4>",
+        "query": {},
+        "tab": "board",
+        "updatedAt": "<ts>"
+      },
+      {
+        "createdAt": "<ts>",
+        "id": "<id:9>",
+        "isDefault": false,
+        "name": "Open P1",
+        "projectId": "<id:4>",
+        "query": {
+          "priority": "p1",
+          "status": "todo"
+        },
+        "tab": "list",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "isDefault": true,
+      "name": "Open P1 first"
+    },
+    "req": "PATCH /api/projects/<id:4>/views/<id:9>",
+    "res": {
+      "createdAt": "<ts>",
+      "id": "<id:9>",
+      "isDefault": true,
+      "name": "Open P1 first",
+      "projectId": "<id:4>",
+      "query": {
+        "priority": "p1",
+        "status": "todo"
+      },
+      "tab": "list",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/views",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "isDefault": false,
+        "name": "Board",
+        "projectId": "<id:4>",
+        "query": {},
+        "tab": "board",
+        "updatedAt": "<ts>"
+      },
+      {
+        "createdAt": "<ts>",
+        "id": "<id:9>",
+        "isDefault": true,
+        "name": "Open P1 first",
+        "projectId": "<id:4>",
+        "query": {
+          "priority": "p1",
+          "status": "todo"
+        },
+        "tab": "list",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "Board"
+    },
+    "req": "PATCH /api/projects/<id:4>/views/<id:9>",
+    "res": {
+      "error": "View name already exists: Board"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "tab": "gantt"
+    },
+    "req": "PATCH /api/projects/<id:4>/views/<id:9>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"board\"|\"list\"",
+          "path": [
+            "tab"
+          ],
+          "values": [
+            "board",
+            "list"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/projects/<id:4>/views/nosuchview",
+    "res": {
+      "error": "View not found: nosuchview"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/projects/<id:8>/views/<id:9>",
+    "res": {
+      "error": "View not found: <id:9>"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/<id:8>/views/<id:9>",
+    "res": {
+      "error": "View not found: <id:9>"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/views/<id:10>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/views/<id:10>",
+    "res": {
+      "error": "View not found: <id:10>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/views",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "id": "<id:9>",
+        "isDefault": true,
+        "name": "Open P1 first",
+        "projectId": "<id:4>",
+        "query": {
+          "priority": "p1",
+          "status": "todo"
+        },
+        "tab": "list",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/views",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x",
+      "query": {},
+      "tab": "list"
+    },
+    "req": "POST /api/projects/nosuchproject/views",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "views": [
+        {
+          "created_at": "<ts>",
+          "id": "<id:9>",
+          "is_default": 1,
+          "name": "Open P1 first",
+          "project_id": "<id:4>",
+          "query": "{\"status\":\"todo\",\"priority\":\"p1\"}",
+          "tab": "list",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "record": "no subprotocol",
+    "value": {
+      "code": 1002,
+      "protocol": "",
+      "reason": "Subprotocol awm.v1 required"
+    }
+  },
+  {
+    "record": "other subprotocol",
+    "value": {
+      "code": 1002,
+      "protocol": "something.else",
+      "reason": "Subprotocol awm.v1 required"
+    }
+  }
+]

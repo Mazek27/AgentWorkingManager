@@ -1,0 +1,808 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PDP",
+      "name": "Parity Documents Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtasks": [
+        "A step"
+      ],
+      "title": "Doc host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Doc host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PDP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"A step\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Doc host\",\"key\":\"PDP-1\",\"subtaskCount\":1,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "status": "todo",
+              "title": "A step"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "key": "PDP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 1,
+              "title": "Doc host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PDP-1",
+        "labels": [],
+        "milestoneId": null,
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "A step",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Doc host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Doc host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PDP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PDP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "A step",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Doc host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "# Spec\n\nVersion one.\n",
+      "name": "spec.md",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":21,\"version\":1,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"unchanged\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "spec.md",
+        "size": 21,
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "unchanged": false,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 1
+      }
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "# Spec\n\nVersion two, longer.\n",
+      "name": "spec.md",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":29,\"version\":2,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"unchanged\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "spec.md",
+        "size": 29,
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "unchanged": false,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 2
+      }
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "Step notes",
+      "name": "step.md",
+      "subtaskId": "<id:7>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"name\":\"step.md\",\"size\":10,\"version\":1,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"unchanged\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "name": "step.md",
+        "size": 10,
+        "subtaskId": "<id:7>",
+        "taskId": "<id:8>",
+        "unchanged": false,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 1
+      }
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "x",
+      "name": "notes.txt",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool attach_document: name must be a file name ending in .md (no path, no control characters) at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "x",
+      "name": "a/b.md",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool attach_document: name must be a file name ending in .md (no path, no control characters) at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "",
+      "name": "empty.md",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool attach_document: Too small: expected string to have >=1 characters at content",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "x",
+      "name": "x.md",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "content": "x",
+      "name": "x.md",
+      "subtaskId": "doesnotexist1",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Subtask not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "attach_document"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"documents\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":29,\"version\":2,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"name\":\"step.md\",\"size\":10,\"version\":1,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "documents": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:10>",
+            "name": "spec.md",
+            "size": 29,
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "updatedAt": "<ts>",
+            "userId": null,
+            "userName": null,
+            "version": 2
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "name": "step.md",
+            "size": 10,
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "updatedAt": "<ts>",
+            "userId": null,
+            "userName": null,
+            "version": 1
+          }
+        ]
+      }
+    },
+    "tool": "list_documents"
+  },
+  {
+    "args": {
+      "subtaskId": "<id:7>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"documents\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"name\":\"step.md\",\"size\":10,\"version\":1,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "documents": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "name": "step.md",
+            "size": 10,
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "updatedAt": "<ts>",
+            "userId": null,
+            "userName": null,
+            "version": 1
+          }
+        ]
+      }
+    },
+    "tool": "list_documents"
+  },
+  {
+    "args": {
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_documents"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "documentId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":29,\"version\":2,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"content\":\"# Spec\\n\\nVersion two, longer.\\n\",\"offset\":0,\"totalChars\":29,\"truncated\":false,\"nextOffset\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "content": "# Spec\n\nVersion two, longer.\n",
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "spec.md",
+        "nextOffset": null,
+        "offset": 0,
+        "size": 29,
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "totalChars": 29,
+        "truncated": false,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 2
+      }
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "<id:10>",
+      "version": 1
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":21,\"version\":1,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"content\":\"# Spec\\n\\nVersion one.\\n\",\"offset\":0,\"totalChars\":21,\"truncated\":false,\"nextOffset\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "content": "# Spec\n\nVersion one.\n",
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "spec.md",
+        "nextOffset": null,
+        "offset": 0,
+        "size": 21,
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "totalChars": 21,
+        "truncated": false,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 1
+      }
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "<id:10>",
+      "maxChars": 8,
+      "offset": 4
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"name\":\"spec.md\",\"size\":29,\"version\":2,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"content\":\"ec\\n\\nVers\",\"offset\":4,\"totalChars\":29,\"truncated\":true,\"nextOffset\":12}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "content": "ec\n\nVers",
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "spec.md",
+        "nextOffset": 12,
+        "offset": 4,
+        "size": 29,
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "totalChars": 29,
+        "truncated": true,
+        "updatedAt": "<ts>",
+        "userId": null,
+        "userName": null,
+        "version": 2
+      }
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "<id:10>",
+      "offset": 100000
+    },
+    "res": {
+      "content": [
+        {
+          "text": "offset 100000 is past the end (29 chars)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "<id:10>",
+      "version": 9
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Document version not found: <id:10> v9",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Document not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_document"
+  },
+  {
+    "args": {
+      "documentId": "<id:10>",
+      "maxChars": 0
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_document: Too small: expected number to be >=1 at maxChars",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "get_document"
+  },
+  {
+    "db": {
+      "document_versions": [
+        {
+          "agent_id": "<id:1>",
+          "agent_name": "agent-a",
+          "content": "# Spec\n\nVersion one.\n",
+          "created_at": "<ts>",
+          "document_id": "<id:10>",
+          "id": "<id:12>",
+          "size": 21,
+          "user_id": null,
+          "user_name": null,
+          "version": 1
+        }
+      ],
+      "documents": []
+    }
+  }
+]

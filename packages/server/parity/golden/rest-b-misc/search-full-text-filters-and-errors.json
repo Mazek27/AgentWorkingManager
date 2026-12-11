@@ -1,0 +1,894 @@
+[
+  {
+    "body": {
+      "name": "rb-search"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RS",
+      "name": "rb-search",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-search-other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "RSO",
+      "name": "rb-search-other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "description": "moving the zebrafish tank",
+      "projectId": "<id:4>",
+      "subtasks": [
+        "feed the zebrafish"
+      ],
+      "title": "Zebrafish migration plan"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "status": "todo",
+            "title": "feed the zebrafish"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:10>",
+          "taskId": "<id:11>",
+          "type": "subtask.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "payload": {
+            "key": "RS-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Zebrafish migration plan"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:11>",
+          "type": "task.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": "moving the zebrafish tank",
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:11>",
+      "isReady": true,
+      "key": "RS-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): feed the zebrafish. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:11>",
+          "title": "feed the zebrafish",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Zebrafish migration plan",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:8>",
+      "title": "Zebrafish elsewhere"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "RSO-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Zebrafish elsewhere"
+          },
+          "projectId": "<id:8>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:12>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "RSO-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:8>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Zebrafish elsewhere",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "body": "comment about zebrafish"
+    },
+    "req": "POST /api/tasks/<id:11>/comments",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "body": "comment about zebrafish",
+      "createdAt": "<ts>",
+      "deletedAt": null,
+      "editedAt": null,
+      "id": "<id:16>",
+      "mentions": [],
+      "parentCommentId": null,
+      "reactions": [],
+      "taskId": "<id:11>",
+      "userId": "<id:12>",
+      "userName": "admin"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/search?q=zebrafish",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:15>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:8>",
+          "projectName": "rb-search-other",
+          "snippet": "",
+          "taskId": "<id:15>",
+          "taskKey": "RSO-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish elsewhere",
+          "title": "\u0002Zebrafish\u0003 elsewhere"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:10>",
+          "kind": "subtask",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "feed the \u0002zebrafish\u0003"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:11>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "moving the \u0002zebrafish\u0003 tank",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "\u0002Zebrafish\u0003 migration plan"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": "admin",
+          "id": "<id:16>",
+          "kind": "comment",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "comment about \u0002zebrafish\u0003",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": ""
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&projectId=<id:4>",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:10>",
+          "kind": "subtask",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "feed the \u0002zebrafish\u0003"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:11>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "moving the \u0002zebrafish\u0003 tank",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "\u0002Zebrafish\u0003 migration plan"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": "admin",
+          "id": "<id:16>",
+          "kind": "comment",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "comment about \u0002zebrafish\u0003",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": ""
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&limit=1",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:15>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:8>",
+          "projectName": "rb-search-other",
+          "snippet": "",
+          "taskId": "<id:15>",
+          "taskKey": "RSO-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish elsewhere",
+          "title": "\u0002Zebrafish\u0003 elsewhere"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&kinds=task",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:15>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:8>",
+          "projectName": "rb-search-other",
+          "snippet": "",
+          "taskId": "<id:15>",
+          "taskKey": "RSO-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish elsewhere",
+          "title": "\u0002Zebrafish\u0003 elsewhere"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:11>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "moving the \u0002zebrafish\u0003 tank",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "\u0002Zebrafish\u0003 migration plan"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&kinds=bogus",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"task\"|\"handoff\"|\"subtask\"|\"note\"|\"message\"|\"project_notes\"|\"decision\"|\"document\"|\"field\"|\"comment\"",
+          "path": [
+            "kinds",
+            0
+          ],
+          "values": [
+            "task",
+            "handoff",
+            "subtask",
+            "note",
+            "message",
+            "project_notes",
+            "decision",
+            "document",
+            "field",
+            "comment"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&mode=hybrid",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:15>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:8>",
+          "projectName": "rb-search-other",
+          "snippet": "",
+          "taskId": "<id:15>",
+          "taskKey": "RSO-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish elsewhere",
+          "title": "\u0002Zebrafish\u0003 elsewhere"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:10>",
+          "kind": "subtask",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "feed the \u0002zebrafish\u0003"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:11>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "moving the \u0002zebrafish\u0003 tank",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "\u0002Zebrafish\u0003 migration plan"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": "admin",
+          "id": "<id:16>",
+          "kind": "comment",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "comment about \u0002zebrafish\u0003",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": ""
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&mode=magic",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"fts\"|\"hybrid\"",
+          "path": [
+            "mode"
+          ],
+          "values": [
+            "fts",
+            "hybrid"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/search?q=nomatchatallxyz",
+    "res": {
+      "mode": "fts",
+      "query": "nomatchatallxyz",
+      "results": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "q"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/search",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "q"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&limit=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "limit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/search?q=zebrafish&projectId=unknownproject",
+    "res": {
+      "mode": "fts",
+      "query": "zebrafish",
+      "results": []
+    },
+    "status": 200
+  }
+]

@@ -1,0 +1,64 @@
+[
+  {
+    "record": "not json",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "unknown type",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "subscribe without projects",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "resume with a negative seq",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "binary frame",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "oversize frame",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "req without id",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "req with a path over 2048 chars",
+    "value": {
+      "code": "invalid_message",
+      "type": "error"
+    }
+  },
+  {
+    "record": "pong after errors",
+    "value": {
+      "type": "pong"
+    }
+  }
+]
