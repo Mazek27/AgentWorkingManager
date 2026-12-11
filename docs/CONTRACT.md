@@ -2,6 +2,12 @@
 
 All types live in `@awm/shared` (`packages/shared/src/index.ts`). JSON uses camelCase, timestamps are ISO-8601 strings, ids are nanoid strings.
 
+## Security headers and dev origin
+
+Every response carries the `hono/secure-headers` set (`nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, ...; no HSTS, the board is often plain http on a LAN) and a `Content-Security-Policy`: `default-src 'self'`; `script-src 'self'` (no inline scripts: the no-flash theme script is `/theme-init.js`); `style-src 'self' 'unsafe-inline'`; `img-src 'self' data: blob:`; `font-src 'self' data:`; `connect-src 'self'` (the WebSocket is same-origin); `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`. A new external script, image or connect host needs a CSP change in `packages/server/src/app.ts`.
+
+The Vite dev origin (`http://localhost:5173`, `http://127.0.0.1:5173`) is accepted for CORS and by the origin guard only when `NODE_ENV` is not `production` (the Docker image sets it). In production it is a foreign origin (403 on unsafe methods and WebSocket upgrades).
+
 ## REST (`/api`)
 
 | Method | Path | Body (zod in shared) | Returns |
