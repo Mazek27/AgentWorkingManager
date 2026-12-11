@@ -3,6 +3,7 @@
 //! here, in one place, so swapping one for the real service call is a local change.
 
 use crate::errors::AwmError;
+use crate::services::links;
 use crate::services::request_user::human_user_columns;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
@@ -542,124 +543,22 @@ pub(crate) async fn check_create_fields(
     Ok(())
 }
 
-// --- links (STAND-IN, links service: mergeFiles / mergeCommits / mergePrs / rootPathOf)
-
-fn slashes(p: &str) -> String {
-    let s = p.trim().replace('\\', "/");
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if !(c == '/' && out.ends_with('/')) {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn strip_trailing(p: &str) -> String {
-    if p.len() > 1 {
-        p.trim_end_matches('/').to_string()
-    } else {
-        p.to_string()
-    }
-}
-
-fn is_windows_root(p: &str) -> bool {
-    let b = p.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
-}
-
-/// Strips `.claude/worktrees/<name>/` (followed by something) from the start of `s`.
-fn strip_worktree(s: &str, ci: bool) -> String {
-    let lower = s.to_lowercase();
-    let probe = if ci { lower.as_str() } else { s };
-    if let Some(rest) = probe.strip_prefix(".claude/worktrees/")
-        && let Some(slash) = rest.find('/')
-        && slash > 0
-        && rest.len() > slash + 1
-    {
-        let cut = ".claude/worktrees/".len() + slash + 1;
-        return s[cut..].to_string();
-    }
-    s.to_string()
-}
-
-/// `normalizeFile` (links.ts).
-fn normalize_file(p: &str, roots: &[String]) -> String {
-    let mut s = slashes(p);
-    while let Some(rest) = s.strip_prefix("./") {
-        s = rest.to_string();
-    }
-    if s == "." {
-        s.clear();
-    }
-    let mut best: Option<(String, bool)> = None;
-    for root_path in roots.iter().filter(|r| !r.is_empty()) {
-        let root = strip_trailing(&slashes(root_path));
-        let ci = is_windows_root(&root);
-        let prefix = format!("{root}/");
-        let head: String = s.chars().take(root.chars().count() + 1).collect();
-        let hit = if ci {
-            head.to_lowercase() == prefix.to_lowercase()
-        } else {
-            head == prefix
-        };
-        if root.len() > 1 && hit && best.as_ref().is_none_or(|(b, _)| prefix.len() > b.len()) {
-            best = Some((prefix, ci));
-        }
-    }
-    if let Some((prefix, ci)) = best {
-        let rest: String = s.chars().skip(prefix.chars().count()).collect();
-        s = strip_worktree(&rest, ci);
-    }
-    strip_trailing(&s)
-}
+// --- links (thin wrappers over `services::links`; the tasks code wants only the `next` list)
 
 pub(crate) fn merge_files(
     existing: &[String],
     incoming: &[String],
     roots: &[String],
 ) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let f = normalize_file(raw, roots);
-        if !f.is_empty() && !next.contains(&f) {
-            next.push(f);
-        }
-    }
-    next
+    links::merge_files(existing, incoming, roots).next
 }
 
 pub(crate) fn merge_commits(existing: &[String], incoming: &[String]) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let c = raw.trim().to_lowercase();
-        if c.is_empty() || next.iter().any(|e| e.starts_with(&c)) {
-            continue;
-        }
-        match next.iter().position(|e| c.starts_with(e.as_str())) {
-            Some(i) => next[i] = c,
-            None => next.push(c),
-        }
-    }
-    next
+    links::merge_commits(existing, incoming).next
 }
 
 pub(crate) fn merge_prs(existing: &[String], incoming: &[String]) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let mut u = raw.trim();
-        if let Some(i) = u.find('#') {
-            u = &u[..i];
-        }
-        if let Some(i) = u.find('?') {
-            u = &u[..i];
-        }
-        let u = u.trim_end_matches('/').to_string();
-        if !u.is_empty() && !next.contains(&u) {
-            next.push(u);
-        }
-    }
-    next
+    links::merge_prs(existing, incoming).next
 }
 
 /// `rootPathOf`: `rootPath` first, then `rootPaths`, trimmed, unique.
@@ -667,18 +566,7 @@ pub(crate) async fn root_paths_of(
     conn: &mut SqliteConnection,
     project_id: &str,
 ) -> Result<Vec<String>, AwmError> {
-    let Some((root, roots)) = repo::project_roots(conn, project_id).await? else {
-        return Ok(Vec::new());
-    };
-    let roots: Vec<String> = parse_json!(&roots).unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    for r in root.into_iter().chain(roots) {
-        let t = r.trim().to_string();
-        if !t.is_empty() && !out.contains(&t) {
-            out.push(t);
-        }
-    }
-    Ok(out)
+    links::root_path_of(conn, project_id).await
 }
 
 /// `authorOf` (task_queries): author columns `(agent_id, agent_name, user_id, user_name)` of a row by `agent_id`.
