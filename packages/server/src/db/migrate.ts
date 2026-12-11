@@ -3,7 +3,7 @@ import { now } from '../util.js';
 import { MIGRATIONS, type Migration } from './migrations.js';
 import { loadVecToDropSearchVec } from './vec.js';
 
-const DROP_SEARCH_VEC = '0093_drop_search_vec';
+const DROP_SEARCH_VEC = '0091_drop_search_vec';
 
 /** Applies pending migrations in id order, tracked in `_migrations`; returns ids applied by this call. */
 export function runMigrations(sqlite: BetterSqlite3.Database, migrations: Migration[] = MIGRATIONS): string[] {

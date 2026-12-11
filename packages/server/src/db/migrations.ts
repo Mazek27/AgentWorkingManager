@@ -2020,7 +2020,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_types_project_name_uq ON app_types(project
     // (a database created by the Rust server never has them). Expand/contract: shipped after the image that no longer
     // reads or writes any of them (embeddings off by default, its embedding statements prepared lazily), so the old
     // image of a blue/green switch keeps working on the result.
-    id: '0093_drop_search_vec',
+    id: '0091_drop_search_vec',
     sql: `
 DROP TABLE IF EXISTS search_vec;
 DROP TRIGGER IF EXISTS search_docs_embeddings_ad;

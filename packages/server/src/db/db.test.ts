@@ -3283,7 +3283,7 @@ describe('migration 0057_search_embeddings', () => {
     sqlite.close();
   });
 
-  it('a fresh DB has none of them: 0093_drop_search_vec removes the table and the trigger again', () => {
+  it('a fresh DB has none of them: 0091_drop_search_vec removes the table and the trigger again', () => {
     const { sqlite } = openDb(':memory:');
     expect(
       sqlite

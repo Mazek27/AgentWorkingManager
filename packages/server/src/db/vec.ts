@@ -61,7 +61,7 @@ export function loadVec(sqlite: Database.Database, env: NodeJS.ProcessEnv = proc
 }
 
 /**
- * Loads sqlite-vec into `sqlite` only so that the migration `0093_drop_search_vec` can drop an existing `search_vec`
+ * Loads sqlite-vec into `sqlite` only so that the migration `0091_drop_search_vec` can drop an existing `search_vec`
  * (DROP on a vec0 table needs the module). Does nothing without such a table. Not recorded as {@link loadVec} does, so
  * vector search stays off for this connection. Throws when the extension cannot be loaded: the migration would fail.
  */
@@ -71,7 +71,7 @@ export function loadVecToDropSearchVec(sqlite: Database.Database): void {
     sqliteVec.load(sqlite);
   } catch (err) {
     throw new Error(
-      `Migration 0093_drop_search_vec needs sqlite-vec to drop search_vec: ${err instanceof Error ? err.message : String(err)}`,
+      `Migration 0091_drop_search_vec needs sqlite-vec to drop search_vec: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }

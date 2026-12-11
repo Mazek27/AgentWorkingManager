@@ -174,8 +174,8 @@ describe('openDb with sqlite-vec', () => {
   });
 });
 
-describe('migration 0093_drop_search_vec', () => {
-  const dropId = '0093_drop_search_vec';
+describe('migration 0091_drop_search_vec', () => {
+  const dropId = '0091_drop_search_vec';
   const names = (s: Database.Database) =>
     s
       .prepare(
