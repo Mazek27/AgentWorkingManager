@@ -1,6 +1,6 @@
 # Porting a service to Rust (recipe)
 
-Written with AWM-723 (container, actor, activity log, event bus). Read it, then copy the worked example: the activity
+Written with AWM-723 (container, actor, activity log, event bus). REST routes: see rust-http-routes.md. Read it, then copy the worked example: the activity
 service, `crates/awm-core/src/services/activity.rs` (+ `activity/tests.rs`) and `crates/awm-db/src/repo/activity.rs`.
 The Node file and its vitest cases are the specification; behaviour, messages, JSON shape and event order must match.
 

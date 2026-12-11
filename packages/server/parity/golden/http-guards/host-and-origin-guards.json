@@ -1,0 +1,158 @@
+[
+  {
+    "record": "allowed extra host",
+    "value": {
+      "body": {
+        "embeddings": {
+          "enabled": false,
+          "ready": false
+        },
+        "features": {
+          "agentAuth": "off",
+          "email": false,
+          "ws": true,
+          "wsReads": true
+        },
+        "name": "awm",
+        "protocolVersion": 52,
+        "serverVersion": "0.1.0",
+        "status": "ok"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "allowed extra host with port",
+    "value": {
+      "body": {
+        "embeddings": {
+          "enabled": false,
+          "ready": false
+        },
+        "features": {
+          "agentAuth": "off",
+          "email": false,
+          "ws": true,
+          "wsReads": true
+        },
+        "name": "awm",
+        "protocolVersion": 52,
+        "serverVersion": "0.1.0",
+        "status": "ok"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "unknown host",
+    "value": {
+      "body": {
+        "embeddings": {
+          "enabled": false,
+          "ready": false
+        },
+        "features": {
+          "agentAuth": "off",
+          "email": false,
+          "ws": true,
+          "wsReads": true
+        },
+        "name": "awm",
+        "protocolVersion": 52,
+        "serverVersion": "0.1.0",
+        "status": "ok"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "foreign origin on a write",
+    "value": {
+      "body": {
+        "error": "Forbidden origin"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 403
+    }
+  },
+  {
+    "record": "foreign origin on a read",
+    "value": {
+      "headers": {},
+      "status": 200
+    }
+  },
+  {
+    "record": "own origin on a write",
+    "value": {
+      "headers": {},
+      "status": 201
+    }
+  }
+]

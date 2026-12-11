@@ -6,6 +6,7 @@ pub mod config;
 pub mod errors;
 pub mod event_relay;
 pub mod events;
+pub mod leader;
 pub mod log;
 pub mod net;
 pub mod services;

@@ -1,0 +1,60 @@
+[
+  {
+    "record": "five requests with a budget of three",
+    "value": [
+      {
+        "hasReset": true,
+        "hasRetryAfter": false,
+        "limit": "3",
+        "remaining": "2",
+        "status": 200
+      },
+      {
+        "hasReset": true,
+        "hasRetryAfter": false,
+        "limit": "3",
+        "remaining": "1",
+        "status": 200
+      },
+      {
+        "hasReset": true,
+        "hasRetryAfter": false,
+        "limit": "3",
+        "remaining": "0",
+        "status": 200
+      },
+      {
+        "body": {
+          "error": "Too many requests",
+          "hasRetry": true
+        },
+        "hasReset": true,
+        "hasRetryAfter": true,
+        "limit": "3",
+        "remaining": "0",
+        "status": 429
+      },
+      {
+        "body": {
+          "error": "Too many requests",
+          "hasRetry": true
+        },
+        "hasReset": true,
+        "hasRetryAfter": true,
+        "limit": "3",
+        "remaining": "0",
+        "status": 429
+      }
+    ]
+  },
+  {
+    "record": "health is exempt",
+    "value": "ok"
+  },
+  {
+    "record": "mcp has its own counter",
+    "value": {
+      "limited": false
+    }
+  }
+]

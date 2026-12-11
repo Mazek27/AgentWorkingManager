@@ -17,7 +17,6 @@ use awm_shared::model_d::{
     ACTIVITY_HINT_TEXT_MAX, ActivityHint, HINTED_ACTIVITY_TYPES, ServerEvent, ServerEventType,
 };
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// Page size of a listing when the caller names none.
@@ -148,7 +147,7 @@ fn to_activity(row: ActivityRow) -> Result<Activity, AwmError> {
     let bad = |what: &str, e: serde_json::Error| {
         AwmError::Internal(format!("activity {}: bad {what}: {e}", row.id))
     };
-    let payload: BTreeMap<String, Value> =
+    let payload: serde_json::Map<String, Value> =
         serde_json::from_str(&row.payload).map_err(|e| bad("payload", e))?;
     let activity_type =
         serde_json::from_value(Value::String(row.r#type.clone())).map_err(|e| bad("type", e))?;

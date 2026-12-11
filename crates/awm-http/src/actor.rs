@@ -1,0 +1,104 @@
+//! Agent attribution from REST (`http/actor.ts`, CONTRACT "Agent attribution from REST"): the `ActingAgent` extractor a
+//! write handler takes to get the `Actor` of the request.
+
+use crate::AppState;
+use crate::agent_credentials::Verified;
+use crate::errors::ApiError;
+use crate::original_time::ORIGINAL_TIMESTAMP_HEADER;
+use awm_core::services::agent_auth::{AgentAuthService, AgentAuthWhere, Transport};
+use awm_core::services::agent_credentials::plain_agent_id;
+use awm_core::services::agents::AgentsService;
+use awm_core::services::context::Actor;
+use axum::extract::FromRequestParts;
+use axum::http::HeaderMap;
+use axum::http::request::Parts;
+use std::sync::Arc;
+
+pub const AGENT_HEADER: &str = "x-awm-agent-id";
+
+/// The plain agent id of the `x-awm-agent-id` header, trimmed: a compound `<agentId>.<secret>` is reduced to the id (its
+/// secret is picked up by the agent-credentials middleware). `None` when the header is absent or empty.
+pub fn header_agent_id(headers: &HeaderMap) -> Option<String> {
+    let raw = headers.get(AGENT_HEADER)?.to_str().ok()?.trim();
+    (!raw.is_empty()).then(|| plain_agent_id(raw).to_string())
+}
+
+/// Verifies `agent_id` as the acting agent of this REST request: counts / logs the outcome and, with
+/// `AWM_AGENT_AUTH=on`, answers 403 unless the request presents the agent's valid secret. Once per request and agent.
+pub async fn verify_acting_agent(
+    app: &AppState,
+    parts: &Parts,
+    agent_id: &str,
+) -> Result<(), ApiError> {
+    let verified = parts.extensions.get::<Verified>().cloned();
+    if verified.as_ref().is_some_and(|v| {
+        v.0.lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(agent_id)
+    }) {
+        return Ok(());
+    }
+    let wh = AgentAuthWhere {
+        transport: Transport::Rest,
+        route: format!("{} {}", parts.method, parts.uri.path()),
+    };
+    app.services
+        .get::<AgentAuthService>()
+        .enforce(agent_id, &wh, &[])
+        .await?;
+    if let Some(v) = verified {
+        v.0.lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(agent_id.to_string());
+    }
+    Ok(())
+}
+
+/// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (`Actor::default()`); a known
+/// agent is verified. A request that also carries `x-awm-original-timestamp` (valid or not) is a replayed hook write:
+/// `replayed`, so task and subtask writes do not refresh the agent's liveness.
+pub struct ActingAgent(pub Actor);
+
+impl FromRequestParts<Arc<AppState>> for ActingAgent {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<AppState>) -> Result<Self, ApiError> {
+        let Some(id) = header_agent_id(&parts.headers) else {
+            return Ok(Self(Actor::default()));
+        };
+        if app
+            .services
+            .get::<AgentsService>()
+            .get(&id)
+            .await?
+            .is_none()
+        {
+            return Ok(Self(Actor::default()));
+        }
+        verify_acting_agent(app, parts, &id).await?;
+        let replayed = parts.headers.contains_key(ORIGINAL_TIMESTAMP_HEADER);
+        Ok(Self(Actor {
+            agent_id: Some(id),
+            via_mcp: false,
+            replayed,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compound_header_is_reduced_to_the_id() {
+        let mut h = HeaderMap::new();
+        assert_eq!(header_agent_id(&h), None);
+        h.insert(
+            AGENT_HEADER,
+            " ag1.secretsecretsecretsecr ".parse().unwrap(),
+        );
+        assert_eq!(header_agent_id(&h).as_deref(), Some("ag1"));
+        h.insert(AGENT_HEADER, "   ".parse().unwrap());
+        assert_eq!(header_agent_id(&h), None);
+    }
+}
