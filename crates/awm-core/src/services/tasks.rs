@@ -38,7 +38,7 @@ mod claim;
 mod create;
 mod lifecycle;
 mod read;
-mod standins;
+pub(crate) mod standins;
 mod update;
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
@@ -46,6 +46,7 @@ pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
+pub use lifecycle::{AddLinksOptions, PrSourceInput};
 pub use read::{GetTaskOptions, OpenTaskRef};
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};

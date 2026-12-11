@@ -9,6 +9,7 @@
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
@@ -125,74 +126,6 @@ pub fn build_definition_of_done(current: &[DodItem], texts: &[String]) -> Vec<Do
             DodItem { id, text }
         })
         .collect()
-}
-
-// `links.ts` helpers (isAbsolutePath, samePath, isUnderRoot, normalizeRepoUrl), minimal copies until AWM-725 ports it.
-
-fn slashes(p: &str) -> String {
-    let mut out = String::new();
-    for c in js_trim(p).chars() {
-        let c = if c == '\\' { '/' } else { c };
-        if !(c == '/' && out.ends_with('/')) {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn is_windows_root(p: &str) -> bool {
-    let b = p.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
-}
-
-/// A root path compared by `same_path` / `is_under_root`: slashes unified, no trailing `/`, lowercase for a drive root.
-fn root_key(p: &str) -> String {
-    let s = slashes(p);
-    let s = if s.chars().count() > 1 {
-        s.trim_end_matches('/').to_string()
-    } else {
-        s
-    };
-    if is_windows_root(&s) {
-        s.to_lowercase()
-    } else {
-        s
-    }
-}
-
-fn same_path(a: &str, b: &str) -> bool {
-    root_key(a) == root_key(b)
-}
-
-fn is_under_root(p: &str, root: &str) -> bool {
-    let (r, s) = (root_key(root), root_key(p));
-    !r.is_empty()
-        && (s == r
-            || s.starts_with(&if r.ends_with('/') {
-                r.clone()
-            } else {
-                format!("{r}/")
-            }))
-}
-
-/// POSIX `/x`, a Windows drive path `C:\x` / `C:/x` or a UNC path; `C:Users` and relative paths are not.
-fn is_absolute_path(p: &str) -> bool {
-    let s = js_trim(p).as_bytes();
-    (s.len() >= 3 && s[0].is_ascii_alphabetic() && s[1] == b':' && (s[2] == b'/' || s[2] == b'\\'))
-        || s.first().is_some_and(|c| *c == b'/' || *c == b'\\')
-}
-
-fn normalize_repo_url(url: &str) -> String {
-    let s = js_trim(url).trim_end_matches('/');
-    let s = if s.len() >= 4
-        && s.is_char_boundary(s.len() - 4)
-        && s[s.len() - 4..].eq_ignore_ascii_case(".git")
-    {
-        &s[..s.len() - 4]
-    } else {
-        s
-    };
-    s.trim_end_matches('/').to_string()
 }
 
 /// The stored `rootPaths` for `input` (CONTRACT "Root paths"): trimmed, blank entries, duplicates and the primary
