@@ -1,0 +1,571 @@
+[
+  {
+    "name": "empty, all time",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "empty, since only",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": "2026-03-01T00:00:00.000Z",
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed since 2026-03-01 · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "empty, until only",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": "2026-03-07T23:59:59.999Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed through 2026-03-07 · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "range of whole days",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": "2026-03-01T00:00:00.000Z",
+      "until": "2026-03-07T23:59:59.999Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed 2026-03-01 to 2026-03-07 · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "since with a time of day",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": "2026-03-01T12:30:00.000Z",
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed since 2026-03-01T12:30:00Z · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "until with millis kept",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": "2026-03-07T12:30:00.123Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed through 2026-03-07T12:30:00.123Z · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "until with zero millis",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": "2026-03-07T12:30:00.000Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed through 2026-03-07T12:30:00Z · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "since at 23:59:59.999 is not a day boundary",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": "2026-03-01T23:59:59.999Z",
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed since 2026-03-01T23:59:59.999Z · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "until at 00:00:00.000 is not a day boundary",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": "2026-03-01T00:00:00.000Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 0,
+      "entries": []
+    },
+    "expected": "# Changelog: Demo\n\n_Completed through 2026-03-01T00:00:00Z · 0 tasks_\n\n_No completed tasks in this range._\n"
+  },
+  {
+    "name": "singular task",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 1,
+      "entries": [
+        {
+          "taskId": "task00000001",
+          "title": "X",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": "S",
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 1 task_\n\n## 2026-03-02\n\n- **X**\n  S\n"
+  },
+  {
+    "name": "grouping, escaping, summary, commits, subtasks, due, open subtasks",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": "2026-03-01T00:00:00.000Z",
+      "until": "2026-03-07T23:59:59.999Z",
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 3,
+      "entries": [
+        {
+          "taskId": "a",
+          "title": "Add *dark* mode \\ now",
+          "completedAt": "2026-03-03T23:30:00.000Z",
+          "completedBy": "claude-3",
+          "summary": "Switched Tailwind.\n\n\n\nToggle in header.",
+          "summarySource": "handoff",
+          "remaining": "",
+          "commits": [
+            "abcdef1234567890",
+            "fedcba9",
+            "abc"
+          ],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null,
+          "subtasks": [
+            {
+              "title": "Wire toggle",
+              "status": "done"
+            },
+            {
+              "title": "Second *one*",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "taskId": "b",
+          "title": "Fix SSE reconnect",
+          "completedAt": "2026-03-03T01:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 2,
+          "archived": false,
+          "dueDate": "2026-03-04",
+          "costUsd": null
+        },
+        {
+          "taskId": "c",
+          "title": "Older",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 1,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed 2026-03-01 to 2026-03-07 · 3 tasks_\n\n## 2026-03-03\n\n- **Add \\*dark\\* mode \\\\ now** (claude-3)\n  Switched Tailwind.\n\n  Toggle in header.\n  Commits: `abcdef1`, `fedcba9`, `abc`\n  - [x] Wire toggle\n  - [x] Second *one*\n- **Fix SSE reconnect** _(due 2026-03-04)_\n  _(2 subtasks not done)_\n\n## 2026-03-02\n\n- **Older**\n  _(1 subtask not done)_\n"
+  },
+  {
+    "name": "summary whitespace: CRLF, CR, trailing spaces, leading and trailing blank lines",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 1,
+      "entries": [
+        {
+          "taskId": "task00000001",
+          "title": "Task",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": "\r\n\nfirst   \r\nsecond\rthird\t\n\n   \n\nfourth\n\n",
+          "summarySource": "notes",
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 1 task_\n\n## 2026-03-02\n\n- **Task**\n  first\n  second\n  third\n\n  fourth\n"
+  },
+  {
+    "name": "unicode title, summary and agent",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 2,
+      "entries": [
+        {
+          "taskId": "u1",
+          "title": "Zażółć gęślą jaźń 😀",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": "ägent",
+          "summary": "Ünïcode 🚀 summary",
+          "summarySource": null,
+          "remaining": "",
+          "commits": [
+            "ééééééééé"
+          ],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        },
+        {
+          "taskId": "u2",
+          "title": "日本語のタイトル",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": "2026-12-31",
+          "costUsd": null
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 2 tasks_\n\n## 2026-03-02\n\n- **Zażółć gęślą jaźń 😀** (ägent)\n  Ünïcode 🚀 summary\n  Commits: `ééééééé`\n- **日本語のタイトル** _(due 2026-12-31)_\n"
+  },
+  {
+    "name": "cost: under $1 (4 decimals), from $1 (2 decimals), ties, header total",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 6,
+      "entries": [
+        {
+          "taskId": "c1",
+          "title": "cheap",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 0.0123
+        },
+        {
+          "taskId": "c2",
+          "title": "one",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 1
+        },
+        {
+          "taskId": "c3",
+          "title": "tie low",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 0.03125
+        },
+        {
+          "taskId": "c4",
+          "title": "tie high",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 1.125
+        },
+        {
+          "taskId": "c5",
+          "title": "zero",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 0
+        },
+        {
+          "taskId": "c6",
+          "title": "big",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": 1234.5678
+        }
+      ],
+      "costUsd": 3.0234
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 6 tasks · ~$3.02_\n\n## 2026-03-02\n\n- **cheap**\n  _Cost: ~$0.0123_\n- **one**\n  _Cost: ~$1.00_\n- **tie low**\n  _Cost: ~$0.0313_\n- **tie high**\n  _Cost: ~$1.13_\n- **zero**\n  _Cost: ~$0.0000_\n- **big**\n  _Cost: ~$1234.57_\n"
+  },
+  {
+    "name": "cost total only (entries unpriced)",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 1,
+      "entries": [
+        {
+          "taskId": "task00000001",
+          "title": "plain",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        }
+      ],
+      "costUsd": 0.5
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 1 task · ~$0.5000_\n\n## 2026-03-02\n\n- **plain**\n"
+  },
+  {
+    "name": "all sections in one entry, empty-string fields",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 1,
+      "entries": [
+        {
+          "taskId": "task00000001",
+          "title": "Everything",
+          "completedAt": "2026-03-02T10:00:00.000Z",
+          "completedBy": "",
+          "summary": "",
+          "summarySource": null,
+          "remaining": "",
+          "commits": [
+            "0123456789abcdef"
+          ],
+          "files": [],
+          "openSubtasks": 1,
+          "archived": false,
+          "dueDate": "",
+          "costUsd": 2.5,
+          "subtasks": []
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 1 task_\n\n## 2026-03-02\n\n- **Everything**\n  Commits: `0123456`\n  _Cost: ~$2.50_\n  _(1 subtask not done)_\n"
+  },
+  {
+    "name": "two tasks on one day then another day, then a third",
+    "input": {
+      "project": {
+        "id": "proj00000001",
+        "name": "Demo"
+      },
+      "since": null,
+      "until": null,
+      "generatedAt": "2026-03-10T00:00:00.000Z",
+      "total": 4,
+      "entries": [
+        {
+          "taskId": "d1",
+          "title": "one",
+          "completedAt": "2026-03-05T23:59:59.999Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        },
+        {
+          "taskId": "d2",
+          "title": "two",
+          "completedAt": "2026-03-05T00:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        },
+        {
+          "taskId": "d3",
+          "title": "three",
+          "completedAt": "2026-03-04T12:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        },
+        {
+          "taskId": "d4",
+          "title": "four",
+          "completedAt": "2026-01-01T00:00:00.000Z",
+          "completedBy": null,
+          "summary": null,
+          "summarySource": null,
+          "remaining": "",
+          "commits": [],
+          "files": [],
+          "openSubtasks": 0,
+          "archived": false,
+          "dueDate": null,
+          "costUsd": null
+        }
+      ]
+    },
+    "expected": "# Changelog: Demo\n\n_Completed (all time) · 4 tasks_\n\n## 2026-03-05\n\n- **one**\n- **two**\n\n## 2026-03-04\n\n- **three**\n\n## 2026-01-01\n\n- **four**\n"
+  }
+]
