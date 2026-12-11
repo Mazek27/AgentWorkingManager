@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "biome check . && node scripts/cargo.mjs --optional @lint",
     "format": "biome check --write .",
-    "check": "node scripts/check-consistency.mjs && node scripts/export-contract.mjs --check && node scripts/cargo.mjs --optional @test",
+    "check": "node scripts/check-consistency.mjs && node scripts/export-contract.mjs --check && node scripts/gen-rust-mcp-tools.mjs --check && node scripts/cargo.mjs --optional @test",
     "parity": "node scripts/parity.mjs",
     "load": "pnpm --filter @awm/server exec tsx parity/load.ts",
     "test:scripts": "node --test scripts/*.test.mjs",
