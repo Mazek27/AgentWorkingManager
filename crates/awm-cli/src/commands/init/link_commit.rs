@@ -21,7 +21,6 @@ pub struct CommitInfo {
     pub branch: String,
 }
 
-#[allow(dead_code)] // called by the `task` group (AWM-763) once its link-commit subcommand is wired
 /// Reads `rev` and the current branch with git; None when git fails.
 pub fn read_commit(cwd: &Path, rev: &str) -> Option<CommitInfo> {
     let out = run_git(
@@ -117,7 +116,6 @@ pub async fn link_commit(ctx: &CliContext, mut opts: CommonOptions, info: Option
     }
 }
 
-#[allow(dead_code)] // see read_commit
 /// `awm task link-commit [--rev <rev>]`: always exit code 0 (a hook must not fail a commit).
 pub async fn run_link_commit(ctx: &CliContext, opts: CommonOptions, rev: Option<&str>) -> ExitCode {
     let cwd = ctx.cwd.clone();

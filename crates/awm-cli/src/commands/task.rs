@@ -116,12 +116,23 @@ pub enum Sub {
         #[command(flatten)]
         opts: CommonOptions,
     },
-    /// import, migrate, link-commit: not ported yet
+    /// Link a git commit to the task named by [awm:<id>] / [KEY-12] in its message (else the key in the branch name); used by the post-commit hook, always exits 0
+    LinkCommit {
+        /// commit to link (default HEAD)
+        #[arg(long, value_name = "rev", allow_hyphen_values = true)]
+        rev: Option<String>,
+        #[command(flatten)]
+        opts: ReadOptions,
+    },
+    /// import, migrate: not ported yet
     #[command(external_subcommand)]
     Other(Vec<String>),
 }
 
 pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
+    if let Sub::LinkCommit { rev, opts } = &args.cmd {
+        return super::init::link_commit::run_link_commit(ctx, opts.common(), rev.as_deref()).await;
+    }
     if let Sub::Other(a) = &args.cmd {
         let name = a.first().map_or("", String::as_str);
         return super::not_ported(ctx, &format!("task {name}"));
@@ -181,7 +192,7 @@ async fn body(ctx: &CliContext, cmd: Sub) -> Result<(), CliError> {
             subtask,
             opts,
         } => note(ctx, &api_for(&opts), &opts, &id, &text, subtask).await,
-        Sub::Other(_) => Ok(()),
+        Sub::Other(_) | Sub::LinkCommit { .. } => Ok(()),
     }
 }
 

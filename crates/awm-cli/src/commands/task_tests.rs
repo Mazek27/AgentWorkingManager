@@ -357,3 +357,49 @@ async fn note_and_release_rules() {
         json!({"note": "back"})
     );
 }
+
+/// The command the post-commit hook writes (`awm task link-commit --url <url>`) parses and links the commit.
+#[tokio::test]
+async fn link_commit_as_the_git_hook_calls_it() {
+    let dir = std::env::temp_dir().join(format!("awm-link-commit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "{args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "work [AWM-12]"]);
+    let route = ("POST", "/api/tasks/AWM-12/links".into(), 200, "{}".into());
+    let (url, seen) = mock(vec![route]).await;
+    let (mut c, out, _) = ctx(&[]);
+    c.cwd = dir.clone();
+    let argv = ["awm", "task", "link-commit", "--url", url.as_str()];
+    let Command::Task(a) = Cli::try_parse_from(argv).unwrap().command else {
+        panic!("task")
+    };
+    assert!(ok(run(a, &c).await));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        out.lock().unwrap().starts_with("awm: linked "),
+        "{}",
+        out.lock().unwrap()
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0].0, "POST /api/tasks/AWM-12/links");
+    assert_eq!(seen[0].2["commits"].as_array().unwrap().len(), 1);
+}
