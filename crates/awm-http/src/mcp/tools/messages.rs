@@ -32,7 +32,7 @@ async fn post_message(c: ToolCtx, a: Args) -> ToolResult {
     if i.agent_id.is_none() {
         return Err(ToolError::Invalid("agentId: Required".into()));
     }
-    validate_post_message_input(&i).map_err(ToolError::Invalid)?;
+    validate_post_message_input(&i).map_err(|m| ToolError::Invalid(format!("{m} at text")))?;
     let m = c
         .services
         .get::<MessagesService>()
@@ -44,7 +44,19 @@ async fn post_message(c: ToolCtx, a: Args) -> ToolResult {
 /// `read_messages`: one page of the agent's unread (or `since`) messages.
 async fn read_messages(c: ToolCtx, a: Args) -> ToolResult {
     let i: ReadMessagesInput = input(&a)?;
-    validate_read_messages_input(&i).map_err(ToolError::Invalid)?;
+    if let Some(since) = &i.since
+        && chrono::DateTime::parse_from_rfc3339(since).is_err()
+    {
+        return Err(ToolError::Invalid("Invalid ISO datetime at since".into()));
+    }
+    validate_read_messages_input(&i).map_err(|m| {
+        let field = if m.contains("number") {
+            " at limit"
+        } else {
+            " at cursor"
+        };
+        ToolError::Invalid(format!("{m}{field}"))
+    })?;
     Ok(json!(c.services.get::<MessagesService>().read(i).await?))
 }
 
