@@ -3,14 +3,14 @@
 //! here, in one place, so swapping one for the real service call is a local change.
 
 use crate::errors::AwmError;
-use awm_db::repo::tasks as repo;
+use crate::services::links;
 use awm_db::repo::tasks::standins as sql;
 use awm_db::rows::{AgentsRow, SubtasksRow};
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{Agent, DodItem, Estimate, Priority, Subtask};
 use awm_shared::model_b::{TemplateParam, TemplateStep};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 // --- projects (`projects.mustGet` inside the transaction; ProjectsService::must_get_in is private)
 
@@ -74,52 +74,11 @@ fn not_found_listing(entity: &str, name: &str, names: &[String]) -> AwmError {
     AwmError::NotFound(format!("{entity} not found: {name} ({avail})"))
 }
 
-// --- milestones (STAND-IN, milestones service: mustGetByName / mustGet)
+// --- milestones (the real service: `milestones.mustGetByName` / `mustGet`)
 
-/// `resolveMilestoneId`: `milestone` (a name) wins over `milestone_id`; `Some(None)` clears; `None` = not mentioned.
-pub(crate) async fn resolve_milestone_id(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    milestone: Option<Option<&str>>,
-    milestone_id: Option<Option<&str>>,
-) -> Result<Option<Option<String>>, AwmError> {
-    if let Some(name) = milestone {
-        let Some(name) = name else {
-            return Ok(Some(None));
-        };
-        return match sql::milestone_by_name(conn, project_id, name).await? {
-            Some(m) => Ok(Some(Some(m.id))),
-            None => Err(not_found_listing(
-                "Milestone",
-                name,
-                &sql::milestone_names(conn, project_id).await?,
-            )),
-        };
-    }
-    let Some(Some(id)) = milestone_id else {
-        return Ok(milestone_id.map(|_| None));
-    };
-    let m = sql::milestone_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("Milestone", id, None))?;
-    if m.project_id != project_id {
-        return Err(AwmError::Conflict(format!(
-            "Milestone {} belongs to another project",
-            m.name
-        )));
-    }
-    Ok(Some(Some(m.id)))
-}
-
-pub(crate) async fn milestone_name(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<String, AwmError> {
-    Ok(sql::milestone_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("Milestone", id, None))?
-        .name)
-}
+pub(crate) use crate::services::milestones::{
+    milestone_name_in as milestone_name, resolve_milestone_id_in as resolve_milestone_id,
+};
 
 // --- sprints (read directly by tasks.ts `resolveSprintId`; a sprints-service port may move it there)
 
@@ -187,7 +146,7 @@ pub(crate) async fn sprint_name(conn: &mut SqliteConnection, id: &str) -> Result
         .name)
 }
 
-// --- labels (STAND-IN, labels service: resolveNames / resolveIds)
+// --- labels (delegates to the labels service)
 
 /// `resolveLabels`: `labels` (names) win over `label_ids`; deduplicated `(id, name)`; `None` = not mentioned.
 pub(crate) async fn resolve_labels(
@@ -197,23 +156,8 @@ pub(crate) async fn resolve_labels(
     label_ids: Option<&[String]>,
 ) -> Result<Option<Vec<(String, String)>>, AwmError> {
     if let Some(names) = labels {
-        let mut out: Vec<(String, String)> = Vec::new();
-        for name in names {
-            let Some(l) = sql::label_by_name(conn, project_id, name).await? else {
-                return Err(not_found_listing(
-                    "Label",
-                    name,
-                    &sql::label_names(conn, project_id).await?,
-                ));
-            };
-            // JS Map.set keeps the first insertion position.
-            if let Some(e) = out.iter_mut().find(|(id, _)| *id == l.id) {
-                e.1 = l.name;
-            } else {
-                out.push((l.id, l.name));
-            }
-        }
-        return Ok(Some(out));
+        let found = crate::services::labels::resolve_names_in(conn, project_id, names).await?;
+        return Ok(Some(found.into_iter().map(|l| (l.id, l.name)).collect()));
     }
     match label_ids {
         Some(ids) => Ok(Some(resolve_label_ids(conn, project_id, ids).await?)),
@@ -227,24 +171,11 @@ pub(crate) async fn resolve_label_ids(
     project_id: &str,
     ids: &[String],
 ) -> Result<Vec<(String, String)>, AwmError> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for id in ids.iter().filter(|id| seen.insert(id.as_str())) {
-        let l = sql::label_by_id(conn, id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Label", id, None))?;
-        if l.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Label {} belongs to another project",
-                l.name
-            )));
-        }
-        out.push((l.id, l.name));
-    }
-    Ok(out)
+    let found = crate::services::labels::resolve_ids_in(conn, project_id, ids).await?;
+    Ok(found.into_iter().map(|l| (l.id, l.name)).collect())
 }
 
-// --- app types (STAND-IN, app types service: resolveRef / mustGet)
+// --- app types (delegates to the app types service)
 
 /// `appTypes.resolveRef`: `app_type` (name) wins over `app_type_id`; `Some(None)` clears; `None` = not mentioned.
 pub(crate) async fn resolve_app_type(
@@ -253,41 +184,15 @@ pub(crate) async fn resolve_app_type(
     app_type: Option<Option<&str>>,
     app_type_id: Option<Option<&str>>,
 ) -> Result<Option<Option<String>>, AwmError> {
-    if let Some(name) = app_type {
-        let Some(name) = name else {
-            return Ok(Some(None));
-        };
-        return match sql::app_type_by_name(conn, project_id, name).await? {
-            Some(t) => Ok(Some(Some(t.id))),
-            None => Err(not_found_listing(
-                "App type",
-                name,
-                &sql::app_type_names(conn, project_id).await?,
-            )),
-        };
-    }
-    let Some(Some(id)) = app_type_id else {
-        return Ok(app_type_id.map(|_| None));
-    };
-    let t = sql::app_type_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("App type", id, None))?;
-    if t.project_id != project_id {
-        return Err(AwmError::Conflict(format!(
-            "App type {} belongs to another project",
-            t.name
-        )));
-    }
-    Ok(Some(Some(t.id)))
+    crate::services::app_types::resolve_ref_in(conn, project_id, app_type, app_type_id).await
 }
 
 pub(crate) async fn app_type_name(
     conn: &mut SqliteConnection,
     id: &str,
 ) -> Result<String, AwmError> {
-    Ok(sql::app_type_by_id(conn, id)
+    Ok(crate::services::app_types::must_get_in(conn, id)
         .await?
-        .ok_or_else(|| AwmError::not_found("App type", id, None))?
         .name)
 }
 
@@ -537,124 +442,22 @@ pub(crate) async fn check_create_fields(
     Ok(())
 }
 
-// --- links (STAND-IN, links service: mergeFiles / mergeCommits / mergePrs / rootPathOf)
-
-fn slashes(p: &str) -> String {
-    let s = p.trim().replace('\\', "/");
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if !(c == '/' && out.ends_with('/')) {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn strip_trailing(p: &str) -> String {
-    if p.len() > 1 {
-        p.trim_end_matches('/').to_string()
-    } else {
-        p.to_string()
-    }
-}
-
-fn is_windows_root(p: &str) -> bool {
-    let b = p.as_bytes();
-    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
-}
-
-/// Strips `.claude/worktrees/<name>/` (followed by something) from the start of `s`.
-fn strip_worktree(s: &str, ci: bool) -> String {
-    let lower = s.to_lowercase();
-    let probe = if ci { lower.as_str() } else { s };
-    if let Some(rest) = probe.strip_prefix(".claude/worktrees/")
-        && let Some(slash) = rest.find('/')
-        && slash > 0
-        && rest.len() > slash + 1
-    {
-        let cut = ".claude/worktrees/".len() + slash + 1;
-        return s[cut..].to_string();
-    }
-    s.to_string()
-}
-
-/// `normalizeFile` (links.ts).
-fn normalize_file(p: &str, roots: &[String]) -> String {
-    let mut s = slashes(p);
-    while let Some(rest) = s.strip_prefix("./") {
-        s = rest.to_string();
-    }
-    if s == "." {
-        s.clear();
-    }
-    let mut best: Option<(String, bool)> = None;
-    for root_path in roots.iter().filter(|r| !r.is_empty()) {
-        let root = strip_trailing(&slashes(root_path));
-        let ci = is_windows_root(&root);
-        let prefix = format!("{root}/");
-        let head: String = s.chars().take(root.chars().count() + 1).collect();
-        let hit = if ci {
-            head.to_lowercase() == prefix.to_lowercase()
-        } else {
-            head == prefix
-        };
-        if root.len() > 1 && hit && best.as_ref().is_none_or(|(b, _)| prefix.len() > b.len()) {
-            best = Some((prefix, ci));
-        }
-    }
-    if let Some((prefix, ci)) = best {
-        let rest: String = s.chars().skip(prefix.chars().count()).collect();
-        s = strip_worktree(&rest, ci);
-    }
-    strip_trailing(&s)
-}
+// --- links (thin wrappers over `services::links`; the tasks code wants only the `next` list)
 
 pub(crate) fn merge_files(
     existing: &[String],
     incoming: &[String],
     roots: &[String],
 ) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let f = normalize_file(raw, roots);
-        if !f.is_empty() && !next.contains(&f) {
-            next.push(f);
-        }
-    }
-    next
+    links::merge_files(existing, incoming, roots).next
 }
 
 pub(crate) fn merge_commits(existing: &[String], incoming: &[String]) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let c = raw.trim().to_lowercase();
-        if c.is_empty() || next.iter().any(|e| e.starts_with(&c)) {
-            continue;
-        }
-        match next.iter().position(|e| c.starts_with(e.as_str())) {
-            Some(i) => next[i] = c,
-            None => next.push(c),
-        }
-    }
-    next
+    links::merge_commits(existing, incoming).next
 }
 
 pub(crate) fn merge_prs(existing: &[String], incoming: &[String]) -> Vec<String> {
-    let mut next = existing.to_vec();
-    for raw in incoming {
-        let mut u = raw.trim();
-        if let Some(i) = u.find('#') {
-            u = &u[..i];
-        }
-        if let Some(i) = u.find('?') {
-            u = &u[..i];
-        }
-        let u = u.trim_end_matches('/').to_string();
-        if !u.is_empty() && !next.contains(&u) {
-            next.push(u);
-        }
-    }
-    next
+    links::merge_prs(existing, incoming).next
 }
 
 /// `rootPathOf`: `rootPath` first, then `rootPaths`, trimmed, unique.
@@ -662,18 +465,7 @@ pub(crate) async fn root_paths_of(
     conn: &mut SqliteConnection,
     project_id: &str,
 ) -> Result<Vec<String>, AwmError> {
-    let Some((root, roots)) = repo::project_roots(conn, project_id).await? else {
-        return Ok(Vec::new());
-    };
-    let roots: Vec<String> = parse_json!(&roots).unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    for r in root.into_iter().chain(roots) {
-        let t = r.trim().to_string();
-        if !t.is_empty() && !out.contains(&t) {
-            out.push(t);
-        }
-    }
-    Ok(out)
+    links::root_path_of(conn, project_id).await
 }
 
 pub(crate) use crate::services::task_queries::author_of;

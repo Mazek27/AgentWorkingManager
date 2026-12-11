@@ -98,8 +98,8 @@ impl TasksService {
                 shas.push(s.clone());
             }
         }
-        let pr_sources = tq::pr_sources_of(&mut conn, id, &prs).await?;
-        let pr_statuses = tq::pr_statuses_of(&mut conn, &prs).await?;
+        let pr_sources = crate::services::pr_status::pr_sources_of(&mut conn, id, &prs).await?;
+        let pr_statuses = crate::services::pr_status::pr_statuses_of(&mut conn, &prs).await?;
         let commit_meta = tq::commit_meta_of(&mut conn, &row.project_id, &shas).await?;
         let checks = tq::checks_of(&mut conn, id, tq::TASK_DETAIL_CHECKS_LIMIT).await?;
         let relations = tq::relation_refs(&mut conn, id).await?;

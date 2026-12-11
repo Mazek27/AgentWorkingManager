@@ -65,16 +65,16 @@ impl CliContext {
 #[derive(clap::Args, Debug, Clone, Default)]
 pub struct CommonOptions {
     /// AWM server URL (env AWM_URL, default http://localhost:$AWM_PORT or 4000)
-    #[arg(long, value_name = "url")]
+    #[arg(long, value_name = "url", allow_hyphen_values = true)]
     pub url: Option<String>,
     /// project (env AWM_PROJECT; default: by rootPath of the current directory, then its folder name)
-    #[arg(long, value_name = "name|id")]
+    #[arg(long, value_name = "name|id", allow_hyphen_values = true)]
     pub project: Option<String>,
     /// API token of a server that requires one (env AWM_TOKEN, else ~/.awm/token)
-    #[arg(long, value_name = "token")]
+    #[arg(long, value_name = "token", allow_hyphen_values = true)]
     pub token: Option<String>,
     /// act as this registered agent (env AWM_AGENT_ID); <agentId>.<secret> adds its credential (or env AWM_AGENT_SECRET)
-    #[arg(long, value_name = "id")]
+    #[arg(long, value_name = "id", allow_hyphen_values = true)]
     pub agent: Option<String>,
 }
 

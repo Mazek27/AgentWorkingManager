@@ -39,7 +39,7 @@ mod create;
 mod lifecycle;
 mod list;
 mod read;
-mod standins;
+pub(crate) mod standins;
 mod update;
 
 pub(crate) use standins::agent_of;
@@ -49,7 +49,7 @@ pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
-pub use lifecycle::AddLinksOptions;
+pub use lifecycle::{AddLinksOptions, PrSourceInput};
 pub use list::TaskPageItems;
 pub use read::{GetTaskOptions, OpenTaskRef};
 

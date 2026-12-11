@@ -124,6 +124,7 @@ dependencies = [
  "awm-shared",
  "axum",
  "clap",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
