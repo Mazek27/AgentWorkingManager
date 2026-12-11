@@ -1,10 +1,13 @@
 //! Body and query parsing (`http/validate.ts`): 415 unless JSON, 400 for malformed JSON or a failed schema.
 
 use crate::errors::ApiError;
+use awm_shared::check::parse_checked;
 use awm_shared::errors::{Issue, invalid_json_issue};
+use awm_shared::issues::Check;
 use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::header;
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
 fn custom(message: String) -> ApiError {
@@ -13,12 +16,10 @@ fn custom(message: String) -> ApiError {
 
 /// Reads the JSON body of `req` as `T` and runs the shared validator `check` (a `validate_*` of `awm-shared`).
 ///
-/// shortcut: a serde type error or a failed validator is one `custom` issue with that message and an empty path, not
-/// the full zod issue list; the status and the `error` text are the Node ones. Upgrade when `awm-shared` exposes
-/// issues, then compare `details` in parity.
-pub async fn parse_body<T: DeserializeOwned>(
+/// A wrong shape and a failed validator answer zod's issue list (`details`), see `awm_shared::check`.
+pub async fn parse_body<T: DeserializeOwned + JsonSchema + 'static>(
     req: Request,
-    check: impl FnOnce(&T) -> Result<(), String>,
+    check: impl FnOnce(&T) -> Check,
 ) -> Result<T, ApiError> {
     let ct = req
         .headers()
@@ -34,9 +35,7 @@ pub async fn parse_body<T: DeserializeOwned>(
         .map_err(|_| ApiError::Validation(vec![invalid_json_issue()]))?;
     let raw: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|_| ApiError::Validation(vec![invalid_json_issue()]))?;
-    let value: T = serde_json::from_value(raw).map_err(|e| custom(e.to_string()))?;
-    check(&value).map_err(custom)?;
-    Ok(value)
+    parse_checked(raw, check).map_err(|e| ApiError::Validation(e.issues))
 }
 
 /// `?a=1&b=2` as a `T` (`parseQuery`).

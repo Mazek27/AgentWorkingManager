@@ -10,6 +10,7 @@
 
 #![allow(clippy::derivable_impls, clippy::large_enum_variant)]
 
+use crate::issues::Check;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -333,46 +334,39 @@ where
 }
 
 // --- zod-style message helpers (first issue wins) ---
-fn str_len(s: &str, min: usize, max: usize) -> Result<(), String> {
+fn str_len(s: &str, min: usize, max: usize) -> Check {
     let n = s.chars().count();
     if n < min {
-        return Err(format!(
-            "Too small: expected string to have >={min} characters"
-        ));
+        return Err(format!("Too small: expected string to have >={min} characters").into());
     }
     if n > max {
-        return Err(format!(
-            "Too big: expected string to have <={max} characters"
-        ));
+        return Err(format!("Too big: expected string to have <={max} characters").into());
     }
     Ok(())
 }
-fn num_range<T: PartialOrd + Display>(v: T, min: T, max: T) -> Result<(), String> {
+fn num_range<T: PartialOrd + Display>(v: T, min: T, max: T) -> Check {
     if v < min {
-        return Err(format!("Too small: expected number to be >={min}"));
+        return Err(format!("Too small: expected number to be >={min}").into());
     }
     if v > max {
-        return Err(format!("Too big: expected number to be <={max}"));
+        return Err(format!("Too big: expected number to be <={max}").into());
     }
     Ok(())
 }
-fn arr_len(n: usize, min: usize, max: usize) -> Result<(), String> {
+fn arr_len(n: usize, min: usize, max: usize) -> Check {
     if n < min {
-        return Err(format!("Too small: expected array to have >={min} items"));
+        return Err(format!("Too small: expected array to have >={min} items").into());
     }
     if n > max {
-        return Err(format!("Too big: expected array to have <={max} items"));
+        return Err(format!("Too big: expected array to have <={max} items").into());
     }
     Ok(())
 }
-fn re_match(re: &Regex, s: &str) -> Result<(), String> {
+fn re_match(re: &Regex, s: &str) -> Check {
     if re.is_match(s) {
         Ok(())
     } else {
-        Err(format!(
-            "Invalid string: must match pattern /{}/",
-            re.as_str()
-        ))
+        Err(format!("Invalid string: must match pattern /{}/", re.as_str()).into())
     }
 }
 fn dedupe<T: Clone + Eq + std::hash::Hash>(v: &mut Vec<T>) {
@@ -387,11 +381,9 @@ static HTTP_URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^https?://[^\s/?#]+(?:[/?#]\S*)?$").unwrap());
 
 /// zod `z.email()` (trim + lowercase happen in the caller / [`normalize_email`]).
-pub fn validate_email(s: &str) -> Result<(), String> {
+pub fn validate_email(s: &str) -> Check {
     if s.chars().count() > EMAIL_MAX {
-        return Err(format!(
-            "Too big: expected string to have <={EMAIL_MAX} characters"
-        ));
+        return Err(format!("Too big: expected string to have <={EMAIL_MAX} characters").into());
     }
     if EMAIL_RE.is_match(s) {
         Ok(())
@@ -604,14 +596,14 @@ pub fn header_name_error(name: &str) -> Option<String> {
     }
     None
 }
-fn validate_webhook_headers(h: &BTreeMap<String, String>) -> Result<(), String> {
+fn validate_webhook_headers(h: &BTreeMap<String, String>) -> Check {
     if h.len() > webhook_limits::MAX_HEADERS {
-        return Err(format!("At most {} headers", webhook_limits::MAX_HEADERS));
+        return Err(format!("At most {} headers", webhook_limits::MAX_HEADERS).into());
     }
     let mut seen = std::collections::HashSet::new();
     for (name, value) in h {
         if let Some(p) = header_name_error(name) {
-            return Err(p);
+            return Err(p.into());
         }
         if !seen.insert(name.to_lowercase()) {
             return Err("Duplicate header name".into());
@@ -623,16 +615,16 @@ fn validate_webhook_headers(h: &BTreeMap<String, String>) -> Result<(), String> 
     }
     Ok(())
 }
-fn validate_webhook_url(u: &str) -> Result<(), String> {
+fn validate_webhook_url(u: &str) -> Check {
     if !HTTP_URL_RE.is_match(u) {
         return Err("Invalid URL".into());
     }
     str_len(u, 0, 2000)
 }
-fn validate_webhook_secret(s: &str) -> Result<(), String> {
+fn validate_webhook_secret(s: &str) -> Check {
     str_len(s, WEBHOOK_SECRET_MIN, 256)
 }
-fn validate_to_statuses(v: &[Status]) -> Result<(), String> {
+fn validate_to_statuses(v: &[Status]) -> Check {
     arr_len(v.len(), 1, STATUS_COUNT)
 }
 
@@ -646,7 +638,7 @@ pub fn normalize_create_webhook(v: &mut CreateWebhookInput) {
 }
 /// Limits of `CreateWebhookInput` (call [`normalize_create_webhook`] first). `events` max length needs the
 /// activity type count (model_a) and is left to the caller's enum check.
-pub fn validate_create_webhook(v: &CreateWebhookInput) -> Result<(), String> {
+pub fn validate_create_webhook(v: &CreateWebhookInput) -> Check {
     str_len(&v.name, 1, 100)?;
     validate_webhook_url(&v.url)?;
     if let Some(Some(s)) = &v.to_statuses {
@@ -663,7 +655,7 @@ pub fn validate_create_webhook(v: &CreateWebhookInput) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_update_webhook(v: &UpdateWebhookInput) -> Result<(), String> {
+pub fn validate_update_webhook(v: &UpdateWebhookInput) -> Check {
     if let Some(n) = &v.name {
         str_len(n.trim(), 1, 100)?;
     }
@@ -684,7 +676,7 @@ pub fn validate_update_webhook(v: &UpdateWebhookInput) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_list_deliveries_query(v: &ListDeliveriesQuery) -> Result<(), String> {
+pub fn validate_list_deliveries_query(v: &ListDeliveriesQuery) -> Check {
     num_range(v.limit, 1, 200)
 }
 
@@ -733,7 +725,7 @@ m! {
     }
 }
 /// Length limits of an `ActivityHint` (titles / question 120, comment 200).
-pub fn validate_activity_hint(h: &ActivityHint) -> Result<(), String> {
+pub fn validate_activity_hint(h: &ActivityHint) -> Check {
     for t in [&h.title, &h.subtask_title, &h.question]
         .into_iter()
         .flatten()
@@ -853,10 +845,10 @@ pub const LEASE_WAITER_TTL_SECONDS: u32 = 180;
 pub const LEASE_RELEASE_REASONS: &[&str] = &["released", "expired", "stale", "forced"];
 
 static LEASE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(LEASE_NAME_RE).unwrap());
-pub fn validate_lease_name(s: &str) -> Result<(), String> {
+pub fn validate_lease_name(s: &str) -> Check {
     re_match(&LEASE_NAME, s)
 }
-fn validate_lease_ttl(t: Option<u32>) -> Result<(), String> {
+fn validate_lease_ttl(t: Option<u32>) -> Check {
     t.map_or(Ok(()), |t| {
         num_range(t, LEASE_TTL_MIN_SECONDS, LEASE_TTL_MAX_SECONDS)
     })
@@ -933,7 +925,7 @@ m! {
         pub state: LeaseState,
     }
 }
-pub fn validate_acquire_lease(v: &AcquireLeaseInput) -> Result<(), String> {
+pub fn validate_acquire_lease(v: &AcquireLeaseInput) -> Check {
     validate_lease_name(&v.name)?;
     validate_lease_ttl(v.ttl_seconds)?;
     num_range(v.timeout_sec, 0, LEASE_WAIT_MAX_SECONDS)?;
@@ -945,11 +937,11 @@ pub fn validate_acquire_lease(v: &AcquireLeaseInput) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_renew_lease(v: &RenewLeaseInput) -> Result<(), String> {
+pub fn validate_renew_lease(v: &RenewLeaseInput) -> Check {
     validate_lease_name(&v.name)?;
     validate_lease_ttl(v.ttl_seconds)
 }
-pub fn validate_release_lease(v: &ReleaseLeaseInput) -> Result<(), String> {
+pub fn validate_release_lease(v: &ReleaseLeaseInput) -> Check {
     validate_lease_name(&v.name)
 }
 
@@ -970,7 +962,7 @@ pub fn counter_preset(name: &str) -> Option<(CounterKind, u32)> {
     }
 }
 static COUNTER_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(COUNTER_NAME_RE).unwrap());
-pub fn validate_counter_name(s: &str) -> Result<(), String> {
+pub fn validate_counter_name(s: &str) -> Check {
     re_match(&COUNTER_NAME, s)
 }
 
@@ -1043,10 +1035,10 @@ m! {
     pub struct ReleaseReservationInput { pub reservation_id: String }
     pub struct ReleaseReservationResult { pub reservation: NumberReservation }
 }
-pub fn validate_list_reservations(v: &ListReservationsInput) -> Result<(), String> {
+pub fn validate_list_reservations(v: &ListReservationsInput) -> Check {
     v.counter.as_deref().map_or(Ok(()), validate_counter_name)
 }
-pub fn validate_reserve_number(v: &ReserveNumberInput) -> Result<(), String> {
+pub fn validate_reserve_number(v: &ReserveNumberInput) -> Check {
     validate_counter_name(&v.counter)?;
     str_len(&v.task_id, 1, usize::MAX)?;
     if let Some(f) = &v.floor {
@@ -1096,15 +1088,15 @@ m! {
         pub warnings: Vec<PathConflictWarning>,
     }
 }
-fn validate_path_patterns(p: &[String], min: usize) -> Result<(), String> {
+fn validate_path_patterns(p: &[String], min: usize) -> Check {
     arr_len(p.len(), min, RESERVE_PATHS_MAX)?;
     p.iter()
         .try_for_each(|s| str_len(s.trim(), 1, PATH_PATTERN_MAX))
 }
-pub fn validate_reserve_paths(v: &ReservePathsInput) -> Result<(), String> {
+pub fn validate_reserve_paths(v: &ReservePathsInput) -> Check {
     validate_path_patterns(&v.paths, 1)
 }
-pub fn validate_release_paths(v: &ReleasePathsInput) -> Result<(), String> {
+pub fn validate_release_paths(v: &ReleasePathsInput) -> Check {
     v.paths
         .as_deref()
         .map_or(Ok(()), |p| validate_path_patterns(p, 0))
@@ -1172,7 +1164,7 @@ pub enum WsClientMessage {
         headers: Option<BTreeMap<String, String>>,
     },
 }
-pub fn validate_ws_client_message(m: &WsClientMessage) -> Result<(), String> {
+pub fn validate_ws_client_message(m: &WsClientMessage) -> Check {
     match m {
         WsClientMessage::Subscribe {
             projects: WsProjects::Ids(ids),
@@ -1244,7 +1236,7 @@ pub enum WsServerMessage {
         body: Value,
     },
 }
-pub fn validate_ws_server_message(m: &WsServerMessage) -> Result<(), String> {
+pub fn validate_ws_server_message(m: &WsServerMessage) -> Check {
     match m {
         WsServerMessage::Hello { v, instance_id, .. } => {
             num_range(*v, 1, u32::MAX)?;
@@ -1351,13 +1343,13 @@ m! {
         pub disabled: Option<bool>,
     }
 }
-pub fn validate_list_github_issues_query(v: &ListGithubIssuesQuery) -> Result<(), String> {
+pub fn validate_list_github_issues_query(v: &ListGithubIssuesQuery) -> Check {
     if let Some(l) = &v.labels {
         str_len(l.trim(), 0, 500)?;
     }
     num_range(v.limit, 1, 100)
 }
-pub fn validate_import_github_issues(v: &ImportGithubIssuesInput) -> Result<(), String> {
+pub fn validate_import_github_issues(v: &ImportGithubIssuesInput) -> Check {
     if let Some(n) = &v.numbers {
         arr_len(n.len(), 1, GITHUB_IMPORT_NUMBERS_MAX)?;
         n.iter().try_for_each(|x| num_range(*x, 1, i64::MAX))?;
@@ -1523,13 +1515,13 @@ impl Default for ReviewThresholds {
         }
     }
 }
-pub fn validate_review_thresholds(v: &ReviewThresholds) -> Result<(), String> {
+pub fn validate_review_thresholds(v: &ReviewThresholds) -> Check {
     num_range(v.stale_days, 1, 90)?;
     num_range(v.question_days, 1, 90)?;
     num_range(v.min_steps, 0, 10)?;
     num_range(v.duplicate_threshold, 0.5, 1.0)
 }
-pub fn validate_review_query(v: &ReviewQuery) -> Result<(), String> {
+pub fn validate_review_query(v: &ReviewQuery) -> Check {
     for (x, lo, hi) in [
         (v.stale_days, 1.0, 90.0),
         (v.question_days, 1.0, 90.0),
@@ -1543,7 +1535,7 @@ pub fn validate_review_query(v: &ReviewQuery) -> Result<(), String> {
     Ok(())
 }
 /// Thresholds only: the cron expression / time zone checks (`CronExpression`, `TimeZoneName`) live in helpers.
-pub fn validate_set_review_settings(v: &SetReviewSettingsInput) -> Result<(), String> {
+pub fn validate_set_review_settings(v: &SetReviewSettingsInput) -> Check {
     validate_review_thresholds(&v.thresholds)
 }
 
@@ -1738,7 +1730,7 @@ m! {
     /// `POST /api/auth`.
     pub struct AuthLoginInput { pub token: String }
 }
-pub fn validate_auth_login(v: &AuthLoginInput) -> Result<(), String> {
+pub fn validate_auth_login(v: &AuthLoginInput) -> Check {
     str_len(&v.token, 1, 512)
 }
 
@@ -1765,7 +1757,7 @@ impl Default for UserRole {
 static USER_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}._-]+(?: [\p{L}\p{N}._-]+)*$").unwrap());
 /// `UserNameSchema` on the trimmed name.
-pub fn validate_user_name(s: &str) -> Result<(), String> {
+pub fn validate_user_name(s: &str) -> Check {
     let t = s.trim();
     str_len(t, 1, USER_NAME_MAX)?;
     if USER_NAME.is_match(t) {
@@ -1775,7 +1767,7 @@ pub fn validate_user_name(s: &str) -> Result<(), String> {
     }
 }
 /// `EmailSchema` on the normalised value.
-pub fn validate_email_input(s: &str) -> Result<(), String> {
+pub fn validate_email_input(s: &str) -> Check {
     validate_email(&normalize_email(s))
 }
 
@@ -1822,11 +1814,11 @@ m! {
         pub can_invite: bool,
     }
 }
-pub fn validate_create_user(v: &CreateUserInput) -> Result<(), String> {
+pub fn validate_create_user(v: &CreateUserInput) -> Check {
     validate_user_name(&v.name)?;
     v.email.as_deref().map_or(Ok(()), validate_email_input)
 }
-pub fn validate_update_user(v: &UpdateUserInput) -> Result<(), String> {
+pub fn validate_update_user(v: &UpdateUserInput) -> Check {
     if v.name.is_none() && v.role.is_none() && v.active.is_none() && v.email.is_none() {
         return Err("nothing to update".into());
     }
@@ -1838,7 +1830,7 @@ pub fn validate_update_user(v: &UpdateUserInput) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_set_my_email(v: &SetMyEmailInput) -> Result<(), String> {
+pub fn validate_set_my_email(v: &SetMyEmailInput) -> Check {
     v.email.as_deref().map_or(Ok(()), validate_email_input)
 }
 
@@ -1903,7 +1895,7 @@ m! {
 }
 /// `POST /api/invites/:token/accept` response: same shape as [`UserTokenResult`].
 pub type AcceptInviteResult = UserTokenResult;
-pub fn validate_create_invite(v: &CreateInviteInput) -> Result<(), String> {
+pub fn validate_create_invite(v: &CreateInviteInput) -> Check {
     arr_len(v.project_ids.len(), 0, 50)?;
     // z.email() here has no trim / lowercase pipe.
     v.email.as_deref().map_or(Ok(()), |e| {
@@ -1914,7 +1906,7 @@ pub fn validate_create_invite(v: &CreateInviteInput) -> Result<(), String> {
         }
     })
 }
-pub fn validate_accept_invite(v: &AcceptInviteInput) -> Result<(), String> {
+pub fn validate_accept_invite(v: &AcceptInviteInput) -> Check {
     validate_user_name(&v.name)
 }
 
@@ -1997,7 +1989,7 @@ m! {
     pub struct UpdateDeviceInput { pub name: String }
 }
 /// `DeviceNameSchema` (trimmed, 1..60).
-pub fn validate_device_name(s: &str) -> Result<(), String> {
+pub fn validate_device_name(s: &str) -> Check {
     let t = s.trim();
     if t.is_empty() {
         return Err("Device name is required".into());
@@ -2078,7 +2070,7 @@ m! {
     }
     pub struct MailDeliveriesPage { pub deliveries: Vec<MailDelivery>, pub next_before: Option<String> }
 }
-pub fn validate_mail_deliveries_query(v: &MailDeliveriesQuery) -> Result<(), String> {
+pub fn validate_mail_deliveries_query(v: &MailDeliveriesQuery) -> Check {
     num_range(v.limit, 1, MAIL_DELIVERIES_LIMIT_MAX)?;
     v.before
         .as_deref()
@@ -2225,7 +2217,7 @@ m! {
         pub mode: Option<SearchMode>,
     }
 }
-pub fn validate_search_query(v: &SearchQuery) -> Result<(), String> {
+pub fn validate_search_query(v: &SearchQuery) -> Check {
     str_len(v.q.trim(), 1, SEARCH_QUERY_MAX)?;
     num_range(v.limit, 1, SEARCH_MAX_LIMIT)?;
     v.project_id
@@ -2312,7 +2304,7 @@ pub enum ImportDelimiter {
 static IMPORT_FIELD_CUSTOM: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^field:.{1,100}$").unwrap());
 /// `ImportFieldSchema`: a base field name or `field:<custom field name>`.
-pub fn validate_import_field(s: &str) -> Result<(), String> {
+pub fn validate_import_field(s: &str) -> Check {
     if IMPORT_FIELDS.contains(&s) || IMPORT_FIELD_CUSTOM.is_match(s) {
         Ok(())
     } else {
@@ -2711,13 +2703,13 @@ m! {
         pub remote: RemoteImportInfo,
     }
 }
-pub fn validate_export_envelope(v: &ExportEnvelope) -> Result<(), String> {
+pub fn validate_export_envelope(v: &ExportEnvelope) -> Check {
     if v.format != EXPORT_FORMAT {
-        return Err(format!("Invalid input: expected \"{EXPORT_FORMAT}\""));
+        return Err(format!("Invalid input: expected \"{EXPORT_FORMAT}\"").into());
     }
     num_range(v.version, 1, u32::MAX)
 }
-pub fn validate_import_options(v: &ImportOptions) -> Result<(), String> {
+pub fn validate_import_options(v: &ImportOptions) -> Check {
     if let Some(f) = &v.file_name {
         str_len(f, 0, 300)?;
     }
@@ -2729,10 +2721,10 @@ pub fn validate_import_options(v: &ImportOptions) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn validate_import_request(v: &ImportRequest) -> Result<(), String> {
+pub fn validate_import_request(v: &ImportRequest) -> Check {
     v.options.as_ref().map_or(Ok(()), validate_import_options)
 }
-pub fn validate_remote_import_request(v: &RemoteImportRequest) -> Result<(), String> {
+pub fn validate_remote_import_request(v: &RemoteImportRequest) -> Check {
     str_len(&v.url, 1, REMOTE_IMPORT_URL_MAX)?;
     if let Some(t) = &v.token {
         str_len(t, 0, REMOTE_IMPORT_URL_MAX)?;
@@ -2780,7 +2772,7 @@ m! {
     }
     pub struct ServerConfig { pub service: String, pub fields: Vec<ConfigField> }
 }
-pub fn validate_server_settings_patch(v: &ServerSettingsPatch) -> Result<(), String> {
+pub fn validate_server_settings_patch(v: &ServerSettingsPatch) -> Check {
     v.stale_after_min
         .map_or(Ok(()), |x| num_range(x, 0, 10_080))?;
     v.archive_after_days
@@ -2809,25 +2801,29 @@ mod tests {
         v.secret = Some("short".into());
         assert_eq!(
             validate_create_webhook(&v).unwrap_err(),
-            "Too small: expected string to have >=16 characters"
+            "Too small: expected string to have >=16 characters".into()
         );
         v.secret = None;
         v.headers = Some([("X-Awm-Foo".to_string(), "1".to_string())].into());
         assert_eq!(
             validate_create_webhook(&v).unwrap_err(),
-            "Header X-Awm-Foo is set by AWM"
+            "Header X-Awm-Foo is set by AWM".into()
         );
         v.headers = None;
         v.events.clear();
         assert!(
             validate_create_webhook(&v)
                 .unwrap_err()
+                .to_string()
                 .starts_with("Pick at least one event")
         );
         v.personal = Some(true);
         assert!(validate_create_webhook(&v).is_ok());
         v.url = "ftp://x".into();
-        assert_eq!(validate_create_webhook(&v).unwrap_err(), "Invalid URL");
+        assert_eq!(
+            validate_create_webhook(&v).unwrap_err(),
+            "Invalid URL".into()
+        );
     }
 
     #[test]
@@ -2866,7 +2862,7 @@ mod tests {
         };
         assert_eq!(
             validate_ws_client_message(&bad).unwrap_err(),
-            "Too big: expected string to have <=64 characters"
+            "Too big: expected string to have <=64 characters".into()
         );
         rt::<WsServerMessage>(
             json!({"type": "hello", "v": 1, "instanceId": "i", "seq": 0, "serverVersion": "1", "features": {"reads": true}}),
@@ -2887,6 +2883,7 @@ mod tests {
         assert!(
             validate_acquire_lease(&bad)
                 .unwrap_err()
+                .to_string()
                 .starts_with("Invalid string")
         );
         let bad = AcquireLeaseInput {
@@ -2895,14 +2892,14 @@ mod tests {
         };
         assert_eq!(
             validate_acquire_lease(&bad).unwrap_err(),
-            "Too small: expected number to be >=10"
+            "Too small: expected number to be >=10".into()
         );
         let r: ReserveNumberInput =
             serde_json::from_value(json!({"counter": "migration", "taskId": "t", "count": 21}))
                 .unwrap();
         assert_eq!(
             validate_reserve_number(&r).unwrap_err(),
-            "Too big: expected number to be <=20"
+            "Too big: expected number to be <=20".into()
         );
         assert_eq!(counter_preset("migration"), Some((CounterKind::Int, 4)));
         assert!(validate_reserve_paths(&ReservePathsInput { paths: vec![] }).is_err());
@@ -2931,7 +2928,7 @@ mod tests {
         };
         assert_eq!(
             validate_review_thresholds(&bad).unwrap_err(),
-            "Too small: expected number to be >=0.5"
+            "Too small: expected number to be >=0.5".into()
         );
     }
 
@@ -2951,11 +2948,11 @@ mod tests {
         assert!(validate_user_name("  Karl Müller-1 ").is_ok());
         assert_eq!(
             validate_user_name("bad  name").unwrap_err(),
-            "name may contain letters, digits, \".\", \"_\", \"-\" and single spaces"
+            "name may contain letters, digits, \".\", \"_\", \"-\" and single spaces".into()
         );
         assert_eq!(
             validate_user_name(&"a".repeat(41)).unwrap_err(),
-            "Too big: expected string to have <=40 characters"
+            "Too big: expected string to have <=40 characters".into()
         );
         let c: CreateUserInput = serde_json::from_value(json!({"name": "x"})).unwrap();
         assert_eq!(c.role, UserRole::Member);
@@ -2967,7 +2964,10 @@ mod tests {
             .is_err()
         );
         let u: UpdateUserInput = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(validate_update_user(&u).unwrap_err(), "nothing to update");
+        assert_eq!(
+            validate_update_user(&u).unwrap_err(),
+            "nothing to update".into()
+        );
         let u: UpdateUserInput = serde_json::from_value(json!({"email": null})).unwrap();
         assert!(validate_update_user(&u).is_ok());
         let i: CreateInviteInput = serde_json::from_value(json!({})).unwrap();
@@ -2984,7 +2984,7 @@ mod tests {
         assert!(validate_device_name("  ").is_err());
         assert_eq!(
             validate_device_name(&"d".repeat(61)).unwrap_err(),
-            "Device name is too long (max 60 characters)"
+            "Device name is too long (max 60 characters)".into()
         );
         rt::<DeviceRequestState>(json!({"status": "none"}));
         let q: MailDeliveriesQuery = serde_json::from_value(json!({})).unwrap();
@@ -3032,7 +3032,7 @@ mod tests {
         };
         assert_eq!(
             validate_remote_import_request(&rr).unwrap_err(),
-            "Too small: expected string to have >=1 characters"
+            "Too small: expected string to have >=1 characters".into()
         );
         let res: RemoteImportResult = serde_json::from_value(json!({
             "source": "csv", "dryRun": true, "ok": true,
@@ -3054,7 +3054,7 @@ mod tests {
             serde_json::from_value(json!({"staleAfterMin": 20000})).unwrap();
         assert_eq!(
             validate_server_settings_patch(&p).unwrap_err(),
-            "Too big: expected number to be <=10080"
+            "Too big: expected number to be <=10080".into()
         );
     }
 

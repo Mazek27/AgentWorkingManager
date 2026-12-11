@@ -279,7 +279,7 @@ impl CountersService {
         actor: &Actor,
         input: ReserveNumberInput,
     ) -> Result<ReserveNumberResult, AwmError> {
-        validate_reserve_number(&input).map_err(AwmError::InvalidInput)?;
+        validate_reserve_number(&input).map_err(AwmError::from)?;
         let (this, actor) = (self.clone(), actor.clone());
         self.ctx
             .mutate(|tx| Box::pin(async move { this.reserve_tx(tx, &actor, input).await }))

@@ -21,8 +21,10 @@ use awm_core::services::relations::RelationsService;
 use awm_core::services::subtasks::{SubtaskOpts, SubtasksService};
 use awm_core::services::tasks::{AddLinksOptions, CreateOpts, GetTaskOptions, TasksService};
 use awm_core::services::watchers::WatchersService;
+use awm_shared::check::parse_checked;
 use awm_shared::errors::Issue;
 use awm_shared::helpers::notify::TaskWatchers;
+use awm_shared::issues::Check;
 use awm_shared::model_a::*;
 use awm_shared::model_b::*;
 use awm_shared::model_c::*;
@@ -32,6 +34,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -41,7 +44,7 @@ use std::sync::Arc;
 type App = State<Arc<AppState>>;
 
 /// Validator for an input without constraints beyond its shape.
-pub(crate) fn no_check<T>(_: &T) -> Result<(), String> {
+pub(crate) fn no_check<T>(_: &T) -> Check {
     Ok(())
 }
 
@@ -53,11 +56,11 @@ fn bad(msg: impl Into<String>) -> ApiError {
 /// absent, `ints` are coerced to numbers and `bools` through `z.stringbool()`.
 ///
 /// shortcut: a failure is one `custom` issue with serde's message, not zod's issue list; the status matches Node.
-pub(crate) fn query<T: DeserializeOwned>(
+pub(crate) fn query<T: DeserializeOwned + JsonSchema + 'static>(
     raw: Option<&str>,
     ints: &[&str],
     bools: &[&str],
-    check: impl FnOnce(&T) -> Result<(), String>,
+    check: impl FnOnce(&T) -> Check,
 ) -> Result<T, ApiError> {
     let mut map = Map::new();
     for pair in raw.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
@@ -81,9 +84,7 @@ pub(crate) fn query<T: DeserializeOwned>(
         };
         map.insert(k, value);
     }
-    let value: T = serde_json::from_value(Value::Object(map)).map_err(|e| bad(e.to_string()))?;
-    check(&value).map_err(bad)?;
-    Ok(value)
+    parse_checked(Value::Object(map), check).map_err(|e| ApiError::Validation(e.issues))
 }
 
 /// A request that carries a content type has a body to parse (Node's optional bodies).
@@ -230,15 +231,7 @@ async fn update(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Value>, ApiError> {
-    // shortcut: the shared validator skips `dueDate`; checked here until awm-shared does.
-    let input: UpdateTaskInput = parse_body(req, |v: &UpdateTaskInput| {
-        validate_update_task_input(v)?;
-        match v.due_date.as_ref().and_then(Option::as_ref) {
-            Some(d) => validate_due_date(d).map_err(|e| e.to_string()),
-            None => Ok(()),
-        }
-    })
-    .await?;
+    let input: UpdateTaskInput = parse_body(req, validate_update_task_input).await?;
     let id = task_id(&app, &id).await?;
     Ok(Json(task_json(
         &app.services

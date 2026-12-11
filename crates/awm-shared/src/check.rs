@@ -1,0 +1,253 @@
+//! Typed parse of a request body / tool input: the zod issues for a wrong shape (missing field, wrong type, unknown enum
+//! value) come from the JSON Schema `schemars` derives for the Rust type, then serde parses, then the type's
+//! `validate_*` runs. zod reports shape and limit issues in one list in field order; here a wrong shape is reported
+//! alone (the limit checks need parsed values).
+//!
+//! shortcut: unions (`anyOf` / `oneOf` that are not `T | null` or an enum) are left to serde and `.optional()` fields
+//! also accept `null` (the derive cannot tell `.optional()` from `.nullable()`); upgrade when a parity case needs it.
+use crate::errors::{Issue, PathSeg};
+use crate::issues::{Check, ValidationError, invalid_option, invalid_type, received};
+use schemars::{JsonSchema, schema_for};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::any::TypeId;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+fn schema_of<T: JsonSchema + 'static>() -> Arc<Value> {
+    static CACHE: OnceLock<Mutex<HashMap<TypeId, Arc<Value>>>> = OnceLock::new();
+    let mut m = CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    m.entry(TypeId::of::<T>())
+        .or_insert_with(|| Arc::new(schema_for!(T).to_value()))
+        .clone()
+}
+
+/// Reads `raw` as `T` and runs `validate`; the error carries every issue in zod's shape.
+pub fn parse_checked<T: DeserializeOwned + JsonSchema + 'static>(
+    raw: Value,
+    validate: impl FnOnce(&T) -> Check,
+) -> Result<T, ValidationError> {
+    let issues = shape_issues(&schema_of::<T>(), &raw);
+    if !issues.is_empty() {
+        return Err(ValidationError::new(issues));
+    }
+    let value: T =
+        serde_json::from_value(raw).map_err(|e| ValidationError::custom(e.to_string()))?;
+    validate(&value)?;
+    Ok(value)
+}
+
+/// The shape issues of `raw` against a JSON Schema (`$defs` at its root).
+pub fn shape_issues(root: &Value, raw: &Value) -> Vec<Issue> {
+    let mut out = Vec::new();
+    walk(root, root, Some(raw), &mut Vec::new(), &mut out);
+    out
+}
+
+fn resolve<'a>(root: &'a Value, s: &'a Value) -> &'a Value {
+    match s.get("$ref").and_then(Value::as_str) {
+        Some(r) => r
+            .strip_prefix('#')
+            .and_then(|p| root.pointer(p))
+            .map_or(s, |t| resolve(root, t)),
+        None => s,
+    }
+}
+
+fn push(out: &mut Vec<Issue>, path: &[PathSeg], e: ValidationError) {
+    for mut i in e.issues {
+        i.path = path.to_vec();
+        if !out.contains(&i) {
+            out.push(i);
+        }
+    }
+}
+
+/// The non-null alternative of a `T | null` schema, when it is one.
+fn nullable_inner(s: &Value) -> Option<&Value> {
+    let alts = s.get("anyOf").or_else(|| s.get("oneOf"))?.as_array()?;
+    let (nulls, rest): (Vec<_>, Vec<_>) = alts
+        .iter()
+        .partition(|a| a.get("type").and_then(Value::as_str) == Some("null"));
+    (nulls.len() == 1 && rest.len() == 1).then(|| rest[0])
+}
+
+/// The string values of an enum schema (`enum`, or `oneOf` of `const`s).
+fn enum_values(s: &Value) -> Option<Vec<&str>> {
+    if let Some(e) = s.get("enum").and_then(Value::as_array) {
+        return e.iter().map(Value::as_str).collect();
+    }
+    let alts = s.get("oneOf").and_then(Value::as_array)?;
+    alts.iter()
+        .map(|a| a.get("const").and_then(Value::as_str))
+        .collect()
+}
+
+/// The non-null JSON type names of a schema.
+fn types(s: &Value) -> Vec<&str> {
+    match s.get("type") {
+        Some(Value::String(t)) => vec![t.as_str()],
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn nullable(root: &Value, s: &Value) -> bool {
+    let s = resolve(root, s);
+    types(s).contains(&"null")
+        || s.get("anyOf")
+            .or_else(|| s.get("oneOf"))
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().any(|x| nullable(root, x)))
+}
+
+/// zod's `expected` for a schema, `None` when unknown (a union, a free-form value).
+fn expected_of(root: &Value, s: &Value) -> Option<&'static str> {
+    let s = resolve(root, s);
+    if let Some(i) = nullable_inner(s) {
+        return expected_of(root, i);
+    }
+    if let Some(a) = s.get("allOf").and_then(Value::as_array)
+        && a.len() == 1
+    {
+        return expected_of(root, &a[0]);
+    }
+    match types(s).into_iter().find(|t| *t != "null")? {
+        "string" => Some("string"),
+        "integer" | "number" => Some("number"),
+        "boolean" => Some("boolean"),
+        "array" => Some("array"),
+        "object" => Some("object"),
+        _ => None,
+    }
+}
+
+/// A missing required field, `expected` per its schema.
+fn missing(root: &Value, s: &Value, path: &[PathSeg], out: &mut Vec<Issue>) {
+    let r = resolve(root, s);
+    if let Some(values) = enum_values(r) {
+        push(out, path, invalid_option(&values));
+    } else if let Some(e) = expected_of(root, r) {
+        push(out, path, invalid_type(e, "undefined"));
+    }
+}
+
+fn walk(root: &Value, s: &Value, v: Option<&Value>, path: &mut Vec<PathSeg>, out: &mut Vec<Issue>) {
+    let s = resolve(root, s);
+    let Some(v) = v else { return };
+    if let Some(all) = s.get("allOf").and_then(Value::as_array) {
+        for a in all {
+            walk(root, a, Some(v), path, out);
+        }
+    }
+    if v.is_null() && nullable(root, s) {
+        return;
+    }
+    if let Some(inner) = nullable_inner(s) {
+        return walk(root, inner, Some(v), path, out);
+    }
+    if let Some(values) = enum_values(s) {
+        if !v.as_str().is_some_and(|x| values.contains(&x)) {
+            push(out, path, invalid_option(&values));
+        }
+        return;
+    }
+    let ts: Vec<&str> = types(s).into_iter().filter(|t| *t != "null").collect();
+    let [t] = ts.as_slice() else { return };
+    match *t {
+        "string" if !v.is_string() => push(out, path, invalid_type("string", received(Some(v)))),
+        "boolean" if !v.is_boolean() => push(out, path, invalid_type("boolean", received(Some(v)))),
+        "integer" | "number" if !v.is_number() => {
+            push(out, path, invalid_type("number", received(Some(v))));
+        }
+        "integer" if v.as_f64().is_some_and(|f| f.fract() != 0.0) => {
+            push(out, path, invalid_type("int", "number"));
+        }
+        "array" => match v.as_array() {
+            None => push(out, path, invalid_type("array", received(Some(v)))),
+            Some(items) => {
+                if let Some(is) = s.get("items") {
+                    for (i, item) in items.iter().enumerate() {
+                        path.push(PathSeg::Index(i as u64));
+                        walk(root, is, Some(item), path, out);
+                        path.pop();
+                    }
+                }
+            }
+        },
+        "object" => match v.as_object() {
+            None => push(out, path, invalid_type("object", received(Some(v)))),
+            Some(map) => {
+                if let Some(props) = s.get("properties").and_then(Value::as_object) {
+                    let required: Vec<&str> = s
+                        .get("required")
+                        .and_then(Value::as_array)
+                        .map(|r| r.iter().filter_map(Value::as_str).collect())
+                        .unwrap_or_default();
+                    for (k, ps) in props {
+                        path.push(PathSeg::Key(k.clone()));
+                        match map.get(k) {
+                            Some(x) => walk(root, ps, Some(x), path, out),
+                            None if required.contains(&k.as_str()) => missing(root, ps, path, out),
+                            None => {}
+                        }
+                        path.pop();
+                    }
+                } else if let Some(ap) = s.get("additionalProperties").filter(|a| a.is_object()) {
+                    for (k, x) in map {
+                        path.push(PathSeg::Key(k.clone()));
+                        walk(root, ap, Some(x), path, out);
+                        path.pop();
+                    }
+                }
+            }
+        },
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Debug, Deserialize, JsonSchema)]
+    #[serde(rename_all = "camelCase")]
+    #[allow(dead_code)] // only the shape is checked
+    struct Item {
+        name: String,
+        n: Option<i64>,
+        tags: Vec<String>,
+    }
+
+    #[test]
+    fn missing_and_wrong_types_in_field_order() {
+        let e = parse_checked::<Item>(serde_json::json!({"n": "x", "tags": [1]}), |_| Ok(()))
+            .unwrap_err();
+        let got: Vec<_> = e
+            .issues
+            .iter()
+            .map(|i| (i.path.clone(), i.message.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (
+                    vec![PathSeg::from("name")],
+                    "Invalid input: expected string, received undefined".to_string()
+                ),
+                (
+                    vec![PathSeg::from("n")],
+                    "Invalid input: expected number, received string".to_string()
+                ),
+                (
+                    vec![PathSeg::from("tags"), PathSeg::from(0)],
+                    "Invalid input: expected string, received number".to_string()
+                ),
+            ]
+        );
+    }
+}

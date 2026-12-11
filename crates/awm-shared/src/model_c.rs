@@ -7,6 +7,7 @@
 //! message text). Query-string coercion (`z.coerce`, `stringbool`, `emptyAsAbsent`) is the HTTP layer's job: the query
 //! structs here hold the already-coerced values. Pure functions of index.ts (`overviewGroupOf`, `resolve*Window`,
 //! `subtaskSpecOf`, ...) live in `helpers.rs`.
+use crate::issues::{Acc, Check};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,7 +16,6 @@ use std::collections::BTreeMap;
 type Id = String;
 type Timestamp = String;
 type Obj = BTreeMap<String, Value>;
-type R = Result<(), String>;
 
 use crate::model_a::{
     Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES,
@@ -64,33 +64,29 @@ mod dopt {
 }
 
 // ---- zod-style limit checks (message text of zod v4) ----
-fn s_len(n: usize, min: usize, max: usize) -> R {
+fn s_len(n: usize, min: usize, max: usize) -> Check {
     if n < min {
-        Err(format!(
-            "Too small: expected string to have >={min} characters"
-        ))
+        Err(format!("Too small: expected string to have >={min} characters").into())
     } else if n > max {
-        Err(format!(
-            "Too big: expected string to have <={max} characters"
-        ))
+        Err(format!("Too big: expected string to have <={max} characters").into())
     } else {
         Ok(())
     }
 }
-fn a_len(n: usize, min: usize, max: usize) -> R {
+fn a_len(n: usize, min: usize, max: usize) -> Check {
     if n < min {
-        Err(format!("Too small: expected array to have >={min} items"))
+        Err(format!("Too small: expected array to have >={min} items").into())
     } else if n > max {
-        Err(format!("Too big: expected array to have <={max} items"))
+        Err(format!("Too big: expected array to have <={max} items").into())
     } else {
         Ok(())
     }
 }
-fn i_rng(n: i64, min: i64, max: i64) -> R {
+fn i_rng(n: i64, min: i64, max: i64) -> Check {
     if n < min {
-        Err(format!("Too small: expected number to be >={min}"))
+        Err(format!("Too small: expected number to be >={min}").into())
     } else if n > max {
-        Err(format!("Too big: expected number to be <={max}"))
+        Err(format!("Too big: expected number to be <={max}").into())
     } else {
         Ok(())
     }
@@ -101,13 +97,13 @@ fn chars(s: &str) -> usize {
 fn trimmed(s: &str) -> usize {
     s.trim().chars().count()
 }
-fn opt_s(s: &Option<String>, min: usize, max: usize) -> R {
+fn opt_s(s: &Option<String>, min: usize, max: usize) -> Check {
     s.as_deref().map_or(Ok(()), |s| s_len(chars(s), min, max))
 }
-fn opt_a<T>(a: &Option<Vec<T>>, min: usize, max: usize) -> R {
+fn opt_a<T>(a: &Option<Vec<T>>, min: usize, max: usize) -> Check {
     a.as_ref().map_or(Ok(()), |a| a_len(a.len(), min, max))
 }
-fn dopt_s(s: &Option<Option<String>>, max: usize) -> R {
+fn dopt_s(s: &Option<Option<String>>, max: usize) -> Check {
     match s {
         Some(Some(s)) => s_len(chars(s), 0, max),
         _ => Ok(()),
@@ -182,7 +178,7 @@ pub type TaskPage = TaskPageOf<TaskWithCounts>;
 pub type TaskCardPage = TaskPageOf<TaskCard>;
 pub type TaskGraphPage = TaskPageOf<TaskGraphNode>;
 
-pub fn validate_task_page_query(v: &TaskPageQuery) -> R {
+pub fn validate_task_page_query(v: &TaskPageQuery) -> Check {
     i_rng(v.limit, 1, TASK_PAGE_MAX_LIMIT)?;
     opt_s(&v.cursor, 0, 1000)
 }
@@ -445,7 +441,7 @@ fn d_10() -> i64 {
     10
 }
 
-pub fn validate_register_worker_input(v: &RegisterWorkerInput) -> R {
+pub fn validate_register_worker_input(v: &RegisterWorkerInput) -> Check {
     s_len(chars(&v.project), 1, 200)?;
     s_len(trimmed(&v.host), 1, 100)?;
     i_rng(v.slot, 1, WORKER_MAX_CONCURRENCY)?;
@@ -461,11 +457,11 @@ pub fn validate_register_worker_input(v: &RegisterWorkerInput) -> R {
         .as_deref()
         .map_or(Ok(()), |s| s_len(trimmed(s), 0, 500))
 }
-pub fn validate_start_worker_run_input(v: &StartWorkerRunInput) -> R {
+pub fn validate_start_worker_run_input(v: &StartWorkerRunInput) -> Check {
     opt_s(&v.branch, 1, 500)?;
     opt_s(&v.worktree, 1, 1000)
 }
-pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> R {
+pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> Check {
     opt_s(&v.session_id, 1, 200)?;
     opt_s(&v.branch, 1, 500)?;
     opt_s(&v.worktree, 1, 1000)?;
@@ -487,16 +483,16 @@ pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> R {
         Err("At least one field is required".into())
     }
 }
-pub fn validate_worker_stopped_input(v: &WorkerStoppedInput) -> R {
+pub fn validate_worker_stopped_input(v: &WorkerStoppedInput) -> Check {
     s_len(chars(&v.reason), 1, 500)
 }
-pub fn validate_project_activity_query(v: &ProjectActivityQuery) -> R {
+pub fn validate_project_activity_query(v: &ProjectActivityQuery) -> Check {
     i_rng(v.limit, 1, 500)
 }
-pub fn validate_task_activity_query(v: &TaskActivityQuery) -> R {
+pub fn validate_task_activity_query(v: &TaskActivityQuery) -> Check {
     i_rng(v.limit, 1, 200)
 }
-pub fn validate_milestones_page_query(v: &MilestonesPageQuery) -> R {
+pub fn validate_milestones_page_query(v: &MilestonesPageQuery) -> Check {
     i_rng(v.limit, 1, 100)?;
     i_rng(v.offset, 0, 9_007_199_254_740_991)
 }
@@ -1023,24 +1019,24 @@ pub enum AddLinksSource {
     Plugin,
 }
 
-fn subtask_title(s: &str) -> R {
+fn subtask_title(s: &str) -> Check {
     s_len(chars(s), 1, 300)
 }
-fn spec_ok(s: &SubtaskSpec) -> R {
+fn spec_ok(s: &SubtaskSpec) -> Check {
     match s {
         SubtaskSpec::Title(t) => subtask_title(t),
         SubtaskSpec::Full(f) => subtask_title(&f.title),
     }
 }
-fn specs_ok(a: &[SubtaskSpec], min: usize, max: usize) -> R {
+fn specs_ok(a: &[SubtaskSpec], min: usize, max: usize) -> Check {
     a_len(a.len(), min, max)?;
     a.iter().try_for_each(spec_ok)
 }
-fn deps_ok(a: &Option<Vec<Id>>) -> R {
+fn deps_ok(a: &Option<Vec<Id>>) -> Check {
     opt_a(a, 0, MAX_DEPENDENCIES)
 }
 
-pub fn validate_create_task_fields(v: &CreateTaskFields) -> R {
+pub fn validate_create_task_fields(v: &CreateTaskFields) -> Check {
     s_len(chars(&v.title), 1, 300)?;
     opt_s(&v.description, 0, 10000)?;
     if let Some(s) = &v.subtasks {
@@ -1052,16 +1048,16 @@ pub fn validate_create_task_fields(v: &CreateTaskFields) -> R {
     }
     Ok(())
 }
-pub fn validate_create_task_input(v: &CreateTaskInput) -> R {
+pub fn validate_create_task_input(v: &CreateTaskInput) -> Check {
     validate_create_task_fields(&v.task)
 }
-pub fn validate_create_tasks_input(v: &CreateTasksInput) -> R {
+pub fn validate_create_tasks_input(v: &CreateTasksInput) -> Check {
     validate_create_tasks_items(&v.tasks)
 }
-pub fn validate_create_tasks_body(v: &CreateTasksBody) -> R {
+pub fn validate_create_tasks_body(v: &CreateTasksBody) -> Check {
     validate_create_tasks_items(&v.tasks)
 }
-fn validate_create_tasks_items(items: &[CreateTasksItem]) -> R {
+fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
     a_len(items.len(), 1, MAX_BULK_TASKS)?;
     for i in items {
         opt_s(
@@ -1081,24 +1077,31 @@ fn validate_create_tasks_items(items: &[CreateTasksItem]) -> R {
         Err("task keys must be unique within the batch".into())
     }
 }
-fn validate_create_tasks_item_task(t: &CreateTaskFields) -> R {
+fn validate_create_tasks_item_task(t: &CreateTaskFields) -> Check {
     validate_create_task_fields(t)
 }
-pub fn validate_update_task_input(v: &UpdateTaskInput) -> R {
-    opt_s(&v.title, 1, 300)?;
-    dopt_s(&v.description, 10000)?;
-    dopt_s(&v.notes, 20000)?;
-    deps_ok(&v.blocked_by)?;
-    opt_a(&v.files, 0, LINK_FILES_PER_ENTITY)?;
-    opt_a(&v.commits, 0, LINK_COMMITS_PER_ENTITY)?;
-    opt_a(&v.prs, 0, LINK_PRS_PER_ENTITY)?;
-    opt_a(&v.dod_confirmed, 0, MAX_DOD_ITEMS)?;
-    if matches!(v.budget_usd, Some(Some(b)) if !(b > 0.0 && b.is_finite())) {
-        return Err("Too small: expected number to be >0".into());
+pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("title", opt_s(&v.title, 1, 300));
+    acc.add("description", dopt_s(&v.description, 10000));
+    acc.add("notes", dopt_s(&v.notes, 20000));
+    acc.add("blockedBy", deps_ok(&v.blocked_by));
+    acc.add("files", opt_a(&v.files, 0, LINK_FILES_PER_ENTITY));
+    acc.add("commits", opt_a(&v.commits, 0, LINK_COMMITS_PER_ENTITY));
+    acc.add("prs", opt_a(&v.prs, 0, LINK_PRS_PER_ENTITY));
+    acc.add("dodConfirmed", opt_a(&v.dod_confirmed, 0, MAX_DOD_ITEMS));
+    if let Some(Some(d)) = &v.due_date {
+        acc.add("dueDate", crate::model_a::validate_due_date(d));
     }
-    Ok(())
+    if matches!(v.budget_usd, Some(Some(b)) if !(b > 0.0 && b.is_finite())) {
+        acc.add(
+            "budgetUsd",
+            Err("Too small: expected number to be >0".into()),
+        );
+    }
+    acc.finish()
 }
-pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> R {
+pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> Check {
     let any = p.status.is_some()
         || p.priority.is_some()
         || p.assigned_agent_id.is_some()
@@ -1124,29 +1127,29 @@ pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> R {
     }
     Ok(())
 }
-pub fn validate_bulk_update_tasks_input(v: &BulkUpdateTasksInput) -> R {
+pub fn validate_bulk_update_tasks_input(v: &BulkUpdateTasksInput) -> Check {
     a_len(v.ids.len(), 1, MAX_BULK_TASKS)?;
     validate_bulk_task_patch(&v.patch)
 }
-pub fn validate_bulk_delete_tasks_input(v: &BulkDeleteTasksInput) -> R {
+pub fn validate_bulk_delete_tasks_input(v: &BulkDeleteTasksInput) -> Check {
     a_len(v.ids.len(), 1, MAX_BULK_TASKS)
 }
-pub fn validate_clone_task_input(v: &CloneTaskInput) -> R {
+pub fn validate_clone_task_input(v: &CloneTaskInput) -> Check {
     opt_s(&v.title, 1, 300)
 }
-pub fn validate_add_subtasks_input(v: &AddSubtasksInput) -> R {
+pub fn validate_add_subtasks_input(v: &AddSubtasksInput) -> Check {
     specs_ok(&v.titles, 1, 100)
 }
-pub fn validate_update_subtask_input(v: &UpdateSubtaskInput) -> R {
+pub fn validate_update_subtask_input(v: &UpdateSubtaskInput) -> Check {
     opt_s(&v.title, 1, 300)?;
     dopt_s(&v.notes, 20000)?;
     opt_a(&v.files, 0, LINK_FILES_PER_ENTITY)?;
     opt_a(&v.commits, 0, LINK_COMMITS_PER_ENTITY)
 }
-pub fn validate_return_task_input(v: &ReturnTaskInput) -> R {
+pub fn validate_return_task_input(v: &ReturnTaskInput) -> Check {
     s_len(trimmed(&v.comment), 1, RETURN_COMMENT_MAX)
 }
-pub fn validate_add_links_input(v: &AddLinksInput) -> R {
+pub fn validate_add_links_input(v: &AddLinksInput) -> Check {
     opt_a(&v.files, 0, LINK_FILES_PER_CALL)?;
     opt_a(&v.commits, 0, LINK_COMMITS_PER_CALL)?;
     opt_a(&v.prs, 0, LINK_PRS_PER_CALL)?;
@@ -1177,20 +1180,20 @@ pub fn validate_add_links_input(v: &AddLinksInput) -> R {
     }
     Ok(())
 }
-pub fn validate_sync_subtasks_input(v: &SyncSubtasksInput) -> R {
+pub fn validate_sync_subtasks_input(v: &SyncSubtasksInput) -> Check {
     a_len(v.items.len(), 0, 100)?;
     v.items.iter().try_for_each(|i| subtask_title(&i.title))
 }
-pub fn validate_add_note_input(v: &AddNoteInput) -> R {
+pub fn validate_add_note_input(v: &AddNoteInput) -> Check {
     s_len(chars(&v.text), 1, 20000)
 }
-pub fn validate_list_note_entries_query(v: &ListNoteEntriesQuery) -> R {
+pub fn validate_list_note_entries_query(v: &ListNoteEntriesQuery) -> Check {
     i_rng(v.limit, 1, NOTE_ENTRIES_PAGE_MAX)
 }
-pub fn validate_get_document_query(v: &GetDocumentQuery) -> R {
+pub fn validate_get_document_query(v: &GetDocumentQuery) -> Check {
     v.version.map_or(Ok(()), |n| i_rng(n, 1, i64::MAX))
 }
-pub fn validate_ask_human_input(v: &AskHumanInput) -> R {
+pub fn validate_ask_human_input(v: &AskHumanInput) -> Check {
     s_len(chars(&v.question), 1, 2000)?;
     if let Some(o) = &v.options {
         a_len(o.len(), 1, MAX_QUESTION_OPTIONS)?;
@@ -1201,29 +1204,29 @@ pub fn validate_ask_human_input(v: &AskHumanInput) -> R {
         .as_deref()
         .map_or(Ok(()), |s| s_len(trimmed(s), 1, USER_NAME_MAX))
 }
-pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> R {
+pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> Check {
     s_len(chars(&v.answer), 1, 10000)
 }
-pub fn validate_cancel_question_input(v: &CancelQuestionInput) -> R {
+pub fn validate_cancel_question_input(v: &CancelQuestionInput) -> Check {
     v.reason
         .as_deref()
         .map_or(Ok(()), |s| s_len(trimmed(s), 1, 500))
 }
-pub fn validate_wait_for_answer_input(v: &WaitForAnswerInput) -> R {
+pub fn validate_wait_for_answer_input(v: &WaitForAnswerInput) -> Check {
     v.timeout_sec.map_or(Ok(()), |n| i_rng(n, 0, i64::MAX))
 }
-pub fn validate_all_questions_query(v: &AllQuestionsQuery) -> R {
+pub fn validate_all_questions_query(v: &AllQuestionsQuery) -> Check {
     i_rng(v.limit, 1, ALL_QUESTIONS_LIMIT_MAX)
 }
-pub fn validate_post_message_input(v: &PostMessageInput) -> R {
+pub fn validate_post_message_input(v: &PostMessageInput) -> Check {
     s_len(trimmed(&v.text), 1, MESSAGE_TEXT_MAX)
 }
-pub fn validate_read_messages_input(v: &ReadMessagesInput) -> R {
+pub fn validate_read_messages_input(v: &ReadMessagesInput) -> Check {
     v.limit
         .map_or(Ok(()), |n| i_rng(n, 1, READ_MESSAGES_MAX_LIMIT))?;
     opt_s(&v.cursor, 1, READ_MESSAGES_CURSOR_MAX)
 }
-pub fn validate_list_messages_query(v: &ListMessagesQuery) -> R {
+pub fn validate_list_messages_query(v: &ListMessagesQuery) -> Check {
     i_rng(v.limit, 1, 200)
 }
 
@@ -1542,7 +1545,7 @@ pub enum CostSource {
     Env,
 }
 
-pub fn validate_metrics_query(v: &MetricsQuery) -> R {
+pub fn validate_metrics_query(v: &MetricsQuery) -> Check {
     v.weeks
         .map_or(Ok(()), |n| i_rng(n, 1, METRICS_THROUGHPUT_WEEKS_MAX))
 }
@@ -1643,7 +1646,7 @@ structs! {
     }
 }
 
-pub fn validate_timeline_query(v: &TimelineQuery) -> R {
+pub fn validate_timeline_query(v: &TimelineQuery) -> Check {
     v.gap_min
         .map_or(Ok(()), |n| i_rng(n, 1, TIMELINE_GAP_MIN_MAX))
 }
@@ -1777,7 +1780,7 @@ structs! {
     }
 }
 
-pub fn validate_restore_board_input(v: &RestoreBoardInput) -> R {
+pub fn validate_restore_board_input(v: &RestoreBoardInput) -> Check {
     s_len(chars(&v.token), 1, 200)
 }
 
@@ -1865,7 +1868,7 @@ structs! {
     }
 }
 
-pub fn validate_export_query(v: &ExportQuery) -> R {
+pub fn validate_export_query(v: &ExportQuery) -> Check {
     for d in [&v.since, &v.until].into_iter().flatten() {
         // `YYYY-MM-DD` or an offset datetime; full datetime parsing is the HTTP layer's (chrono-free here).
         if !is_date(d) && !(d.len() >= 20 && d.contains('T')) {
@@ -1915,7 +1918,7 @@ mod tests {
         let bad = TaskPageQuery { limit: 201, ..q };
         assert_eq!(
             validate_task_page_query(&bad).unwrap_err(),
-            "Too big: expected number to be <=200"
+            "Too big: expected number to be <=200".into()
         );
         rt::<TaskPage>(json!({"items": [], "nextCursor": null, "total": 0}));
     }
@@ -1931,14 +1934,14 @@ mod tests {
                 .unwrap();
         assert_eq!(
             validate_register_worker_input(&r).unwrap_err(),
-            "Too big: expected number to be <=8"
+            "Too big: expected number to be <=8".into()
         );
         r.slot = 1;
         assert!(validate_register_worker_input(&r).is_ok());
         let u: UpdateWorkerRunInput = serde_json::from_value(json!({})).unwrap();
         assert_eq!(
             validate_update_worker_run_input(&u).unwrap_err(),
-            "At least one field is required"
+            "At least one field is required".into()
         );
         let u: UpdateWorkerRunInput = serde_json::from_value(json!({"exitCode": null})).unwrap();
         assert_eq!(u.exit_code, Some(None));
@@ -1958,24 +1961,24 @@ mod tests {
             {"title":"a","key":"k","subtasks":["s",{"title":"t","estimate":"M"}]},{"title":"b","key":"k"}]})).unwrap();
         assert_eq!(
             validate_create_tasks_input(&c).unwrap_err(),
-            "task keys must be unique within the batch"
+            "task keys must be unique within the batch".into()
         );
         let c = CreateTasksInput { tasks: vec![], ..c };
         assert_eq!(
             validate_create_tasks_input(&c).unwrap_err(),
-            "Too small: expected array to have >=1 items"
+            "Too small: expected array to have >=1 items".into()
         );
         let p: BulkTaskPatch =
             serde_json::from_value(json!({"addLabelIds":["l"],"removeLabelIds":["l"]})).unwrap();
         assert_eq!(
             validate_bulk_task_patch(&p).unwrap_err(),
-            "a label cannot be added and removed at once"
+            "a label cannot be added and removed at once".into()
         );
         let l: AddLinksInput =
             serde_json::from_value(json!({"subtaskId":"s","prs":["u"]})).unwrap();
         assert_eq!(
             validate_add_links_input(&l).unwrap_err(),
-            "prs are task-level: omit subtaskId"
+            "prs are task-level: omit subtaskId".into()
         );
         let l: AddLinksInput =
             serde_json::from_value(json!({"commits":["abc1234"],"commitMeta":[{"sha":"zzzzzzz"}]}))
@@ -1993,7 +1996,7 @@ mod tests {
             serde_json::from_value(json!({"question":"q","options":[]})).unwrap();
         assert_eq!(
             validate_ask_human_input(&a).unwrap_err(),
-            "Too small: expected array to have >=1 items"
+            "Too small: expected array to have >=1 items".into()
         );
         let m: PostMessageInput =
             serde_json::from_value(json!({"projectId":"p","text":"  "})).unwrap();
@@ -2014,7 +2017,7 @@ mod tests {
         let m: MetricsQuery = serde_json::from_value(json!({"weeks": 27})).unwrap();
         assert_eq!(
             validate_metrics_query(&m).unwrap_err(),
-            "Too big: expected number to be <=26"
+            "Too big: expected number to be <=26".into()
         );
         rt::<TimelineMarker>(json!({"at":"t","kind":"in_review","taskId":null,"subtaskId":null}));
         let t: TimelineQuery = serde_json::from_value(json!({"gapMin": 0})).unwrap();
@@ -2045,7 +2048,7 @@ mod tests {
         };
         assert_eq!(
             validate_export_query(&bad).unwrap_err(),
-            "since must not be after until"
+            "since must not be after until".into()
         );
         rt::<ChangelogEntry>(
             json!({"taskId":"t","title":"x","completedAt":"c","completedBy":null,"summary":null,"summarySource":null,
