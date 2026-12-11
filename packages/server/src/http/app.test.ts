@@ -764,6 +764,34 @@ describe('CSRF guard', () => {
     expect(get.status).toBe(200);
   });
 
+  it('sends security headers (CSP, frame-ancestors none, nosniff)', async () => {
+    for (const url of ['/api/projects', '/']) {
+      const res = await app.request(url);
+      const csp = res.headers.get('content-security-policy') ?? '';
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+  });
+
+  it('trusts the Vite dev origin only outside production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { createOriginGuards } = await import('./csrf.js');
+    vi.unstubAllEnvs();
+    const { originGuard } = createOriginGuards({ port: 4000 });
+    const req = (origin: string) =>
+      originGuard(
+        {
+          req: { method: 'POST', header: (n: string) => (n === 'origin' ? origin : undefined) },
+          json: () => 'blocked',
+        } as never,
+        async () => {},
+      );
+    expect(await req('http://localhost:5173')).toBe('blocked');
+    expect(await req('http://localhost:4000')).toBeUndefined();
+  });
+
   it('requires application/json bodies (415)', async () => {
     const res = await app.request('/api/projects', {
       method: 'POST',

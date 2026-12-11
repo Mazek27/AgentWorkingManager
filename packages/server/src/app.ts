@@ -9,6 +9,7 @@ import { createNodeWebSocket } from '@hono/node-ws';
 import type BetterSqlite3 from 'better-sqlite3';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
 import { AUTH_OFF, type AuthConfig } from './auth/config.js';
 import { DEFAULT_DEVICE_CONFIG, type DeviceConfig } from './auth/devices-config.js';
 import { unknownMigrations } from './db/migrate.js';
@@ -23,7 +24,7 @@ import {
   type LoopbackPeerCheck,
 } from './http/auth.js';
 import { createClientResolver, type PeerAddress, type ProxyConfig } from './http/client-ip.js';
-import { createOriginGuards } from './http/csrf.js';
+import { createOriginGuards, DEV_ORIGINS } from './http/csrf.js';
 import {
   DEVICE_CALLBACK_PREFIX,
   DEVICE_REQUEST_PATH,
@@ -233,11 +234,30 @@ export function createApp(opts: CreateAppOptions): AwmApp {
   });
   if (opts.proxy && opts.proxy.trusted.length > 0) app.use('*', client.protoMiddleware);
   app.use('*', hostGuard);
+  // HSTS stays off: the board is often served over plain http on a LAN. style-src needs 'unsafe-inline' for style attributes.
+  app.use(
+    '*',
+    secureHeaders({
+      strictTransportSecurity: false,
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    }),
+  );
 
   app.use(
     '/api/*',
     cors({
-      origin: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+      origin: DEV_ORIGINS,
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       exposeHeaders: ['x-request-id'],
     }),

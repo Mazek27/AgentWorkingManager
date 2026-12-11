@@ -1,7 +1,9 @@
 import type { MiddlewareHandler } from 'hono';
 
 const UNSAFE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
-const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+/** The Vite dev server; only trusted outside production (the Docker image sets NODE_ENV=production). */
+export const DEV_ORIGINS: string[] =
+  process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
 /** True for the `Upgrade` header of a WebSocket handshake. */
 export const isWebSocketUpgrade = (upgrade: string | undefined): boolean => upgrade?.toLowerCase() === 'websocket';
