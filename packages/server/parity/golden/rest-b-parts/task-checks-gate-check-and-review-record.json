@@ -1,0 +1,1620 @@
+[
+  {
+    "body": {
+      "name": "rb-checks"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RC3",
+      "name": "rb-checks",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-check-agent",
+      "project": "rb-checks",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-checks",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "subtasks": [
+        "st"
+      ],
+      "title": "Checked"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "status": "todo",
+            "title": "st"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "subtask.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "key": "RC3-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Checked"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RC3-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): st. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:7>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:8>",
+          "title": "st",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Checked",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/tasks/<id:8>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "status": "todo",
+            "title": "st"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "subtask.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "key": "RC3-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Checked"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RC3-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:7>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:8>",
+          "title": "st",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Checked",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "command": "pnpm test",
+      "kind": "test",
+      "status": "passed",
+      "total": 3
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "check": {
+        "agentId": "<id:5>",
+        "command": "pnpm test",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [],
+        "id": "<id:11>",
+        "kind": "test",
+        "retriedPass": [],
+        "status": "passed",
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "total": 3
+      },
+      "flaky": []
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "command": "pnpm test",
+      "failures": [
+        {
+          "message": "boom",
+          "name": "a > b"
+        }
+      ],
+      "kind": "test",
+      "status": "failed",
+      "subtaskId": "<id:7>",
+      "total": 3
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "check": {
+        "agentId": null,
+        "command": "pnpm test",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [
+          {
+            "message": "boom",
+            "name": "a > b"
+          }
+        ],
+        "id": "<id:12>",
+        "kind": "test",
+        "retriedPass": [],
+        "status": "failed",
+        "subtaskId": "<id:7>",
+        "taskId": "<id:8>",
+        "total": 3
+      },
+      "flaky": []
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "command": "pnpm lint",
+      "kind": "lint",
+      "status": "passed"
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "check": {
+        "agentId": null,
+        "command": "pnpm lint",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [],
+        "id": "<id:13>",
+        "kind": "lint",
+        "retriedPass": [],
+        "status": "passed",
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "total": null
+      },
+      "flaky": []
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "command": "x",
+      "kind": "nope",
+      "status": "passed"
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"test\"|\"lint\"|\"typecheck\"|\"check\"",
+          "path": [
+            "kind"
+          ],
+          "values": [
+            "test",
+            "lint",
+            "typecheck",
+            "check"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "command": "",
+      "kind": "test",
+      "status": "passed"
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "command"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "command": "x",
+      "kind": "test",
+      "status": "passed",
+      "subtaskId": "unknownsub1"
+    },
+    "req": "POST /api/tasks/<id:8>/checks",
+    "res": {
+      "error": "Subtask not found: unknownsub1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "command": "x",
+      "kind": "test",
+      "status": "passed"
+    },
+    "req": "POST /api/tasks/doesnotexist1/checks",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:8>/checks",
+    "res": [
+      {
+        "agentId": null,
+        "command": "pnpm lint",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [],
+        "id": "<id:13>",
+        "kind": "lint",
+        "retriedPass": [],
+        "status": "passed",
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "total": null
+      },
+      {
+        "agentId": null,
+        "command": "pnpm test",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [
+          {
+            "message": "boom",
+            "name": "a > b"
+          }
+        ],
+        "id": "<id:12>",
+        "kind": "test",
+        "retriedPass": [],
+        "status": "failed",
+        "subtaskId": "<id:7>",
+        "taskId": "<id:8>",
+        "total": 3
+      },
+      {
+        "agentId": "<id:5>",
+        "command": "pnpm test",
+        "createdAt": "<ts>",
+        "durationMs": null,
+        "failures": [],
+        "id": "<id:11>",
+        "kind": "test",
+        "retriedPass": [],
+        "status": "passed",
+        "subtaskId": null,
+        "taskId": "<id:8>",
+        "total": 3
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/doesnotexist1/checks",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/flaky-tests",
+    "res": [],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/unknownproject/flaky-tests",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "step": "manual"
+    },
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": "<id:14>",
+      "unchanged": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "step": "manual"
+    },
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": null,
+      "unchanged": true
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "step": "manual",
+      "subtaskId": "<id:7>"
+    },
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": null,
+      "unchanged": true
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "step": "manual",
+      "subtaskId": "unknownsub1"
+    },
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": null,
+      "unchanged": true
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "short",
+      "step": "manual"
+    },
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_format",
+          "format": "regex",
+          "message": "sha must be a full 40- or 64-char lowercase hex SHA",
+          "origin": "string",
+          "path": [
+            "sha"
+          ],
+          "pattern": "/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/tasks/<id:8>/gate-check",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"push\"|\"pr-create\"|\"pr-merge\"|\"manual\"",
+          "path": [
+            "step"
+          ],
+          "values": [
+            "push",
+            "pr-create",
+            "pr-merge",
+            "manual"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "sha"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "base"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "dirty"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"warn\"|\"block\"",
+          "path": [
+            "mode"
+          ],
+          "values": [
+            "warn",
+            "block"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "array",
+          "message": "Invalid input: expected array, received undefined",
+          "path": [
+            "results"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "base": "origin/main",
+      "dirty": false,
+      "mode": "warn",
+      "results": [
+        {
+          "detail": "ok",
+          "gate": "size",
+          "status": "pass"
+        }
+      ],
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "step": "manual"
+    },
+    "req": "POST /api/tasks/doesnotexist1/gate-check",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "counts": {
+        "confirmed": 0,
+        "filed": 0,
+        "rejected": 0,
+        "uncertain": 0
+      },
+      "dirty": false,
+      "focus": "any",
+      "level": "low",
+      "maxSeverity": "none",
+      "model": "opus",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verdict": "pass"
+    },
+    "req": "POST /api/tasks/<id:8>/review-record",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "review": {
+          "agentId": null,
+          "counts": {
+            "confirmed": 0,
+            "filed": 0,
+            "rejected": 0,
+            "uncertain": 0
+          },
+          "dirty": false,
+          "focus": "any",
+          "level": "low",
+          "maxSeverity": "none",
+          "model": "opus",
+          "reviewedAt": "<ts>",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "verdict": "pass"
+        },
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": "<id:15>",
+      "unchanged": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "counts": {
+        "confirmed": 1,
+        "filed": 0,
+        "rejected": 0,
+        "uncertain": 0
+      },
+      "dirty": false,
+      "focus": "any",
+      "level": "low",
+      "maxSeverity": "none",
+      "model": "opus",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verdict": "pass"
+    },
+    "req": "POST /api/tasks/<id:8>/review-record",
+    "res": {
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "review": {
+          "agentId": null,
+          "counts": {
+            "confirmed": 1,
+            "filed": 0,
+            "rejected": 0,
+            "uncertain": 0
+          },
+          "dirty": false,
+          "focus": "any",
+          "level": "low",
+          "maxSeverity": "none",
+          "model": "opus",
+          "reviewedAt": "<ts>",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "verdict": "pass"
+        },
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "noteEntryId": "<id:16>",
+      "unchanged": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "counts": {
+        "confirmed": 0,
+        "filed": 0,
+        "rejected": 0,
+        "uncertain": 0
+      },
+      "dirty": false,
+      "focus": "any",
+      "level": "low",
+      "maxSeverity": "none",
+      "model": "gpt",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verdict": "pass"
+    },
+    "req": "POST /api/tasks/<id:8>/review-record",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"",
+          "path": [
+            "model"
+          ],
+          "values": [
+            "haiku",
+            "sonnet",
+            "opus"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/tasks/<id:8>/review-record",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "sha"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "dirty"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"pass\"|\"fail\"",
+          "path": [
+            "verdict"
+          ],
+          "values": [
+            "pass",
+            "fail"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"security\"|\"correctness\"|\"any\"",
+          "path": [
+            "focus"
+          ],
+          "values": [
+            "security",
+            "correctness",
+            "any"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"",
+          "path": [
+            "model"
+          ],
+          "values": [
+            "haiku",
+            "sonnet",
+            "opus"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"low\"|\"medium\"|\"high\"",
+          "path": [
+            "level"
+          ],
+          "values": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "object",
+          "message": "Invalid input: expected object, received undefined",
+          "path": [
+            "counts"
+          ]
+        },
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"none\"|\"low\"|\"medium\"|\"high\"",
+          "path": [
+            "maxSeverity"
+          ],
+          "values": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "counts": {
+        "confirmed": 0,
+        "filed": 0,
+        "rejected": 0,
+        "uncertain": 0
+      },
+      "dirty": false,
+      "focus": "any",
+      "level": "low",
+      "maxSeverity": "none",
+      "model": "opus",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "verdict": "pass"
+    },
+    "req": "POST /api/tasks/doesnotexist1/review-record",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:8>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:17>",
+          "payload": {
+            "confirmed": 1,
+            "filed": 0,
+            "focus": "any",
+            "model": "opus",
+            "sha": "aaaaaaa",
+            "verdict": "pass"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.review_recorded",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "confirmed": 0,
+            "filed": 0,
+            "focus": "any",
+            "model": "opus",
+            "sha": "aaaaaaa",
+            "verdict": "pass"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.review_recorded",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:19>",
+          "payload": {
+            "base": "origin/main",
+            "failed": [],
+            "ok": true,
+            "sha": "aaaaaaa",
+            "step": "manual"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.gate_checked",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:20>",
+          "payload": {
+            "checkId": "<id:13>",
+            "failures": 0,
+            "kind": "lint",
+            "retriedPass": 0,
+            "status": "passed"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.check_reported",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:21>",
+          "payload": {
+            "checkId": "<id:12>",
+            "failures": 1,
+            "kind": "test",
+            "retriedPass": 0,
+            "status": "failed",
+            "subtaskId": "<id:7>"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "task.check_reported",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-check-agent",
+          "createdAt": "<ts>",
+          "id": "<id:22>",
+          "payload": {
+            "checkId": "<id:11>",
+            "failures": 0,
+            "kind": "test",
+            "retriedPass": 0,
+            "status": "passed"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.check_reported",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "status": "todo",
+            "title": "st"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "type": "subtask.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "key": "RC3-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Checked"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [
+        {
+          "agentId": null,
+          "command": "pnpm lint",
+          "createdAt": "<ts>",
+          "durationMs": null,
+          "failures": [],
+          "id": "<id:13>",
+          "kind": "lint",
+          "retriedPass": [],
+          "status": "passed",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "total": null
+        },
+        {
+          "agentId": null,
+          "command": "pnpm test",
+          "createdAt": "<ts>",
+          "durationMs": null,
+          "failures": [
+            {
+              "message": "boom",
+              "name": "a > b"
+            }
+          ],
+          "id": "<id:12>",
+          "kind": "test",
+          "retriedPass": [],
+          "status": "failed",
+          "subtaskId": "<id:7>",
+          "taskId": "<id:8>",
+          "total": 3
+        },
+        {
+          "agentId": "<id:5>",
+          "command": "pnpm test",
+          "createdAt": "<ts>",
+          "durationMs": null,
+          "failures": [],
+          "id": "<id:11>",
+          "kind": "test",
+          "retriedPass": [],
+          "status": "passed",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "total": 3
+        }
+      ],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": {
+        "base": "origin/main",
+        "checkedAt": "<ts>",
+        "dirty": false,
+        "mode": "warn",
+        "ok": true,
+        "results": [
+          {
+            "detail": "ok",
+            "gate": "size",
+            "status": "pass"
+          }
+        ],
+        "review": {
+          "agentId": null,
+          "counts": {
+            "confirmed": 1,
+            "filed": 0,
+            "rejected": 0,
+            "uncertain": 0
+          },
+          "dirty": false,
+          "focus": "any",
+          "level": "low",
+          "maxSeverity": "none",
+          "model": "opus",
+          "reviewedAt": "<ts>",
+          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "verdict": "pass"
+        },
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "step": "manual"
+      },
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RC3-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "gates: 1 passed, 0 failed — HEAD aaaaaaa vs origin/main (manual, mode warn)\n\n- ok size: ok",
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "review: pass — HEAD aaaaaaa (any focus, opus, level low)\n\n- 0 confirmed (0 filed as review: subtasks), 0 uncertain, 0 rejected\n- highest confirmed severity: none",
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "userId": "<id:9>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "review: pass — HEAD aaaaaaa (any focus, opus, level low)\n\n- 1 confirmed (0 filed as review: subtasks), 0 uncertain, 0 rejected\n- highest confirmed severity: none",
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "noteEntriesTotal": 3,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:7>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:8>",
+          "title": "st",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Checked",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  }
+]

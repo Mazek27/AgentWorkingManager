@@ -1,0 +1,750 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PMP",
+      "name": "Parity Messages Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PMP",
+      "name": "Parity Messages Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-c",
+    "value": {
+      "agentId": "<id:7>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PMP",
+      "name": "Parity Messages Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "text": "broadcast one"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"createdAt\":\"<ts>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "createdAt": "<ts>",
+        "id": "<id:8>"
+      }
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "text": "direct to b",
+      "toAgentId": "<id:6>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"createdAt\":\"<ts>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "createdAt": "<ts>",
+        "id": "<id:9>"
+      }
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "text": "broadcast two, project defaulted"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"createdAt\":\"<ts>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "createdAt": "<ts>",
+        "id": "<id:10>"
+      }
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: post_message: missing required argument \"text\". Example: {\"text\":\"Deploying AWM-12\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "text": ""
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool post_message: Too small: expected string to have >=1 characters at text",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "text": "x",
+      "toAgentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Agent not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "doesnotexist1",
+      "text": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "text": "no sender, no project"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: post_message: missing required argument \"agentId\". Example: {\"text\":\"Deploying AWM-12\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "kind": "direct",
+      "markRead": "page"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[{\"id\":\"<id:9>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":\"<id:6>\",\"toName\":\"agent-b\",\"text\":\"direct to b\",\"createdAt\":\"<ts>\"}],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:9>",
+            "text": "direct to b",
+            "toAgentId": "<id:6>",
+            "toName": "agent-b"
+          }
+        ],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "limit": 1
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[{\"id\":\"<id:10>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":null,\"toName\":null,\"text\":\"broadcast two, project defaulted\",\"createdAt\":\"<ts>\"}],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:10>",
+            "text": "broadcast two, project defaulted",
+            "toAgentId": null,
+            "toName": null
+          }
+        ],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "kind": "all",
+      "limit": 100,
+      "since": "<ts>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[{\"id\":\"<id:8>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":null,\"toName\":null,\"text\":\"broadcast one\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":\"<id:6>\",\"toName\":\"agent-b\",\"text\":\"direct to b\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:10>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":null,\"toName\":null,\"text\":\"broadcast two, project defaulted\",\"createdAt\":\"<ts>\"}],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:8>",
+            "text": "broadcast one",
+            "toAgentId": null,
+            "toName": null
+          },
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:9>",
+            "text": "direct to b",
+            "toAgentId": "<id:6>",
+            "toName": "agent-b"
+          },
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:10>",
+            "text": "broadcast two, project defaulted",
+            "toAgentId": null,
+            "toName": null
+          }
+        ],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:7>",
+      "kind": "broadcast",
+      "markRead": "all"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[{\"id\":\"<id:8>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":null,\"toName\":null,\"text\":\"broadcast one\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:10>\",\"fromAgentId\":\"<id:1>\",\"fromUserId\":null,\"fromName\":\"agent-a\",\"toAgentId\":null,\"toName\":null,\"text\":\"broadcast two, project defaulted\",\"createdAt\":\"<ts>\"}],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:8>",
+            "text": "broadcast one",
+            "toAgentId": null,
+            "toName": null
+          },
+          {
+            "createdAt": "<ts>",
+            "fromAgentId": "<id:1>",
+            "fromName": "agent-a",
+            "fromUserId": null,
+            "id": "<id:10>",
+            "text": "broadcast two, project defaulted",
+            "toAgentId": null,
+            "toName": null
+          }
+        ],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Agent not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "since": "yesterday"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_messages: Invalid ISO datetime at since",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "limit": 0
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_messages: Too small: expected number to be >=1 at limit",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "cursor": "garbage"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Invalid cursor: pass the nextCursor of the previous page",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {},
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: read_messages: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "read_messages"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"marked\":0,\"unread\":0}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "marked": 0,
+        "unread": 0
+      }
+    },
+    "tool": "mark_messages_read"
+  },
+  {
+    "args": {
+      "agentId": "<id:7>",
+      "upTo": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"marked\":0,\"unread\":0}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "marked": 0,
+        "unread": 0
+      }
+    },
+    "tool": "mark_messages_read"
+  },
+  {
+    "args": {
+      "agentId": "<id:7>",
+      "upTo": "<ts>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Message not found: <ts>",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "mark_messages_read"
+  },
+  {
+    "args": {
+      "agentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Agent not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "mark_messages_read"
+  },
+  {
+    "args": {},
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: mark_messages_read: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "mark_messages_read"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"messages\":[],\"skipped\":0,\"nextCursor\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "messages": [],
+        "nextCursor": null,
+        "skipped": 0
+      }
+    },
+    "tool": "read_messages"
+  }
+]

@@ -1,0 +1,2078 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PFP",
+      "name": "Parity Fields Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"fields\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "fields": []
+      }
+    },
+    "tool": "list_fields"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Severity",
+      "onCard": true,
+      "options": [
+        "low",
+        "high"
+      ],
+      "projectId": "<id:2>",
+      "type": "choice"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[\"low\",\"high\"],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Severity",
+        "options": [
+          "low",
+          "high"
+        ],
+        "type": "choice"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "filterable": true,
+      "name": "Effort",
+      "type": "number"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Effort\",\"type\":\"number\",\"options\":[],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Effort",
+        "options": [],
+        "type": "number"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "name": "Notes",
+      "projectId": "<id:2>",
+      "type": "text"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Notes\",\"type\":\"text\",\"options\":[],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Notes",
+        "options": [],
+        "type": "text"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "name": "Flag",
+      "projectId": "<id:2>",
+      "type": "boolean"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Flag\",\"type\":\"boolean\",\"options\":[],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Flag",
+        "options": [],
+        "type": "boolean"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "name": "Tags",
+      "options": [
+        "a",
+        "b"
+      ],
+      "projectId": "<id:2>",
+      "type": "multi_choice"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Tags\",\"type\":\"multi_choice\",\"options\":[\"a\",\"b\"],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Tags",
+        "options": [
+          "a",
+          "b"
+        ],
+        "type": "multi_choice"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "inList": true,
+      "name": "Due",
+      "projectId": "<id:2>",
+      "type": "date"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Due\",\"type\":\"date\",\"options\":[],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "name": "Due",
+        "options": [],
+        "type": "date"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Severity",
+      "onCard": false,
+      "options": [
+        "critical"
+      ],
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[\"low\",\"high\",\"critical\"],\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": false,
+        "name": "Severity",
+        "options": [
+          "low",
+          "high",
+          "critical"
+        ],
+        "type": "choice"
+      }
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Fresh",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "type is required to define the new field Fresh",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "FreshChoice",
+      "projectId": "<id:2>",
+      "type": "choice"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Field FreshChoice is choice; give at least one option",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Severity",
+      "projectId": "<id:2>",
+      "type": "number"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Field Severity is choice; the type cannot change",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "X",
+      "projectId": "<id:2>",
+      "type": "bogus"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool define_field: Invalid option: expected one of \"text\"|\"number\"|\"date\"|\"choice\"|\"multi_choice\"|\"boolean\" at type",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: define_field: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "name": "X",
+      "projectId": "doesnotexist1",
+      "type": "text"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "define_field"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"fields\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "fields": []
+      }
+    },
+    "tool": "list_fields"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"fields\":[{\"name\":\"Severity\",\"type\":\"choice\",\"required\":false,\"onCard\":false,\"inList\":false,\"filterable\":false,\"options\":[\"low\",\"high\",\"critical\"]},{\"name\":\"Effort\",\"type\":\"number\",\"required\":false,\"onCard\":false,\"inList\":false,\"filterable\":true},{\"name\":\"Notes\",\"type\":\"text\",\"required\":false,\"onCard\":false,\"inList\":false,\"filterable\":false},{\"name\":\"Flag\",\"type\":\"boolean\",\"required\":false,\"onCard\":false,\"inList\":false,\"filterable\":false},{\"name\":\"Tags\",\"type\":\"multi_choice\",\"required\":false,\"onCard\":false,\"inList\":false,\"filterable\":false,\"options\":[\"a\",\"b\"]},{\"name\":\"Due\",\"type\":\"date\",\"required\":false,\"onCard\":false,\"inList\":true,\"filterable\":false}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "fields": [
+          {
+            "filterable": false,
+            "inList": false,
+            "name": "Severity",
+            "onCard": false,
+            "options": [
+              "low",
+              "high",
+              "critical"
+            ],
+            "required": false,
+            "type": "choice"
+          },
+          {
+            "filterable": true,
+            "inList": false,
+            "name": "Effort",
+            "onCard": false,
+            "required": false,
+            "type": "number"
+          },
+          {
+            "filterable": false,
+            "inList": false,
+            "name": "Notes",
+            "onCard": false,
+            "required": false,
+            "type": "text"
+          },
+          {
+            "filterable": false,
+            "inList": false,
+            "name": "Flag",
+            "onCard": false,
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "filterable": false,
+            "inList": false,
+            "name": "Tags",
+            "onCard": false,
+            "options": [
+              "a",
+              "b"
+            ],
+            "required": false,
+            "type": "multi_choice"
+          },
+          {
+            "filterable": false,
+            "inList": true,
+            "name": "Due",
+            "onCard": false,
+            "required": false,
+            "type": "date"
+          }
+        ]
+      }
+    },
+    "tool": "list_fields"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "fields": {
+        "Severity": "high"
+      },
+      "title": "Field host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Severity": "high"
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Effort",
+      "taskId": "<id:7>",
+      "value": 5
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Effort": 5,
+          "Severity": "high"
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "name": "Notes",
+      "taskId": "<id:7>",
+      "value": "hello"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Notes": {
+                  "from": null,
+                  "to": "hello"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Effort": 5,
+          "Notes": "hello",
+          "Severity": "high"
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "name": "Flag",
+      "taskId": "<id:7>",
+      "value": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Flag": {
+                  "from": null,
+                  "to": true
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Notes": {
+                  "from": null,
+                  "to": "hello"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Effort": 5,
+          "Flag": true,
+          "Notes": "hello",
+          "Severity": "high"
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "name": "Tags",
+      "taskId": "<id:7>",
+      "value": [
+        "a",
+        "b"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:12>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Tags": {
+                  "from": null,
+                  "to": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Flag": {
+                  "from": null,
+                  "to": true
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Notes": {
+                  "from": null,
+                  "to": "hello"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Effort": 5,
+          "Flag": true,
+          "Notes": "hello",
+          "Severity": "high",
+          "Tags": [
+            "a",
+            "b"
+          ]
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "name": "Due",
+      "taskId": "<id:7>",
+      "value": "2030-05-06"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Due": {
+                  "from": null,
+                  "to": "2030-05-06"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:12>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Tags": {
+                  "from": null,
+                  "to": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Flag": {
+                  "from": null,
+                  "to": true
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Notes": {
+                  "from": null,
+                  "to": "hello"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Due": "2030-05-06",
+          "Effort": 5,
+          "Flag": true,
+          "Notes": "hello",
+          "Severity": "high",
+          "Tags": [
+            "a",
+            "b"
+          ]
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "name": "Effort",
+      "taskId": "<id:7>",
+      "value": null
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":5,\"to\":null}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": 5,
+                  "to": null
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Due": {
+                  "from": null,
+                  "to": "2030-05-06"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:12>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Tags": {
+                  "from": null,
+                  "to": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Flag": {
+                  "from": null,
+                  "to": true
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Notes": {
+                  "from": null,
+                  "to": "hello"
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": "<id:10>",
+            "userName": "admin"
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:8>",
+            "payload": {
+              "changed": [
+                "fields"
+              ],
+              "fields": {
+                "Effort": {
+                  "from": null,
+                  "to": 5
+                }
+              }
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "fields": {
+                "Severity": "high"
+              },
+              "key": "PFP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Field host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "fields": {
+          "Due": "2030-05-06",
+          "Flag": true,
+          "Notes": "hello",
+          "Severity": "high",
+          "Tags": [
+            "a",
+            "b"
+          ]
+        },
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Severity",
+      "taskId": "<id:7>",
+      "value": "nonsense"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Field Severity: unknown option \"nonsense\" (options: low, high, critical)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Effort",
+      "taskId": "<id:7>",
+      "value": "not a number"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Field Effort (number): expected a number",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "NoSuchField",
+      "taskId": "<id:7>",
+      "value": 1
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Field not found: NoSuchField (available: Severity, Effort, Notes, Flag, Tags, Due)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Effort",
+      "taskId": "doesnotexist1",
+      "value": 1
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Effort",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_field: value is required (null clears it) at value",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_field"
+  },
+  {
+    "args": {
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "fields": {
+          "Due": "2030-05-06",
+          "Flag": true,
+          "Notes": "hello",
+          "Severity": "high",
+          "Tags": [
+            "a",
+            "b"
+          ]
+        },
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PFP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Field host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "fields": {
+        "Severity": "high"
+      },
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"Field host\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PFP-1\",\"assignee\":\"agent-a\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PFP-1",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Field host"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "db": {
+      "field_definitions": [],
+      "field_values": []
+    }
+  }
+]

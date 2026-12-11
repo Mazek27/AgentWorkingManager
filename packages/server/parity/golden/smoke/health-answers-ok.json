@@ -1,0 +1,22 @@
+[
+  {
+    "req": "GET /api/health",
+    "res": {
+      "embeddings": {
+        "enabled": false,
+        "ready": false
+      },
+      "features": {
+        "agentAuth": "off",
+        "email": false,
+        "ws": true,
+        "wsReads": true
+      },
+      "name": "awm",
+      "protocolVersion": 52,
+      "serverVersion": "0.1.0",
+      "status": "ok"
+    },
+    "status": 200
+  }
+]

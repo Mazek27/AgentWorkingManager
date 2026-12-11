@@ -1,0 +1,2252 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PSP",
+      "name": "Parity Subtasks Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "Subtask host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Subtask host\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "key": "PSP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Subtask host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PSP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": "<volatile>",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Subtask host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>",
+      "titles": [
+        "Plan",
+        {
+          "estimate": "S",
+          "model": "haiku",
+          "title": "Build"
+        }
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:8>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:7>",
+            "title": "Plan",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "estimate": "S",
+            "files": [],
+            "id": "<id:9>",
+            "model": "haiku",
+            "notes": null,
+            "position": 2,
+            "status": "todo",
+            "taskId": "<id:7>",
+            "title": "Build",
+            "updatedAt": "<ts>"
+          }
+        ]
+      }
+    },
+    "tool": "add_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtasks": [
+        "Ship"
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:7>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:10>",
+            "notes": null,
+            "position": 3,
+            "status": "todo",
+            "taskId": "<id:7>",
+            "title": "Ship",
+            "updatedAt": "<ts>"
+          }
+        ]
+      }
+    },
+    "tool": "add_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "add_subtasks: missing required argument \"titles\". Example: {\"taskId\":\"AWM-12\",\"titles\":[\"Step one\",\"Step two\"],\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>",
+      "titles": []
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_subtasks: Too small: expected array to have >=1 items at titles",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1",
+      "titles": [
+        "x"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "in_progress",
+      "subtaskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"in_progress\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [],
+        "createdAt": "<ts>",
+        "files": [],
+        "id": "<id:8>",
+        "notes": null,
+        "position": 1,
+        "status": "in_progress",
+        "taskId": "<id:7>",
+        "title": "Plan",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "files": [
+        "plan.md"
+      ],
+      "notes": "planned",
+      "status": "done",
+      "subtaskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [],
+        "createdAt": "<ts>",
+        "files": [
+          "plan.md"
+        ],
+        "id": "<id:8>",
+        "notes": "planned",
+        "position": 1,
+        "status": "done",
+        "taskId": "<id:7>",
+        "title": "Plan",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "estimate": "L",
+      "model": "opus",
+      "position": 2,
+      "subtaskId": "<id:9>",
+      "title": "Build it"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [],
+        "createdAt": "<ts>",
+        "estimate": "L",
+        "files": [],
+        "id": "<id:9>",
+        "model": "opus",
+        "notes": null,
+        "position": 2,
+        "status": "todo",
+        "taskId": "<id:7>",
+        "title": "Build it",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commits": [
+        "abcdef12"
+      ],
+      "subtaskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [
+          "abcdef12"
+        ],
+        "createdAt": "<ts>",
+        "estimate": "L",
+        "files": [],
+        "id": "<id:9>",
+        "model": "opus",
+        "notes": null,
+        "position": 2,
+        "status": "todo",
+        "taskId": "<id:7>",
+        "title": "Build it",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "blocked",
+      "subtaskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [
+          "abcdef12"
+        ],
+        "createdAt": "<ts>",
+        "estimate": "L",
+        "files": [],
+        "id": "<id:9>",
+        "model": "opus",
+        "notes": null,
+        "position": 2,
+        "status": "blocked",
+        "taskId": "<id:7>",
+        "title": "Build it",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "done",
+      "subtaskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Subtask not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "finished",
+      "subtaskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_subtask: Invalid option: expected one of \"todo\"|\"in_progress\"|\"done\"|\"blocked\" at status",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commits": [
+        "not-a-sha"
+      ],
+      "subtaskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_subtask: commit must be a 7-40 char hex SHA at commits[0]",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "done"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: update_subtask: missing required argument \"subtaskId\". Example: {\"subtaskId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commits": [
+        "1234567"
+      ],
+      "files": [
+        "x.ts",
+        "y.ts"
+      ],
+      "prs": [
+        "https://github.com/o/r/pull/2"
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"added\":{\"files\":2,\"commits\":1,\"prs\":1},\"total\":{\"files\":2,\"commits\":1,\"prs\":1}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": {
+          "commits": 1,
+          "files": 2,
+          "prs": 1
+        },
+        "ok": true,
+        "taskId": "<id:7>",
+        "total": {
+          "commits": 1,
+          "files": 2,
+          "prs": 1
+        }
+      }
+    },
+    "tool": "add_links"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commitMeta": [
+        {
+          "author": "Parity",
+          "committedAt": "<ts>",
+          "sha": "abcdef0",
+          "subject": "Add x"
+        }
+      ],
+      "commits": [
+        "abcdef0"
+      ],
+      "files": [
+        "x.ts"
+      ],
+      "subtaskId": "<id:9>",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"added\":{\"files\":1,\"commits\":1},\"total\":{\"files\":1,\"commits\":2,\"prs\":1}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": {
+          "commits": 1,
+          "files": 1
+        },
+        "ok": true,
+        "subtaskId": "<id:9>",
+        "taskId": "<id:7>",
+        "total": {
+          "commits": 2,
+          "files": 1,
+          "prs": 1
+        }
+      }
+    },
+    "tool": "add_links"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "files": [
+        "x"
+      ],
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_links"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commits": [
+        "zzz"
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_links: commit must be a 7-40 char hex SHA at commits[0]",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_links"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "prs": [
+        "not a url"
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_links: Invalid URL at prs[0]",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_links"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>",
+      "text": "A task note"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:11>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "noteEntryId": "<id:11>",
+        "ok": true,
+        "taskId": "<id:7>"
+      }
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtaskId": "<id:9>",
+      "taskId": "<id:7>",
+      "text": "A subtask note"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:12>\",\"subtaskId\":\"<id:9>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "noteEntryId": "<id:12>",
+        "ok": true,
+        "subtaskId": "<id:9>",
+        "taskId": "<id:7>"
+      }
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "note": "Alias of text",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:13>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "noteEntryId": "<id:13>",
+        "ok": true,
+        "taskId": "<id:7>"
+      }
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "add_note: missing required argument \"text\". Example: {\"taskId\":\"AWM-12\",\"text\":\"Blocked on X\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1",
+      "text": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtaskId": "doesnotexist1",
+      "taskId": "<id:7>",
+      "text": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Subtask not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_note"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "items": [
+        {
+          "status": "done",
+          "title": "Plan"
+        },
+        {
+          "model": "sonnet",
+          "status": "in_progress",
+          "title": "Brand new"
+        }
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":4,\"todo\":1,\"in_progress\":1,\"done\":1,\"blocked\":1},\"subtaskModels\":{\"opus\":1,\"sonnet\":1,\"haiku\":0,\"none\":2},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[{\"sha\":\"abcdef0\",\"subject\":\"Add x\",\"author\":\"Parity\",\"authorLogin\":null,\"committedAt\":\"<ts>\",\"source\":\"manual\",\"fetchedAt\":\"<ts>\",\"error\":null}],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"x.ts\"],\"commits\":[\"abcdef12\",\"abcdef0\"],\"estimate\":\"L\",\"model\":\"opus\"},{\"id\":\"<id:10>\",\"taskId\":\"<id:7>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:15>\",\"taskId\":\"<id:7>\",\"title\":\"Brand new\",\"status\":\"in_progress\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:13>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:9>\",\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:31>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Subtask host\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"body\":\"A subtask note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":3,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:8>\":0,\"<id:15>\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "model": "sonnet",
+              "status": "in_progress",
+              "title": "Brand new"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:15>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:16>",
+            "payload": {
+              "entryId": "<id:13>",
+              "subtaskId": null,
+              "text": "Alias of text"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:17>",
+            "payload": {
+              "entryId": "<id:12>",
+              "subtaskId": "<id:9>",
+              "text": "A subtask note"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:18>",
+            "payload": {
+              "entryId": "<id:11>",
+              "subtaskId": null,
+              "text": "A task note"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:19>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "abcdef0"
+                ],
+                "files": [
+                  "x.ts"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:9>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:20>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "1234567"
+                ],
+                "files": [
+                  "x.ts",
+                  "y.ts"
+                ],
+                "prs": [
+                  "https://github.com/o/r/pull/2"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": null
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:21>",
+            "payload": {
+              "from": "todo",
+              "to": "blocked"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:22>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "abcdef12"
+                ],
+                "files": []
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:9>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:23>",
+            "payload": {
+              "changed": [
+                "title",
+                "estimate",
+                "model"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:24>",
+            "payload": {
+              "changed": [
+                "notes"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:25>",
+            "payload": {
+              "added": {
+                "commits": [],
+                "files": [
+                  "plan.md"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:8>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:26>",
+            "payload": {
+              "from": "in_progress",
+              "to": "done"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:27>",
+            "payload": {
+              "from": "todo",
+              "to": "in_progress"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:28>",
+            "payload": {
+              "from": "todo",
+              "to": "in_progress"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:29>",
+            "payload": {
+              "status": "todo",
+              "title": "Ship"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:10>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:30>",
+            "payload": {
+              "estimate": "S",
+              "model": "haiku",
+              "status": "todo",
+              "title": "Build"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:31>",
+            "payload": {
+              "status": "todo",
+              "title": "Plan"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "key": "PSP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Subtask host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "actualMinutes": 0,
+        "actualSource": "activity",
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [
+          {
+            "author": "Parity",
+            "authorLogin": null,
+            "committedAt": "<ts>",
+            "error": null,
+            "fetchedAt": "<ts>",
+            "sha": "abcdef0",
+            "source": "manual",
+            "subject": "Add x"
+          }
+        ],
+        "commits": [
+          "1234567"
+        ],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [
+          "x.ts",
+          "y.ts"
+        ],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PSP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "A task note",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "A subtask note",
+            "createdAt": "<ts>",
+            "id": "<id:12>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "Alias of text",
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "noteEntriesTotal": 3,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 1,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [
+          "https://github.com/o/r/pull/2"
+        ],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskActualMinutes": "<volatile>",
+        "subtaskCounts": {
+          "blocked": 1,
+          "done": 1,
+          "in_progress": 1,
+          "todo": 1,
+          "total": 4
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 2,
+          "opus": 1,
+          "sonnet": 1
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [
+              "plan.md"
+            ],
+            "id": "<id:8>",
+            "notes": "planned",
+            "position": 1,
+            "status": "done",
+            "taskId": "<id:7>",
+            "title": "Plan",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [
+              "abcdef12",
+              "abcdef0"
+            ],
+            "createdAt": "<ts>",
+            "estimate": "L",
+            "files": [
+              "x.ts"
+            ],
+            "id": "<id:9>",
+            "model": "opus",
+            "notes": null,
+            "position": 2,
+            "status": "blocked",
+            "taskId": "<id:7>",
+            "title": "Build it",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:10>",
+            "notes": null,
+            "position": 3,
+            "status": "todo",
+            "taskId": "<id:7>",
+            "title": "Ship",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:15>",
+            "model": "sonnet",
+            "notes": null,
+            "position": 4,
+            "status": "in_progress",
+            "taskId": "<id:7>",
+            "title": "Brand new",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Subtask host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "sync_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "items": [
+        {
+          "status": "done",
+          "title": "Plan"
+        },
+        {
+          "status": "done",
+          "title": "Brand new"
+        }
+      ],
+      "prune": true,
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":0,\"in_progress\":0,\"done\":2,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:15>\",\"taskId\":\"<id:7>\",\"title\":\"Brand new\",\"status\":\"done\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:32>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Ship\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:33>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Build it\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:34>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:13>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:9>\",\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:31>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":2,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:8>\":0,\"<id:15>\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:32>",
+            "payload": {
+              "title": "Ship"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:10>",
+            "taskId": "<id:7>",
+            "type": "subtask.deleted",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:33>",
+            "payload": {
+              "title": "Build it"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.deleted",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:34>",
+            "payload": {
+              "from": "in_progress",
+              "to": "done"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:15>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "model": "sonnet",
+              "status": "in_progress",
+              "title": "Brand new"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:15>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:16>",
+            "payload": {
+              "entryId": "<id:13>",
+              "subtaskId": null,
+              "text": "Alias of text"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:17>",
+            "payload": {
+              "entryId": "<id:12>",
+              "subtaskId": "<id:9>",
+              "text": "A subtask note"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:18>",
+            "payload": {
+              "entryId": "<id:11>",
+              "subtaskId": null,
+              "text": "A task note"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "note.added",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:19>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "abcdef0"
+                ],
+                "files": [
+                  "x.ts"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:9>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:20>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "1234567"
+                ],
+                "files": [
+                  "x.ts",
+                  "y.ts"
+                ],
+                "prs": [
+                  "https://github.com/o/r/pull/2"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": null
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:21>",
+            "payload": {
+              "from": "todo",
+              "to": "blocked"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:22>",
+            "payload": {
+              "added": {
+                "commits": [
+                  "abcdef12"
+                ],
+                "files": []
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:9>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:23>",
+            "payload": {
+              "changed": [
+                "title",
+                "estimate",
+                "model"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:24>",
+            "payload": {
+              "changed": [
+                "notes"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.updated",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:25>",
+            "payload": {
+              "added": {
+                "commits": [],
+                "files": [
+                  "plan.md"
+                ]
+              },
+              "removed": {
+                "commits": [],
+                "files": []
+              },
+              "subtaskId": "<id:8>"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:26>",
+            "payload": {
+              "from": "in_progress",
+              "to": "done"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:27>",
+            "payload": {
+              "from": "todo",
+              "to": "in_progress"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:28>",
+            "payload": {
+              "from": "todo",
+              "to": "in_progress"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:29>",
+            "payload": {
+              "status": "todo",
+              "title": "Ship"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:10>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:30>",
+            "payload": {
+              "estimate": "S",
+              "model": "haiku",
+              "status": "todo",
+              "title": "Build"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:31>",
+            "payload": {
+              "status": "todo",
+              "title": "Plan"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:7>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "actualMinutes": 0,
+        "actualSource": "activity",
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [
+          "1234567"
+        ],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [
+          "x.ts",
+          "y.ts"
+        ],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PSP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "A task note",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "Alias of text",
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "noteEntriesTotal": 2,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 1,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [
+          "https://github.com/o/r/pull/2"
+        ],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskActualMinutes": "<volatile>",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 2,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 2
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 1
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [
+              "plan.md"
+            ],
+            "id": "<id:8>",
+            "notes": "planned",
+            "position": 1,
+            "status": "done",
+            "taskId": "<id:7>",
+            "title": "Plan",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:15>",
+            "model": "sonnet",
+            "notes": null,
+            "position": 4,
+            "status": "done",
+            "taskId": "<id:7>",
+            "title": "Brand new",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Subtask host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "sync_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "items": [
+        {
+          "status": "bogus",
+          "title": "x"
+        }
+      ],
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool sync_subtasks: Invalid option: expected one of \"todo\"|\"in_progress\"|\"done\"|\"blocked\" at items[0].status",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "sync_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "items": [],
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "sync_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: sync_subtasks: missing required argument \"items\". Example: {\"items\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "sync_subtasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "effort": {
+        "model": "opus",
+        "seconds": 90
+      },
+      "subtaskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[],\"effort\":{\"seconds\":90,\"model\":\"opus\",\"measuredAt\":\"<ts>\",\"agentId\":\"<id:1>\"}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commits": [],
+        "createdAt": "<ts>",
+        "effort": {
+          "agentId": "<id:1>",
+          "measuredAt": "<ts>",
+          "model": "opus",
+          "seconds": 90
+        },
+        "files": [
+          "plan.md"
+        ],
+        "id": "<id:8>",
+        "notes": "planned",
+        "position": 1,
+        "status": "done",
+        "taskId": "<id:7>",
+        "title": "Plan",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "update_subtask"
+  },
+  {
+    "db": {
+      "subtasks": [
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:35>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:36>",
+          "title": "Step one",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": "\"M\"",
+          "files": "[]",
+          "id": "<id:37>",
+          "model": "sonnet",
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "task_id": "<id:36>",
+          "title": "Step two",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:38>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:39>",
+          "title": "One",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:40>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:41>",
+          "title": "A1",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:42>",
+          "model": null,
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "task_id": "<id:41>",
+          "title": "A2",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:43>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:44>",
+          "title": "A1",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:45>",
+          "model": null,
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "task_id": "<id:44>",
+          "title": "A2",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:46>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "task_id": "<id:47>",
+          "title": "A1",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:48>",
+          "model": null,
+          "notes": null,
+          "position": 2,
+          "status": "todo",
+          "task_id": "<id:47>",
+          "title": "A2",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": "{\"seconds\":90,\"model\":\"opus\",\"measuredAt\":\"<ts>\",\"agentId\":\"<id:1>\"}",
+          "estimate": null,
+          "files": "[\"plan.md\"]",
+          "id": "<id:8>",
+          "model": null,
+          "notes": "planned",
+          "position": 1,
+          "status": "done",
+          "task_id": "<id:7>",
+          "title": "Plan",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[\"abcdef12\",\"abcdef0\"]",
+          "created_at": "<ts>",
+          "deleted_at": "<ts>",
+          "effort": null,
+          "estimate": "\"L\"",
+          "files": "[\"x.ts\"]",
+          "id": "<id:9>",
+          "model": "opus",
+          "notes": null,
+          "position": 2,
+          "status": "blocked",
+          "task_id": "<id:7>",
+          "title": "Build it",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": "<ts>",
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:10>",
+          "model": null,
+          "notes": null,
+          "position": 3,
+          "status": "todo",
+          "task_id": "<id:7>",
+          "title": "Ship",
+          "updated_at": "<ts>"
+        },
+        {
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "files": "[]",
+          "id": "<id:15>",
+          "model": "sonnet",
+          "notes": null,
+          "position": 4,
+          "status": "done",
+          "task_id": "<id:7>",
+          "title": "Brand new",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

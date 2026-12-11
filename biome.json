@@ -11,7 +11,8 @@
       "!plugin/.claude-plugin/types",
       "!packages/server/src/services/__fixtures__",
       "!packages/shared/src/repoUrl.cases.json",
-      "!crates/awm-shared/contract/schemas.json"
+      "!crates/awm-shared/contract/schemas.json",
+      "!packages/server/parity/golden"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120, "lineEnding": "lf" },
@@ -27,6 +28,10 @@
   },
   "css": { "parser": { "tailwindDirectives": true } },
   "overrides": [
+    {
+      "includes": ["packages/server/parity/**"],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
     {
       "includes": ["packages/server/src/http/ws.ts"],
       "linter": { "rules": { "correctness": { "noVoidTypeReturn": "off" } } }

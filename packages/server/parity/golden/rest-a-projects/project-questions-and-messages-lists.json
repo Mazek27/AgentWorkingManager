@@ -1,0 +1,466 @@
+[
+  {
+    "body": {
+      "name": "Qm Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "QP",
+      "name": "Qm Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Question task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "QP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Question task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "QP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Question task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/questions",
+    "res": [],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/messages",
+    "res": [],
+    "status": 200
+  },
+  {
+    "record": "registered agent",
+    "value": {
+      "agentId": "<id:8>"
+    }
+  },
+  {
+    "args": {
+      "agentId": "<id:8>",
+      "options": [
+        "red",
+        "blue"
+      ],
+      "question": "Which colour?",
+      "taskId": "<id:6>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"questionId\":\"<id:9>\",\"taskId\":\"<id:6>\",\"status\":\"open\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "questionId": "<id:9>",
+        "status": "open",
+        "taskId": "<id:6>"
+      }
+    },
+    "tool": "ask_human"
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "text": "hello board"
+    },
+    "req": "POST /api/messages",
+    "res": {
+      "createdAt": "<ts>",
+      "fromAgentId": null,
+      "fromName": "admin",
+      "fromUserId": "<id:7>",
+      "id": "<id:10>",
+      "projectId": "<id:4>",
+      "text": "hello board",
+      "toAgentId": null,
+      "toName": null
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "text": "second"
+    },
+    "req": "POST /api/messages",
+    "res": {
+      "createdAt": "<ts>",
+      "fromAgentId": null,
+      "fromName": "admin",
+      "fromUserId": "<id:7>",
+      "id": "<id:11>",
+      "projectId": "<id:4>",
+      "text": "second",
+      "toAgentId": null,
+      "toName": null
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/questions",
+    "res": [
+      {
+        "answer": null,
+        "answeredAt": null,
+        "answeredByAgentId": null,
+        "answeredByUserId": null,
+        "answeredByUserName": null,
+        "askedByAgentId": "<id:8>",
+        "askedByName": "parity-qm",
+        "cancelReason": null,
+        "createdAt": "<ts>",
+        "id": "<id:9>",
+        "kind": null,
+        "options": [
+          "red",
+          "blue"
+        ],
+        "projectId": "<id:4>",
+        "question": "Which colour?",
+        "status": "open",
+        "subtaskId": null,
+        "taskId": "<id:6>",
+        "toUserId": null,
+        "toUserName": null,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/questions?status=open",
+    "res": [
+      {
+        "answer": null,
+        "answeredAt": null,
+        "answeredByAgentId": null,
+        "answeredByUserId": null,
+        "answeredByUserName": null,
+        "askedByAgentId": "<id:8>",
+        "askedByName": "parity-qm",
+        "cancelReason": null,
+        "createdAt": "<ts>",
+        "id": "<id:9>",
+        "kind": null,
+        "options": [
+          "red",
+          "blue"
+        ],
+        "projectId": "<id:4>",
+        "question": "Which colour?",
+        "status": "open",
+        "subtaskId": null,
+        "taskId": "<id:6>",
+        "toUserId": null,
+        "toUserName": null,
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/questions?status=answered",
+    "res": [],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/questions?status=bogus",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"open\"|\"answered\"|\"cancelled\"",
+          "path": [
+            "status"
+          ],
+          "values": [
+            "open",
+            "answered",
+            "cancelled"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/messages",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "fromAgentId": null,
+        "fromName": "admin",
+        "fromUserId": "<id:7>",
+        "id": "<id:11>",
+        "projectId": "<id:4>",
+        "reactions": [],
+        "text": "second",
+        "toAgentId": null,
+        "toName": null
+      },
+      {
+        "createdAt": "<ts>",
+        "fromAgentId": null,
+        "fromName": "admin",
+        "fromUserId": "<id:7>",
+        "id": "<id:10>",
+        "projectId": "<id:4>",
+        "reactions": [],
+        "text": "hello board",
+        "toAgentId": null,
+        "toName": null
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/messages?limit=1",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "fromAgentId": null,
+        "fromName": "admin",
+        "fromUserId": "<id:7>",
+        "id": "<id:11>",
+        "projectId": "<id:4>",
+        "reactions": [],
+        "text": "second",
+        "toAgentId": null,
+        "toName": null
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/messages?limit=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "limit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/messages?limit=201",
+    "res": {
+      "details": [
+        {
+          "code": "too_big",
+          "inclusive": true,
+          "maximum": 200,
+          "message": "Too big: expected number to be <=200",
+          "origin": "number",
+          "path": [
+            "limit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/questions",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/messages",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  }
+]

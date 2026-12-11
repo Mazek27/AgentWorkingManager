@@ -1,0 +1,69 @@
+[
+  {
+    "req": "GET /api/push",
+    "res": {
+      "enabled": false,
+      "publicKey": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "endpoint": "https://push.example.com/send/abc",
+      "keys": {
+        "auth": "auth",
+        "p256dh": "key"
+      },
+      "kinds": []
+    },
+    "req": "POST /api/push/subscriptions",
+    "res": {
+      "error": "Web Push is off on this server"
+    },
+    "status": 503
+  },
+  {
+    "body": {},
+    "req": "POST /api/push/subscriptions",
+    "res": {
+      "error": "Web Push is off on this server"
+    },
+    "status": 503
+  },
+  {
+    "body": {
+      "endpoint": "https://push.example.com/send/abc"
+    },
+    "req": "POST /api/push/unsubscribe",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {},
+    "req": "POST /api/push/unsubscribe",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "endpoint"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "endpoint": "https://push.example.com/send/abc"
+    },
+    "req": "POST /api/push/test",
+    "res": {
+      "error": "Web Push is off on this server"
+    },
+    "status": 503
+  }
+]

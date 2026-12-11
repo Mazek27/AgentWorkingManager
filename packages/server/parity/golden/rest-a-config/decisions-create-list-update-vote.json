@@ -1,0 +1,1078 @@
+[
+  {
+    "body": {
+      "name": "Decisions Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "DP",
+      "name": "Decisions Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Decision task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "DP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Decision task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "DP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Decision task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "title"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "decision"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "consequences": "single file",
+      "context": "embedded",
+      "decision": "We use SQLite",
+      "taskId": "<id:6>",
+      "title": "Use SQLite"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": "embedded",
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": "<id:6>",
+      "taskTitle": "Decision task",
+      "title": "Use SQLite",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "decision": "We use Hono",
+      "status": "accepted",
+      "title": "Use Hono"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": null,
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": "<ts>",
+      "decision": "We use Hono",
+      "id": "<id:9>",
+      "number": 2,
+      "projectId": "<id:4>",
+      "status": "accepted",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use Hono",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "decision": "x",
+      "taskId": "nosuchtask",
+      "title": "Bad task"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "error": "Task not found: nosuchtask"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "decision": "x",
+      "supersedesId": "<id:8>",
+      "title": "Bad supersede"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "error": "ADR-1 is proposed; only an accepted decision can be superseded"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "decision": "We use Axum",
+      "supersedesId": "<id:9>",
+      "title": "Use Axum"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": null,
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use Axum",
+      "id": "<id:10>",
+      "number": 3,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": "<id:9>",
+      "supersedesNumber": 2,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use Axum",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": "single file",
+        "context": "embedded",
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use SQLite",
+        "id": "<id:8>",
+        "number": 1,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": "<id:6>",
+        "taskTitle": "Decision task",
+        "title": "Use SQLite",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": null,
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": "<ts>",
+        "decision": "We use Hono",
+        "id": "<id:9>",
+        "number": 2,
+        "projectId": "<id:4>",
+        "status": "accepted",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use Hono",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": null,
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use Axum",
+        "id": "<id:10>",
+        "number": 3,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": "<id:9>",
+        "supersedesNumber": 2,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use Axum",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions?status=proposed",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": "single file",
+        "context": "embedded",
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use SQLite",
+        "id": "<id:8>",
+        "number": 1,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": "<id:6>",
+        "taskTitle": "Decision task",
+        "title": "Use SQLite",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": null,
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use Axum",
+        "id": "<id:10>",
+        "number": 3,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": "<id:9>",
+        "supersedesNumber": 2,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use Axum",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions?taskId=<id:6>",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": "single file",
+        "context": "embedded",
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use SQLite",
+        "id": "<id:8>",
+        "number": 1,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": "<id:6>",
+        "taskTitle": "Decision task",
+        "title": "Use SQLite",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions?status=bogus",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"proposed\"|\"accepted\"|\"rejected\"|\"superseded\"",
+          "path": [
+            "status"
+          ],
+          "values": [
+            "proposed",
+            "accepted",
+            "rejected",
+            "superseded"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/decisions",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "decision": "y",
+      "title": "x"
+    },
+    "req": "POST /api/projects/nosuchproject/decisions",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/decisions/<id:8>",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": "embedded",
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": "<id:6>",
+      "taskTitle": "Decision task",
+      "title": "Use SQLite",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/decisions/nosuchdecision",
+    "res": {
+      "error": "Decision not found: nosuchdecision"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "context": "",
+      "taskId": null,
+      "title": "Use SQLite WAL"
+    },
+    "req": "PATCH /api/decisions/<id:8>",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite WAL",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "title": ""
+    },
+    "req": "PATCH /api/decisions/<id:8>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "title"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "title": "locked"
+    },
+    "req": "PATCH /api/decisions/<id:9>",
+    "res": {
+      "error": "ADR-2 is accepted; supersede it to change"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "title": "x"
+    },
+    "req": "PATCH /api/decisions/nosuchdecision",
+    "res": {
+      "error": "Decision not found: nosuchdecision"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "vote": "for"
+    },
+    "req": "PUT /api/decisions/<id:8>/vote",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite WAL",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 1,
+        "mine": "for"
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "vote": "against"
+    },
+    "req": "PUT /api/decisions/<id:8>/vote",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite WAL",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 1,
+        "for": 0,
+        "mine": "against"
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "vote": "maybe"
+    },
+    "req": "PUT /api/decisions/<id:8>/vote",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"for\"|\"against\"",
+          "path": [
+            "vote"
+          ],
+          "values": [
+            "for",
+            "against"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "vote": "for"
+    },
+    "req": "PUT /api/decisions/nosuchdecision/vote",
+    "res": {
+      "error": "Decision not found: nosuchdecision"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/decisions/<id:8>/votes",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "updatedAt": "<ts>",
+        "vote": "against",
+        "voterId": "<id:7>",
+        "voterKind": "user",
+        "voterName": "admin"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/decisions/nosuchdecision/votes",
+    "res": {
+      "error": "Decision not found: nosuchdecision"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/decisions/<id:8>/vote",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite WAL",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/decisions/nosuchdecision/vote",
+    "res": {
+      "error": "Decision not found: nosuchdecision"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/decisions/<id:8>/votes",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {
+      "status": "accepted"
+    },
+    "req": "PATCH /api/decisions/<id:8>",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": "single file",
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": "<ts>",
+      "decision": "We use SQLite",
+      "id": "<id:8>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "accepted",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "Use SQLite WAL",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "status": "rejected"
+    },
+    "req": "PATCH /api/decisions/<id:8>",
+    "res": {
+      "error": "ADR-1 is accepted; only a proposed decision can be accepted or rejected"
+    },
+    "status": 409
+  },
+  {
+    "req": "GET /api/projects/<id:4>/decisions",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": "single file",
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": "<ts>",
+        "decision": "We use SQLite",
+        "id": "<id:8>",
+        "number": 1,
+        "projectId": "<id:4>",
+        "status": "accepted",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use SQLite WAL",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": null,
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": "<ts>",
+        "decision": "We use Hono",
+        "id": "<id:9>",
+        "number": 2,
+        "projectId": "<id:4>",
+        "status": "accepted",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": null,
+        "supersedesNumber": null,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use Hono",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "consequences": null,
+        "context": null,
+        "createdAt": "<ts>",
+        "decidedAt": null,
+        "decision": "We use Axum",
+        "id": "<id:10>",
+        "number": 3,
+        "projectId": "<id:4>",
+        "status": "proposed",
+        "supersededById": null,
+        "supersededByNumber": null,
+        "supersedesId": "<id:9>",
+        "supersedesNumber": 2,
+        "taskId": null,
+        "taskTitle": null,
+        "title": "Use Axum",
+        "updatedAt": "<ts>",
+        "userId": "<id:7>",
+        "userName": "admin",
+        "votes": {
+          "against": 0,
+          "for": 0,
+          "mine": null
+        }
+      }
+    ],
+    "status": 200
+  },
+  {
+    "db": {
+      "decision_votes": [],
+      "decisions": [
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "consequences": "single file",
+          "context": null,
+          "created_at": "<ts>",
+          "decided_at": "<ts>",
+          "decision": "We use SQLite",
+          "id": "<id:8>",
+          "number": 1,
+          "project_id": "<id:4>",
+          "status": "accepted",
+          "supersedes_id": null,
+          "task_id": null,
+          "title": "Use SQLite WAL",
+          "updated_at": "<ts>",
+          "user_id": "<id:7>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "consequences": null,
+          "context": null,
+          "created_at": "<ts>",
+          "decided_at": "<ts>",
+          "decision": "We use Hono",
+          "id": "<id:9>",
+          "number": 2,
+          "project_id": "<id:4>",
+          "status": "accepted",
+          "supersedes_id": null,
+          "task_id": null,
+          "title": "Use Hono",
+          "updated_at": "<ts>",
+          "user_id": "<id:7>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "consequences": null,
+          "context": null,
+          "created_at": "<ts>",
+          "decided_at": null,
+          "decision": "We use Axum",
+          "id": "<id:10>",
+          "number": 3,
+          "project_id": "<id:4>",
+          "status": "proposed",
+          "supersedes_id": "<id:9>",
+          "task_id": null,
+          "title": "Use Axum",
+          "updated_at": "<ts>",
+          "user_id": "<id:7>",
+          "user_name": "admin"
+        }
+      ]
+    }
+  }
+]

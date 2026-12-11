@@ -1,0 +1,17 @@
+[
+  {
+    "record": "ninth socket",
+    "value": {
+      "code": 4429,
+      "reason": "Too many sockets"
+    }
+  },
+  {
+    "record": "first socket still works",
+    "value": "pong"
+  },
+  {
+    "record": "after a close",
+    "value": "hello"
+  }
+]

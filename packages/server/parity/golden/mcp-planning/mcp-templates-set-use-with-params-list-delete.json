@@ -1,0 +1,823 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PTP",
+      "name": "Parity Templates Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"templates\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "templates": []
+      }
+    },
+    "tool": "list_templates"
+  },
+  {
+    "args": {
+      "name": "release",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"release\",\"color\":\"gray\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "gray",
+        "created": true,
+        "name": "release"
+      }
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "criteria": [
+        "Tagged"
+      ],
+      "description": "Cut a release",
+      "labels": [
+        "release"
+      ],
+      "name": "release",
+      "params": [
+        {
+          "description": "Version to release",
+          "name": "version",
+          "required": true
+        }
+      ],
+      "priority": "p1",
+      "projectId": "<id:2>",
+      "subtasks": [
+        "Bump version",
+        {
+          "estimate": "S",
+          "model": "haiku",
+          "title": "Tag {{version}}"
+        }
+      ],
+      "taskDescription": "Release {{version}}",
+      "verification": [
+        "Release page exists"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"release\",\"subtasks\":[\"Bump version\",\"Tag {{version}}\"],\"steps\":[{\"title\":\"Bump version\",\"estimate\":null,\"model\":null},{\"title\":\"Tag {{version}}\",\"estimate\":\"S\",\"model\":\"haiku\"}],\"labels\":[\"release\"],\"taskDescription\":\"Release {{version}}\",\"criteria\":[\"Tagged\"],\"priority\":\"p1\",\"estimate\":null,\"params\":[{\"name\":\"version\",\"description\":\"Version to release\",\"required\":true}],\"verification\":[\"Release page exists\"],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "criteria": [
+          "Tagged"
+        ],
+        "estimate": null,
+        "labels": [
+          "release"
+        ],
+        "name": "release",
+        "params": [
+          {
+            "description": "Version to release",
+            "name": "version",
+            "required": true
+          }
+        ],
+        "priority": "p1",
+        "steps": [
+          {
+            "estimate": null,
+            "model": null,
+            "title": "Bump version"
+          },
+          {
+            "estimate": "S",
+            "model": "haiku",
+            "title": "Tag {{version}}"
+          }
+        ],
+        "subtasks": [
+          "Bump version",
+          "Tag {{version}}"
+        ],
+        "taskDescription": "Release {{version}}",
+        "verification": [
+          "Release page exists"
+        ]
+      }
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "tiny",
+      "subtasks": [
+        "One step"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"tiny\",\"subtasks\":[\"One step\"],\"steps\":[{\"title\":\"One step\",\"estimate\":null,\"model\":null}],\"labels\":[],\"taskDescription\":null,\"criteria\":[],\"priority\":null,\"estimate\":null,\"params\":[],\"verification\":[],\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": true,
+        "criteria": [],
+        "estimate": null,
+        "labels": [],
+        "name": "tiny",
+        "params": [],
+        "priority": null,
+        "steps": [
+          {
+            "estimate": null,
+            "model": null,
+            "title": "One step"
+          }
+        ],
+        "subtasks": [
+          "One step"
+        ],
+        "taskDescription": null,
+        "verification": []
+      }
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "labels": [],
+      "name": "tiny",
+      "projectId": "<id:2>",
+      "subtasks": [
+        "One step",
+        "Two steps"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"tiny\",\"subtasks\":[\"One step\",\"Two steps\"],\"steps\":[{\"title\":\"One step\",\"estimate\":null,\"model\":null},{\"title\":\"Two steps\",\"estimate\":null,\"model\":null}],\"labels\":[],\"taskDescription\":null,\"criteria\":[],\"priority\":null,\"estimate\":null,\"params\":[],\"verification\":[],\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "created": false,
+        "criteria": [],
+        "estimate": null,
+        "labels": [],
+        "name": "tiny",
+        "params": [],
+        "priority": null,
+        "steps": [
+          {
+            "estimate": null,
+            "model": null,
+            "title": "One step"
+          },
+          {
+            "estimate": null,
+            "model": null,
+            "title": "Two steps"
+          }
+        ],
+        "subtasks": [
+          "One step",
+          "Two steps"
+        ],
+        "taskDescription": null,
+        "verification": []
+      }
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "nosteps",
+      "projectId": "<id:2>",
+      "subtasks": []
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_template: Too small: expected array to have >=1 items at subtasks",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "nosteps",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_template: missing required argument \"subtasks\". Example: {\"subtasks\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "subtasks": [
+        "x"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_template: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "name": "x",
+      "projectId": "doesnotexist1",
+      "subtasks": [
+        "x"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"templates\":[{\"name\":\"release\",\"description\":\"Cut a release\",\"subtasks\":[\"Bump version\",\"Tag {{version}}\"],\"steps\":[{\"title\":\"Bump version\",\"estimate\":null,\"model\":null},{\"title\":\"Tag {{version}}\",\"estimate\":\"S\",\"model\":\"haiku\"}],\"labels\":[\"release\"],\"taskDescription\":\"Release {{version}}\",\"criteria\":[\"Tagged\"],\"priority\":\"p1\",\"params\":[{\"name\":\"version\",\"description\":\"Version to release\",\"required\":true}],\"verification\":[\"Release page exists\"]},{\"name\":\"tiny\",\"description\":null,\"subtasks\":[\"One step\",\"Two steps\"],\"labels\":[]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "templates": [
+          {
+            "criteria": [
+              "Tagged"
+            ],
+            "description": "Cut a release",
+            "labels": [
+              "release"
+            ],
+            "name": "release",
+            "params": [
+              {
+                "description": "Version to release",
+                "name": "version",
+                "required": true
+              }
+            ],
+            "priority": "p1",
+            "steps": [
+              {
+                "estimate": null,
+                "model": null,
+                "title": "Bump version"
+              },
+              {
+                "estimate": "S",
+                "model": "haiku",
+                "title": "Tag {{version}}"
+              }
+            ],
+            "subtasks": [
+              "Bump version",
+              "Tag {{version}}"
+            ],
+            "taskDescription": "Release {{version}}",
+            "verification": [
+              "Release page exists"
+            ]
+          },
+          {
+            "description": null,
+            "labels": [],
+            "name": "tiny",
+            "subtasks": [
+              "One step",
+              "Two steps"
+            ]
+          }
+        ]
+      }
+    },
+    "tool": "list_templates"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "template": "release",
+      "templateParams": {
+        "version": "1.2.0"
+      },
+      "title": "Release 1.2"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Release 1.2\",\"description\":\"Release 1.2.0\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p1\",\"number\":1,\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":3,\"todo\":3,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":1,\"none\":2},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[{\"id\":\"<id:15>\",\"name\":\"release\",\"color\":\"gray\"}],\"criteriaCounts\":{\"total\":1,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:12>\",\"taskId\":\"<id:8>\",\"title\":\"Bump version\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Tag 1.2.0\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Verify: Release page exists\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[{\"id\":\"<id:14>\",\"text\":\"Tagged\",\"done\":false}],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Verify: Release page exists\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Tag 1.2.0\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:12>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Bump version\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Release 1.2\",\"key\":\"PTP-1\",\"subtaskCount\":3,\"criteriaCount\":1,\"status\":\"todo\",\"priority\":\"p1\",\"template\":\"release\",\"labels\":[\"release\"]},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "status": "todo",
+              "title": "Verify: Release page exists"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "estimate": "S",
+              "model": "haiku",
+              "status": "todo",
+              "title": "Tag 1.2.0"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:10>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "status": "todo",
+              "title": "Bump version"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:12>",
+            "taskId": "<id:8>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "payload": {
+              "criteriaCount": 1,
+              "key": "PTP-1",
+              "labels": [
+                "release"
+              ],
+              "priority": "p1",
+              "status": "todo",
+              "subtaskCount": 3,
+              "template": "release",
+              "title": "Release 1.2"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [
+          {
+            "done": false,
+            "id": "<id:14>",
+            "text": "Tagged"
+          }
+        ],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 1
+        },
+        "description": "Release 1.2.0",
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PTP-1",
+        "labels": [
+          {
+            "color": "gray",
+            "id": "<id:15>",
+            "name": "release"
+          }
+        ],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p1",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 3,
+          "total": 3
+        },
+        "subtaskModels": {
+          "haiku": 1,
+          "none": 2,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:12>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Bump version",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "estimate": "S",
+            "files": [],
+            "id": "<id:10>",
+            "model": "haiku",
+            "notes": null,
+            "position": 2,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Tag 1.2.0",
+            "updatedAt": "<ts>"
+          },
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:7>",
+            "notes": null,
+            "position": 3,
+            "status": "todo",
+            "taskId": "<id:8>",
+            "title": "Verify: Release page exists",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Release 1.2",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "template": "release",
+      "title": "Release without params"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Template \"release\" is missing required parameter(s): version. Parameters: version (required) - Version to release",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "tiny",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"deleted\":\"tiny\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "deleted": "tiny"
+      }
+    },
+    "tool": "delete_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "tiny",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Template not found: tiny (available: release)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_template"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: delete_template: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_template"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_templates"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"templates\":[{\"name\":\"release\",\"description\":\"Cut a release\",\"subtasks\":[\"Bump version\",\"Tag {{version}}\"],\"steps\":[{\"title\":\"Bump version\",\"estimate\":null,\"model\":null},{\"title\":\"Tag {{version}}\",\"estimate\":\"S\",\"model\":\"haiku\"}],\"labels\":[\"release\"],\"taskDescription\":\"Release {{version}}\",\"criteria\":[\"Tagged\"],\"priority\":\"p1\",\"params\":[{\"name\":\"version\",\"description\":\"Version to release\",\"required\":true}],\"verification\":[\"Release page exists\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "templates": [
+          {
+            "criteria": [
+              "Tagged"
+            ],
+            "description": "Cut a release",
+            "labels": [
+              "release"
+            ],
+            "name": "release",
+            "params": [
+              {
+                "description": "Version to release",
+                "name": "version",
+                "required": true
+              }
+            ],
+            "priority": "p1",
+            "steps": [
+              {
+                "estimate": null,
+                "model": null,
+                "title": "Bump version"
+              },
+              {
+                "estimate": "S",
+                "model": "haiku",
+                "title": "Tag {{version}}"
+              }
+            ],
+            "subtasks": [
+              "Bump version",
+              "Tag {{version}}"
+            ],
+            "taskDescription": "Release {{version}}",
+            "verification": [
+              "Release page exists"
+            ]
+          }
+        ]
+      }
+    },
+    "tool": "list_templates"
+  },
+  {
+    "db": {
+      "task_templates": [
+        {
+          "app_type_id": null,
+          "created_at": "<ts>",
+          "criteria": "[\"Tagged\"]",
+          "description": "Cut a release",
+          "estimate": null,
+          "id": "<id:16>",
+          "label_ids": "[\"<id:15>\"]",
+          "name": "release",
+          "params": "[{\"name\":\"version\",\"description\":\"Version to release\",\"required\":true}]",
+          "priority": "p1",
+          "project_id": "<id:2>",
+          "steps": "[{\"title\":\"Bump version\",\"estimate\":null,\"model\":null},{\"title\":\"Tag {{version}}\",\"estimate\":\"S\",\"model\":\"haiku\"}]",
+          "task_description": "Release {{version}}",
+          "updated_at": "<ts>",
+          "verification": "[\"Release page exists\"]"
+        }
+      ]
+    }
+  }
+]

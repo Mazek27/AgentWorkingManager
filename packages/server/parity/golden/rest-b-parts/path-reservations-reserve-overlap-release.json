@@ -1,0 +1,903 @@
+[
+  {
+    "body": {
+      "name": "rb-paths"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RP",
+      "name": "rb-paths",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Holder one"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "RP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Holder one"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Holder one",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Holder two"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:8>",
+          "payload": {
+            "key": "RP-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Holder two"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:9>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:9>",
+      "isReady": true,
+      "key": "RP-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Holder two",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "paths": [
+        "src/a/**",
+        "README.md"
+      ]
+    },
+    "req": "POST /api/tasks/<id:6>/paths",
+    "res": {
+      "reservations": [
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "pattern": "README.md",
+          "projectId": "<id:4>",
+          "taskId": "<id:6>",
+          "taskKey": "RP-1"
+        },
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "pattern": "src/a/**",
+          "projectId": "<id:4>",
+          "taskId": "<id:6>",
+          "taskKey": "RP-1"
+        }
+      ],
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": [
+        "src/a/**"
+      ]
+    },
+    "req": "POST /api/tasks/<id:6>/paths",
+    "res": {
+      "reservations": [
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "pattern": "README.md",
+          "projectId": "<id:4>",
+          "taskId": "<id:6>",
+          "taskKey": "RP-1"
+        },
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "pattern": "src/a/**",
+          "projectId": "<id:4>",
+          "taskId": "<id:6>",
+          "taskKey": "RP-1"
+        }
+      ],
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": [
+        "src/a/x.ts"
+      ]
+    },
+    "req": "POST /api/tasks/<id:9>/paths",
+    "res": {
+      "reservations": [
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "pattern": "src/a/x.ts",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        }
+      ],
+      "warnings": [
+        {
+          "message": "path src/a/x.ts reserved by RP-1 (src/a/**)",
+          "otherPattern": "src/a/**",
+          "otherTaskId": "<id:6>",
+          "otherTaskKey": "RP-1",
+          "pattern": "src/a/x.ts"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": []
+    },
+    "req": "POST /api/tasks/<id:9>/paths",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "paths"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "paths": [
+        "/abs/path"
+      ]
+    },
+    "req": "POST /api/tasks/<id:9>/paths",
+    "res": {
+      "reservations": [
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "pattern": "src/a/x.ts",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        },
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "pattern": "abs/path",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        }
+      ],
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": [
+        "../escape"
+      ]
+    },
+    "req": "POST /api/tasks/<id:9>/paths",
+    "res": {
+      "reservations": [
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "pattern": "src/a/x.ts",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        },
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "pattern": "abs/path",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        },
+        {
+          "agentId": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "pattern": "../escape",
+          "projectId": "<id:4>",
+          "taskId": "<id:9>",
+          "taskKey": "RP-2"
+        }
+      ],
+      "warnings": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": [
+        "a"
+      ]
+    },
+    "req": "POST /api/tasks/doesnotexist1/paths",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:6>/paths",
+    "res": [
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "pattern": "README.md",
+        "projectId": "<id:4>",
+        "taskId": "<id:6>",
+        "taskKey": "RP-1"
+      },
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "pattern": "src/a/**",
+        "projectId": "<id:4>",
+        "taskId": "<id:6>",
+        "taskKey": "RP-1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/doesnotexist1/paths",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/paths",
+    "res": [
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "pattern": "README.md",
+        "projectId": "<id:4>",
+        "taskId": "<id:6>",
+        "taskKey": "RP-1"
+      },
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "pattern": "src/a/**",
+        "projectId": "<id:4>",
+        "taskId": "<id:6>",
+        "taskKey": "RP-1"
+      },
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:12>",
+        "pattern": "src/a/x.ts",
+        "projectId": "<id:4>",
+        "taskId": "<id:9>",
+        "taskKey": "RP-2"
+      },
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:13>",
+        "pattern": "abs/path",
+        "projectId": "<id:4>",
+        "taskId": "<id:9>",
+        "taskKey": "RP-2"
+      },
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:14>",
+        "pattern": "../escape",
+        "projectId": "<id:4>",
+        "taskId": "<id:9>",
+        "taskKey": "RP-2"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/unknownproject/paths",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "paths": [
+        "README.md"
+      ]
+    },
+    "req": "DELETE /api/tasks/<id:6>/paths",
+    "res": {
+      "released": 1
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paths": [
+        "nothing/here"
+      ]
+    },
+    "req": "DELETE /api/tasks/<id:6>/paths",
+    "res": {
+      "released": 0
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/<id:9>/paths",
+    "res": {
+      "released": 3
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/doesnotexist1/paths",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/paths",
+    "res": [
+      {
+        "agentId": null,
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "pattern": "src/a/**",
+        "projectId": "<id:4>",
+        "taskId": "<id:6>",
+        "taskKey": "RP-1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "status": "done"
+    },
+    "req": "PATCH /api/tasks/<id:6>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "payload": {
+            "patterns": [
+              "src/a/**"
+            ],
+            "reason": "task_done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.paths_released",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.status_changed",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:17>",
+          "payload": {
+            "patterns": [
+              "README.md"
+            ]
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.paths_released",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "entryId": "<id:19>",
+            "subtaskId": null,
+            "text": "warn: path src/a/** overlaps src/a/x.ts reserved by RP-2"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "note.added",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:20>",
+          "payload": {
+            "patterns": [
+              "src/a/**",
+              "README.md"
+            ]
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.paths_reserved",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "RP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Holder one"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "body": "warn: path src/a/** overlaps src/a/x.ts reserved by RP-2",
+          "createdAt": "<ts>",
+          "id": "<id:19>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "noteEntriesTotal": 1,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "done",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Holder one",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/paths",
+    "res": [],
+    "status": 200
+  }
+]

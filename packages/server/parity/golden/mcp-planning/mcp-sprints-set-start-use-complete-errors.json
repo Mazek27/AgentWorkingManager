@@ -1,0 +1,1094 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PSP",
+      "name": "Parity Sprints Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"sprints\":[],\"velocity\":{\"completedSprints\":0,\"averageDoneMinutes\":null}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "sprints": [],
+        "velocity": {
+          "averageDoneMinutes": null,
+          "completedSprints": 0
+        }
+      }
+    },
+    "tool": "list_sprints"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "capacityHours": 40,
+      "endDate": "2030-01-14",
+      "goal": "Ship it",
+      "name": "S1",
+      "projectId": "<id:2>",
+      "startDate": "2030-01-01"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S1\",\"state\":\"planned\",\"goal\":\"Ship it\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"capacityHours\":40,\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "capacityHours": 40,
+        "created": true,
+        "endDate": "2030-01-14",
+        "goal": "Ship it",
+        "name": "S1",
+        "startDate": "2030-01-01",
+        "state": "planned"
+      }
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "goal": "Ship it for real",
+      "name": "S1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S1\",\"state\":\"planned\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"capacityHours\":40,\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "capacityHours": 40,
+        "created": false,
+        "endDate": "2030-01-14",
+        "goal": "Ship it for real",
+        "name": "S1",
+        "startDate": "2030-01-01",
+        "state": "planned"
+      }
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "capacityHours": null,
+      "goal": null,
+      "name": "S2",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S2\",\"state\":\"planned\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"capacityHours\":null,\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "capacityHours": null,
+        "created": true,
+        "endDate": "2030-01-28",
+        "goal": null,
+        "name": "S2",
+        "startDate": "2030-01-15",
+        "state": "planned"
+      }
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "bad",
+      "projectId": "<id:2>",
+      "startDate": "soon"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_sprint: Invalid ISO date at startDate",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "capacityHours": 0,
+      "name": "bad",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_sprint: Too small: expected number to be >0 at capacityHours",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "endDate": "2030-02-01",
+      "name": "bad",
+      "projectId": "<id:2>",
+      "startDate": "2030-02-10"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "endDate must not be before startDate",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_sprint: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "name": "x",
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "sprint": "S1",
+      "title": "In S1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"In S1\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"sprintId\":\"<id:8>\",\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"In S1\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"sprint\":\"S1\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "key": "PSP-1",
+              "priority": "p2",
+              "sprint": "S1",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "In S1"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PSP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "sprintId": "<id:8>",
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "In S1",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "sprint": "S1",
+      "title": "In S1 too"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"title\":\"In S1 too\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"sprintId\":\"<id:8>\",\"key\":\"PSP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:10>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"In S1 too\",\"key\":\"PSP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"sprint\":\"S1\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PSP-1\",\"taskId\":\"<id:7>\",\"taskTitle\":\"In S1\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Sprints Project\",\"title\":\"**In** **S1**\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "key": "PSP-2",
+              "priority": "p2",
+              "sprint": "S1",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "In S1 too"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:10>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:10>",
+        "isReady": true,
+        "key": "PSP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "related": [
+          {
+            "date": "<ts>",
+            "kind": "task",
+            "projectName": "Parity Sprints Project",
+            "snippet": "",
+            "taskId": "<id:7>",
+            "taskKey": "PSP-1",
+            "taskStatus": "todo",
+            "taskTitle": "In S1",
+            "title": "**In** **S1**"
+          }
+        ],
+        "relations": [],
+        "sprintId": "<id:8>",
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "In S1 too",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "in_progress",
+      "taskId": "<id:7>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"In S1\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"sprintId\":\"<id:8>\",\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "hasHandoff": false,
+          "hasNotes": false,
+          "id": "<id:7>",
+          "isReady": true,
+          "key": "PSP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p2",
+          "projectId": "<id:2>",
+          "prs": [],
+          "questions": [],
+          "relations": [],
+          "sprintId": "<id:8>",
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "total": 0
+          },
+          "subtasks": [],
+          "summary": null,
+          "title": "In S1",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "sprint": "S1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"In S1\",\"status\":\"in_progress\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PSP-1\",\"assignee\":\"agent-a\"},{\"id\":\"<id:10>\",\"title\":\"In S1 too\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PSP-2\",\"assignee\":\"agent-a\"}],\"total\":2,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PSP-1",
+            "priority": "p2",
+            "status": "in_progress",
+            "title": "In S1"
+          },
+          {
+            "assignee": "agent-a",
+            "id": "<id:10>",
+            "isReady": true,
+            "key": "PSP-2",
+            "priority": "p2",
+            "status": "todo",
+            "title": "In S1 too"
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "projectId": "<id:2>",
+      "start": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S1\",\"state\":\"active\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"capacityHours\":40,\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "capacityHours": 40,
+        "created": false,
+        "endDate": "2030-01-14",
+        "goal": "Ship it for real",
+        "name": "S1",
+        "startDate": "2030-01-01",
+        "state": "active"
+      }
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S2",
+      "projectId": "<id:2>",
+      "start": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Sprint S1 is already active",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"sprints\":[{\"name\":\"S1\",\"state\":\"active\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"daysLeft\":1131,\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2}},{\"name\":\"S2\",\"state\":\"planned\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"stats\":{\"total\":0,\"done\":0,\"open\":0,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":0}}],\"velocity\":{\"completedSprints\":0,\"averageDoneMinutes\":null}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "sprints": [
+          {
+            "daysLeft": "<volatile>",
+            "endDate": "2030-01-14",
+            "goal": "Ship it for real",
+            "name": "S1",
+            "startDate": "2030-01-01",
+            "state": "active",
+            "stats": {
+              "done": 0,
+              "doneMinutes": 0,
+              "estimatedMinutes": 0,
+              "open": 2,
+              "total": 2,
+              "unestimated": 2
+            }
+          },
+          {
+            "endDate": "2030-01-28",
+            "goal": null,
+            "name": "S2",
+            "startDate": "2030-01-15",
+            "state": "planned",
+            "stats": {
+              "done": 0,
+              "doneMinutes": 0,
+              "estimatedMinutes": 0,
+              "open": 0,
+              "total": 0,
+              "unestimated": 0
+            }
+          }
+        ],
+        "velocity": {
+          "averageDoneMinutes": null,
+          "completedSprints": 0
+        }
+      }
+    },
+    "tool": "list_sprints"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool complete_sprint: Invalid option: expected one of \"backlog\"|\"keep\"|\"move\" at openTasks",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "openTasks": "move",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "toSprint is required when openTasks is move",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "openTasks": "move",
+      "projectId": "<id:2>",
+      "toSprint": "no-such-sprint"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Sprint not found: no-such-sprint (available: S1, S2)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "openTasks": "discard",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool complete_sprint: Invalid option: expected one of \"backlog\"|\"keep\"|\"move\" at openTasks",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "nosuchsprint",
+      "openTasks": "keep",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Sprint not found: nosuchsprint (available: S1, S2)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S2",
+      "openTasks": "keep",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Sprint S2 is not active",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S1",
+      "openTasks": "move",
+      "projectId": "<id:2>",
+      "toSprint": "S2"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S1\",\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2,\"carriedOver\":2,\"openTasks\":\"move\",\"toSprintId\":\"<id:11>\"},\"moved\":2,\"toSprint\":\"S2\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "moved": 2,
+        "name": "S1",
+        "stats": {
+          "carriedOver": 2,
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 2,
+          "openTasks": "move",
+          "toSprintId": "<id:11>",
+          "total": 2,
+          "unestimated": 2
+        },
+        "toSprint": "S2"
+      }
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"sprints\":[{\"name\":\"S2\",\"state\":\"planned\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2}},{\"name\":\"S1\",\"state\":\"completed\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2}}],\"velocity\":{\"completedSprints\":1,\"averageDoneMinutes\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "sprints": [
+          {
+            "endDate": "2030-01-28",
+            "goal": null,
+            "name": "S2",
+            "startDate": "2030-01-15",
+            "state": "planned",
+            "stats": {
+              "done": 0,
+              "doneMinutes": 0,
+              "estimatedMinutes": 0,
+              "open": 2,
+              "total": 2,
+              "unestimated": 2
+            }
+          },
+          {
+            "endDate": "2030-01-14",
+            "goal": "Ship it for real",
+            "name": "S1",
+            "startDate": "2030-01-01",
+            "state": "completed",
+            "stats": {
+              "done": 0,
+              "doneMinutes": 0,
+              "estimatedMinutes": 0,
+              "open": 2,
+              "total": 2,
+              "unestimated": 2
+            }
+          }
+        ],
+        "velocity": {
+          "averageDoneMinutes": 0,
+          "completedSprints": 1
+        }
+      }
+    },
+    "tool": "list_sprints"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "sprint": "S2"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"In S1\",\"status\":\"in_progress\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PSP-1\",\"assignee\":\"agent-a\"},{\"id\":\"<id:10>\",\"title\":\"In S1 too\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PSP-2\",\"assignee\":\"agent-a\"}],\"total\":2,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PSP-1",
+            "priority": "p2",
+            "status": "in_progress",
+            "title": "In S1"
+          },
+          {
+            "assignee": "agent-a",
+            "id": "<id:10>",
+            "isReady": true,
+            "key": "PSP-2",
+            "priority": "p2",
+            "status": "todo",
+            "title": "In S1 too"
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "S2",
+      "projectId": "<id:2>",
+      "start": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S2\",\"state\":\"active\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"capacityHours\":null,\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "capacityHours": null,
+        "created": false,
+        "endDate": "2030-01-28",
+        "goal": null,
+        "name": "S2",
+        "startDate": "2030-01-15",
+        "state": "active"
+      }
+    },
+    "tool": "set_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "openTasks": "backlog",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"S2\",\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2,\"carriedOver\":2,\"openTasks\":\"backlog\",\"toSprintId\":null},\"moved\":2,\"toSprint\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "moved": 2,
+        "name": "S2",
+        "stats": {
+          "carriedOver": 2,
+          "done": 0,
+          "doneMinutes": 0,
+          "estimatedMinutes": 0,
+          "open": 2,
+          "openTasks": "backlog",
+          "toSprintId": null,
+          "total": 2,
+          "unestimated": 2
+        },
+        "toSprint": null
+      }
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "openTasks": "keep",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "No active sprint in this project (pass name)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "complete_sprint"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_sprints"
+  },
+  {
+    "db": {
+      "sprints": [
+        {
+          "capacity_hours": 40,
+          "completed_at": "<ts>",
+          "completed_stats": "{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2,\"carriedOver\":2,\"openTasks\":\"move\",\"toSprintId\":\"<id:11>\"}",
+          "created_at": "<ts>",
+          "end_date": "2030-01-14",
+          "goal": "Ship it for real",
+          "id": "<id:8>",
+          "name": "S1",
+          "project_id": "<id:2>",
+          "start_date": "2030-01-01",
+          "started_at": "<ts>",
+          "state": "completed",
+          "updated_at": "<ts>"
+        },
+        {
+          "capacity_hours": null,
+          "completed_at": "<ts>",
+          "completed_stats": "{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2,\"carriedOver\":2,\"openTasks\":\"backlog\",\"toSprintId\":null}",
+          "created_at": "<ts>",
+          "end_date": "2030-01-28",
+          "goal": null,
+          "id": "<id:11>",
+          "name": "S2",
+          "project_id": "<id:2>",
+          "start_date": "2030-01-15",
+          "started_at": "<ts>",
+          "state": "completed",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

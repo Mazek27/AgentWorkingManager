@@ -1,0 +1,470 @@
+[
+  {
+    "body": {
+      "name": "rb-toolcalls"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RT",
+      "name": "rb-toolcalls",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-toolcall-agent",
+      "project": "rb-toolcalls",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-toolcalls",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "at": "<ts>",
+      "summary": "ls",
+      "tool": "Bash",
+      "toolUseId": "tu-1"
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls/start",
+    "res": {
+      "agentId": "<id:5>",
+      "enabled": false
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/agents/<id:5>/tool-calls",
+    "res": {
+      "agentId": "<id:5>",
+      "calls": [],
+      "enabled": false,
+      "running": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "calls": [
+        {
+          "at": "<ts>",
+          "ms": 12,
+          "status": "ok",
+          "summary": "ls",
+          "tool": "Bash",
+          "toolUseId": "tu-1"
+        },
+        {
+          "at": "<ts>",
+          "ms": null,
+          "status": "error",
+          "summary": "a.ts",
+          "tool": "Read"
+        }
+      ]
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls",
+    "res": {
+      "accepted": 0,
+      "agentId": "<id:5>",
+      "calls": [],
+      "enabled": false,
+      "running": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/agents/<id:5>/tool-calls",
+    "res": {
+      "agentId": "<id:5>",
+      "calls": [],
+      "enabled": false,
+      "running": []
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "at": "<ts>",
+      "tool": "Edit",
+      "toolUseId": "tu-2"
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls/start",
+    "res": {
+      "agentId": "<id:5>",
+      "enabled": false
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/tool-calls/running",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {
+      "calls": []
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "calls"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "calls": [
+        {
+          "at": "<ts>",
+          "status": "meh",
+          "tool": "x"
+        }
+      ]
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"ok\"|\"error\"",
+          "path": [
+            "calls",
+            0,
+            "status"
+          ],
+          "values": [
+            "ok",
+            "error"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "tool": "x"
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls/start",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "toolUseId"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "at"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "calls": [
+        {
+          "at": "<ts>",
+          "status": "ok",
+          "tool": "x"
+        }
+      ]
+    },
+    "req": "POST /api/agents/doesnotexist1/tool-calls",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "at": "<ts>",
+      "tool": "x",
+      "toolUseId": "a"
+    },
+    "req": "POST /api/agents/doesnotexist1/tool-calls/start",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/agents/doesnotexist1/tool-calls/running",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/agents/doesnotexist1/tool-calls",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "toolTrace": false
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RT",
+      "name": "rb-toolcalls",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "calls": [
+        {
+          "at": "<ts>",
+          "status": "ok",
+          "tool": "x"
+        }
+      ]
+    },
+    "req": "POST /api/agents/<id:5>/tool-calls",
+    "res": {
+      "accepted": 0,
+      "agentId": "<id:5>",
+      "calls": [],
+      "enabled": false,
+      "running": []
+    },
+    "status": 200
+  }
+]

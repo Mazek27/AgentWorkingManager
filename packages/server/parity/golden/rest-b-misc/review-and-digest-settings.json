@@ -1,0 +1,363 @@
+[
+  {
+    "body": {
+      "name": "rb-settings"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RS2",
+      "name": "rb-settings",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": null,
+      "cron": "0 8 * * 1-5",
+      "duplicateThreshold": 0.8,
+      "enabled": false,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": null,
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 1",
+      "enabled": true,
+      "timezone": "UTC"
+    },
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 9 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": "<ts>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "cron": "not a cron",
+      "enabled": true
+    },
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Invalid cron \"not a cron\": expected 5 fields (minute hour day-of-month month day-of-week), got 3",
+          "path": [
+            "cron"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "PUT /api/projects/<id:4>/review-settings",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "boolean",
+          "message": "Invalid input: expected boolean, received undefined",
+          "path": [
+            "enabled"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/<id:4>/review-settings",
+    "res": {
+      "allowProposals": false,
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 9 * * 1",
+      "duplicateThreshold": 0.8,
+      "enabled": true,
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastResult": null,
+      "lastRunAt": null,
+      "minSteps": 2,
+      "nextRunAt": "<ts>",
+      "postMessage": true,
+      "projectId": "<id:4>",
+      "questionDays": 2,
+      "staleDays": 3,
+      "timezone": "UTC",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/<id:4>/review/run",
+    "res": {
+      "messageId": null,
+      "report": {
+        "counts": {
+          "duplicate_title": 0,
+          "old_question": 0,
+          "orphaned": 0,
+          "overdue_milestone": 0,
+          "stale_in_progress": 0,
+          "thin_todo": 0
+        },
+        "findings": {
+          "items": [],
+          "total": 0
+        },
+        "generatedAt": "<ts>",
+        "project": {
+          "id": "<id:4>",
+          "name": "rb-settings"
+        },
+        "settings": {
+          "duplicateThreshold": 0.8,
+          "minSteps": 2,
+          "questionDays": 2,
+          "staleDays": 3
+        },
+        "total": 0
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/projects/unknownproject/review/run",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/review-settings",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/review-settings",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "GET /api/projects/unknownproject/review-settings",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/digest-settings",
+    "res": null,
+    "status": 200
+  },
+  {
+    "body": {
+      "cron": "0 9 * * 1",
+      "webhookId": "unknownhook1"
+    },
+    "req": "PUT /api/projects/<id:4>/digest-settings",
+    "res": {
+      "error": "Webhook not found: unknownhook1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "cron": "nope",
+      "webhookId": "unknownhook1"
+    },
+    "req": "PUT /api/projects/<id:4>/digest-settings",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "Invalid cron \"nope\": expected 5 fields (minute hour day-of-month month day-of-week), got 1",
+          "path": [
+            "cron"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "PUT /api/projects/<id:4>/digest-settings",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "cron"
+          ]
+        },
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "webhookId"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/digest-settings",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "GET /api/projects/<id:4>/digest-notice",
+    "res": null,
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/digest-notice",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/digest/send",
+    "res": {
+      "error": "No digest webhook configured; pass webhookId or set the digest schedule first"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "webhookId": "unknownhook1"
+    },
+    "req": "POST /api/projects/<id:4>/digest/send",
+    "res": {
+      "error": "Webhook not found: unknownhook1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/unknownproject/digest-settings",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/unknownproject/digest-notice",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  }
+]

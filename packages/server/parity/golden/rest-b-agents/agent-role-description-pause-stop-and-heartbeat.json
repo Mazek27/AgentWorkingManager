@@ -1,0 +1,1092 @@
+[
+  {
+    "body": {
+      "name": "rb-agent-ctl"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RAC",
+      "name": "rb-agent-ctl",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-ctl-agent",
+      "project": "rb-agent-ctl",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-agent-ctl",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "rb-ctl-other",
+      "project": "rb-agent-ctl",
+      "protocolVersion": 52
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:6>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [
+        {
+          "id": "<id:5>",
+          "name": "rb-ctl-agent"
+        }
+      ],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-agent-ctl",
+      "projectNotes": null,
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Held by agent"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "payload": {
+            "key": "RAC-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Held by agent"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RAC-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Held by agent",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "POST /api/tasks/<id:8>/claim",
+    "res": {
+      "activity": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-ctl-agent",
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.status_changed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-ctl-agent",
+          "createdAt": "<ts>",
+          "id": "<id:11>",
+          "payload": {
+            "previousAgentId": null,
+            "stale": false
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.claimed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:7>",
+          "payload": {
+            "key": "RAC-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Held by agent"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:8>",
+          "type": "task.created",
+          "userId": "<id:9>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": {
+        "description": null,
+        "id": "<id:5>",
+        "lastSeenAt": "<ts>",
+        "name": "rb-ctl-agent",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:4>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": null,
+        "sessionLabel": null,
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      },
+      "assignedAgentId": "<id:5>",
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:8>",
+      "isReady": true,
+      "key": "RAC-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Held by agent",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": null,
+      "paused": false,
+      "pausedAt": null,
+      "pausedBy": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": null,
+      "paused": false,
+      "pausedAt": null,
+      "pausedBy": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/doesnotexist1/heartbeat",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": null,
+      "paused": false,
+      "pausedAt": null,
+      "pausedBy": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": "reviewer"
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": "reviewer",
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": null
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "description": "Does the review work"
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": "Does the review work",
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "description": null
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": "boss"
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"planner\"|\"implementer\"|\"reviewer\"|\"other\"",
+          "path": [
+            "role"
+          ],
+          "values": [
+            "planner",
+            "implementer",
+            "reviewer",
+            "other"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "At least one of role, description or paused is required",
+          "path": []
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "role": "planner"
+    },
+    "req": "PATCH /api/agents/doesnotexist1",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "paused": true,
+      "reason": "lunch"
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "error": "Only a human can pause or stop an agent"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "paused": true,
+      "reason": "lunch"
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": "lunch",
+      "pausedAt": "<ts>",
+      "pausedBy": "admin",
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": "lunch",
+      "paused": true,
+      "pausedAt": "<ts>",
+      "pausedBy": "admin",
+      "stopReason": null,
+      "stopRequested": false,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": "lunch",
+      "pausedAt": "<ts>",
+      "pausedBy": "admin",
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "paused": false
+    },
+    "req": "PATCH /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": null,
+      "paused": false,
+      "pausedAt": null,
+      "pausedBy": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "reason": "wrap up"
+    },
+    "req": "POST /api/agents/<id:5>/stop",
+    "res": {
+      "error": "Only a human can pause or stop an agent"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "reason": "wrap up"
+    },
+    "req": "POST /api/agents/<id:5>/stop",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": "wrap up",
+      "stopRequestedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "reason": "again"
+    },
+    "req": "POST /api/agents/<id:5>/stop",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": "wrap up",
+      "stopRequestedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "POST /api/agents/<id:5>/heartbeat",
+    "res": {
+      "pauseReason": null,
+      "paused": false,
+      "pausedAt": null,
+      "pausedBy": null,
+      "stopReason": "wrap up",
+      "stopRequested": true,
+      "stopRequestedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/stop",
+    "res": {
+      "error": "Only a human can pause or stop an agent"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/stop",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/stop",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/agents/<id:5>/stop",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "req": "POST /api/agents/<id:5>/stop",
+    "res": {
+      "details": [
+        {
+          "code": "too_big",
+          "inclusive": true,
+          "maximum": 500,
+          "message": "Too big: expected string to have <=500 characters",
+          "origin": "string",
+          "path": [
+            "reason"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "POST /api/agents/doesnotexist1/stop",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/agents/doesnotexist1/stop",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "releasedTaskIds": [
+        "<id:8>"
+      ]
+    },
+    "req": "POST /api/agents/<id:5>/stop-ack",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {
+      "releasedTaskIds": [
+        "<id:8>"
+      ]
+    },
+    "req": "POST /api/agents/<id:5>/stop-ack",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {},
+    "req": "POST /api/agents/<id:5>/stop-ack",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "array",
+          "message": "Invalid input: expected array, received undefined",
+          "path": [
+            "releasedTaskIds"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "releasedTaskIds": []
+    },
+    "req": "POST /api/agents/doesnotexist1/stop-ack",
+    "res": {
+      "error": "Agent not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/agents/<id:5>",
+    "res": {
+      "description": null,
+      "id": "<id:5>",
+      "lastSeenAt": "<ts>",
+      "name": "rb-ctl-agent",
+      "parentAgentId": null,
+      "pauseReason": null,
+      "pausedAt": null,
+      "pausedBy": null,
+      "projectId": "<id:4>",
+      "registeredAt": "<ts>",
+      "removedAt": null,
+      "role": null,
+      "sessionLabel": null,
+      "staleAt": null,
+      "stopReason": null,
+      "stopRequestedAt": null
+    },
+    "status": 200
+  }
+]
