@@ -277,7 +277,10 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
     assert_eq!(s, 200, "{w}");
     let wid = w["agentId"].as_str().unwrap_or_else(|| panic!("{w}"));
     let (s, ws) = f.call(Method::GET, "/api/workers", None, None).await;
-    assert_eq!((s, ws.as_array().unwrap_or_else(|| panic!("{ws}")).len()), (200, 1));
+    assert_eq!(
+        (s, ws.as_array().unwrap_or_else(|| panic!("{ws}")).len()),
+        (200, 1)
+    );
     // the header must name the worker itself
     assert_eq!(
         f.call(
