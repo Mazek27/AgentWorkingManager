@@ -39,6 +39,9 @@ pub struct GithubRuntime {
     pub pause: Arc<MemoryRatePause>,
 }
 
+/// `opts.backupStatus` of `createApp`: the scheduled-backup status of `/api/health/details`.
+pub type BackupStatusFn = Box<dyn Fn() -> awm_shared::model_a::BackupStatus + Send + Sync>;
+
 pub struct Runtimes {
     pub started_at: chrono::DateTime<chrono::Utc>,
     pub db_path: PathBuf,
@@ -46,6 +49,7 @@ pub struct Runtimes {
     mail: OnceLock<MailRuntime>,
     push: OnceLock<PushRuntime>,
     github: OnceLock<GithubRuntime>,
+    backup: OnceLock<BackupStatusFn>,
 }
 
 impl Runtimes {
@@ -57,6 +61,7 @@ impl Runtimes {
             mail: OnceLock::new(),
             push: OnceLock::new(),
             github: OnceLock::new(),
+            backup: OnceLock::new(),
         }
     }
     pub fn set_webhook_dispatcher(&self, d: Arc<WebhookDispatcher>) {
@@ -67,6 +72,12 @@ impl Runtimes {
     }
     pub fn set_push(&self, p: PushRuntime) {
         let _ = self.push.set(p);
+    }
+    pub fn set_backup_status(&self, f: BackupStatusFn) {
+        let _ = self.backup.set(f);
+    }
+    pub fn backup_status(&self) -> Option<awm_shared::model_a::BackupStatus> {
+        self.backup.get().map(|f| f())
     }
     pub fn set_github(&self, g: GithubRuntime) {
         let _ = self.github.set(g);

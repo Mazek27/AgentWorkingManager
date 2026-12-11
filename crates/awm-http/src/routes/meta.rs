@@ -83,7 +83,7 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         .num_milliseconds()
         .max(0) as f64
         / 1000.0;
-    let body = json!({
+    let mut body = json!({
         "status": if app.draining.load(Ordering::Relaxed) { "draining" } else { "ok" },
         "serverVersion": SERVER_VERSION,
         "protocolVersion": PROTOCOL_VERSION,
@@ -108,6 +108,9 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
             "recent": e.recent,
         },
     });
+    if let (Some(b), Some(o)) = (rt.backup_status(), body.as_object_mut()) {
+        o.insert("backup".into(), json!(b));
+    }
     (no_store, Json(body)).into_response()
 }
 
