@@ -1240,7 +1240,7 @@ pub struct Project {
     pub pr_key_match: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
@@ -2455,7 +2455,7 @@ pub struct Activity {
     pub user_name: Option<String>,
     #[serde(rename = "type")]
     pub activity_type: ActivityType,
-    pub payload: BTreeMap<String, Value>,
+    pub payload: serde_json::Map<String, Value>,
     pub created_at: String,
 }
 

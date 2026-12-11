@@ -1,0 +1,56 @@
+//! `GET /api/health` (`healthRoutes` + `metaBody` of `routes/meta.ts`): unauthenticated, rate-limit-exempt liveness /
+//! readiness probe, never cached. `?ready=1` answers 503 `draining` while the server drains before shutting down (CONTRACT
+//! "Graceful shutdown"). `embeddings` is the public part (`enabled`, `ready`); the Rust server has no embeddings (ADR-8),
+//! so it is the shape a Node server with `AWM_EMBED=off` answers.
+//!
+//! Not here yet: `/api/health/details` and `/api/meta` (authenticated, the meta route ticket).
+
+use crate::AppState;
+use awm_core::{PROTOCOL_VERSION, util::SERVER_VERSION};
+use axum::extract::{Request, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+/// `{status, name, serverVersion, protocolVersion, features, embeddings}`.
+pub fn health_body(state: &AppState, status: &str) -> Value {
+    json!({
+        "status": status,
+        "name": "awm",
+        "serverVersion": SERVER_VERSION,
+        "protocolVersion": PROTOCOL_VERSION,
+        "features": {
+            "ws": state.ws_enabled,
+            "wsReads": state.ws_enabled,
+            "email": state.email_enabled,
+            "agentAuth": state.agent_auth.as_str(),
+        },
+        "embeddings": { "enabled": false, "ready": false },
+    })
+}
+
+async fn health(State(state): State<Arc<AppState>>, req: Request) -> Response {
+    let ready = req
+        .uri()
+        .query()
+        .is_some_and(|q| q.split('&').any(|p| p == "ready=1"));
+    let (code, status) = if ready && state.draining.load(Ordering::Relaxed) {
+        (StatusCode::SERVICE_UNAVAILABLE, "draining")
+    } else {
+        (StatusCode::OK, "ok")
+    };
+    (
+        code,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(health_body(&state, status)),
+    )
+        .into_response()
+}
+
+pub fn routes() -> Router<Arc<AppState>> {
+    Router::new().route("/api/health", get(health))
+}

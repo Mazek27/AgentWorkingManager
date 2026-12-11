@@ -1,23 +1,116 @@
-//! HTTP layer of the Rust server (replaces `packages/server/src/{app.ts,http/}`). Skeleton: `GET /api/health`, the request
-//! id middleware (`http/request-id.ts`) and the domain error to response mapping (`http/errors.ts`).
+//! HTTP layer of the Rust server (replaces `packages/server/src/{app.ts,http/}`): the middleware stack, auth, CSRF /
+//! origin guards, limits, error mapping and the static web UI. Route groups live in `routes/` (one file each).
+//!
+//! # Middleware order (security relevant: it is part of the behaviour; `app.ts` is the specification)
+//!
+//! Outermost first. Every layer that is path-scoped in Node (`/api/*`, `/mcp`, `/metrics`) checks the path itself.
+//!
+//! 1. `request_id`: first of all, so every answer (Host guard 403, 401, 429) carries `x-request-id`.
+//! 2. `access_log`.
+//! 3. `client_middleware`: client IP and `X-Forwarded-Proto` through the trusted proxies (Node: `protoMiddleware`, and the
+//!    one client resolution shared by the auth guard, the limiters and the cookie `Secure` flag).
+//! 4. `host_guard`: allowed `Host` only (403 `Forbidden host`).
+//! 5. `secure_headers`: CSP, frame-ancestors, nosniff, ... on everything past the Host guard.
+//! 6. `cors` on `/api/*` (answers a preflight).
+//! 7. `origin_guard` on `/api/*` and `/mcp`: unsafe methods and WebSocket upgrades with a foreign `Origin` are 403.
+//! 8. `rate_limit`: after the Host / Origin guards (a forbidden request costs no budget), before auth (401s, i.e. token
+//!    guessing, and `POST /api/auth` count against the window). Groups invite, device, api, mcp.
+//! 9. `body_limit` on `/api/*` and `/mcp`.
+//! 10. `auth_guard` on `/api/*` and `/mcp` (after the origin guard, so a cross-site `POST /api/auth` is still refused)
+//!     and `metrics_guard` on `/metrics`.
+//! 11. `agent_credentials_middleware` (after the auth guard, which splits a Bearer agent credential).
+//! 12. `project_access_guard` on `/api/*` (after the auth guard, which sets the user).
+//! 13. Routes: `/api/health`, `/api/auth`, devices / forward-auth, the groups of `routes/`, the portal routes at the root,
+//!     then the fallback: static web UI / SPA, JSON 404.
+//!
+//! Not in this crate yet (other tickets): `/metrics` body, `/api/ws`, `/mcp`, `/api/health/details`, `/api/meta`.
 
-use awm_core::config::{AgentAuthMode, Config};
-use awm_core::errors::AwmError;
-use awm_core::{PROTOCOL_VERSION, util::SERVER_VERSION};
-use axum::extract::{Request, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode, header};
-use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
-use serde_json::{Value, json};
+pub mod actor;
+pub mod agent_credentials;
+pub mod auth;
+pub mod client_ip;
+pub mod cookies;
+pub mod csrf;
+pub mod devices;
+pub mod errors;
+pub mod health;
+pub mod limits;
+pub mod original_time;
+pub mod project_access;
+pub mod request_id;
+pub mod routes;
+pub mod static_files;
+pub mod validate;
+
+pub use errors::ApiError;
+pub use request_id::{REQUEST_ID_HEADER, RequestId};
+
+use auth::{Digest32, digest};
+use awm_core::auth::config::AuthConfig;
+use awm_core::auth::devices_config::DeviceConfig;
+use awm_core::config::{AgentAuthMode, Config, Limits};
+use awm_core::net::IfaceAddr;
+use awm_core::services::Services;
+use axum::Router;
+use axum::middleware::{self, from_fn, from_fn_with_state};
+use client_ip::ProxyConfig;
+use csrf::OriginAllowlist;
+use limits::RateLimiters;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
+use tower::ServiceBuilder;
 
-pub const REQUEST_ID_HEADER: &str = "x-request-id";
+/// `/api` and everything under it (Hono `/api/*` also matches `/api`).
+pub fn is_api_path(p: &str) -> bool {
+    p == "/api" || p.starts_with("/api/")
+}
 
-/// Shared state of the handlers.
+/// What `createApp` takes besides the services (`CreateAppOptions`).
+pub struct AppOptions {
+    /// Token authentication for `/api` and `/mcp` (`AuthConfig::off()` = none).
+    pub auth: AuthConfig,
+    /// `AWM_TRUST_PROXY` / `AWM_LOCAL_PEERS`.
+    pub proxy: ProxyConfig,
+    /// `AWM_DEVICE_PORTAL` / `AWM_DEVICE_DOMAINS` / `AWM_DEVICE_ADMIN_IPS`.
+    pub devices: DeviceConfig,
+    /// Directory with the built web UI (`None` = the "UI not built" page).
+    pub static_dir: Option<PathBuf>,
+    /// Interface addresses for a wildcard bind (their IP literals join the Host allowlist). The Rust server cannot list
+    /// them without `libc`: the boot ticket fills it, or `AWM_ALLOWED_HOSTS` covers the names.
+    pub interfaces: Vec<IfaceAddr>,
+    /// Clock of the rate limiter in ms (`None` = the system clock); injectable for tests.
+    pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+}
+
+impl Default for AppOptions {
+    fn default() -> Self {
+        Self {
+            auth: AuthConfig::off(),
+            proxy: ProxyConfig::default(),
+            devices: DeviceConfig::default(),
+            static_dir: None,
+            interfaces: Vec::new(),
+            now: None,
+        }
+    }
+}
+
+/// Shared state of the handlers and guards.
 pub struct AppState {
+    pub services: Arc<Services>,
+    pub auth: AuthConfig,
+    /// SHA-256 of the server token (`None` = no token required).
+    pub auth_digest: Option<Digest32>,
+    /// SHA-256 of `AWM_METRICS_TOKEN`.
+    pub metrics_digest: Option<Digest32>,
+    pub proxy: ProxyConfig,
+    pub limits: Limits,
+    pub rate: Option<RateLimiters>,
+    pub now: Arc<dyn Fn() -> i64 + Send + Sync>,
+    pub origins: OriginAllowlist,
+    pub devices_cfg: DeviceConfig,
+    pub static_dir: Option<PathBuf>,
     pub ws_enabled: bool,
     pub email_enabled: bool,
     pub agent_auth: AgentAuthMode,
@@ -26,201 +119,81 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn from_config(c: &Config) -> Self {
+    pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
+        let extra = csrf::extra_hosts(Some(&cfg.host), &o.interfaces, &cfg.allowed_hosts);
         Self {
-            ws_enabled: c.ws_enabled,
-            email_enabled: c.email_enabled,
-            agent_auth: c.agent_auth,
+            services,
+            auth_digest: o.auth.token.as_deref().map(digest),
+            auth: o.auth,
+            metrics_digest: cfg.metrics_token.as_deref().map(digest),
+            proxy: o.proxy,
+            rate: (cfg.limits.rate_limit > 0).then(|| RateLimiters::new(&cfg.limits)),
+            limits: cfg.limits.clone(),
+            now: o.now.unwrap_or_else(|| {
+                Arc::new(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_millis() as i64)
+                })
+            }),
+            origins: OriginAllowlist::new(cfg.port, &extra),
+            devices_cfg: o.devices,
+            static_dir: o.static_dir,
+            ws_enabled: cfg.ws_enabled,
+            email_enabled: cfg.email_enabled,
+            agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
         }
     }
 }
 
-/// A domain error as an HTTP response: `{ "error": message }` with the status of the error (+ `Retry-After` for 429).
-pub struct ApiError(pub AwmError);
-
-impl From<AwmError> for ApiError {
-    fn from(e: AwmError) -> Self {
-        Self(e)
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let status =
-            StatusCode::from_u16(self.0.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        let mut res = (status, Json(self.0.body())).into_response();
-        if let AwmError::RateLimited {
-            retry_after_sec, ..
-        } = &self.0
-        {
-            res.headers_mut()
-                .insert(header::RETRY_AFTER, HeaderValue::from(*retry_after_sec));
-        }
+/// Hono answers 404 for a path with no route for the method; axum answers 405 + `Allow`.
+async fn wrong_method_is_404(
+    req: axum::extract::Request,
+    next: middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let res = next.run(req).await;
+    if res.status() == axum::http::StatusCode::METHOD_NOT_ALLOWED {
+        errors::not_found().into_response()
+    } else {
         res
     }
 }
 
-/// `{status, name, serverVersion, protocolVersion, features}` (`metaBody` + `healthRoutes`).
-fn health_body(state: &AppState, status: &str) -> Value {
-    json!({
-        "status": status,
-        "name": "awm",
-        "serverVersion": SERVER_VERSION,
-        "protocolVersion": PROTOCOL_VERSION,
-        "features": {
-            "ws": state.ws_enabled,
-            "wsReads": state.ws_enabled,
-            "email": state.email_enabled,
-            "agentAuth": state.agent_auth.as_str(),
-        },
-    })
-}
-
-async fn health(State(state): State<Arc<AppState>>, req: Request) -> Response {
-    let ready = req
-        .uri()
-        .query()
-        .is_some_and(|q| q.split('&').any(|p| p == "ready=1"));
-    let (code, status) = if ready && state.draining.load(Ordering::Relaxed) {
-        (StatusCode::SERVICE_UNAVAILABLE, "draining")
-    } else {
-        (StatusCode::OK, "ok")
-    };
-    (
-        code,
-        [(header::CACHE_CONTROL, "no-store")],
-        Json(health_body(&state, status)),
-    )
-        .into_response()
-}
-
-/// A sane incoming `x-request-id` (1..128 of `[A-Za-z0-9._-]`) is kept, anything else replaced by a fresh 16-char nanoid;
-/// the id goes on the request extensions and on the response header.
-fn sane_request_id(v: &str) -> bool {
-    (1..=128).contains(&v.len())
-        && v.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-}
-
-#[derive(Clone, Debug)]
-pub struct RequestId(pub String);
-
-async fn request_id(mut req: Request, next: Next) -> Response {
-    let id = req
-        .headers()
-        .get(REQUEST_ID_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .filter(|v| sane_request_id(v))
-        .map_or_else(|| nanoid::nanoid!(16), str::to_string);
-    req.extensions_mut().insert(RequestId(id.clone()));
-    let mut res = next.run(req).await;
-    if let Ok(v) = HeaderValue::from_str(&id) {
-        res.headers_mut()
-            .insert(HeaderName::from_static(REQUEST_ID_HEADER), v);
-    }
-    res
-}
-
+/// The whole app: the routes, wrapped (as a service, so that no layer runs inside axum's own method routing) by the
+/// middleware stack of the module doc, outermost first.
 pub fn router(state: Arc<AppState>) -> Router {
-    Router::new()
-        .route("/api/health", get(health))
-        .fallback(|| async { ApiError(AwmError::NotFound("Not found".into())) })
-        .layer(middleware::from_fn(request_id))
-        .with_state(state)
+    let s = || state.clone();
+    let routes = Router::new()
+        .merge(health::routes())
+        .merge(auth::routes())
+        .merge(devices::routes())
+        .merge(routes::routes())
+        .merge(devices::portal_routes())
+        .fallback(static_files::fallback)
+        .with_state(state.clone());
+    let stack = ServiceBuilder::new()
+        .layer(from_fn(request_id::request_id))
+        .layer(from_fn(request_id::access_log))
+        .layer(from_fn_with_state(s(), client_ip::client_middleware))
+        .layer(from_fn_with_state(s(), csrf::host_guard))
+        .layer(from_fn(csrf::secure_headers))
+        .layer(from_fn(csrf::cors))
+        .layer(from_fn_with_state(s(), csrf::origin_guard))
+        .layer(from_fn_with_state(s(), limits::rate_limit))
+        .layer(from_fn_with_state(s(), limits::body_limit))
+        .layer(from_fn_with_state(s(), auth::auth_guard))
+        .layer(from_fn_with_state(s(), auth::metrics_guard))
+        .layer(from_fn(agent_credentials::agent_credentials_middleware))
+        .layer(from_fn_with_state(
+            s(),
+            project_access::project_access_guard,
+        ))
+        .layer(from_fn(wrong_method_is_404))
+        .service(routes);
+    Router::new().fallback_service(stack)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::body::{Body, to_bytes};
-    use tower::ServiceExt;
-
-    fn state() -> Arc<AppState> {
-        Arc::new(AppState {
-            ws_enabled: true,
-            email_enabled: false,
-            agent_auth: AgentAuthMode::Warn,
-            draining: AtomicBool::new(false),
-        })
-    }
-
-    async fn get_json(
-        app: Router,
-        uri: &str,
-        rid: Option<&str>,
-    ) -> (StatusCode, axum::http::HeaderMap, Value) {
-        let mut b = Request::builder().uri(uri);
-        if let Some(r) = rid {
-            b = b.header(REQUEST_ID_HEADER, r);
-        }
-        let res = app.oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
-        let (parts, body) = res.into_parts();
-        let bytes = to_bytes(body, 1 << 20).await.unwrap();
-        (
-            parts.status,
-            parts.headers,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
-    }
-
-    #[tokio::test]
-    async fn health_matches_the_node_body() {
-        let (code, h, body) = get_json(router(state()), "/api/health", None).await;
-        assert_eq!(code, 200);
-        assert_eq!(h["cache-control"], "no-store");
-        assert_eq!(
-            body,
-            json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 52,
-                   "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"}})
-        );
-    }
-
-    #[tokio::test]
-    async fn draining_only_for_ready_probe() {
-        let s = state();
-        s.draining.store(true, Ordering::Relaxed);
-        assert_eq!(
-            get_json(router(s.clone()), "/api/health", None).await.0,
-            200
-        );
-        let (code, _, body) = get_json(router(s), "/api/health?ready=1", None).await;
-        assert_eq!(
-            (code.as_u16(), body["status"].as_str()),
-            (503, Some("draining"))
-        );
-    }
-
-    #[tokio::test]
-    async fn request_id_kept_or_replaced() {
-        let (_, h, _) = get_json(router(state()), "/api/health", Some("abc.1_-")).await;
-        assert_eq!(h[REQUEST_ID_HEADER], "abc.1_-");
-        let (_, h, _) = get_json(router(state()), "/api/health", Some("bad id!")).await;
-        assert_eq!(h[REQUEST_ID_HEADER].to_str().unwrap().len(), 16);
-    }
-
-    #[tokio::test]
-    async fn unknown_route_and_error_mapping() {
-        let (code, _, body) = get_json(router(state()), "/api/nope", None).await;
-        assert_eq!((code.as_u16(), body), (404, json!({"error": "Not found"})));
-        let res = ApiError(AwmError::RateLimited {
-            message: "slow".into(),
-            retry_after_sec: 7,
-        })
-        .into_response();
-        assert_eq!(
-            (
-                res.status().as_u16(),
-                res.headers()["retry-after"].to_str().unwrap()
-            ),
-            (429, "7")
-        );
-        assert_eq!(
-            ApiError(AwmError::upstream("x"))
-                .into_response()
-                .status()
-                .as_u16(),
-            502
-        );
-    }
-}
+mod tests;

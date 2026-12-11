@@ -58,7 +58,9 @@ name = "awm-cli"
 version = "0.1.0"
 dependencies = [
  "awm-core",
+ "awm-db",
  "awm-http",
+ "awm-shared",
  "axum",
  "serde_json",
  "tokio",
@@ -96,9 +98,14 @@ name = "awm-http"
 version = "0.1.0"
 dependencies = [
  "awm-core",
+ "awm-db",
+ "awm-shared",
  "axum",
+ "chrono",
  "nanoid",
+ "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tower",
 ]
