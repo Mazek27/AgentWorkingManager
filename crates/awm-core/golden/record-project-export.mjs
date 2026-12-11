@@ -68,7 +68,13 @@ svc.tasks.create({ projectId: project.id, title: 'p1 task', priority: 'p1', note
 
 // subtasks, notes, entries, handoff, links
 const subs = svc.subtasks.add(a.id, {
-  titles: [{ title: 'one', estimate: 'S', model: 'sonnet' }, 'two', 'three', 'four', { title: 'five;semi', model: 'opus' }],
+  titles: [
+    { title: 'one', estimate: 'S', model: 'sonnet' },
+    'two',
+    'three',
+    'four',
+    { title: 'five;semi', model: 'opus' },
+  ],
 });
 svc.subtasks.update(subs[0].id, { status: 'done', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] });
 svc.subtasks.update(subs[1].id, { status: 'in_progress' });
@@ -128,7 +134,12 @@ svc.tasks.update(a.id, {
 svc.tasks.update(b.id, { fields: { Severity: 'low', Size: 1000000 } });
 svc.fields.update(svc.fields.getByName(project.id, 'Old').id, { archived: true });
 
-const old = svc.sprints.create(project.id, { name: 'Sprint 1', goal: 'Old goal', startDate: '2026-01-01', endDate: '2026-01-14' });
+const old = svc.sprints.create(project.id, {
+  name: 'Sprint 1',
+  goal: 'Old goal',
+  startDate: '2026-01-01',
+  endDate: '2026-01-14',
+});
 const cur = svc.sprints.create(project.id, { name: 'Sprint 2', startDate: '2026-02-01', endDate: '2026-02-14' });
 svc.sprints.create(project.id, { name: 'Sprint 3', goal: '=cmd', startDate: '2026-03-01', endDate: '2026-03-14' });
 svc.tasks.update(b.id, { sprintId: old.id });
@@ -198,35 +209,96 @@ const cases = {
 const files = {};
 for (const [name, [pid, format, opts]] of Object.entries(cases)) {
   const text = ex.render(pid, format, opts, NOW);
-  files[name] = { project: pid === ids.project ? 'main' : pid === ids.big ? 'big' : 'empty', format, opts, file: `${name}.${format}` };
+  files[name] = {
+    project: pid === ids.project ? 'main' : pid === ids.big ? 'big' : 'empty',
+    format,
+    opts,
+    file: `${name}.${format}`,
+  };
   write(`${name}.${format}`, text);
 }
 // the other delimiters: the same rows through stringifyCsv (the export itself always writes `,`)
 const rows = csv.parseCsv(ex.render(ids.project, 'csv', {}, NOW), ',');
-for (const [name, d] of [['semicolon', ';'], ['tab', '\t']]) write(`csv-all.${name}.csv`, csv.stringifyCsv(rows, d));
+for (const [name, d] of [
+  ['semicolon', ';'],
+  ['tab', '\t'],
+])
+  write(`csv-all.${name}.csv`, csv.stringifyCsv(rows, d));
 
 write('seed.json', `${JSON.stringify(seed)}\n`);
 write('meta.json', `${JSON.stringify({ nowMs: NOW, serverVersion: serverVersion(), cases: files, ids }, null, 2)}\n`);
 
 // ---- csv.ts function goldens ----------------------------------------------------------------------------------------
 const cells = [
-  '', 'plain', 'a,b', 'a;b', 'a\tb', 'q"uote', '"', '""', 'line\nbreak', 'cr\rbreak', 'crlf\r\nx', '=1+1', '+1', '-1', '@x',
-  '\tx', '\rx', "'=x", "''-1", "'plain", "it's", 'a=b', 'Zażółć 日本語 😀', ' lead', 'trail ', "'", "'\t",
+  '',
+  'plain',
+  'a,b',
+  'a;b',
+  'a\tb',
+  'q"uote',
+  '"',
+  '""',
+  'line\nbreak',
+  'cr\rbreak',
+  'crlf\r\nx',
+  '=1+1',
+  '+1',
+  '-1',
+  '@x',
+  '\tx',
+  '\rx',
+  "'=x",
+  "''-1",
+  "'plain",
+  "it's",
+  'a=b',
+  'Zażółć 日本語 😀',
+  ' lead',
+  'trail ',
+  "'",
+  "'\t",
 ];
 const lists = [[], ['a'], ['a', 'b;c', 'd\\e', 'x\\;y', ';', '\\'], ['', 'x'], ['日本', '😀;x']];
 const texts = [
-  'a,b\n1,2', 'a,b\r\n1,2\r\n', 'a,b\r1,2\r', 'a,b\n"x, ""y""","l1\nl2"\n', '"a\r\nb",c', '﻿a,b\n\n1,2\n\n',
-  'a,b,c\n1,,3\n4\n"",x', 'a,b\n,', 'a;b;c\n1,2,3', 'a\tb\tc', '"a;b",c,d', 'single', 'a;b\n1;2', 'a\tb\n1\t2', '', '\n\n',
-  '"unterminated', 'a,"b"c,d', 'x,"y"\n"z",', '"a""b"""', 'a,b\n\n\n1,2', '﻿', ',', 'a,\n,b',
+  'a,b\n1,2',
+  'a,b\r\n1,2\r\n',
+  'a,b\r1,2\r',
+  'a,b\n"x, ""y""","l1\nl2"\n',
+  '"a\r\nb",c',
+  '﻿a,b\n\n1,2\n\n',
+  'a,b,c\n1,,3\n4\n"",x',
+  'a,b\n,',
+  'a;b;c\n1,2,3',
+  'a\tb\tc',
+  '"a;b",c,d',
+  'single',
+  'a;b\n1;2',
+  'a\tb\n1\t2',
+  '',
+  '\n\n',
+  '"unterminated',
+  'a,"b"c,d',
+  'x,"y"\n"z",',
+  '"a""b"""',
+  'a,b\n\n\n1,2',
+  '﻿',
+  ',',
+  'a,\n,b',
 ];
 const csvCases = {
   guard: cells.map((i) => ({ in: i, guard: csv.guardCell(i), unguard: csv.unguardCell(i) })),
   joinList: lists.map((i) => ({ in: i, joined: csv.joinList(i), split: csv.splitList(csv.joinList(i)) })),
   splitList: ['', ' a ;b;; c ', 'a\\;b;c', 'trail\\', '\\\\;x', ';;'].map((i) => ({ in: i, out: csv.splitList(i) })),
   sniff: texts.map((i) => ({ in: i, out: csv.sniffDelimiter(i) })),
-  parse: texts.flatMap((i) => [undefined, ',', ';', '\t'].map((d) => ({ in: i, delimiter: d ?? null, out: csv.parseCsv(i, d) }))),
+  parse: texts.flatMap((i) =>
+    [undefined, ',', ';', '\t'].map((d) => ({ in: i, delimiter: d ?? null, out: csv.parseCsv(i, d) })),
+  ),
   stringify: [',', ';', '\t'].flatMap((d) => [
-    { delimiter: d, rows: [cells.slice(0, 9), cells.slice(9, 18), cells.slice(18)], out: csv.stringifyCsv([cells.slice(0, 9), cells.slice(9, 18), cells.slice(18)], d) },
+    {
+      delimiter: d,
+      rows: [cells.slice(0, 9), cells.slice(9, 18), cells.slice(18)],
+      out: csv.stringifyCsv([cells.slice(0, 9), cells.slice(9, 18), cells.slice(18)], d),
+    },
     { delimiter: d, rows: [], out: csv.stringifyCsv([], d) },
     { delimiter: d, rows: [[]], out: csv.stringifyCsv([[]], d) },
   ]),

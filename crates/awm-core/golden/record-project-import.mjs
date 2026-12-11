@@ -42,7 +42,16 @@ const TABLES = [
 ];
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 const EMBEDDED = /"(id|agentId)":"([A-Za-z0-9_-]{12})"/g;
-const SUBSTRING_COLS = new Set(['payload', 'options', 'value_text', 'value_json', 'completed_stats', 'summary', 'dod_check', 'gate_check']);
+const SUBSTRING_COLS = new Set([
+  'payload',
+  'options',
+  'value_text',
+  'value_json',
+  'completed_stats',
+  'summary',
+  'dod_check',
+  'gate_check',
+]);
 
 /** The golden normaliser; tests.rs `normalise` is its port. */
 function normalise(rows, result, keep) {
@@ -76,7 +85,8 @@ function normalise(rows, result, keep) {
     return time(s);
   };
   const out = {};
-  for (const t of TABLES) out[t] = rows[t].map((r) => Object.fromEntries(Object.entries(r).map(([c, v]) => [c, cell(c, v)])));
+  for (const t of TABLES)
+    out[t] = rows[t].map((r) => Object.fromEntries(Object.entries(r).map(([c, v]) => [c, cell(c, v)])));
   const leaf = (v) => {
     if (typeof v === 'string') return ids.get(v) ?? time(v);
     if (Array.isArray(v)) return v.map(leaf);
@@ -136,7 +146,15 @@ const envelope = {
       links: { files: ['a.ts'], commits: ['1234567'], prs: ['https://github.com/o/r/pull/1'] },
       externalRef: 'EXT-1',
       subtasks: [
-        { title: 'one', status: 'done', estimate: 'S', model: 'sonnet', notes: 'sub notes', files: ['src/x.ts'], commits: ['abcdef1'] },
+        {
+          title: 'one',
+          status: 'done',
+          estimate: 'S',
+          model: 'sonnet',
+          notes: 'sub notes',
+          files: ['src/x.ts'],
+          commits: ['abcdef1'],
+        },
         { title: 'two', status: 'in_progress' },
         { title: 'three', status: 'blocked', model: 'opus' },
       ],
@@ -148,7 +166,16 @@ const envelope = {
       createdAt: '2026-02-01T08:00:00.000Z',
       completedAt: null,
     },
-    { ref: 'b', title: 'B done', status: 'done', blockedBy: ['a'], archived: true, completedAt: '2026-03-10T08:00:00.000Z', createdAt: '2026-02-02T08:00:00.000Z', sprint: 'Sprint 1' },
+    {
+      ref: 'b',
+      title: 'B done',
+      status: 'done',
+      blockedBy: ['a'],
+      archived: true,
+      completedAt: '2026-03-10T08:00:00.000Z',
+      createdAt: '2026-02-02T08:00:00.000Z',
+      sprint: 'Sprint 1',
+    },
     { ref: 'c', title: 'C child', status: 'todo', parentRef: 'a', blockedBy: ['b'] },
     { ref: 'd', title: 'Epic A', status: 'todo' },
     { ref: 'e', title: '   ', status: 'todo' },
@@ -164,13 +191,26 @@ const trelloChecklists = JSON.stringify({
   cards: [{ id: 'a', name: 'X', idList: 'l', idChecklists: ['c0', 'c1'] }],
   lists: [{ id: 'l', name: 'Backlog' }],
   checklists: [
-    { id: 'c0', idCard: 'a', name: 'Acceptance criteria', checkItems: [{ name: ' b ', state: 'incomplete', pos: 2 }, { name: 'a', state: 'complete', pos: 1 }] },
+    {
+      id: 'c0',
+      idCard: 'a',
+      name: 'Acceptance criteria',
+      checkItems: [
+        { name: ' b ', state: 'incomplete', pos: 2 },
+        { name: 'a', state: 'complete', pos: 1 },
+      ],
+    },
     { id: 'c1', idCard: 'a', name: 'Steps', checkItems: [{ name: 'one', state: 'complete' }] },
   ],
 });
 const CASES = [
   { name: 'awm-json', source: 'awm-json', content: JSON.stringify(envelope), options: {} },
-  { name: 'awm-json-preserve', source: 'awm-json', content: JSON.stringify(envelope), options: { preserveTimestamps: true, fileName: 'x.json' } },
+  {
+    name: 'awm-json-preserve',
+    source: 'awm-json',
+    content: JSON.stringify(envelope),
+    options: { preserveTimestamps: true, fileName: 'x.json' },
+  },
   { name: 'awm-json-dry', source: 'awm-json', content: JSON.stringify(envelope), options: {}, dryRun: true },
   { name: 'csv-awm', source: 'csv', content: fixture('awm.csv'), options: {} },
   { name: 'csv-jira', source: 'csv', content: fixture('jira.csv'), options: {} },
@@ -179,21 +219,47 @@ const CASES = [
     name: 'csv-generic',
     source: 'csv',
     content: csvGeneric,
-    options: { columns: ['title', 'status', 'priority', 'estimate', 'labels'], statusMap: { wip: 'in_progress', parked: 'blocked' }, priorityMap: { meh: 'p3' } },
+    options: {
+      columns: ['title', 'status', 'priority', 'estimate', 'labels'],
+      statusMap: { wip: 'in_progress', parked: 'blocked' },
+      priorityMap: { meh: 'p3' },
+    },
     dryRun: true,
   },
   { name: 'trello-board', source: 'trello', content: trelloBoard, options: { fileName: 'b.json' } },
-  { name: 'trello-board-dry', source: 'trello', content: trelloBoard, options: { listStatus: { 'sprint ideas': 'blocked' }, includeClosed: true }, dryRun: true },
+  {
+    name: 'trello-board-dry',
+    source: 'trello',
+    content: trelloBoard,
+    options: { listStatus: { 'sprint ideas': 'blocked' }, includeClosed: true },
+    dryRun: true,
+  },
   { name: 'trello-checklists', source: 'trello', content: trelloChecklists, options: {} },
-  { name: 'trello-checklists-subtasks', source: 'trello', content: trelloChecklists, options: { checklists: 'subtasks' } },
+  {
+    name: 'trello-checklists-subtasks',
+    source: 'trello',
+    content: trelloChecklists,
+    options: { checklists: 'subtasks' },
+  },
   { name: 'trello-no-cards', source: 'trello', content: '{"lists":[]}', options: {} },
   { name: 'export-json-all', source: 'awm-json', content: exported('json-all.json'), options: {} },
-  { name: 'export-json-documents', source: 'awm-json', content: exported('json-documents.json'), options: { preserveTimestamps: true } },
+  {
+    name: 'export-json-documents',
+    source: 'awm-json',
+    content: exported('json-documents.json'),
+    options: { preserveTimestamps: true },
+  },
   { name: 'export-json-open', source: 'awm-json', content: exported('json-open.json'), options: {} },
   { name: 'export-csv-all', source: 'csv', content: exported('csv-all.csv'), options: {} },
   { name: 'export-csv-semicolon', source: 'csv', content: exported('csv-all.semicolon.csv'), options: {} },
   { name: 'export-csv-tab', source: 'csv', content: exported('csv-all.tab.csv'), options: {} },
-  { name: 'bad-row', source: 'awm-json', content: JSON.stringify({ ...envelope, tasks: [{ ref: 'a', title: 5, status: 'todo' }] }), options: {}, dryRun: true },
+  {
+    name: 'bad-row',
+    source: 'awm-json',
+    content: JSON.stringify({ ...envelope, tasks: [{ ref: 'a', title: 5, status: 'todo' }] }),
+    options: {},
+    dryRun: true,
+  },
 ];
 
 const cases = [];
@@ -211,7 +277,11 @@ for (const c of CASES) {
   let result;
   let error = null;
   try {
-    result = svc.projectImport.run(project.id, { source: c.source, content: c.content, dryRun, options: c.options }, { agentId: agent.id });
+    result = svc.projectImport.run(
+      project.id,
+      { source: c.source, content: c.content, dryRun, options: c.options },
+      { agentId: agent.id },
+    );
   } catch (e) {
     error = { name: e.constructor.name, message: e.message };
   }
