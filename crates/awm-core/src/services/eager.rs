@@ -1,0 +1,15 @@
+//! Services built at start-up because nothing else asks for them: those that only register a hook with another
+//! service (`ActivityService::on_recorded`: webhook outbox, auto-watch, notification router) or a bus listener.
+//! Everything else is built on first `Services::get`. One block per service, so porting tickets do not touch
+//! each other's lines:
+//!
+//! ```ignore
+//! // --- webhooks (AWM-759)
+//! svc.get::<super::webhooks::WebhooksService>();
+//! ```
+
+use super::container::Services;
+
+pub(super) fn eager(_svc: &Services) {
+    // --- activity: needs no hook of its own; the services that register hooks on it are listed below.
+}

@@ -6,7 +6,6 @@ use crate::BoxFut;
 use serde_json::{Map, Value};
 use sqlx::{AssertSqlSafe, Connection, SqliteConnection, SqlitePool};
 use std::collections::HashSet;
-use unicode_normalization::UnicodeNormalization;
 
 type R<T = ()> = Result<T, MigrateError>;
 
@@ -107,28 +106,7 @@ pub(super) fn widen_task_status_check(conn: &mut SqliteConnection) -> BoxFut<'_,
 
 // --- 0030: canonical schedule time zones -------------------------------------------------------------------------
 
-/// The standard spelling of a time zone name (`canonicalTimeZone` of `packages/shared/src/cron.ts`).
-// shortcut: no tz database here, only the UTC aliases ICU folds to "UTC" (case-insensitive) and a trim; swap for the
-// awm-shared helper (AWM-718) once it exists. Live data was canonicalised by the Node run of this migration.
-pub fn canonical_time_zone(tz: &str) -> String {
-    let name = tz.trim();
-    const UTC: [&str; 9] = [
-        "utc",
-        "etc/utc",
-        "gmt",
-        "etc/gmt",
-        "uct",
-        "etc/uct",
-        "zulu",
-        "etc/zulu",
-        "universal",
-    ];
-    if UTC.iter().any(|u| name.eq_ignore_ascii_case(u)) {
-        "UTC".to_string()
-    } else {
-        name.to_string()
-    }
-}
+pub use awm_shared::helpers::cron::canonical_time_zone;
 
 pub(super) fn canonicalise_schedule_time_zones(conn: &mut SqliteConnection) -> BoxFut<'_, R> {
     Box::pin(async move {
@@ -157,61 +135,9 @@ pub(super) fn canonicalise_schedule_time_zones(conn: &mut SqliteConnection) -> B
 
 // --- 0043: task keys ---------------------------------------------------------------------------------------------
 
-/// `deriveProjectKey` of `packages/shared/src/index.ts`: a 2..10 character upper-case key from the project name,
-/// unique among `taken` (compared upper-cased). Replace with the awm-shared helper (AWM-718) when it lands.
+/// `deriveProjectKey` (awm-shared): `taken` is compared upper-cased.
 pub fn derive_project_key(name: &str, taken: &HashSet<String>) -> String {
-    let used: HashSet<String> = taken.iter().map(|t| t.to_uppercase()).collect();
-    let ascii: Vec<char> = name
-        .nfd()
-        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
-        .collect();
-    // ([a-z])([A-Z]) -> "$1 $2" and ([A-Z]+)([A-Z][a-z]) -> "$1 $2"
-    let mut spaced = String::new();
-    for (i, &c) in ascii.iter().enumerate() {
-        if i > 0 {
-            let p = ascii[i - 1];
-            let lower_upper = p.is_ascii_lowercase() && c.is_ascii_uppercase();
-            let run_end = p.is_ascii_uppercase()
-                && c.is_ascii_uppercase()
-                && ascii.get(i + 1).is_some_and(|n| n.is_ascii_lowercase());
-            if lower_upper || run_end {
-                spaced.push(' ');
-            }
-        }
-        spaced.push(c);
-    }
-    let words: Vec<&str> = spaced
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let mut base: String = if words.len() > 1 {
-        words
-            .iter()
-            .take(5)
-            .filter_map(|w| w.chars().next())
-            .collect()
-    } else {
-        words.first().map_or("", |w| w).chars().take(3).collect()
-    };
-    base = base.to_uppercase();
-    if base.is_empty() {
-        base = "PX".into();
-    }
-    if !base.starts_with(|c: char| c.is_ascii_uppercase()) {
-        base = format!("P{base}");
-    }
-    if base.len() < 2 {
-        base.push('X');
-    }
-    let mut key = base.clone();
-    let mut n = 2;
-    while used.contains(&key) {
-        let suffix = n.to_string();
-        let keep: String = base.chars().take(10 - suffix.len()).collect();
-        key = format!("{keep}{suffix}");
-        n += 1;
-    }
-    key
+    awm_shared::helpers::task_key::derive_project_key(name, taken)
 }
 
 /// What [`heal_task_keys`] filled.

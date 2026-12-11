@@ -31,6 +31,7 @@ pub mod backup;
 pub mod backup_copy;
 pub mod maintenance;
 pub mod migrations;
+pub mod repo;
 // Generated (scripts/gen-rust-migrations.mjs), not rustfmt-formatted so the drift check can compare it byte for byte.
 #[rustfmt::skip]
 pub mod rows;

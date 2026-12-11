@@ -28,7 +28,7 @@
 //! migration trips over it; a future rebuild migration must be tested against a file with `search_vec`.
 
 use crate::BoxFut;
-use awm_core::util::now;
+use chrono::{SecondsFormat, Utc};
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 use std::collections::HashSet;
 use std::fmt;
@@ -201,7 +201,7 @@ async fn body(conn: &mut SqliteConnection, m: &Entry) -> Result<bool, MigrateErr
     }
     sqlx::query("INSERT INTO _migrations (id, applied_at) VALUES (?, ?)")
         .bind(m.id)
-        .bind(now())
+        .bind(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true))
         .execute(&mut *conn)
         .await?;
     Ok(true)

@@ -28,6 +28,8 @@ pub enum AwmError {
         message: String,
         status: u16,
     },
+    /// A bug or a database failure; 500 with the generic text `Internal server error` (the detail is for the log).
+    Internal(String),
 }
 
 impl AwmError {
@@ -62,6 +64,7 @@ impl AwmError {
             Self::Conflict(_) => 409,
             Self::RateLimited { .. } => 429,
             Self::Upstream { status, .. } => *status,
+            Self::Internal(_) => 500,
         }
     }
 
@@ -69,6 +72,7 @@ impl AwmError {
         match self {
             Self::NotFound(m) | Self::InvalidInput(m) | Self::Forbidden(m) | Self::Conflict(m) => m,
             Self::RateLimited { message, .. } | Self::Upstream { message, .. } => message,
+            Self::Internal(_) => "Internal server error",
         }
     }
 
@@ -99,6 +103,13 @@ impl fmt::Display for AwmError {
 }
 
 impl std::error::Error for AwmError {}
+
+/// A database failure inside a service: `mutate` and the repositories return `sqlx::Error`.
+impl From<awm_db::sqlx::Error> for AwmError {
+    fn from(e: awm_db::sqlx::Error) -> Self {
+        Self::Internal(e.to_string())
+    }
+}
 
 #[cfg(test)]
 mod tests {
