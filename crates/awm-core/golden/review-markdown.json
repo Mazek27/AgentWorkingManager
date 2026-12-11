@@ -1,0 +1,313 @@
+[
+  {
+    "name": "no findings",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "settings": {
+        "staleDays": 3,
+        "questionDays": 2,
+        "minSteps": 2,
+        "duplicateThreshold": 0.8
+      },
+      "counts": {
+        "stale_in_progress": 0,
+        "thin_todo": 0,
+        "duplicate_title": 0,
+        "orphaned": 0,
+        "old_question": 0,
+        "overdue_milestone": 0
+      },
+      "total": 0,
+      "findings": {
+        "total": 0,
+        "items": []
+      }
+    },
+    "expected": {
+      "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\nNo findings.",
+      "counts": "",
+      "lines": []
+    }
+  },
+  {
+    "name": "no findings, escaped project name and other thresholds",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "  *My*\n_proj_ `x` [a](b) <c> ~d~ \\ "
+      },
+      "generatedAt": "2026-01-02T03:04:05.678Z",
+      "settings": {
+        "staleDays": 10,
+        "questionDays": 1,
+        "minSteps": 0,
+        "duplicateThreshold": 0.55
+      },
+      "counts": {
+        "stale_in_progress": 0,
+        "thin_todo": 0,
+        "duplicate_title": 0,
+        "orphaned": 0,
+        "old_question": 0,
+        "overdue_milestone": 0
+      },
+      "total": 0,
+      "findings": {
+        "total": 0,
+        "items": []
+      }
+    },
+    "expected": {
+      "markdown": "# \\*My\\* \\_proj\\_ \\`x\\` \\[a\\](b) \\<c\\> \\~d\\~ \\\\ board review\n_2026-01-02 03:04 UTC; stale after 10 d, questions after 1 d, min 0 steps, duplicates at 0.55_\n\nNo findings.",
+      "counts": "",
+      "lines": []
+    }
+  },
+  {
+    "name": "one finding of each kind",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "settings": {
+        "staleDays": 3,
+        "questionDays": 2,
+        "minSteps": 2,
+        "duplicateThreshold": 0.8
+      },
+      "counts": {
+        "stale_in_progress": 1,
+        "thin_todo": 1,
+        "duplicate_title": 1,
+        "orphaned": 1,
+        "old_question": 1,
+        "overdue_milestone": 1
+      },
+      "total": 6,
+      "findings": {
+        "total": 6,
+        "items": [
+          {
+            "kind": "stale_in_progress",
+            "taskId": "t1",
+            "title": "Refactor the importer",
+            "detail": "No activity for 15 days",
+            "ageDays": 15,
+            "taskKey": "AWM-1"
+          },
+          {
+            "kind": "thin_todo",
+            "taskId": "t1",
+            "title": "Thin todo",
+            "detail": "no description, 1 step (min 2)",
+            "ageDays": 1
+          },
+          {
+            "kind": "duplicate_title",
+            "taskId": "t1",
+            "title": "New one",
+            "detail": "Similar to \"Old one\" (0.92)",
+            "otherTaskId": "t2",
+            "otherTitle": "Old one",
+            "score": 0.92
+          },
+          {
+            "kind": "orphaned",
+            "taskId": "t1",
+            "title": "Write the exporter",
+            "detail": "Held by stale agent bob",
+            "ageDays": 0
+          },
+          {
+            "kind": "old_question",
+            "taskId": "t1",
+            "title": "Pick a chart library",
+            "detail": "Unanswered: Recharts or visx?",
+            "ageDays": 2
+          },
+          {
+            "kind": "overdue_milestone",
+            "taskId": null,
+            "title": "v1",
+            "detail": "Due 2026-10-01, 1 open task",
+            "milestoneId": "m1",
+            "ageDays": 4
+          }
+        ]
+      }
+    },
+    "expected": {
+      "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Stale in progress (1)\n- **Refactor the importer** (stale in progress, 15 d): No activity for 15 days\n\n## Thin todo (1)\n- **Thin todo** (thin todo, 1 d): no description, 1 step (min 2)\n\n## Duplicate titles (1)\n- **New one** (duplicate title): Similar to \"Old one\" (0.92)\n\n## Orphaned (1)\n- **Write the exporter** (orphaned, 0 d): Held by stale agent bob\n\n## Old questions (1)\n- **Pick a chart library** (old question, 2 d): Unanswered: Recharts or visx?\n\n## Overdue milestones (1)\n- **v1** (overdue milestone, 4 d): Due 2026-10-01, 1 open task",
+      "counts": "1 stale in progress, 1 thin todo, 1 duplicate title, 1 orphaned, 1 old question, 1 overdue milestone",
+      "lines": [
+        "**Refactor the importer** (stale in progress, 15 d): No activity for 15 days",
+        "**Thin todo** (thin todo, 1 d): no description, 1 step (min 2)",
+        "**New one** (duplicate title): Similar to \"Old one\" (0.92)",
+        "**Write the exporter** (orphaned, 0 d): Held by stale agent bob",
+        "**Pick a chart library** (old question, 2 d): Unanswered: Recharts or visx?",
+        "**v1** (overdue milestone, 4 d): Due 2026-10-01, 1 open task"
+      ]
+    }
+  },
+  {
+    "name": "several in one kind, with ageDays missing and escapes",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "settings": {
+        "staleDays": 3,
+        "questionDays": 2,
+        "minSteps": 2,
+        "duplicateThreshold": 0.8
+      },
+      "counts": {
+        "stale_in_progress": 0,
+        "thin_todo": 3,
+        "duplicate_title": 0,
+        "orphaned": 0,
+        "old_question": 0,
+        "overdue_milestone": 0
+      },
+      "total": 3,
+      "findings": {
+        "total": 3,
+        "items": [
+          {
+            "kind": "thin_todo",
+            "taskId": "t1",
+            "title": "a *b* _c_",
+            "detail": "detail `x`\n\n [l](u) <@1>  ~s~ \\",
+            "ageDays": 3
+          },
+          {
+            "kind": "thin_todo",
+            "taskId": "t1",
+            "title": "ünï ↔ 日本語 😀",
+            "detail": "no description"
+          },
+          {
+            "kind": "thin_todo",
+            "taskId": "t1",
+            "title": "  spaced \t out  ",
+            "detail": "  ",
+            "ageDays": 10
+          }
+        ]
+      }
+    },
+    "expected": {
+      "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Thin todo (3)\n- **a \\*b\\* \\_c\\_** (thin todo, 3 d): detail \\`x\\` \\[l\\](u) \\<@1\\> \\~s\\~ \\\\\n- **ünï ↔ 日本語 😀** (thin todo): no description\n- **spaced out** (thin todo, 10 d): ",
+      "counts": "3 thin todo",
+      "lines": [
+        "**a \\*b\\* \\_c\\_** (thin todo, 3 d): detail \\`x\\` \\[l\\](u) \\<@1\\> \\~s\\~ \\\\",
+        "**ünï ↔ 日本語 😀** (thin todo): no description",
+        "**spaced out** (thin todo, 10 d): "
+      ]
+    }
+  },
+  {
+    "name": "more findings than listed",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "settings": {
+        "staleDays": 3,
+        "questionDays": 2,
+        "minSteps": 2,
+        "duplicateThreshold": 0.8
+      },
+      "counts": {
+        "stale_in_progress": 0,
+        "thin_todo": 3,
+        "duplicate_title": 0,
+        "orphaned": 25,
+        "old_question": 0,
+        "overdue_milestone": 0
+      },
+      "total": 28,
+      "findings": {
+        "total": 28,
+        "items": [
+          {
+            "kind": "orphaned",
+            "taskId": "t1",
+            "title": "Only one listed",
+            "detail": "Held by stale agent a",
+            "ageDays": 7
+          }
+        ]
+      }
+    },
+    "expected": {
+      "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Thin todo (3)\n- … and 3 more\n\n## Orphaned (25)\n- **Only one listed** (orphaned, 7 d): Held by stale agent a\n- … and 24 more",
+      "counts": "3 thin todo, 25 orphaned",
+      "lines": [
+        "**Only one listed** (orphaned, 7 d): Held by stale agent a"
+      ]
+    }
+  },
+  {
+    "name": "count with exactly the listed items",
+    "input": {
+      "project": {
+        "id": "p1",
+        "name": "demo"
+      },
+      "generatedAt": "2026-10-05T08:00:00.000Z",
+      "settings": {
+        "staleDays": 3,
+        "questionDays": 2,
+        "minSteps": 2,
+        "duplicateThreshold": 0.8
+      },
+      "counts": {
+        "stale_in_progress": 0,
+        "thin_todo": 0,
+        "duplicate_title": 0,
+        "orphaned": 0,
+        "old_question": 2,
+        "overdue_milestone": 0
+      },
+      "total": 2,
+      "findings": {
+        "total": 2,
+        "items": [
+          {
+            "kind": "old_question",
+            "taskId": "t1",
+            "title": "Q",
+            "detail": "Unanswered: why?",
+            "ageDays": 5
+          },
+          {
+            "kind": "old_question",
+            "taskId": "t1",
+            "title": "R",
+            "detail": "Unanswered: how?",
+            "ageDays": 6
+          }
+        ]
+      }
+    },
+    "expected": {
+      "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Old questions (2)\n- **Q** (old question, 5 d): Unanswered: why?\n- **R** (old question, 6 d): Unanswered: how?",
+      "counts": "2 old question",
+      "lines": [
+        "**Q** (old question, 5 d): Unanswered: why?",
+        "**R** (old question, 6 d): Unanswered: how?"
+      ]
+    }
+  }
+]
