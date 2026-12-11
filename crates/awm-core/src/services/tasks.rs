@@ -49,7 +49,7 @@ pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
-pub use lifecycle::{AddLinksOptions, PrSourceInput};
+pub use lifecycle::{AddLinksOptions, ArchiveDoneOptions, PrSourceInput};
 pub use list::TaskPageItems;
 pub use read::{GetTaskOptions, OpenTaskRef};
 
