@@ -17,54 +17,19 @@ type Timestamp = String;
 type Obj = BTreeMap<String, Value>;
 type R = Result<(), String>;
 
-// ---- Types owned by other ranges. Aliases so the orchestrator wires each with one line. ----
-// TODO(link): crate::model_a::Status
-type Status = String;
-// TODO(link): crate::model_a::Priority
-type Priority = String;
-// TODO(link): crate::model_a::SubtaskStatus
-type SubtaskStatus = String;
-// TODO(link): crate::model_a::SubtaskModel (opus | sonnet | haiku)
-type SubtaskModel = String;
-// TODO(link): crate::model_a::Estimate (S | M | L | XL | minutes)
-type Estimate = Value;
-// TODO(link): crate::model_b::Agent (flattened where zod `.extend`s it)
-type Agent = Obj;
-// TODO(link): crate::model_b::TaskWithCounts / TaskCard / TaskGraphNode / MilestoneWithCounts
-type TaskWithCounts = Obj;
-type TaskCard = Obj;
-type TaskGraphNode = Obj;
-type MilestoneWithCounts = Obj;
-// TODO(link): crate::model_b::MilestoneForecastSummary
-type MilestoneForecastSummary = Obj;
-// TODO(link): crate::model_b::Question / NoteEntry / TaskAgentRef / SubtaskCounts / TaskLabelRef / FieldValue
-type Question = Obj;
-type NoteEntry = Value;
-type TaskAgentRef = Value;
-type SubtaskCounts = Value;
-type TaskLabelRef = Value;
-type FieldValue = Value;
-// TODO(link): crate::model_b::HandoffFeedbackStats
-type HandoffFeedbackStats = Value;
-// TODO(link): crate::model_b::AgentCredentialFields (flattened)
-type AgentCredentialFields = Obj;
-// TODO(link): crate::model_b::{SummaryInput, CommitMetaInput, CriteriaTexts, TemplateParamValues, FieldValuesById,
-// FieldValuesByName, EffortInput, PrMatchedIn, QuestionKind, QuestionStatus}; their own limits are enforced there.
-type SummaryInput = Value;
-type CommitMetaInput = Value;
-type EffortInput = Value;
-
-// Constants of other ranges that request validation here needs (single definition lives there).
-const MAX_DEPENDENCIES: usize = 20; // TODO(link): crate::model_a::MAX_DEPENDENCIES
-const MAX_DOD_ITEMS: usize = 20; // TODO(link)
-const MAX_QUESTION_OPTIONS: usize = 6; // TODO(link)
-const MAX_QUESTION_OPTION_LENGTH: usize = 80; // TODO(link)
-const USER_NAME_MAX: usize = 40; // TODO(link)
-const MESSAGE_TEXT_MAX: usize = 2000; // TODO(link)
-const READ_MESSAGES_MAX_LIMIT: i64 = 100; // TODO(link)
-const NOTE_ENTRIES_PAGE_DEFAULT: i64 = 50; // TODO(link)
-const NOTE_ENTRIES_PAGE_MAX: i64 = 200; // TODO(link)
-const LINK_FILES_PER_ENTITY: usize = 200; // TODO(link): LINK_LIMITS
+use crate::model_a::{
+    Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES,
+    MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority,
+    Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts,
+    SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort,
+    TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX,
+};
+use crate::model_b::{
+    AgentCredentialFields, HandoffFeedbackStats, MilestoneForecastSummary, MilestoneWithCounts,
+    NOTE_ENTRIES_PAGE_DEFAULT, NOTE_ENTRIES_PAGE_MAX, NoteEntry, OverlapWarning, PrMatchedIn,
+    SummaryInput, TaskFilter, TaskListView,
+};
+const LINK_FILES_PER_ENTITY: usize = LINK_LIMITS.files_per_entity;
 const LINK_COMMITS_PER_ENTITY: usize = 100;
 const LINK_PRS_PER_ENTITY: usize = 20;
 const LINK_FILES_PER_CALL: usize = 100;
@@ -148,11 +113,7 @@ fn dopt_s(s: &Option<Option<String>>, max: usize) -> R {
         _ => Ok(()),
     }
 }
-fn sha_matches(a: &str, b: &str) -> bool {
-    // TODO(link): crate::helpers::sha_matches
-    let (x, y) = (a.trim().to_lowercase(), b.trim().to_lowercase());
-    x.starts_with(&y) || y.starts_with(&x)
-}
+use crate::helpers::commit_meta::sha_matches;
 fn is_date(s: &str) -> bool {
     s.len() == 10
         && s.bytes().enumerate().all(|(i, b)| {
@@ -173,15 +134,15 @@ pub const TASK_PAGE_MAX_LIMIT: i64 = 200;
 fn d_task_page_limit() -> i64 {
     TASK_PAGE_DEFAULT_LIMIT
 }
-fn d_position() -> String {
-    "position".into()
+fn d_position() -> TaskPageSort {
+    TaskPageSort::Builtin(TaskSort::Position)
 }
 
 structs! {
-    /// `GET /api/projects/:id/tasks/page`: the task list filters (`filter`, TODO(link) TaskFilterBase fields) plus paging.
+    /// `GET /api/projects/:id/tasks/page`: the task list filters (`filter`) plus paging.
     pub struct TaskPageQuery {
         #[serde(flatten)]
-        pub filter: Obj,
+        pub filter: TaskFilter,
         #[serde(default = "d_task_page_limit")]
         pub limit: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -190,12 +151,12 @@ structs! {
         pub orphaned: Option<bool>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub needs_input: Option<bool>,
-        /// `position` | `priority` | `due` | `field:<fieldId>`. TODO(link): TaskPageSort
+        /// `position` | `priority` | `due` | `field:<fieldId>`.
         #[serde(default = "d_position")]
-        pub sort: String,
-        /// `card` | `graph`; absent = full items. TODO(link): TaskListView
+        pub sort: TaskPageSort,
+        /// `card` | `graph`; absent = full items.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub view: Option<String>,
+        pub view: Option<TaskListView>,
     }
     /// A task page for one item type (`items`, `nextCursor`, `total`).
     pub struct TaskPageOf<T> {
@@ -327,7 +288,7 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub pid: Option<i64>,
         pub version: String,
-        /// Marker label name. TODO(link): LabelName limits live with model_b.
+        /// Marker label name. Limits live with `LabelName` (model_b).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub label: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -600,7 +561,7 @@ structs! {
         pub model: Option<SubtaskModel>,
     }
     /// The fields of a create input shared by `CreateTaskInput` and a bulk item (`CreateTasksItem`).
-    /// TODO(link): the inner limits of TemplateName / MilestoneName / SprintRef / Label* / AppTypeName / DueDate /
+    /// The inner limits of TemplateName / MilestoneName / SprintRef / Label* / AppTypeName / DueDate /
     /// BudgetUsd / CriteriaTexts are enforced with their types in model_a/model_b.
     pub struct CreateTaskFields {
         pub title: String,
@@ -875,8 +836,7 @@ structs! {
         pub source: AddLinksSource,
         /// Matches `TASK_KEY_RE` (validated by `validate_add_links_input`).
         pub matched_key: String,
-        /// TODO(link): crate::model_b::PrMatchedIn
-        pub matched_in: String,
+        pub matched_in: PrMatchedIn,
     }
     pub struct AddLinksInput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -906,9 +866,9 @@ structs! {
         pub commits: Vec<String>,
         pub prs: Vec<String>,
         pub added: AddedLinks,
-        /// TODO(link): crate::model_b::OverlapWarning
+        /// Overlap warnings.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub warnings: Option<Vec<Value>>,
+        pub warnings: Option<Vec<OverlapWarning>>,
     }
     pub struct SyncSubtaskItem {
         pub title: String,
@@ -974,9 +934,9 @@ structs! {
         pub options: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub to_user: Option<String>,
-        /// TODO(link): crate::model_b::QuestionKind
+        /// Question kind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub kind: Option<String>,
+        pub kind: Option<QuestionKind>,
     }
     pub struct AnswerQuestionInput {
         pub answer: String,
@@ -991,9 +951,9 @@ structs! {
         pub timeout_sec: Option<i64>,
     }
     pub struct ListQuestionsQuery {
-        /// TODO(link): crate::model_b::QuestionStatus (open | answered | cancelled)
+        /// open | answered | cancelled.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub status: Option<String>,
+        pub status: Option<QuestionStatus>,
     }
     pub struct AgentAnswersQuery {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1202,7 +1162,7 @@ pub fn validate_add_links_input(v: &AddLinksInput) -> R {
     }
     let commits = v.commits.as_deref().unwrap_or(&[]);
     for m in v.commit_meta.as_deref().unwrap_or(&[]) {
-        let sha = m.get("sha").and_then(Value::as_str).unwrap_or("");
+        let sha = m.sha.as_str();
         if !commits.iter().any(|c| sha_matches(sha, c)) {
             return Err("every commitMeta sha must match one of commits".into());
         }
@@ -1295,7 +1255,7 @@ structs! {
     /// A task list item without `description`, plus the project name.
     pub struct OverviewTask {
         #[serde(flatten)]
-        pub task: TaskWithCounts,
+        pub task: TaskWithoutDescription,
         pub project_name: String,
     }
     /// A milestone whose forecast risk is not `ok`.
@@ -1938,15 +1898,18 @@ mod tests {
 
     #[test]
     fn pagination_defaults_and_limit() {
-        let q: TaskPageQuery = serde_json::from_value(json!({"status": "todo"})).unwrap();
-        assert_eq!((q.limit, q.sort.as_str()), (50, "position"));
+        let q: TaskPageQuery = serde_json::from_value(json!({"status": ["todo"]})).unwrap();
+        assert_eq!(
+            (q.limit, q.sort.clone()),
+            (50, TaskPageSort::Builtin(TaskSort::Position))
+        );
         assert!(validate_task_page_query(&q).is_ok());
         let bad = TaskPageQuery { limit: 201, ..q };
         assert_eq!(
             validate_task_page_query(&bad).unwrap_err(),
             "Too big: expected number to be <=200"
         );
-        rt::<TaskPage>(json!({"items": [{"id": "a"}], "nextCursor": null, "total": 1}));
+        rt::<TaskPage>(json!({"items": [], "nextCursor": null, "total": 0}));
     }
 
     #[test]

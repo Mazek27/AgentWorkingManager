@@ -19,23 +19,266 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-// --- Types owned by other ranges; aliased here so the orchestrator wires them in one place. ---
-type Status = String; // TODO(link): crate::model_a::Status
-type ActivityType = String; // TODO(link): crate::model_a::ActivityType
-type WebhookEventType = String; // ActivityType minus `webhook.*`; TODO(link): derived from model_a ACTIVITY_TYPES
-type PrMatchedIn = String; // TODO(link): crate::model_?::PrMatchedIn
-type Priority = String; // TODO(link): crate::model_a::Priority
-type Estimate = Value; // TODO(link): crate::model_a::Estimate (size string or minutes int)
-type SubtaskStatus = String; // TODO(link): crate::model_a::SubtaskStatus
-type SubtaskModel = String; // TODO(link): crate::model_a::SubtaskModel
-type LabelColor = String; // TODO(link): crate::model_a::LabelColor
-type NotifyKind = String; // TODO(link): crate::model_?::NotifyKind
-type NotificationReason = String; // TODO(link): crate::model_?::NotificationReason
-type ProjectVisibility = String; // TODO(link): crate::model_a::ProjectVisibility
-type ExportFormat = String; // TODO(link): crate::model_c::ExportFormat ("json" | "md")
-type SprintStats = Value; // TODO(link): crate::model_?::SprintStats
-type SprintCompletedStats = Value; // TODO(link): crate::model_?::SprintCompletedStats
+// --- Types owned by other ranges ---
+use crate::helpers::notify::{NotificationReason, NotifyKind};
+use crate::model_a::{
+    ActivityType, Estimate, LabelColor, Priority, ProjectVisibility, Status, SubtaskModel,
+    SubtaskStatus,
+};
+use crate::model_b::{PrMatchedIn, SprintCompletedStats, SprintStats};
+use crate::model_c::ExportFormat;
 type Extra = BTreeMap<String, Value>; // zod `.loose()`: unknown keys survive a round trip
+
+/// `ActivityType` minus the `webhook.*` types (the ones a webhook can subscribe to).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum WebhookEventType {
+    #[serde(rename = "project.created")]
+    ProjectCreated,
+    #[serde(rename = "project.updated")]
+    ProjectUpdated,
+    #[serde(rename = "project.dod_seeded")]
+    ProjectDodSeeded,
+    #[serde(rename = "agent.registered")]
+    AgentRegistered,
+    #[serde(rename = "task.created")]
+    TaskCreated,
+    #[serde(rename = "task.updated")]
+    TaskUpdated,
+    #[serde(rename = "task.status_changed")]
+    TaskStatusChanged,
+    #[serde(rename = "task.deleted")]
+    TaskDeleted,
+    #[serde(rename = "subtask.created")]
+    SubtaskCreated,
+    #[serde(rename = "subtask.updated")]
+    SubtaskUpdated,
+    #[serde(rename = "subtask.status_changed")]
+    SubtaskStatusChanged,
+    #[serde(rename = "subtask.deleted")]
+    SubtaskDeleted,
+    #[serde(rename = "note.added")]
+    NoteAdded,
+    #[serde(rename = "task.claimed")]
+    TaskClaimed,
+    #[serde(rename = "task.released")]
+    TaskReleased,
+    #[serde(rename = "task.dependencies_changed")]
+    TaskDependenciesChanged,
+    #[serde(rename = "agent.stale")]
+    AgentStale,
+    #[serde(rename = "agent.resumed")]
+    AgentResumed,
+    #[serde(rename = "agent.removed")]
+    AgentRemoved,
+    #[serde(rename = "agent.restored")]
+    AgentRestored,
+    #[serde(rename = "agent.role_changed")]
+    AgentRoleChanged,
+    #[serde(rename = "agent.description_changed")]
+    AgentDescriptionChanged,
+    #[serde(rename = "agent.paused")]
+    AgentPaused,
+    #[serde(rename = "agent.unpaused")]
+    AgentUnpaused,
+    #[serde(rename = "agent.stop_requested")]
+    AgentStopRequested,
+    #[serde(rename = "agent.stop_cancelled")]
+    AgentStopCancelled,
+    #[serde(rename = "agent.stop_acknowledged")]
+    AgentStopAcknowledged,
+    #[serde(rename = "task.orphaned")]
+    TaskOrphaned,
+    #[serde(rename = "question.asked")]
+    QuestionAsked,
+    #[serde(rename = "question.answered")]
+    QuestionAnswered,
+    #[serde(rename = "question.cancelled")]
+    QuestionCancelled,
+    #[serde(rename = "message.posted")]
+    MessagePosted,
+    #[serde(rename = "task.handoff")]
+    TaskHandoff,
+    #[serde(rename = "links.changed")]
+    LinksChanged,
+    #[serde(rename = "project.notes_updated")]
+    ProjectNotesUpdated,
+    #[serde(rename = "template.created")]
+    TemplateCreated,
+    #[serde(rename = "template.updated")]
+    TemplateUpdated,
+    #[serde(rename = "template.deleted")]
+    TemplateDeleted,
+    #[serde(rename = "milestone.created")]
+    MilestoneCreated,
+    #[serde(rename = "milestone.updated")]
+    MilestoneUpdated,
+    #[serde(rename = "milestone.deleted")]
+    MilestoneDeleted,
+    #[serde(rename = "task.archived")]
+    TaskArchived,
+    #[serde(rename = "task.unarchived")]
+    TaskUnarchived,
+    #[serde(rename = "task.linked")]
+    TaskLinked,
+    #[serde(rename = "task.unlinked")]
+    TaskUnlinked,
+    #[serde(rename = "task.restored")]
+    TaskRestored,
+    #[serde(rename = "subtask.restored")]
+    SubtaskRestored,
+    #[serde(rename = "trash.purged")]
+    TrashPurged,
+    #[serde(rename = "document.attached")]
+    DocumentAttached,
+    #[serde(rename = "document.deleted")]
+    DocumentDeleted,
+    #[serde(rename = "schedule.created")]
+    ScheduleCreated,
+    #[serde(rename = "schedule.updated")]
+    ScheduleUpdated,
+    #[serde(rename = "schedule.deleted")]
+    ScheduleDeleted,
+    #[serde(rename = "schedule.disabled")]
+    ScheduleDisabled,
+    #[serde(rename = "digest.disabled")]
+    DigestDisabled,
+    #[serde(rename = "review.run")]
+    ReviewRun,
+    #[serde(rename = "review.disabled")]
+    ReviewDisabled,
+    #[serde(rename = "decision.proposed")]
+    DecisionProposed,
+    #[serde(rename = "decision.accepted")]
+    DecisionAccepted,
+    #[serde(rename = "decision.rejected")]
+    DecisionRejected,
+    #[serde(rename = "decision.superseded")]
+    DecisionSuperseded,
+    #[serde(rename = "decision.updated")]
+    DecisionUpdated,
+    #[serde(rename = "decision.voted")]
+    DecisionVoted,
+    #[serde(rename = "lease.acquired")]
+    LeaseAcquired,
+    #[serde(rename = "lease.released")]
+    LeaseReleased,
+    #[serde(rename = "lease.queued")]
+    LeaseQueued,
+    #[serde(rename = "reservation.created")]
+    ReservationCreated,
+    #[serde(rename = "reservation.released")]
+    ReservationReleased,
+    #[serde(rename = "project.restored")]
+    ProjectRestored,
+    #[serde(rename = "label.created")]
+    LabelCreated,
+    #[serde(rename = "label.updated")]
+    LabelUpdated,
+    #[serde(rename = "label.deleted")]
+    LabelDeleted,
+    #[serde(rename = "app_type.created")]
+    AppTypeCreated,
+    #[serde(rename = "app_type.updated")]
+    AppTypeUpdated,
+    #[serde(rename = "app_type.deleted")]
+    AppTypeDeleted,
+    #[serde(rename = "view.created")]
+    ViewCreated,
+    #[serde(rename = "view.updated")]
+    ViewUpdated,
+    #[serde(rename = "view.deleted")]
+    ViewDeleted,
+    #[serde(rename = "task.returned")]
+    TaskReturned,
+    #[serde(rename = "criterion.added")]
+    CriterionAdded,
+    #[serde(rename = "criterion.updated")]
+    CriterionUpdated,
+    #[serde(rename = "criterion.removed")]
+    CriterionRemoved,
+    #[serde(rename = "field.created")]
+    FieldCreated,
+    #[serde(rename = "field.updated")]
+    FieldUpdated,
+    #[serde(rename = "field.deleted")]
+    FieldDeleted,
+    #[serde(rename = "project.member_added")]
+    ProjectMemberAdded,
+    #[serde(rename = "project.member_removed")]
+    ProjectMemberRemoved,
+    #[serde(rename = "project.member_role_changed")]
+    ProjectMemberRoleChanged,
+    #[serde(rename = "project.visibility_changed")]
+    ProjectVisibilityChanged,
+    #[serde(rename = "task.relations_changed")]
+    TaskRelationsChanged,
+    #[serde(rename = "sprint.created")]
+    SprintCreated,
+    #[serde(rename = "sprint.updated")]
+    SprintUpdated,
+    #[serde(rename = "sprint.started")]
+    SprintStarted,
+    #[serde(rename = "sprint.completed")]
+    SprintCompleted,
+    #[serde(rename = "sprint.deleted")]
+    SprintDeleted,
+    #[serde(rename = "user.invited")]
+    UserInvited,
+    #[serde(rename = "invite.accepted")]
+    InviteAccepted,
+    #[serde(rename = "comment.added")]
+    CommentAdded,
+    #[serde(rename = "comment.edited")]
+    CommentEdited,
+    #[serde(rename = "comment.deleted")]
+    CommentDeleted,
+    #[serde(rename = "comment.mentioned")]
+    CommentMentioned,
+    #[serde(rename = "reaction.toggled")]
+    ReactionToggled,
+    #[serde(rename = "pr.merged")]
+    PrMerged,
+    #[serde(rename = "project.imported")]
+    ProjectImported,
+    #[serde(rename = "task.due_soon")]
+    TaskDueSoon,
+    #[serde(rename = "task.overdue")]
+    TaskOverdue,
+    #[serde(rename = "backup.completed")]
+    BackupCompleted,
+    #[serde(rename = "backup.failed")]
+    BackupFailed,
+    #[serde(rename = "worker.started")]
+    WorkerStarted,
+    #[serde(rename = "worker.stopped")]
+    WorkerStopped,
+    #[serde(rename = "worker.phase")]
+    WorkerPhase,
+    #[serde(rename = "worker.run_finished")]
+    WorkerRunFinished,
+    #[serde(rename = "task.gate_checked")]
+    TaskGateChecked,
+    #[serde(rename = "task.review_recorded")]
+    TaskReviewRecorded,
+    #[serde(rename = "pr.linked")]
+    PrLinked,
+    #[serde(rename = "task.check_reported")]
+    TaskCheckReported,
+    #[serde(rename = "task.budget_warned")]
+    TaskBudgetWarned,
+    #[serde(rename = "task.auto_resumed")]
+    TaskAutoResumed,
+    #[serde(rename = "task.auto_resume_gave_up")]
+    TaskAutoResumeGaveUp,
+    #[serde(rename = "task.overlap_warned")]
+    TaskOverlapWarned,
+    #[serde(rename = "task.paths_reserved")]
+    TaskPathsReserved,
+    #[serde(rename = "task.paths_released")]
+    TaskPathsReleased,
+    #[serde(rename = "task.path_conflict")]
+    TaskPathConflict,
+}
 
 /// Struct models: derives + camelCase.
 macro_rules! m {
@@ -105,7 +348,7 @@ fn re_match(re: &Regex, s: &str) -> Result<(), String> {
         ))
     }
 }
-fn dedupe(v: &mut Vec<String>) {
+fn dedupe<T: Clone + Eq + std::hash::Hash>(v: &mut Vec<T>) {
     let mut seen = std::collections::HashSet::new();
     v.retain(|x| seen.insert(x.clone()));
 }
@@ -1218,8 +1461,8 @@ m! {
     /// `POST /api/projects/:id/review/run`.
     pub struct RunReviewResult { pub report: ReviewReport, pub message_id: Option<String> }
 }
-fn d_json() -> String {
-    "json".into()
+fn d_json() -> ExportFormat {
+    ExportFormat::Json
 }
 impl Default for ReviewThresholds {
     fn default() -> Self {
@@ -1273,7 +1516,7 @@ pub mod changes_limits {
 
 m! {
     /// `GET /api/projects/:id/digest` query. `since` must not be after `until` (checked by the service via
-    /// `resolveChangelogRange`; TODO(link): helpers).
+    /// `resolveChangelogRange`).
     pub struct DigestQuery {
         #[serde(default = "d_json")]
         pub format: ExportFormat,
@@ -2508,7 +2751,7 @@ mod tests {
     #[test]
     fn webhook_create_defaults_and_limits() {
         let mut v: CreateWebhookInput =
-            serde_json::from_value(json!({"name": " Slack ", "url": "https://hooks.slack.com/x", "events": ["a", "a", "b"]})).unwrap();
+            serde_json::from_value(json!({"name": " Slack ", "url": "https://hooks.slack.com/x", "events": ["task.created", "task.created", "task.updated"]})).unwrap();
         assert_eq!(v.format, WebhookFormat::Json);
         normalize_create_webhook(&mut v);
         assert_eq!((v.name.as_str(), v.events.len()), ("Slack", 2));
