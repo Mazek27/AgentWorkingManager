@@ -2,6 +2,7 @@
   "name": "agent-working-manager",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Task board for Claude Code agents: MCP server + SQLite + live React UI",
   "type": "module",
   "scripts": {

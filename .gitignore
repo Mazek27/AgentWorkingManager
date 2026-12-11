@@ -17,3 +17,7 @@ CLAUDE.local.md
 
 packages/web/test-results/
 packages/web/playwright-report/
+
+# IDE / per-machine tool config
+.idea/
+/.mcp.json
