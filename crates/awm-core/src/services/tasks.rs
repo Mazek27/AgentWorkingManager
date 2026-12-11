@@ -46,6 +46,7 @@ pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
+pub use lifecycle::{AddLinksOptions, PrSourceInput};
 pub use read::{GetTaskOptions, OpenTaskRef};
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};

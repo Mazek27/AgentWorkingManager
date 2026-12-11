@@ -5,6 +5,7 @@ use super::TasksService;
 use super::standins::{self as si, task_ref};
 use crate::errors::AwmError;
 use crate::services::checks::{TASK_DETAIL_CHECKS_LIMIT, checks_of};
+use crate::services::pr_status::{pr_sources_of, pr_statuses_of};
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
 use awm_shared::model_a::{Activity, Criterion, EffortTotals, Status, Subtask, TaskRef};
@@ -112,6 +113,9 @@ impl TasksService {
         let ancestors = si::ancestors_of(&mut conn, id).await?;
         let auto_resume_attempts = repo::auto_resume_attempts(&mut conn, id).await?;
         let checks = checks_of(&mut conn, id, Some(TASK_DETAIL_CHECKS_LIMIT)).await?;
+        let prs: Vec<String> = parse_json!(&row.prs)?;
+        let pr_sources = pr_sources_of(&mut conn, id, &prs).await?;
+        let pr_statuses = pr_statuses_of(&mut conn, &prs).await?;
         drop(conn);
         let limit = opts.activity_limit.unwrap_or(TASK_DETAIL_ACTIVITY_LIMIT);
         let activity = if limit > 0 {
@@ -132,10 +136,10 @@ impl TasksService {
             files: parse_json!(&row.files)?,
             commits: parse_json!(&row.commits)?,
             prs: parse_json!(&row.prs)?,
-            // STAND-IN (AWM-728/729/734: pr sources, pr statuses, commit meta, relations, questions, note
+            // STAND-IN (AWM-728/729/734: commit meta, relations, questions, note
             // entries, comments, documents, budget, actual time): empty until those services are ported.
-            pr_sources: Vec::new(),
-            pr_statuses: Vec::new(),
+            pr_sources,
+            pr_statuses,
             commit_meta: Vec::new(),
             subtasks,
             criteria,

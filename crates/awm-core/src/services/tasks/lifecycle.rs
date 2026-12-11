@@ -9,7 +9,7 @@
 //!
 //! STAND-INs in this file (each replaced by the service that owns it): questions (`emitOpenForTask`), counters
 //! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`), commit metadata
-//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), `parsePrUrl`, the note entry write (`NoteEntriesService`
+//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), the note entry write (`NoteEntriesService`
 //! is not reachable from `TasksService`) and the overlap service (passed in by the caller, see `add_links_tx`).
 
 use super::standins as si;
@@ -20,6 +20,7 @@ use crate::services::commit_meta::{self, CommitMetaIn};
 use crate::services::context::Actor;
 use crate::services::links;
 use crate::services::overlap::{OverlapService, OverlapTask, WarnFileOverlapsInput};
+use crate::services::pr_status::parse_pr_url;
 use crate::services::request_user::human_user_columns;
 use crate::util::{iso, new_id, now};
 use awm_db::Tx;
@@ -28,9 +29,7 @@ use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::lifecycle as sql;
 use awm_db::rows::{NoteEntriesRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{
-    ActivityType, CommitMetaSource, LINK_LIMITS, Status, validate_github_repo,
-};
+use awm_shared::model_a::{ActivityType, CommitMetaSource, LINK_LIMITS, Status};
 use awm_shared::model_b::{NoteEntry, PrLinkSource, PrMatchedIn, TaskDetail};
 use awm_shared::model_c::{
     AddLinksInput, AddNoteInput, AddedLinks, BulkDeleteTasksInput, BulkTasksResult,
@@ -87,32 +86,6 @@ fn subtask_stamp(updated_at: &str, at: Option<&str>, ts: &str) -> String {
         (Some(cur), Some(a)) if cur > a => updated_at.to_string(),
         _ => at.to_string(),
     }
-}
-
-/// STAND-IN (shared `parsePrUrl`): `(owner/repo, number)` of a github.com pull request URL. Shortcut: a URL with
-/// userinfo or a port is refused like Node, but exotic host spellings the WHATWG parser normalises are not handled.
-fn parse_pr_url(url: &str) -> Option<(String, u64)> {
-    let rest = url.trim().strip_prefix("https://")?;
-    let (host, path) = match rest.find('/') {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, ""),
-    };
-    if !["github.com", "www.github.com"].contains(&host.to_lowercase().as_str()) {
-        return None;
-    }
-    let path = path.split(['?', '#']).next().unwrap_or("");
-    let mut seg = path.split('/').filter(|s| !s.is_empty());
-    let (owner, name, kind, num) = (seg.next()?, seg.next()?, seg.next()?, seg.next()?);
-    if kind != "pull"
-        || num.len() > 10
-        || num.starts_with('0')
-        || !num.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    let repo = format!("{owner}/{name}");
-    validate_github_repo(&repo).ok()?;
-    Some((repo, num.parse().ok()?))
 }
 
 fn tail(next: &[String], existing: &[String]) -> Vec<String> {
