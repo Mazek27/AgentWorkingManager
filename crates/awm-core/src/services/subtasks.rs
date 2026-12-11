@@ -2,16 +2,17 @@
 //! model / links / effort), move, delete, restore and sync of a task's subtasks. SQL lives in
 //! `awm_db::repo::subtasks` (+ `repo::tasks::{insert_subtask, subtasks_of}`).
 //!
-//! STAND-INs left for services that are not ported yet: `isStaleReplay` / `subtaskStamp` (replay), `diffLinks`
-//! (links) are private helpers below; `merge_files` / `merge_commits` / `root_paths_of` / `assert_ready` /
+//! STAND-INs left: `merge_files` / `merge_commits` / `root_paths_of` / `assert_ready` /
 //! `to_subtask` are the ones of `tasks/standins.rs`.
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
 use super::budget::BudgetService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::links;
 use super::note_versions::{NoteTarget, NoteVersionsService, undo_data};
 use super::ordering::{OrderedRow, before_index, old_positions, plan_move, renumber};
+use super::replay::{is_stale_replay, subtask_stamp};
 use super::task_events::emit_task_changed;
 use super::tasks::standins::{assert_ready, merge_commits, merge_files, root_paths_of, to_subtask};
 use super::tasks::{GetTaskOptions, TasksService, obj};
@@ -21,7 +22,7 @@ use awm_db::Tx;
 use awm_db::repo::{subtasks as repo, tasks as tasks_repo};
 use awm_db::rows::{SubtasksRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{ActivityType, Effort, Status, Subtask, SubtaskStatus};
+use awm_shared::model_a::{ActivityType, Effort, Links, Status, Subtask, SubtaskStatus};
 use awm_shared::model_b::TaskDetail;
 use awm_shared::model_c::{
     AddSubtasksInput, MoveSubtaskInput, SubtaskSpec, SyncSubtaskItem, SyncSubtasksInput,
@@ -67,24 +68,6 @@ fn millis(s: &str) -> Option<i64> {
         .map(|d| d.timestamp_millis())
 }
 
-/// STAND-IN (replay): `isStaleReplay`; a replayed write (original time `at`) older than `changed_at`. False for a
-/// live write.
-fn is_stale_replay(changed_at: &str, at: Option<&str>) -> bool {
-    match (at.and_then(millis), millis(changed_at)) {
-        (Some(a), Some(c)) => c > a,
-        _ => false,
-    }
-}
-
-/// STAND-IN (replay): `subtaskStamp`; a replayed write never moves a subtask's `updatedAt` back.
-fn subtask_stamp(updated_at: &str, at: Option<&str>, ts: &str) -> String {
-    match at {
-        None => ts.to_string(),
-        Some(a) if is_stale_replay(updated_at, Some(a)) => updated_at.to_string(),
-        Some(a) => a.to_string(),
-    }
-}
-
 /// A replayed `subtask.status_changed` row is dated by its original time and carries `recordedAt`.
 fn status_row_date(at: Option<&str>, ts: &str) -> (Option<String>, Option<String>) {
     match at {
@@ -116,16 +99,14 @@ macro_rules! to_json {
     };
 }
 
-fn minus(a: &[String], b: &[String]) -> Vec<String> {
-    a.iter().filter(|x| !b.contains(x)).cloned().collect()
-}
-
-/// STAND-IN (links): `diffLinks` as the payload objects `(added, removed)`.
+/// `diffLinks` as the payload objects `(added, removed)`.
 fn diff_links(prev: (&[String], &[String]), next: (&[String], &[String])) -> (Value, Value) {
-    (
-        json!({"files": minus(next.0, prev.0), "commits": minus(next.1, prev.1)}),
-        json!({"files": minus(prev.0, next.0), "commits": minus(prev.1, next.1)}),
-    )
+    let l = |(files, commits): (&[String], &[String])| Links {
+        files: files.to_vec(),
+        commits: commits.to_vec(),
+    };
+    let (added, removed) = links::diff_links(&l(prev), &l(next));
+    (json!(added), json!(removed))
 }
 
 /// The subtask as the `cur` object of `undo_data` (camelCase keys, as the Node row).
