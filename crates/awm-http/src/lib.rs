@@ -131,6 +131,16 @@ impl AppState {
     pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
         let metrics = Arc::new(AppMetrics::new());
         metrics.set_db_path(Some(cfg.db_path.clone()));
+        // `awm_agent_auth_total`: every agent-auth outcome (app.ts `services.agentAuth.onOutcome`). The unsubscribe
+        // function is dropped on purpose: the listener lives as long as the services.
+        let m = metrics.clone();
+        let _ = services
+            .get::<awm_core::services::agent_auth::AgentAuthService>()
+            .on_outcome(move |o| {
+                if let Ok(serde_json::Value::String(s)) = serde_json::to_value(o) {
+                    m.record_agent_auth(&s);
+                }
+            });
         let ws = routes::ws::WsHub::new(services.clone());
         let hub = ws.clone();
         metrics.set_ws_clients(move || hub.size() as i64);
