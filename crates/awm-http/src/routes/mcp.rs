@@ -1,9 +1,10 @@
-//! REST routes of `mcp`: a route ticket fills this file only (docs/plans/rust-http-routes.md).
+//! `/mcp`: the MCP endpoint (any method; see `crate::mcp`).
 
 use crate::AppState;
 use axum::Router;
+use axum::routing::any;
 use std::sync::Arc;
 
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new()
+    Router::new().route("/mcp", any(crate::mcp::endpoint))
 }
