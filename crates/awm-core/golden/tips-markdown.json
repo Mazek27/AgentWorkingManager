@@ -1,0 +1,273 @@
+[
+  {
+    "name": "empty report",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 1,
+          "checkFailures": 0,
+          "flakyTests": 0,
+          "retros": 0,
+          "warnings": 0
+        },
+        "sections": []
+      },
+      "title": "Tips *x*"
+    },
+    "expected": "# Tips \\*x\\*\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 1 check · 0 failed · 0 flaky tests · 0 retros · 0 warnings\n\nNothing to improve in this window."
+  },
+  {
+    "name": "plain title, zero totals",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 0,
+          "checkFailures": 0,
+          "flakyTests": 0,
+          "retros": 0,
+          "warnings": 0
+        },
+        "sections": []
+      },
+      "title": "Tips for 2026-10-28: demo"
+    },
+    "expected": "# Tips for 2026-10-28: demo\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 0 checks · 0 failed · 0 flaky tests · 0 retros · 0 warnings\n\nNothing to improve in this window."
+  },
+  {
+    "name": "singular totals",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 1,
+          "checkFailures": 1,
+          "flakyTests": 1,
+          "retros": 1,
+          "warnings": 1
+        },
+        "sections": []
+      },
+      "title": "Tips for 2026-10-28: all projects"
+    },
+    "expected": "# Tips for 2026-10-28: all projects\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 1 check · 1 failed · 1 flaky test · 1 retro · 1 warning\n\nNothing to improve in this window."
+  },
+  {
+    "name": "plural totals",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 12,
+          "checkFailures": 3,
+          "flakyTests": 2,
+          "retros": 4,
+          "warnings": 11
+        },
+        "sections": []
+      },
+      "title": "Tips"
+    },
+    "expected": "# Tips\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 12 checks · 3 failed · 2 flaky tests · 4 retros · 11 warnings\n\nNothing to improve in this window."
+  },
+  {
+    "name": "title with whitespace and escapes",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 0,
+          "checkFailures": 0,
+          "flakyTests": 0,
+          "retros": 0,
+          "warnings": 0
+        },
+        "sections": []
+      },
+      "title": "  Tips\n_a_ `b` [c](d) <@1> ~e~ \\f  "
+    },
+    "expected": "# Tips \\_a\\_ \\`b\\` \\[c\\](d) \\<@1\\> \\~e\\~ \\\\f\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 0 checks · 0 failed · 0 flaky tests · 0 retros · 0 warnings\n\nNothing to improve in this window."
+  },
+  {
+    "name": "every section, singular and plural counts, details",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 6,
+          "checkFailures": 3,
+          "flakyTests": 2,
+          "retros": 4,
+          "warnings": 11
+        },
+        "sections": [
+          {
+            "id": "friction",
+            "title": "Recurring friction",
+            "items": [
+              {
+                "label": "Flaky tests.",
+                "count": 3,
+                "taskIds": ["a", "b"]
+              },
+              {
+                "label": "unclear brief",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "id": "checks",
+            "title": "Failing checks",
+            "items": [
+              {
+                "label": "test runs failed",
+                "count": 2,
+                "detail": "2 of 5 runs failed; most failing: src/a.test.ts > a (2)"
+              },
+              {
+                "label": "lint runs failed",
+                "count": 1,
+                "detail": "1 of 1 runs failed"
+              }
+            ]
+          },
+          {
+            "id": "flaky",
+            "title": "Flaky tests",
+            "items": [
+              {
+                "label": "src/f.test.ts > timing",
+                "count": 2,
+                "detail": "2 retried passes in total"
+              },
+              {
+                "label": "src/g.test.ts > race",
+                "count": 1,
+                "detail": "1 retried pass in total",
+                "projectId": "p1"
+              }
+            ]
+          },
+          {
+            "id": "budget",
+            "title": "Tasks over budget",
+            "items": [
+              {
+                "label": "AWM-1 B",
+                "count": 2,
+                "detail": "130% of $5.00 used ($6.50 spent)"
+              }
+            ]
+          },
+          {
+            "id": "overlaps",
+            "title": "Repeated file overlaps",
+            "items": [
+              {
+                "label": "AWM-1 ↔ AWM-2",
+                "count": 2,
+                "detail": "x.ts, y.ts"
+              }
+            ]
+          },
+          {
+            "id": "path_conflicts",
+            "title": "Path conflicts",
+            "items": [
+              {
+                "label": "AWM-3 C",
+                "count": 1,
+                "detail": "shared.ts"
+              }
+            ]
+          },
+          {
+            "id": "auto_resume",
+            "title": "Auto-resumed tasks",
+            "items": [
+              {
+                "label": "AWM-4 D",
+                "count": 2,
+                "detail": "gave up: the task stays orphaned"
+              },
+              {
+                "label": "AWM-5 E",
+                "count": 1,
+                "detail": "resumed by a worker"
+              }
+            ]
+          }
+        ]
+      },
+      "title": "Tips for 2026-10-28: demo"
+    },
+    "expected": "# Tips for 2026-10-28: demo\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 6 checks · 3 failed · 2 flaky tests · 4 retros · 11 warnings\n\n## Recurring friction\n- **Flaky tests.** (3 handoffs)\n- **unclear brief** (1 handoff)\n\n## Failing checks\n- **test runs failed** (2 failed runs): 2 of 5 runs failed; most failing: src/a.test.ts \\> a (2)\n- **lint runs failed** (1 failed run): 1 of 1 runs failed\n\n## Flaky tests\n- **src/f.test.ts \\> timing** (2 retried passs): 2 retried passes in total\n- **src/g.test.ts \\> race** (1 retried pass): 1 retried pass in total\n\n## Tasks over budget\n- **AWM-1 B** (2 warnings): 130% of $5.00 used ($6.50 spent)\n\n## Repeated file overlaps\n- **AWM-1 ↔ AWM-2** (2 warnings): x.ts, y.ts\n\n## Path conflicts\n- **AWM-3 C** (1 conflict): shared.ts\n\n## Auto-resumed tasks\n- **AWM-4 D** (2 attempts): gave up: the task stays orphaned\n- **AWM-5 E** (1 attempt): resumed by a worker"
+  },
+  {
+    "name": "escaping and whitespace in labels and details, unicode",
+    "input": {
+      "data": {
+        "windowStart": "2026-10-27T10:00:00.000Z",
+        "windowEnd": "2026-10-28T10:00:00.000Z",
+        "totals": {
+          "checks": 0,
+          "checkFailures": 0,
+          "flakyTests": 0,
+          "retros": 0,
+          "warnings": 0
+        },
+        "sections": [
+          {
+            "id": "friction",
+            "title": "Recurring *friction*",
+            "items": [
+              {
+                "label": "  a\n\n b *bold* _it_ `c` [l](u) <@123> ~s~ \\ ",
+                "count": 1,
+                "detail": " x\t*y*\n z "
+              },
+              {
+                "label": "ünï ↔ 日本語 😀",
+                "count": 2,
+                "detail": ""
+              },
+              {
+                "label": "empty detail is dropped",
+                "count": 5
+              }
+            ]
+          }
+        ]
+      },
+      "title": "T"
+    },
+    "expected": "# T\n_2026-10-27 10:00 to 2026-10-28 10:00 UTC_\n\n**Totals:** 0 checks · 0 failed · 0 flaky tests · 0 retros · 0 warnings\n\n## Recurring \\*friction\\*\n- **a b \\*bold\\* \\_it\\_ \\`c\\` \\[l\\](u) \\<@123\\> \\~s\\~ \\\\** (1 handoff): x \\*y\\* z\n- **ünï ↔ 日本語 😀** (2 handoffs)\n- **empty detail is dropped** (5 handoffs)"
+  },
+  {
+    "name": "timestamps with other times and millis",
+    "input": {
+      "data": {
+        "windowStart": "2026-01-02T03:04:05.678Z",
+        "windowEnd": "2026-01-03T23:59:59.999Z",
+        "totals": {
+          "checks": 0,
+          "checkFailures": 0,
+          "flakyTests": 0,
+          "retros": 0,
+          "warnings": 0
+        },
+        "sections": []
+      },
+      "title": "T"
+    },
+    "expected": "# T\n_2026-01-02 03:04 to 2026-01-03 23:59 UTC_\n\n**Totals:** 0 checks · 0 failed · 0 flaky tests · 0 retros · 0 warnings\n\nNothing to improve in this window."
+  }
+]
