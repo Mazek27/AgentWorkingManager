@@ -1,0 +1,200 @@
+{
+  "project": {
+    "id": "ehkzXqzrMT67",
+    "name": "NodeU",
+    "key": "NU",
+    "rootPath": "/tmp/e2e-n",
+    "rootPaths": [],
+    "repoUrl": null,
+    "githubRepo": null,
+    "description": null,
+    "definitionOfDone": [
+      {
+        "id": "PoSmt918wwoY",
+        "text": "Merged to the default branch via PR"
+      },
+      {
+        "id": "dm-gk54X6utL",
+        "text": "Typecheck and tests green on the merged main"
+      },
+      {
+        "id": "x7ldcBVZs2tq",
+        "text": "No commits left on an unpushed branch"
+      }
+    ],
+    "agentCleanup": {
+      "enabled": true,
+      "idleMinutes": 10,
+      "onTaskDone": true
+    },
+    "autoResume": {
+      "enabled": false,
+      "delayMin": 30,
+      "maxAttempts": 2
+    },
+    "wipLimit": 0,
+    "reviewRequired": false,
+    "requireCriteria": false,
+    "gates": {
+      "enabled": false,
+      "mode": "warn",
+      "steps": ["push", "pr-create", "pr-merge"],
+      "baseBranch": null,
+      "maxLines": null,
+      "maxFiles": null,
+      "ignorePaths": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/yarn.lock"],
+      "protectedPaths": [],
+      "requireTestChange": false,
+      "testPathPatterns": ["**/*.test.*", "**/*.spec.*", "**/test/**", "**/tests/**", "**/__tests__/**"],
+      "buildCommand": null,
+      "testCommand": null,
+      "commandTimeoutSec": 600
+    },
+    "visibility": "open",
+    "prMergeAction": "none",
+    "prKeyMatch": true,
+    "toolTrace": false,
+    "budgetUsd": null,
+    "createdAt": "2026-12-11T19:26:15.909Z",
+    "updatedAt": "2026-12-11T19:26:15.909Z",
+    "memberCount": 0,
+    "taskCounts": {
+      "total": 3,
+      "todo": 2,
+      "in_progress": 0,
+      "done": 1,
+      "blocked": 0,
+      "in_review": 0
+    },
+    "archivedCount": 0,
+    "openQuestions": 0,
+    "orphanedCount": 0
+  },
+  "tasks": [
+    {
+      "id": "OqvxPyEaNn4Y",
+      "projectId": "ehkzXqzrMT67",
+      "title": "Second task with a longer title for truncation checks",
+      "description": null,
+      "status": "todo",
+      "assignedAgentId": null,
+      "position": 2,
+      "createdAt": "2026-12-11T19:26:16.172Z",
+      "updatedAt": "2026-12-11T19:26:29.929Z",
+      "dodCheck": null,
+      "archivedAt": null,
+      "externalRef": null,
+      "deletedAt": null,
+      "milestoneId": null,
+      "priority": "p2",
+      "estimate": null,
+      "gateCheck": null,
+      "number": 2,
+      "parentId": null,
+      "dueDate": null,
+      "budgetUsd": null,
+      "sprintId": null,
+      "appTypeId": null,
+      "key": "NU-2",
+      "hasNotes": false,
+      "hasHandoff": false,
+      "subtaskCounts": {
+        "total": 0,
+        "todo": 0,
+        "in_progress": 0,
+        "done": 0,
+        "blocked": 0
+      },
+      "subtaskModels": {
+        "opus": 0,
+        "sonnet": 0,
+        "haiku": 0,
+        "none": 0
+      },
+      "assignedAgent": null,
+      "blockedBy": [],
+      "isReady": true,
+      "orphaned": false,
+      "openQuestions": 0,
+      "prCount": 0,
+      "prState": null,
+      "prChecks": null,
+      "labels": [],
+      "appType": null,
+      "fields": {},
+      "actualMinutes": 0,
+      "criteriaCounts": {
+        "total": 0,
+        "done": 0
+      },
+      "childCounts": {
+        "total": 0,
+        "done": 0
+      }
+    },
+    {
+      "id": "ZPuil2bG9LWS",
+      "projectId": "ehkzXqzrMT67",
+      "title": "Third",
+      "description": null,
+      "status": "todo",
+      "assignedAgentId": null,
+      "position": 3,
+      "createdAt": "2026-12-11T19:26:16.263Z",
+      "updatedAt": "2026-12-11T19:26:16.263Z",
+      "dodCheck": null,
+      "archivedAt": null,
+      "externalRef": null,
+      "deletedAt": null,
+      "milestoneId": null,
+      "priority": "p2",
+      "estimate": null,
+      "gateCheck": null,
+      "number": 3,
+      "parentId": null,
+      "dueDate": null,
+      "budgetUsd": null,
+      "sprintId": null,
+      "appTypeId": null,
+      "key": "NU-3",
+      "hasNotes": false,
+      "hasHandoff": false,
+      "subtaskCounts": {
+        "total": 0,
+        "todo": 0,
+        "in_progress": 0,
+        "done": 0,
+        "blocked": 0
+      },
+      "subtaskModels": {
+        "opus": 0,
+        "sonnet": 0,
+        "haiku": 0,
+        "none": 0
+      },
+      "assignedAgent": null,
+      "blockedBy": [],
+      "isReady": true,
+      "orphaned": false,
+      "openQuestions": 0,
+      "prCount": 0,
+      "prState": null,
+      "prChecks": null,
+      "labels": [],
+      "appType": null,
+      "fields": {},
+      "actualMinutes": null,
+      "criteriaCounts": {
+        "total": 0,
+        "done": 0
+      },
+      "childCounts": {
+        "total": 0,
+        "done": 0
+      }
+    }
+  ],
+  "list": "project NodeU (2 tasks)\nNU-2      OqvxPyEa  todo           0/0  -  Second task with a longer title for truncation checks\nNU-3      ZPuil2bG  todo           0/0  -  Third\n",
+  "status": "awm NodeU: 2 todo\n",
+  "statusJson": "{\"project\":\"NodeU\",\"todo\":2,\"in_progress\":0,\"blocked\":0,\"done\":1}\n"
+}
