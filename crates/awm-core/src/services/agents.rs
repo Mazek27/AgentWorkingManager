@@ -4,10 +4,10 @@
 //! SQL lives in `awm_db::repo::agents`. What is not here, with the owner of the missing piece:
 //! * The lists of `RegisterResult` that come from other services (claimable tasks, unread messages, recent handoffs,
 //!   project notes / decisions short forms, templates, milestones, labels, app types, fields, users) are produced by
-//!   a [`RegisterTail`] hook, set with [`AgentsService::set_register_tail`] by the service that owns them (tasks,
-//!   messages, ...); without one they are empty. `live_agents` and `definition_of_done` are filled here.
-//! * `nextReady` (claim_task's "held by" answer) needs `tasksInProject` (tasks ticket); [`is_task_claimable_by`] is
-//!   ported for it.
+//!   a [`RegisterTail`] hook, set with [`AgentsService::set_register_tail`] by the service that owns them (tasks:
+//!   `TasksService::install_register_tail` fills claimableTasks / otherOpenCount / recentHandoffs; messages, ...);
+//!   without one they are empty. `live_agents` and `definition_of_done` are filled here.
+//! * `nextReady` (claim_task's "held by" answer) is `TasksService::next_ready` (it needs the task lists).
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
 use super::agent_credentials::{
@@ -216,7 +216,8 @@ pub fn is_agent_stale(
     parse_ms(last_seen_at).is_none_or(|t| now_ms - t > stale_after_ms)
 }
 
-/// `isTaskClaimableBy` for a task of status `status` (todo / in_progress / blocked, ready) held by `assigned`.
+/// `isTaskClaimableBy`: a ready todo / in_progress task (`CLAIMABLE_STATUSES`) that is unassigned, held by `agent_id` or
+/// by a stale agent.
 pub fn is_task_claimable_by(
     status: Status,
     is_ready: bool,
@@ -226,7 +227,7 @@ pub fn is_task_claimable_by(
     now_ms: i64,
     stale_after_ms: i64,
 ) -> bool {
-    if !matches!(status, Status::Todo | Status::InProgress | Status::Blocked) || !is_ready {
+    if !matches!(status, Status::Todo | Status::InProgress) || !is_ready {
         return false;
     }
     match assigned_agent_id {
