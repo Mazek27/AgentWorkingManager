@@ -2,7 +2,10 @@
 //! Request validation: `validate_*` functions return the first zod-style message. zod transforms (trim, upper-case,
 //! `''` -> null) are not applied here: the server normalises after validating.
 #![allow(clippy::too_many_lines)]
-use crate::issues::{Check, ValidationError};
+use crate::errors::Issue;
+use crate::issues::{
+    Acc, At, Check, ValidationError, arr_len, format_fail, int_range, regex_fail, text_len,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -45,48 +48,94 @@ fn default_true() -> bool {
 }
 
 fn s_len(s: &str, min: usize, max: usize) -> Check {
-    let n = s.chars().count();
-    if n < min {
-        Err(format!("Too small: expected string to have >={min} characters").into())
-    } else if n > max {
-        Err(format!("Too big: expected string to have <={max} characters").into())
-    } else {
-        Ok(())
-    }
+    text_len(s, min, max)
 }
 /// Length check after zod `.trim()`.
 fn t_len(s: &str, min: usize, max: usize) -> Check {
-    s_len(s.trim(), min, max)
+    text_len(s.trim(), min, max)
 }
-fn n_range(n: i64, min: i64, max: i64) -> Check {
-    if n < min {
-        Err(format!("Too small: expected number to be >={min}").into())
-    } else if n > max {
-        Err(format!("Too big: expected number to be <={max}").into())
+/// zod `.int()` on a number outside the safe integer range (`too_big` / `too_small` with origin `int`).
+fn int_safe(n: i64) -> Check {
+    const SAFE: i64 = 9_007_199_254_740_991;
+    let (big, lim) = if n > SAFE {
+        (true, SAFE)
+    } else if n < -SAFE {
+        (false, -SAFE)
     } else {
-        Ok(())
-    }
+        return Ok(());
+    };
+    let mut extra = serde_json::Map::new();
+    extra.insert(if big { "maximum" } else { "minimum" }.into(), lim.into());
+    extra.insert(
+        "note".into(),
+        "Integers must be within the safe integer range.".into(),
+    );
+    extra.insert("origin".into(), "int".into());
+    extra.insert("inclusive".into(), true.into());
+    Err(ValidationError::one(Issue {
+        code: if big { "too_big" } else { "too_small" }.into(),
+        path: Vec::new(),
+        message: if big {
+            format!("Too big: expected int to be <={lim}")
+        } else {
+            format!("Too small: expected int to be >={lim}")
+        },
+        extra,
+    }))
+}
+/// `z.number().int().min(min).max(max)`: the safe-integer check, then the bounds (both can fail).
+fn n_range(n: i64, min: i64, max: i64) -> Check {
+    let mut acc = Acc::new();
+    acc.add_root(int_safe(n));
+    acc.add_root(int_range(n, min, max));
+    acc.finish()
 }
 fn arr_max<T>(v: &[T], max: usize) -> Check {
-    if v.len() > max {
-        Err(format!("Too big: expected array to have <={max} items").into())
-    } else {
-        Ok(())
-    }
+    arr_len(v.len(), 0, max)
 }
-fn http_url(s: &str, max: usize) -> Check {
-    let ok = (s.starts_with("http://") || s.starts_with("https://"))
-        && s.split("//").nth(1).is_some_and(|r| !r.is_empty());
-    if !ok {
-        return Err("Invalid URL".into());
+/// A regex check with a custom message: zod's `invalid_format` regex issue with the message replaced.
+fn rx_msg(source: &str, message: &str) -> ValidationError {
+    let mut e = regex_fail(source);
+    for i in &mut e.issues {
+        i.message = message.to_string();
     }
-    s_len(s, 0, max)
+    e
+}
+/// `z.url({ protocol: /^https?$/ }).max(max)`.
+fn http_url(s: &str, max: usize) -> Check {
+    let lower = s.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("http://")
+        .or_else(|| lower.strip_prefix("https://"));
+    let host = rest.map(|r| r.split(['/', '?', '#']).next().unwrap_or(""));
+    let ok = host
+        .is_some_and(|h| !h.is_empty() && !h.chars().any(|c| c.is_whitespace() || c.is_control()));
+    let mut acc = Acc::new();
+    if !ok {
+        acc.add_root(Err("Invalid URL".into()));
+    }
+    acc.add_root(text_len(s, 0, max));
+    acc.finish()
 }
 rx!(ISO_DATE_RX, r"^(\d{4})-(\d{2})-(\d{2})$");
-rx!(
-    ISO_DATETIME_OFFSET_RX,
-    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$"
-);
+/// JS source of zod's `z.iso.datetime({ offset: true })` pattern, as its issue reports it.
+const ISO_DATETIME_OFFSET_SRC: &str = r"/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/";
+static ISO_DATETIME_OFFSET_RX: LazyLock<Regex> = LazyLock::new(|| {
+    let src = &ISO_DATETIME_OFFSET_SRC[1..ISO_DATETIME_OFFSET_SRC.len() - 1];
+    Regex::new(&src.replace(r"\d", "[0-9]")).expect("valid regex")
+});
+/// `z.iso.datetime({ offset: true })`.
+fn iso_datetime_offset(s: &str) -> Check {
+    if ISO_DATETIME_OFFSET_RX.is_match(s) {
+        Ok(())
+    } else {
+        Err(format_fail(
+            "datetime",
+            "Invalid ISO datetime",
+            serde_json::json!({"origin": "string", "pattern": ISO_DATETIME_OFFSET_SRC}),
+        ))
+    }
+}
 /// zod `z.iso.date()`: `YYYY-MM-DD` with a real calendar day.
 pub fn is_iso_date(s: &str) -> bool {
     let Some(c) = ISO_DATE_RX.captures(s) else {
@@ -481,7 +530,10 @@ pub fn validate_commit_sha(s: &str) -> Check {
     if COMMIT_SHA_RX.is_match(s.trim()) {
         Ok(())
     } else {
-        Err("commit must be a 7-40 char hex SHA".into())
+        Err(rx_msg(
+            "/^[0-9a-fA-F]{7,40}$/",
+            "commit must be a 7-40 char hex SHA",
+        ))
     }
 }
 /// `PrUrlSchema`: http(s) URL, at most 500 chars.
@@ -531,17 +583,18 @@ pub struct CommitMetaInput {
     pub committed_at: Option<String>,
 }
 pub fn validate_commit_meta_input(v: &CommitMetaInput) -> Check {
-    validate_commit_sha(&v.sha)?;
+    let mut acc = Acc::new();
+    acc.add("sha", validate_commit_sha(&v.sha));
     if let Some(s) = &v.subject {
-        t_len(s, 0, COMMIT_META_SUBJECT_MAX)?;
+        acc.add("subject", t_len(s, 0, COMMIT_META_SUBJECT_MAX));
     }
     if let Some(s) = &v.author {
-        t_len(s, 0, COMMIT_META_AUTHOR_MAX)?;
+        acc.add("author", t_len(s, 0, COMMIT_META_AUTHOR_MAX));
     }
-    match &v.committed_at {
-        Some(s) if !ISO_DATETIME_OFFSET_RX.is_match(s) => Err("Invalid ISO datetime".into()),
-        _ => Ok(()),
+    if let Some(s) = &v.committed_at {
+        acc.add("committedAt", iso_datetime_offset(s));
     }
+    acc.finish()
 }
 
 pub const GITHUB_REPO_RE: &str = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$";
@@ -552,7 +605,19 @@ pub fn validate_github_repo(s: &str) -> Check {
     if GITHUB_REPO_RX.is_match(t) && !t.ends_with("/.") && !t.ends_with("/..") {
         Ok(())
     } else {
-        Err("githubRepo must be \"owner/repo\"".into())
+        let mut acc = Acc::new();
+        if !GITHUB_REPO_RX.is_match(t) {
+            acc.add_root(Err(rx_msg(
+                "/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\\/[A-Za-z0-9._-]{1,100}$/",
+                "githubRepo must be \"owner/repo\"",
+            )));
+        }
+        if acc.is_empty() && (t.ends_with("/.") || t.ends_with("/..")) {
+            acc.add_root(Err(crate::issues::custom(
+                "githubRepo must be \"owner/repo\"",
+            )));
+        }
+        acc.finish()
     }
 }
 
@@ -589,16 +654,18 @@ pub struct DodCheck {
 /// `UpdateProjectInput.definitionOfDone`: ordered texts, unique case-insensitively (`DodTextsInput`).
 pub type DodTextsInput = Vec<String>;
 pub fn validate_dod_texts(texts: &[String]) -> Check {
-    for t in texts {
-        t_len(t, 1, DOD_ITEM_TEXT_MAX)?;
+    let mut acc = Acc::new();
+    for (i, t) in texts.iter().enumerate() {
+        acc.add(i as u64, t_len(t, 1, DOD_ITEM_TEXT_MAX));
     }
-    arr_max(texts, MAX_DOD_ITEMS)?;
+    acc.add_root(arr_max(texts, MAX_DOD_ITEMS));
     let mut seen = std::collections::HashSet::new();
-    if texts.iter().all(|t| seen.insert(t.trim().to_lowercase())) {
-        Ok(())
-    } else {
-        Err("Definition of done items must be unique (case-insensitive)".into())
+    if acc.is_empty() && !texts.iter().all(|t| seen.insert(t.trim().to_lowercase())) {
+        acc.add_root(Err(crate::issues::custom(
+            "Definition of done items must be unique (case-insensitive)",
+        )));
     }
+    acc.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -661,21 +728,36 @@ pub struct UpdateAutoResumeInput {
     pub max_attempts: Option<i64>,
 }
 pub fn validate_auto_resume_settings(v: &AutoResumeSettings) -> Check {
-    n_range(v.delay_min, AUTO_RESUME_DELAY_MIN, AUTO_RESUME_DELAY_MAX)?;
-    n_range(
-        v.max_attempts,
-        AUTO_RESUME_ATTEMPTS_MIN,
-        AUTO_RESUME_ATTEMPTS_MAX,
-    )
+    let mut acc = Acc::new();
+    acc.add(
+        "delayMin",
+        n_range(v.delay_min, AUTO_RESUME_DELAY_MIN, AUTO_RESUME_DELAY_MAX),
+    );
+    acc.add(
+        "maxAttempts",
+        n_range(
+            v.max_attempts,
+            AUTO_RESUME_ATTEMPTS_MIN,
+            AUTO_RESUME_ATTEMPTS_MAX,
+        ),
+    );
+    acc.finish()
 }
 pub fn validate_update_auto_resume_input(v: &UpdateAutoResumeInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(n) = v.delay_min {
-        n_range(n, AUTO_RESUME_DELAY_MIN, AUTO_RESUME_DELAY_MAX)?;
+        acc.add(
+            "delayMin",
+            n_range(n, AUTO_RESUME_DELAY_MIN, AUTO_RESUME_DELAY_MAX),
+        );
     }
     if let Some(n) = v.max_attempts {
-        n_range(n, AUTO_RESUME_ATTEMPTS_MIN, AUTO_RESUME_ATTEMPTS_MAX)?;
+        acc.add(
+            "maxAttempts",
+            n_range(n, AUTO_RESUME_ATTEMPTS_MIN, AUTO_RESUME_ATTEMPTS_MAX),
+        );
     }
-    Ok(())
+    acc.finish()
 }
 pub fn validate_agent_cleanup(v: &AgentCleanup) -> Check {
     n_range(
@@ -683,6 +765,7 @@ pub fn validate_agent_cleanup(v: &AgentCleanup) -> Check {
         AGENT_CLEANUP_IDLE_MIN,
         AGENT_CLEANUP_IDLE_MAX,
     )
+    .at("idleMinutes")
 }
 
 /// `UpdateProjectInput.agentCleanup`: the fields to change.
@@ -698,7 +781,7 @@ pub struct AgentCleanupPatchInput {
 }
 pub fn validate_agent_cleanup_patch(v: &AgentCleanupPatchInput) -> Check {
     match v.idle_minutes {
-        Some(n) => n_range(n, AGENT_CLEANUP_IDLE_MIN, AGENT_CLEANUP_IDLE_MAX),
+        Some(n) => n_range(n, AGENT_CLEANUP_IDLE_MIN, AGENT_CLEANUP_IDLE_MAX).at("idleMinutes"),
         None => Ok(()),
     }
 }
@@ -718,7 +801,10 @@ fn gate_name(s: &str) -> Check {
     if GATE_NAME_RX.is_match(s) {
         Ok(())
     } else {
-        Err("gate must be a camelCase name (1-40 chars)".into())
+        Err(rx_msg(
+            "/^[a-z][A-Za-z0-9]{0,39}$/",
+            "gate must be a camelCase name (1-40 chars)",
+        ))
     }
 }
 
@@ -751,10 +837,12 @@ pub const GATE_LIMITS: GateLimits = GateLimits {
 };
 
 fn gate_globs(v: &[String]) -> Check {
-    for g in v {
-        t_len(g, 1, GATE_LIMITS.glob_max)?;
+    let mut acc = Acc::new();
+    for (i, g) in v.iter().enumerate() {
+        acc.add(i as u64, t_len(g, 1, GATE_LIMITS.glob_max));
     }
-    arr_max(v, GATE_LIMITS.globs_per_list)
+    acc.add_root(arr_max(v, GATE_LIMITS.globs_per_list));
+    acc.finish()
 }
 fn gate_count(v: Option<i64>) -> Check {
     v.map_or(Ok(()), |n| n_range(n, 1, GATE_LIMITS.count_max))
@@ -794,7 +882,7 @@ pub fn default_review_gate() -> ReviewGate {
     }
 }
 pub fn validate_review_gate(v: &ReviewGate) -> Check {
-    arr_max(&v.steps, GATE_STEPS.len())
+    arr_max(&v.steps, GATE_STEPS.len()).at("steps")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -806,10 +894,16 @@ pub struct ReviewCounts {
     pub filed: i64,
 }
 fn review_counts(c: &ReviewCounts) -> Check {
-    for n in [c.confirmed, c.uncertain, c.rejected, c.filed] {
-        n_range(n, 0, REVIEW_COUNT_MAX)?;
+    let mut acc = Acc::new();
+    for (k, n) in [
+        ("confirmed", c.confirmed),
+        ("uncertain", c.uncertain),
+        ("rejected", c.rejected),
+        ("filed", c.filed),
+    ] {
+        acc.add(k, n_range(n, 0, REVIEW_COUNT_MAX));
     }
-    Ok(())
+    acc.finish()
 }
 
 pub const FULL_SHA_RE: &str = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$";
@@ -818,7 +912,10 @@ fn full_sha(s: &str) -> Check {
     if FULL_SHA_RX.is_match(s) {
         Ok(())
     } else {
-        Err("sha must be a full 40- or 64-char lowercase hex SHA".into())
+        Err(rx_msg(
+            "/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/",
+            "sha must be a full 40- or 64-char lowercase hex SHA",
+        ))
     }
 }
 
@@ -852,8 +949,10 @@ pub struct ReviewRecordInput {
     pub max_severity: ReviewSeverityLevel,
 }
 pub fn validate_review_record_input(v: &ReviewRecordInput) -> Check {
-    full_sha(&v.sha)?;
-    review_counts(&v.counts)
+    let mut acc = Acc::new();
+    acc.add("sha", full_sha(&v.sha));
+    acc.add("counts", review_counts(&v.counts));
+    acc.finish()
 }
 
 /// A project's gate settings.
@@ -903,23 +1002,30 @@ pub fn default_project_gates() -> ProjectGates {
     }
 }
 pub fn validate_project_gates(v: &ProjectGates) -> Check {
-    arr_max(&v.steps, GATE_STEPS.len())?;
+    let mut acc = Acc::new();
+    acc.add("steps", arr_max(&v.steps, GATE_STEPS.len()));
     if let Some(b) = &v.base_branch {
-        t_len(b, 0, GATE_LIMITS.base_branch_max)?;
+        acc.add("baseBranch", t_len(b, 0, GATE_LIMITS.base_branch_max));
     }
-    gate_count(v.max_lines)?;
-    gate_count(v.max_files)?;
-    gate_globs(&v.ignore_paths)?;
-    gate_globs(&v.protected_paths)?;
-    gate_globs(&v.test_path_patterns)?;
-    gate_command(&v.build_command)?;
-    gate_command(&v.test_command)?;
-    n_range(
-        v.command_timeout_sec,
-        GATE_LIMITS.timeout_min_sec,
-        GATE_LIMITS.timeout_max_sec,
-    )?;
-    v.review.as_ref().map_or(Ok(()), validate_review_gate)
+    acc.add("maxLines", gate_count(v.max_lines));
+    acc.add("maxFiles", gate_count(v.max_files));
+    acc.add("ignorePaths", gate_globs(&v.ignore_paths));
+    acc.add("protectedPaths", gate_globs(&v.protected_paths));
+    acc.add("testPathPatterns", gate_globs(&v.test_path_patterns));
+    acc.add("buildCommand", gate_command(&v.build_command));
+    acc.add("testCommand", gate_command(&v.test_command));
+    acc.add(
+        "commandTimeoutSec",
+        n_range(
+            v.command_timeout_sec,
+            GATE_LIMITS.timeout_min_sec,
+            GATE_LIMITS.timeout_max_sec,
+        ),
+    );
+    if let Some(r) = &v.review {
+        acc.add("review", validate_review_gate(r));
+    }
+    acc.finish()
 }
 
 /// `UpdateProjectInput.gates`: the fields to change (arrays replace; `null` clears nullable ones).
@@ -976,26 +1082,44 @@ pub struct ProjectGatesPatchInput {
     pub review: Option<ReviewGate>,
 }
 pub fn validate_project_gates_patch(v: &ProjectGatesPatchInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(s) = &v.steps {
-        arr_max(s, GATE_STEPS.len())?;
+        acc.add("steps", arr_max(s, GATE_STEPS.len()));
     }
     if let Some(Some(b)) = &v.base_branch {
-        t_len(b, 0, GATE_LIMITS.base_branch_max)?;
+        acc.add("baseBranch", t_len(b, 0, GATE_LIMITS.base_branch_max));
     }
-    gate_count(v.max_lines.flatten())?;
-    gate_count(v.max_files.flatten())?;
-    for g in [&v.ignore_paths, &v.protected_paths, &v.test_path_patterns]
-        .into_iter()
-        .flatten()
-    {
-        gate_globs(g)?;
+    acc.add("maxLines", gate_count(v.max_lines.flatten()));
+    acc.add("maxFiles", gate_count(v.max_files.flatten()));
+    for (k, g) in [
+        ("ignorePaths", &v.ignore_paths),
+        ("protectedPaths", &v.protected_paths),
+    ] {
+        if let Some(g) = g {
+            acc.add(k, gate_globs(g));
+        }
     }
-    gate_command(v.build_command.as_ref().unwrap_or(&None))?;
-    gate_command(v.test_command.as_ref().unwrap_or(&None))?;
+    if let Some(g) = &v.test_path_patterns {
+        acc.add("testPathPatterns", gate_globs(g));
+    }
+    acc.add(
+        "buildCommand",
+        gate_command(v.build_command.as_ref().unwrap_or(&None)),
+    );
+    acc.add(
+        "testCommand",
+        gate_command(v.test_command.as_ref().unwrap_or(&None)),
+    );
     if let Some(n) = v.command_timeout_sec {
-        n_range(n, GATE_LIMITS.timeout_min_sec, GATE_LIMITS.timeout_max_sec)?;
+        acc.add(
+            "commandTimeoutSec",
+            n_range(n, GATE_LIMITS.timeout_min_sec, GATE_LIMITS.timeout_max_sec),
+        );
     }
-    v.review.as_ref().map_or(Ok(()), validate_review_gate)
+    if let Some(r) = &v.review {
+        acc.add("review", validate_review_gate(r));
+    }
+    acc.finish()
 }
 
 str_enum!(GateResultStatus, GATE_RESULT_STATUSES { Pass = "pass", Fail = "fail", Skip = "skip" });
@@ -1009,8 +1133,32 @@ pub struct GateResult {
     pub detail: String,
 }
 fn validate_gate_result(v: &GateResult) -> Check {
-    gate_name(&v.gate)?;
-    s_len(&v.detail, 0, GATE_LIMITS.detail_max)
+    let mut acc = Acc::new();
+    acc.add("gate", gate_name(&v.gate));
+    acc.add("detail", s_len(&v.detail, 0, GATE_LIMITS.detail_max));
+    acc.finish()
+}
+/// `z.record(keySchema, ..)`: a failing key is one `invalid_key` issue at the key, holding the key schema's issues.
+fn record_key(key: &str, check: Check) -> Check {
+    match check {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let nested: Vec<serde_json::Value> = e
+                .issues
+                .iter()
+                .map(|i| serde_json::to_value(i).unwrap_or_default())
+                .collect();
+            let mut extra = serde_json::Map::new();
+            extra.insert("origin".into(), "record".into());
+            extra.insert("issues".into(), nested.into());
+            Err(ValidationError::one(Issue {
+                code: "invalid_key".into(),
+                path: vec![key.into()],
+                message: "Invalid key in record".into(),
+                extra,
+            }))
+        }
+    }
 }
 
 str_enum!(GateCommandGate, GATE_COMMAND_GATES { Build = "build", Test = "test" });
@@ -1023,10 +1171,13 @@ pub struct GateCommands {
     pub test: Option<String>,
 }
 fn gate_commands(c: &GateCommands) -> Check {
-    for s in [&c.build, &c.test].into_iter().flatten() {
-        s_len(s, 0, GATE_LIMITS.command_max)?;
+    let mut acc = Acc::new();
+    for (k, s) in [("build", &c.build), ("test", &c.test)] {
+        if let Some(s) = s {
+            acc.add(k, s_len(s, 0, GATE_LIMITS.command_max));
+        }
     }
-    Ok(())
+    acc.finish()
 }
 
 /// The latest gate check of a task (`Task.gateCheck`).
@@ -1066,23 +1217,26 @@ pub struct RecordGateCheckInput {
     pub outputs: Option<BTreeMap<String, String>>,
 }
 pub fn validate_record_gate_check_input(v: &RecordGateCheckInput) -> Check {
-    full_sha(&v.sha)?;
-    s_len(&v.base, 0, GATE_LIMITS.base_branch_max)?;
-    arr_max(&v.results, GATE_LIMITS.results_max)?;
-    for r in &v.results {
-        validate_gate_result(r)?;
+    let mut acc = Acc::new();
+    acc.add("sha", full_sha(&v.sha));
+    acc.add("base", s_len(&v.base, 0, GATE_LIMITS.base_branch_max));
+    for (i, r) in v.results.iter().enumerate() {
+        acc.add("results", validate_gate_result(r).at(i as u64));
     }
+    acc.add("results", arr_max(&v.results, GATE_LIMITS.results_max));
     if let Some(c) = &v.commands {
-        gate_commands(c)?;
+        acc.add("commands", gate_commands(c));
     }
     if let Some(id) = &v.subtask_id {
-        s_len(id, 1, usize::MAX)?;
+        acc.add("subtaskId", s_len(id, 1, usize::MAX));
     }
     for (k, o) in v.outputs.iter().flatten() {
-        gate_name(k)?;
-        s_len(o, 0, GATE_LIMITS.output_max)?;
+        let mut one = Acc::new();
+        one.add_root(record_key(k, gate_name(k)));
+        one.add(k.as_str(), s_len(o, 0, GATE_LIMITS.output_max));
+        acc.add("outputs", one.finish());
     }
-    Ok(())
+    acc.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1160,7 +1314,9 @@ pub struct RefreshPrsInput {
     pub url: Option<String>,
 }
 pub fn validate_refresh_prs_input(v: &RefreshPrsInput) -> Check {
-    v.url.as_deref().map_or(Ok(()), |u| t_len(u, 1, 500))
+    v.url
+        .as_deref()
+        .map_or(Ok(()), |u| t_len(u, 1, 500).at("url"))
 }
 
 // ---------------------------------------------------------------------------
@@ -1175,7 +1331,10 @@ pub fn validate_project_key(s: &str) -> Result<String, ValidationError> {
     if PROJECT_KEY_RX.is_match(&k) {
         Ok(k)
     } else {
-        Err("Project key must be 2-10 letters/digits starting with a letter".into())
+        Err(rx_msg(
+            "/^[A-Z][A-Z0-9]{1,9}$/",
+            "Project key must be 2-10 letters/digits starting with a letter",
+        ))
     }
 }
 /// A whole string is a task key `KEY-N` (case-insensitive).
@@ -1253,12 +1412,12 @@ pub const AGENT_DESCRIPTION_MAX: usize = 140;
 rx!(SENTENCE_END_RX, r"[.!?]+(\s|$)");
 /// `AgentDescriptionSchema`: trimmed, 1..=140 chars, at most 2 sentences.
 pub fn validate_agent_description(s: &str) -> Check {
-    t_len(s, 1, AGENT_DESCRIPTION_MAX)?;
-    if SENTENCE_END_RX.find_iter(s.trim()).count() > 2 {
-        Err("At most 2 sentences".into())
-    } else {
-        Ok(())
+    let mut acc = Acc::new();
+    acc.add_root(t_len(s, 1, AGENT_DESCRIPTION_MAX));
+    if acc.is_empty() && SENTENCE_END_RX.find_iter(s.trim()).count() > 2 {
+        acc.add_root(Err("At most 2 sentences".into()));
     }
+    acc.finish()
 }
 
 /// `PATCH /api/agents/:id`: `role` / `description` set (value) or clear (null); `paused` pauses / resumes.
@@ -1287,16 +1446,19 @@ pub struct UpdateAgentInput {
     pub reason: Option<Option<String>>,
 }
 pub fn validate_update_agent_input(v: &UpdateAgentInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(Some(d)) = &v.description {
-        validate_agent_description(d)?;
+        acc.add("description", validate_agent_description(d));
     }
     if let Some(Some(r)) = &v.reason {
-        s_len(r, 0, 500)?;
+        acc.add("reason", s_len(r, 0, 500));
     }
-    if v.role.is_none() && v.description.is_none() && v.paused.is_none() {
-        return Err("At least one of role, description or paused is required".into());
+    if acc.is_empty() && v.role.is_none() && v.description.is_none() && v.paused.is_none() {
+        acc.add_root(Err(
+            "At least one of role, description or paused is required".into(),
+        ));
     }
-    Ok(())
+    acc.finish()
 }
 
 /// `POST /api/agents/:id/stop`.
@@ -1307,7 +1469,9 @@ pub struct StopAgentInput {
     pub reason: Option<String>,
 }
 pub fn validate_stop_agent_input(v: &StopAgentInput) -> Check {
-    v.reason.as_deref().map_or(Ok(()), |r| s_len(r, 0, 500))
+    v.reason
+        .as_deref()
+        .map_or(Ok(()), |r| s_len(r, 0, 500).at("reason"))
 }
 
 /// `POST /api/agents/:id/stop-ack`.
@@ -1373,16 +1537,21 @@ pub struct EffortInput {
     pub model: Option<String>,
 }
 pub fn validate_effort_input(v: &EffortInput) -> Check {
-    n_range(v.seconds, 0, 30 * 24 * 3600)?;
-    for n in [v.input_tokens, v.output_tokens, v.cache_read_tokens]
-        .into_iter()
-        .flatten()
-    {
-        n_range(n, 0, i64::MAX)?;
+    let mut acc = Acc::new();
+    acc.add("seconds", n_range(v.seconds, 0, 30 * 24 * 3600));
+    for (k, n) in [
+        ("inputTokens", v.input_tokens),
+        ("outputTokens", v.output_tokens),
+        ("cacheReadTokens", v.cache_read_tokens),
+    ] {
+        if let Some(n) = n {
+            acc.add(k, n_range(n, 0, i64::MAX));
+        }
     }
-    v.model
-        .as_deref()
-        .map_or(Ok(()), |m| t_len(m, 1, EFFORT_MODEL_MAX))
+    if let Some(m) = &v.model {
+        acc.add("model", t_len(m, 1, EFFORT_MODEL_MAX));
+    }
+    acc.finish()
 }
 
 /// Stored effort: the input plus when it was measured and by whom.
@@ -1497,10 +1666,12 @@ pub fn validate_criterion_text(s: &str) -> Check {
 }
 /// `CriteriaTexts`: at most `MAX_CRITERIA_PER_TASK` criterion texts.
 pub fn validate_criteria_texts(v: &[String]) -> Check {
-    for t in v {
-        validate_criterion_text(t)?;
+    let mut acc = Acc::new();
+    for (i, t) in v.iter().enumerate() {
+        acc.add(i as u64, validate_criterion_text(t));
     }
-    arr_max(v, MAX_CRITERIA_PER_TASK)
+    acc.add_root(arr_max(v, MAX_CRITERIA_PER_TASK));
+    acc.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1529,12 +1700,11 @@ pub struct AddCriteriaInput {
     pub texts: Vec<String>,
 }
 pub fn validate_add_criteria_input(v: &AddCriteriaInput) -> Check {
-    validate_criteria_texts(&v.texts)?;
-    if v.texts.is_empty() {
-        Err("Too small: expected array to have >=1 items".into())
-    } else {
-        Ok(())
-    }
+    // `CriteriaTexts.min(1)`: element issues, then the `max` then the `min` check.
+    let mut acc = Acc::new();
+    acc.add_root(validate_criteria_texts(&v.texts));
+    acc.add_root(arr_len(v.texts.len(), 1, usize::MAX));
+    acc.finish().at("texts")
 }
 
 /// `PATCH /api/criteria/:id`.
@@ -1547,13 +1717,14 @@ pub struct UpdateCriterionInput {
     pub done: Option<bool>,
 }
 pub fn validate_update_criterion_input(v: &UpdateCriterionInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(t) = &v.text {
-        validate_criterion_text(t)?;
+        acc.add("text", validate_criterion_text(t));
     }
-    if v.text.is_none() && v.done.is_none() {
-        return Err("Nothing to update: pass text and / or done".into());
+    if acc.is_empty() && v.text.is_none() && v.done.is_none() {
+        acc.add_root(Err("Nothing to update: pass text and / or done".into()));
     }
-    Ok(())
+    acc.finish()
 }
 
 /// `POST /api/criteria/:id/move`: `beforeId` null / omitted / stale = end.
@@ -1719,7 +1890,7 @@ pub struct CreateLabelInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_create_label_input(v: &CreateLabelInput) -> Check {
-    validate_new_label_name(&v.name)
+    validate_new_label_name(&v.name).at("name")
 }
 
 /// `PATCH /api/labels/:id`.
@@ -1732,7 +1903,9 @@ pub struct UpdateLabelInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_update_label_input(v: &UpdateLabelInput) -> Check {
-    v.name.as_deref().map_or(Ok(()), validate_new_label_name)
+    v.name
+        .as_deref()
+        .map_or(Ok(()), |n| validate_new_label_name(n).at("name"))
 }
 
 /// MCP `set_label` (upsert by name).
@@ -1745,8 +1918,10 @@ pub struct SetLabelInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_set_label_input(v: &SetLabelInput) -> Check {
-    s_len(&v.project_id, 1, usize::MAX)?;
-    validate_new_label_name(&v.name)
+    let mut acc = Acc::new();
+    acc.add("projectId", s_len(&v.project_id, 1, usize::MAX));
+    acc.add("name", validate_new_label_name(&v.name));
+    acc.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -1814,7 +1989,7 @@ pub struct CreateAppTypeInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_create_app_type_input(v: &CreateAppTypeInput) -> Check {
-    validate_new_app_type_name(&v.name)
+    validate_new_app_type_name(&v.name).at("name")
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1826,7 +2001,9 @@ pub struct UpdateAppTypeInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_update_app_type_input(v: &UpdateAppTypeInput) -> Check {
-    v.name.as_deref().map_or(Ok(()), validate_new_app_type_name)
+    v.name
+        .as_deref()
+        .map_or(Ok(()), |n| validate_new_app_type_name(n).at("name"))
 }
 
 /// MCP `set_app_type` (upsert by name).
@@ -1839,8 +2016,10 @@ pub struct SetAppTypeInput {
     pub color: Option<LabelColor>,
 }
 pub fn validate_set_app_type_input(v: &SetAppTypeInput) -> Check {
-    s_len(&v.project_id, 1, usize::MAX)?;
-    validate_new_app_type_name(&v.name)
+    let mut acc = Acc::new();
+    acc.add("projectId", s_len(&v.project_id, 1, usize::MAX));
+    acc.add("name", validate_new_app_type_name(&v.name));
+    acc.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -1916,24 +2095,17 @@ pub struct CustomField {
     pub options: Vec<FieldOption>,
 }
 fn arr_max_n(n: usize, max: usize) -> Check {
-    if n > max {
-        Err(format!("Too big: expected array to have <={max} items").into())
-    } else {
-        Ok(())
-    }
+    arr_len(n, 0, max)
 }
 fn field_options_shape(t: FieldType, n: usize) -> Check {
     if t.is_choice() {
-        if n == 0 {
-            return Err("Too small: expected array to have >=1 items".into());
-        }
-        arr_max_n(n, MAX_FIELD_OPTIONS)
+        arr_len(n, 1, MAX_FIELD_OPTIONS)
     } else {
         arr_max_n(n, 0)
     }
 }
 pub fn validate_custom_field(v: &CustomField) -> Check {
-    field_options_shape(v.field_type, v.options.len())
+    field_options_shape(v.field_type, v.options.len()).at("options")
 }
 
 /// A field as listed: with `taskCount` and `optionCounts` (option id -> live tasks; `{}` for non-choice types).
@@ -1987,23 +2159,29 @@ pub struct CreateFieldInput {
     pub required: Option<bool>,
 }
 pub fn validate_create_field_input(v: &CreateFieldInput) -> Check {
-    validate_field_name(&v.name)?;
+    let mut acc = Acc::new();
+    acc.add("name", validate_field_name(&v.name));
     let opts = v.options.as_deref().unwrap_or(&[]);
-    for o in opts {
-        validate_field_option_name(&o.name)?;
+    let mut o = Acc::new();
+    for (i, x) in opts.iter().enumerate() {
+        o.add(i as u64, validate_field_option_name(&x.name).at("name"));
     }
     if v.field_type.is_choice() {
         if v.options.is_none() {
-            return Err("Invalid input: expected array, received undefined".into());
+            o.add_root(Err(
+                "Invalid input: expected array, received undefined".into()
+            ));
+        } else {
+            o.add_root(field_options_shape(v.field_type, opts.len()));
+            if o.is_empty() && !unique_ci(opts.iter().map(|x| x.name.trim())) {
+                o.add_root(Err("option names must be unique (any case)".into()));
+            }
         }
-        field_options_shape(v.field_type, opts.len())?;
-        if !unique_ci(opts.iter().map(|o| o.name.as_str())) {
-            return Err("option names must be unique (any case)".into());
-        }
-        Ok(())
     } else {
-        arr_max_n(opts.len(), 0)
+        o.add_root(arr_max_n(opts.len(), 0));
     }
+    acc.add("options", o.finish());
+    acc.finish()
 }
 
 /// An option of `UpdateFieldInput.options`: an `id` keeps / renames / recolours, no `id` adds.
@@ -2039,26 +2217,35 @@ pub struct UpdateFieldInput {
     pub position: Option<i64>,
 }
 pub fn validate_update_field_input(v: &UpdateFieldInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(n) = &v.name {
-        validate_field_name(n)?;
+        acc.add("name", validate_field_name(n));
     }
     if let Some(opts) = &v.options {
-        for o in opts {
-            validate_field_option_name(&o.name)?;
+        let mut o = Acc::new();
+        for (i, x) in opts.iter().enumerate() {
+            let mut e = Acc::new();
+            if let Some(id) = &x.id {
+                e.add("id", s_len(id, 1, usize::MAX));
+            }
+            e.add("name", validate_field_option_name(&x.name));
+            o.add(i as u64, e.finish());
         }
-        if opts.is_empty() {
-            return Err("Too small: expected array to have >=1 items".into());
+        o.add_root(arr_len(opts.len(), 1, MAX_FIELD_OPTIONS));
+        // zod skips a `.refine` once an earlier check of the same array failed.
+        if o.is_empty() && !unique_ci(opts.iter().map(|x| x.name.trim())) {
+            o.add_root(Err("option names must be unique (any case)".into()));
         }
-        arr_max(opts, MAX_FIELD_OPTIONS)?;
-        if !unique_ci(opts.iter().map(|o| o.name.as_str())) {
-            return Err("option names must be unique (any case)".into());
+        let ids: Vec<&str> = opts.iter().filter_map(|x| x.id.as_deref()).collect();
+        if o.is_empty() && ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
+            o.add_root(Err("option ids must be unique".into()));
         }
-        let ids: Vec<&str> = opts.iter().filter_map(|o| o.id.as_deref()).collect();
-        if ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len() {
-            return Err("option ids must be unique".into());
-        }
+        acc.add("options", o.finish());
     }
-    v.position.map_or(Ok(()), |p| n_range(p, 1, i64::MAX))
+    if let Some(p) = v.position {
+        acc.add("position", n_range(p, 1, i64::MAX));
+    }
+    acc.finish()
 }
 
 /// MCP `define_field` (upsert by name, any case).
@@ -2084,14 +2271,18 @@ pub struct DefineFieldInput {
     pub archived: Option<bool>,
 }
 pub fn validate_define_field_input(v: &DefineFieldInput) -> Check {
-    s_len(&v.project_id, 1, usize::MAX)?;
-    validate_field_name(&v.name)?;
-    for o in v.options.iter().flatten() {
-        validate_field_option_name(o)?;
+    let mut acc = Acc::new();
+    acc.add("projectId", s_len(&v.project_id, 1, usize::MAX));
+    acc.add("name", validate_field_name(&v.name));
+    if let Some(opts) = &v.options {
+        let mut o = Acc::new();
+        for (i, x) in opts.iter().enumerate() {
+            o.add(i as u64, validate_field_option_name(x));
+        }
+        o.add_root(arr_max(opts, MAX_FIELD_OPTIONS));
+        acc.add("options", o.finish());
     }
-    v.options
-        .as_ref()
-        .map_or(Ok(()), |o| arr_max(o, MAX_FIELD_OPTIONS))
+    acc.finish()
 }
 /// The zod `transform` of `DefineFieldInput.options`: drop later duplicates (case-insensitive).
 pub fn normalize_define_field_options(names: &[String]) -> Vec<String> {
@@ -2113,8 +2304,10 @@ pub struct SetFieldValueInput {
     pub value: Value,
 }
 pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Check {
-    s_len(&v.task_id, 1, usize::MAX)?;
-    validate_field_name(&v.name)
+    let mut acc = Acc::new();
+    acc.add("taskId", s_len(&v.task_id, 1, usize::MAX));
+    acc.add("name", validate_field_name(&v.name));
+    acc.finish()
 }
 
 /// A stored / output field value: string (text, date, choice id / name), number, boolean or a list of strings.
@@ -2154,16 +2347,20 @@ fn field_values_max(v: &FieldValuesInput) -> Check {
     }
 }
 pub fn validate_field_values_by_id(v: &FieldValuesInput) -> Check {
+    let mut acc = Acc::new();
     for k in v.keys() {
-        s_len(k, 1, usize::MAX)?;
+        acc.add_root(record_key(k, s_len(k, 1, usize::MAX)));
     }
-    field_values_max(v)
+    acc.add_root(field_values_max(v));
+    acc.finish()
 }
 pub fn validate_field_values_by_name(v: &FieldValuesInput) -> Check {
+    let mut acc = Acc::new();
     for k in v.keys() {
-        validate_field_name(k)?;
+        acc.add_root(record_key(k, validate_field_name(k)));
     }
-    field_values_max(v)
+    acc.add_root(field_values_max(v));
+    acc.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -2215,13 +2412,34 @@ impl BoardGrouping {
 /// Flat object of URL params (string values); unknown keys are rejected (`validate_view_query`).
 pub type ViewQuery = BTreeMap<String, String>;
 pub fn validate_view_query(q: &ViewQuery) -> Check {
+    // `z.partialRecord(z.enum(keys), z.string().max(500))`: an unknown key is an `unrecognized_keys` issue (one for all).
+    let mut acc = Acc::new();
+    let unknown: Vec<&str> = q
+        .keys()
+        .map(String::as_str)
+        .filter(|k| !VIEW_QUERY_KEYS.contains(k))
+        .collect();
     for (k, v) in q {
-        if !VIEW_QUERY_KEYS.contains(&k.as_str()) {
-            return Err(format!("Invalid key in record: \"{k}\"").into());
+        if VIEW_QUERY_KEYS.contains(&k.as_str()) {
+            acc.add(k.as_str(), s_len(v, 0, 500));
         }
-        s_len(v, 0, 500)?;
     }
-    Ok(())
+    if !unknown.is_empty() {
+        let quoted: Vec<String> = unknown.iter().map(|k| format!("{k:?}")).collect();
+        let mut extra = serde_json::Map::new();
+        extra.insert("keys".into(), serde_json::json!(unknown));
+        acc.add_root(Err(ValidationError::one(Issue {
+            code: "unrecognized_keys".into(),
+            path: Vec::new(),
+            message: format!(
+                "Unrecognized key{}: {}",
+                if unknown.len() > 1 { "s" } else { "" },
+                quoted.join(", ")
+            ),
+            extra,
+        })));
+    }
+    acc.finish()
 }
 
 pub const MAX_VIEWS_PER_PROJECT: usize = 50;
@@ -2254,8 +2472,10 @@ pub struct CreateViewInput {
     pub is_default: Option<bool>,
 }
 pub fn validate_create_view_input(v: &CreateViewInput) -> Check {
-    validate_view_name(&v.name)?;
-    validate_view_query(&v.query)
+    let mut acc = Acc::new();
+    acc.add("name", validate_view_name(&v.name));
+    acc.add("query", validate_view_query(&v.query));
+    acc.finish()
 }
 
 /// `PATCH /api/projects/:id/views/:viewId`; `query` replaces the stored params.
@@ -2272,25 +2492,33 @@ pub struct UpdateViewInput {
     pub is_default: Option<bool>,
 }
 pub fn validate_update_view_input(v: &UpdateViewInput) -> Check {
+    let mut acc = Acc::new();
     if let Some(n) = &v.name {
-        validate_view_name(n)?;
+        acc.add("name", validate_view_name(n));
     }
-    v.query.as_ref().map_or(Ok(()), validate_view_query)
+    if let Some(q) = &v.query {
+        acc.add("query", validate_view_query(q));
+    }
+    acc.finish()
 }
 
 /// Label names (case-insensitive) on task / template inputs: at most `MAX_LABELS_PER_TASK`.
 pub fn validate_label_names(v: &[String]) -> Check {
-    for n in v {
-        validate_label_name(n)?;
+    let mut acc = Acc::new();
+    for (i, n) in v.iter().enumerate() {
+        acc.add(i as u64, validate_label_name(n));
     }
-    arr_max(v, MAX_LABELS_PER_TASK)
+    acc.add_root(arr_max(v, MAX_LABELS_PER_TASK));
+    acc.finish()
 }
 /// Label ids on task inputs.
 pub fn validate_label_ids(v: &[String]) -> Check {
-    for n in v {
-        s_len(n, 1, usize::MAX)?;
+    let mut acc = Acc::new();
+    for (i, n) in v.iter().enumerate() {
+        acc.add(i as u64, s_len(n, 1, usize::MAX));
     }
-    arr_max(v, MAX_LABELS_PER_TASK)
+    acc.add_root(arr_max(v, MAX_LABELS_PER_TASK));
+    acc.finish()
 }
 
 pub const MAX_DEPENDENCIES: usize = 20;
@@ -2667,8 +2895,12 @@ pub struct SetProjectNotesInput {
 }
 /// zod `max` counts UTF-16 code units; this counts chars (identical outside the astral planes).
 pub fn validate_set_project_notes_input(v: &SetProjectNotesInput) -> Check {
-    s_len(&v.text, 0, PROJECT_NOTES_MAX)?;
-    v.base_version.map_or(Ok(()), |n| n_range(n, 0, i64::MAX))
+    let mut acc = Acc::new();
+    acc.add("text", s_len(&v.text, 0, PROJECT_NOTES_MAX));
+    if let Some(n) = v.base_version {
+        acc.add("baseVersion", n_range(n, 0, i64::MAX));
+    }
+    acc.finish()
 }
 
 str_enum!(
@@ -2870,8 +3102,8 @@ mod tests {
             ..ok.clone()
         };
         assert_eq!(
-            validate_commit_meta_input(&bad).unwrap_err(),
-            "commit must be a 7-40 char hex SHA".into()
+            validate_commit_meta_input(&bad).unwrap_err().to_string(),
+            "commit must be a 7-40 char hex SHA"
         );
         let long = CommitMetaInput {
             subject: Some("x".repeat(301)),
@@ -2922,8 +3154,8 @@ mod tests {
         let bad: ProjectGatesPatchInput =
             serde_json::from_value(json!({"commandTimeoutSec": 5})).unwrap();
         assert_eq!(
-            validate_project_gates_patch(&bad).unwrap_err(),
-            "Too small: expected number to be >=10".into()
+            validate_project_gates_patch(&bad).unwrap_err().to_string(),
+            "Too small: expected number to be >=10"
         );
         assert!(validate_project_gates(&default_project_gates()).is_ok());
         assert_eq!(default_review_gate().steps, vec![GateStep::PrMerge]);
@@ -3013,8 +3245,8 @@ mod tests {
         let f: CreateFieldInput =
             rt(json!({"name":"Kind","type":"choice","options":[{"name":"a"},{"name":"A"}]}));
         assert_eq!(
-            validate_create_field_input(&f).unwrap_err(),
-            "option names must be unique (any case)".into()
+            validate_create_field_input(&f).unwrap_err().to_string(),
+            "option names must be unique (any case)"
         );
         let plain: CreateFieldInput = rt(json!({"name":"Note","type":"text"}));
         assert!(validate_create_field_input(&plain).is_ok());

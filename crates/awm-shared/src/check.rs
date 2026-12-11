@@ -6,7 +6,9 @@
 //! shortcut: unions (`anyOf` / `oneOf` that are not `T | null` or an enum) are left to serde and `.optional()` fields
 //! also accept `null` (the derive cannot tell `.optional()` from `.nullable()`); upgrade when a parity case needs it.
 use crate::errors::{Issue, PathSeg};
-use crate::issues::{Check, ValidationError, invalid_option, invalid_type, received};
+use crate::issues::{
+    Check, ValidationError, invalid_nan, invalid_option, invalid_type, invalid_union, received,
+};
 use schemars::{JsonSchema, schema_for};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -43,8 +45,33 @@ pub fn parse_checked<T: DeserializeOwned + JsonSchema + 'static>(
 /// The shape issues of `raw` against a JSON Schema (`$defs` at its root).
 pub fn shape_issues(root: &Value, raw: &Value) -> Vec<Issue> {
     let mut out = Vec::new();
-    walk(root, root, Some(raw), &mut Vec::new(), &mut out);
+    walk(root, false, root, Some(raw), &mut Vec::new(), &mut out);
     out
+}
+
+/// Like [`parse_checked`] for a query string: every value is a string, so a string that is no number is `NaN` (zod
+/// coercion) and a lone string stands for a one-item array (`?status=x`).
+pub fn parse_checked_query<T: DeserializeOwned + JsonSchema + 'static>(
+    raw: Value,
+    validate: impl FnOnce(&T) -> Check,
+) -> Result<T, ValidationError> {
+    let mut out = Vec::new();
+    let schema = schema_of::<T>();
+    walk(
+        &schema,
+        true,
+        &schema,
+        Some(&raw),
+        &mut Vec::new(),
+        &mut out,
+    );
+    if !out.is_empty() {
+        return Err(ValidationError::new(out));
+    }
+    let value: T =
+        serde_json::from_value(raw).map_err(|e| ValidationError::custom(e.to_string()))?;
+    validate(&value)?;
+    Ok(value)
 }
 
 fn resolve<'a>(root: &'a Value, s: &'a Value) -> &'a Value {
@@ -135,23 +162,53 @@ fn missing(root: &Value, s: &Value, path: &[PathSeg], out: &mut Vec<Issue>) {
     }
 }
 
-fn walk(root: &Value, s: &Value, v: Option<&Value>, path: &mut Vec<PathSeg>, out: &mut Vec<Issue>) {
+fn walk(
+    root: &Value,
+    q: bool,
+    s: &Value,
+    v: Option<&Value>,
+    path: &mut Vec<PathSeg>,
+    out: &mut Vec<Issue>,
+) {
     let s = resolve(root, s);
     let Some(v) = v else { return };
     if let Some(all) = s.get("allOf").and_then(Value::as_array) {
         for a in all {
-            walk(root, a, Some(v), path, out);
+            walk(root, q, a, Some(v), path, out);
         }
     }
     if v.is_null() && nullable(root, s) {
         return;
     }
     if let Some(inner) = nullable_inner(s) {
-        return walk(root, inner, Some(v), path, out);
+        return walk(root, q, inner, Some(v), path, out);
     }
     if let Some(values) = enum_values(s) {
         if !v.as_str().is_some_and(|x| values.contains(&x)) {
             push(out, path, invalid_option(&values));
+        }
+        return;
+    }
+    if let Some(alts) = s
+        .get("anyOf")
+        .or_else(|| s.get("oneOf"))
+        .and_then(Value::as_array)
+    {
+        let mut errors = Vec::new();
+        for a in alts {
+            let mut o = Vec::new();
+            walk(root, q, a, Some(v), &mut Vec::new(), &mut o);
+            if o.is_empty() {
+                return;
+            }
+            errors.push(o);
+        }
+        push(out, path, invalid_union(&errors));
+        return;
+    }
+    if types(s) == ["null"] {
+        if !v.is_null() {
+            push(out, path, invalid_type("null", received(Some(v))));
         }
         return;
     }
@@ -161,25 +218,41 @@ fn walk(root: &Value, s: &Value, v: Option<&Value>, path: &mut Vec<PathSeg>, out
         "string" if !v.is_string() => push(out, path, invalid_type("string", received(Some(v)))),
         "boolean" if !v.is_boolean() => push(out, path, invalid_type("boolean", received(Some(v)))),
         "integer" | "number" if !v.is_number() => {
-            push(out, path, invalid_type("number", received(Some(v))));
+            let mut e = invalid_type("number", received(Some(v)));
+            if q && v.is_string() {
+                e = invalid_nan();
+            }
+            push(out, path, e);
         }
         "integer" if v.as_f64().is_some_and(|f| f.fract() != 0.0) => {
             push(out, path, invalid_type("int", "number"));
         }
         "array" => match v.as_array() {
+            None if q && v.is_string() => {
+                if let Some(is) = s.get("items") {
+                    path.push(PathSeg::Index(0));
+                    walk(root, q, is, Some(v), path, out);
+                    path.pop();
+                }
+            }
             None => push(out, path, invalid_type("array", received(Some(v)))),
             Some(items) => {
                 if let Some(is) = s.get("items") {
                     for (i, item) in items.iter().enumerate() {
                         path.push(PathSeg::Index(i as u64));
-                        walk(root, is, Some(item), path, out);
+                        walk(root, q, is, Some(item), path, out);
                         path.pop();
                     }
                 }
             }
         },
         "object" => match v.as_object() {
-            None => push(out, path, invalid_type("object", received(Some(v)))),
+            None => {
+                let record =
+                    s.get("properties").is_none() && s.get("additionalProperties").is_some();
+                let expected = if record { "record" } else { "object" };
+                push(out, path, invalid_type(expected, received(Some(v))));
+            }
             Some(map) => {
                 if let Some(props) = s.get("properties").and_then(Value::as_object) {
                     let required: Vec<&str> = s
@@ -190,7 +263,7 @@ fn walk(root: &Value, s: &Value, v: Option<&Value>, path: &mut Vec<PathSeg>, out
                     for (k, ps) in props {
                         path.push(PathSeg::Key(k.clone()));
                         match map.get(k) {
-                            Some(x) => walk(root, ps, Some(x), path, out),
+                            Some(x) => walk(root, q, ps, Some(x), path, out),
                             None if required.contains(&k.as_str()) => missing(root, ps, path, out),
                             None => {}
                         }
@@ -199,7 +272,7 @@ fn walk(root: &Value, s: &Value, v: Option<&Value>, path: &mut Vec<PathSeg>, out
                 } else if let Some(ap) = s.get("additionalProperties").filter(|a| a.is_object()) {
                     for (k, x) in map {
                         path.push(PathSeg::Key(k.clone()));
-                        walk(root, ap, Some(x), path, out);
+                        walk(root, q, ap, Some(x), path, out);
                         path.pop();
                     }
                 }

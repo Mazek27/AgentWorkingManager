@@ -1,9 +1,11 @@
 //! Port of `packages/shared/src/index.ts` lines 2697-4992 (Task templates .. Pagination start).
 //! Cross-range types are imported from `model_a`.
 #![allow(clippy::too_many_arguments)]
-use crate::issues::Check;
+use crate::errors::{Issue, PathSeg};
+use crate::issues::{Acc, At, Check, ValidationError, custom, format_fail, regex_fail};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::json;
 use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
@@ -83,9 +85,90 @@ fn chk_arr(len: usize, min: usize, max: usize) -> Check {
         Ok(())
     }
 }
+/// Largest integer JS represents exactly: zod's `.int()` rejects anything above it (`origin: "int"` + `note`).
+const MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
+
+/// The checks of one field, all reported (zod keeps going after a failed check); paths stay relative to the field.
+fn all(cs: impl IntoIterator<Item = Check>) -> Check {
+    let mut a = Acc::new();
+    for c in cs {
+        a.add_root(c);
+    }
+    a.finish()
+}
+/// `z.number().int().min(min)` (no max): below `min`, or beyond the safe integer range.
+fn chk_int_min(n: i64, min: i64) -> Check {
+    if n > MAX_SAFE_INT {
+        let mut extra = serde_json::Map::new();
+        extra.insert("maximum".into(), json!(MAX_SAFE_INT));
+        extra.insert(
+            "note".into(),
+            json!("Integers must be within the safe integer range."),
+        );
+        extra.insert("origin".into(), json!("int"));
+        extra.insert("inclusive".into(), json!(true));
+        return Err(ValidationError::one(Issue {
+            code: "too_big".into(),
+            path: Vec::new(),
+            message: format!("Too big: expected int to be <={MAX_SAFE_INT}"),
+            extra,
+        }));
+    }
+    chk_n(n, min, i64::MAX)
+}
+/// `Id`: `z.string().min(1)` (not trimmed).
+fn chk_id(s: &str) -> Check {
+    chk(s, 1, usize::MAX, false)
+}
+fn chk_id_o(s: &Option<String>) -> Check {
+    s.as_deref().map_or(Ok(()), chk_id)
+}
+fn chk_id_p(s: &Patch<String>) -> Check {
+    s.as_ref().and_then(|s| s.as_deref()).map_or(Ok(()), chk_id)
+}
+/// `z.url(..)`: zod adds a `note` to the issue.
+fn url_fail() -> Check {
+    Err(format_fail(
+        "url",
+        "Invalid URL",
+        json!({"note": "Invalid URL format"}),
+    ))
+}
+/// A `.regex(re, message)` miss: `source` is the JS source as zod prints it.
+fn regex_msg(source: &str, message: &str) -> Check {
+    let mut e = regex_fail(source);
+    for i in &mut e.issues {
+        i.message = message.to_string();
+    }
+    Err(e)
+}
+/// The same issues with another message (a check given its own message).
+fn with_message(c: Check, message: &str) -> Check {
+    c.map_err(|mut e| {
+        for i in &mut e.issues {
+            i.message = message.to_string();
+        }
+        e
+    })
+}
+/// An array of texts: element issues (`[i]`), then the array length issue, like zod.
+fn chk_each(
+    v: &[String],
+    min: usize,
+    max: usize,
+    text_min: usize,
+    text_max: usize,
+    trim: bool,
+) -> Check {
+    let mut a = Acc::new();
+    for (i, t) in v.iter().enumerate() {
+        a.add(i as u64, chk(t, text_min, text_max, trim));
+    }
+    a.add_root(chk_arr(v.len(), min, max));
+    a.finish()
+}
 fn chk_texts(v: &[String], max_items: usize, max_len: usize) -> Check {
-    chk_arr(v.len(), 0, max_items)?;
-    v.iter().try_for_each(|t| chk(t, 1, max_len, true))
+    chk_each(v, 0, max_items, 1, max_len, true)
 }
 /// `z.iso.date()`: `YYYY-MM-DD` that is a real calendar date.
 fn chk_date(s: &str) -> Check {
@@ -131,8 +214,7 @@ fn chk_date_p(s: &Patch<String>) -> Check {
 }
 fn chk_labels(v: &Option<Vec<String>>) -> Check {
     let Some(v) = v else { return Ok(()) };
-    chk_arr(v.len(), 0, MAX_LABELS_PER_TASK)?;
-    v.iter().try_for_each(|t| chk(t, 1, 40, true))
+    chk_each(v, 0, MAX_LABELS_PER_TASK, 1, 40, true)
 }
 fn chk_criteria(v: &Option<Vec<String>>) -> Check {
     v.as_ref().map_or(Ok(()), |v| {
@@ -213,11 +295,19 @@ impl TemplateStepSpec {
 
 /// `TemplateSteps`: 1..=TEMPLATE_STEPS_MAX steps, each title valid.
 pub fn validate_template_steps(steps: &[TemplateStepSpec]) -> Check {
-    chk_arr(steps.len(), 1, TEMPLATE_STEPS_MAX)?;
-    steps.iter().try_for_each(|s| match s {
-        TemplateStepSpec::Title(t) => validate_template_step_title(t),
-        TemplateStepSpec::Step(o) => validate_template_step_title(&o.title),
-    })
+    let mut a = Acc::new();
+    for (i, s) in steps.iter().enumerate() {
+        // The union reports only the branch that matched the type (title string or object).
+        a.add(
+            i as u64,
+            match s {
+                TemplateStepSpec::Title(t) => validate_template_step_title(t),
+                TemplateStepSpec::Step(o) => validate_template_step_title(&o.title).at("title"),
+            },
+        );
+    }
+    a.add_root(chk_arr(steps.len(), 1, TEMPLATE_STEPS_MAX));
+    a.finish()
 }
 
 /// A template parameter, substituted as `{{name}}` at create time.
@@ -237,37 +327,52 @@ pub const TEMPLATE_PARAM_NAME_RE: &str = r"^[A-Za-z_][A-Za-z0-9_-]{0,39}$";
 
 pub fn validate_template_param(p: &TemplateParam) -> Check {
     let re = regex::Regex::new(TEMPLATE_PARAM_NAME_RE).expect("static regex");
+    let mut a = Acc::new();
     if !re.is_match(&p.name) {
-        return Err("identifier: letters, digits, _ and -, max 40".into());
+        a.add(
+            "name",
+            regex_msg(
+                r"/^[A-Za-z_][A-Za-z0-9_-]{0,39}$/",
+                "identifier: letters, digits, _ and -, max 40",
+            ),
+        );
     }
-    chk_o(&p.description, 0, 500, false)?;
-    chk_o(&p.default, 0, 2000, false)
+    a.add("description", chk_o(&p.description, 0, 500, false));
+    a.add("default", chk_o(&p.default, 0, 2000, false));
+    a.finish()
 }
 
 /// `TemplateParams`: unique names, at most MAX_TEMPLATE_PARAMS.
 pub fn validate_template_params(params: &[TemplateParam]) -> Check {
-    chk_arr(params.len(), 0, MAX_TEMPLATE_PARAMS)?;
-    params.iter().try_for_each(validate_template_param)?;
+    let mut a = Acc::new();
+    for (i, p) in params.iter().enumerate() {
+        a.add(i as u64, validate_template_param(p));
+    }
+    a.add_root(chk_arr(params.len(), 0, MAX_TEMPLATE_PARAMS));
     let names: std::collections::HashSet<_> = params.iter().map(|p| &p.name).collect();
     if names.len() != params.len() {
-        return Err("Parameter names must be unique".into());
+        a.add_root(Err(custom("Parameter names must be unique")));
     }
-    Ok(())
+    a.finish()
 }
 /// `TemplateVerification`: at most MAX_TEMPLATE_VERIFICATION step titles.
 pub fn validate_template_verification(v: &[String]) -> Check {
-    chk_arr(v.len(), 0, MAX_TEMPLATE_VERIFICATION)?;
-    v.iter().try_for_each(|t| validate_template_step_title(t))
+    chk_each(v, 0, MAX_TEMPLATE_VERIFICATION, 1, 300, true)
 }
 /// `create_task` `templateParams`: parameter name to value.
 pub type TemplateParamValues = BTreeMap<String, String>;
 pub fn validate_template_param_values(r: &TemplateParamValues) -> Check {
-    r.values()
-        .try_for_each(|v| chk(v, 0, MAX_TEMPLATE_PARAM_VALUE_LENGTH, false))?;
-    if r.len() > MAX_TEMPLATE_PARAM_VALUES {
-        return Err("Too many template params".into());
+    let mut a = Acc::new();
+    for (k, v) in r {
+        a.add(
+            PathSeg::from(k.as_str()),
+            chk(v, 0, MAX_TEMPLATE_PARAM_VALUE_LENGTH, false),
+        );
     }
-    Ok(())
+    if r.len() > MAX_TEMPLATE_PARAM_VALUES {
+        a.add_root(Err(custom("Too many template params")));
+    }
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -330,17 +435,31 @@ fn validate_template_common(
     params: &Option<Vec<TemplateParam>>,
     verification: &Option<Vec<String>>,
 ) -> Check {
-    name.map_or(Ok(()), validate_template_name)?;
-    description.map_or(Ok(()), |s| chk(s, 0, 2000, false))?;
-    steps.map_or(Ok(()), validate_template_steps)?;
-    chk_labels(labels)?;
-    task_description.map_or(Ok(()), |s| chk(s, 0, 10000, false))?;
-    chk_criteria(criteria)?;
-    app_type.map_or(Ok(()), |s| chk(s, 1, 40, true))?;
-    params.as_deref().map_or(Ok(()), validate_template_params)?;
-    verification
-        .as_deref()
-        .map_or(Ok(()), validate_template_verification)
+    let mut a = Acc::new();
+    a.add("name", name.map_or(Ok(()), validate_template_name));
+    a.add(
+        "description",
+        description.map_or(Ok(()), |s| chk(s, 0, 2000, false)),
+    );
+    a.add("subtasks", steps.map_or(Ok(()), validate_template_steps));
+    a.add("labels", chk_labels(labels));
+    a.add(
+        "taskDescription",
+        task_description.map_or(Ok(()), |s| chk(s, 0, 10000, false)),
+    );
+    a.add("criteria", chk_criteria(criteria));
+    a.add("appType", app_type.map_or(Ok(()), |s| chk(s, 1, 40, true)));
+    a.add(
+        "params",
+        params.as_deref().map_or(Ok(()), validate_template_params),
+    );
+    a.add(
+        "verification",
+        verification
+            .as_deref()
+            .map_or(Ok(()), validate_template_verification),
+    );
+    a.finish()
 }
 
 pub fn validate_create_template_input(v: &CreateTemplateInput) -> Check {
@@ -467,7 +586,9 @@ pub struct SetTemplateInput {
 }
 
 pub fn validate_set_template_input(v: &SetTemplateInput) -> Check {
-    validate_template_common(
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add_root(validate_template_common(
         Some(&v.name),
         v.description.as_ref().and_then(|s| s.as_deref()),
         Some(&v.subtasks),
@@ -477,7 +598,8 @@ pub fn validate_set_template_input(v: &SetTemplateInput) -> Check {
         v.app_type.as_ref().and_then(|s| s.as_deref()),
         &v.params,
         &v.verification,
-    )
+    ));
+    a.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -542,10 +664,13 @@ pub struct CreateMilestoneInput {
 }
 
 pub fn validate_create_milestone_input(v: &CreateMilestoneInput) -> Check {
-    validate_milestone_name(&v.name)?;
-    chk_o(&v.description, 0, 2000, false)?;
-    chk_date_o(&v.due_date)?;
-    chk_o(&v.app_type, 1, 40, true)
+    let mut a = Acc::new();
+    a.add("name", validate_milestone_name(&v.name));
+    a.add("description", chk_o(&v.description, 0, 2000, false));
+    a.add("dueDate", chk_date_o(&v.due_date));
+    a.add("appTypeId", chk_id_o(&v.app_type_id));
+    a.add("appType", chk_o(&v.app_type, 1, 40, true));
+    a.finish()
 }
 
 /// `PATCH /api/milestones/:id`; `null` clears description / dueDate / appTypeId / appType.
@@ -581,10 +706,16 @@ pub struct UpdateMilestoneInput {
 }
 
 pub fn validate_update_milestone_input(v: &UpdateMilestoneInput) -> Check {
-    v.name.as_deref().map_or(Ok(()), validate_milestone_name)?;
-    chk_p(&v.description, 0, 2000, false)?;
-    chk_date_p(&v.due_date)?;
-    chk_p(&v.app_type, 1, 40, true)
+    let mut a = Acc::new();
+    a.add(
+        "name",
+        v.name.as_deref().map_or(Ok(()), validate_milestone_name),
+    );
+    a.add("description", chk_p(&v.description, 0, 2000, false));
+    a.add("dueDate", chk_date_p(&v.due_date));
+    a.add("appTypeId", chk_id_p(&v.app_type_id));
+    a.add("appType", chk_p(&v.app_type, 1, 40, true));
+    a.finish()
 }
 
 /// MCP `set_milestone` (upsert by name).
@@ -614,10 +745,13 @@ pub struct SetMilestoneInput {
 }
 
 pub fn validate_set_milestone_input(v: &SetMilestoneInput) -> Check {
-    validate_milestone_name(&v.name)?;
-    chk_p(&v.description, 0, 2000, false)?;
-    chk_date_p(&v.due_date)?;
-    chk_p(&v.app_type, 1, 40, true)
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("name", validate_milestone_name(&v.name));
+    a.add("description", chk_p(&v.description, 0, 2000, false));
+    a.add("dueDate", chk_date_p(&v.due_date));
+    a.add("appType", chk_p(&v.app_type, 1, 40, true));
+    a.finish()
 }
 
 /// Forecast risk against the due date.
@@ -732,15 +866,15 @@ pub const SPRINT_RESERVED_NAMES: [&str; 3] = ["none", "active", "backlog"];
 
 /// `SprintName`: trimmed 1..80, not a reserved name (case-insensitive).
 pub fn validate_sprint_name(s: &str) -> Check {
-    chk(s, 1, 80, true)?;
-    if SPRINT_RESERVED_NAMES.contains(&s.trim().to_lowercase().as_str()) {
-        return Err(format!(
+    let reserved = if SPRINT_RESERVED_NAMES.contains(&s.trim().to_lowercase().as_str()) {
+        Err(custom(format!(
             "sprint name cannot be {}",
             SPRINT_RESERVED_NAMES.join(" / ")
-        )
-        .into());
-    }
-    Ok(())
+        )))
+    } else {
+        Ok(())
+    };
+    all([chk(s, 1, 80, true), reserved])
 }
 /// `SprintDate`: `YYYY-MM-DD`.
 pub fn validate_sprint_date(s: &str) -> Check {
@@ -837,13 +971,25 @@ pub struct CreateSprintInput {
 }
 
 pub fn validate_create_sprint_input(v: &CreateSprintInput) -> Check {
-    validate_sprint_name(&v.name)?;
-    chk_o(&v.goal, 0, 2000, false)?;
-    chk_date_o(&v.start_date)?;
-    chk_date_o(&v.end_date)?;
-    v.capacity_hours.map_or(Ok(()), chk_capacity)?;
-    match (&v.start_date, &v.end_date) {
-        (Some(s), Some(e)) if e < s => Err("endDate must not be before startDate".into()),
+    let mut a = Acc::new();
+    a.add("name", validate_sprint_name(&v.name));
+    a.add("goal", chk_o(&v.goal, 0, 2000, false));
+    a.add("startDate", chk_date_o(&v.start_date));
+    a.add("endDate", chk_date_o(&v.end_date));
+    a.add(
+        "capacityHours",
+        v.capacity_hours.map_or(Ok(()), chk_capacity),
+    );
+    a.add_root(sprint_range(&v.start_date, &v.end_date));
+    a.finish()
+}
+
+/// The object level `endDate >= startDate` refine (reported on `endDate`).
+fn sprint_range(start: &Option<String>, end: &Option<String>) -> Check {
+    match (start, end) {
+        (Some(s), Some(e)) if e < s => {
+            Err(custom("endDate must not be before startDate").at("endDate"))
+        }
         _ => Ok(()),
     }
 }
@@ -873,11 +1019,19 @@ pub struct UpdateSprintInput {
 }
 
 pub fn validate_update_sprint_input(v: &UpdateSprintInput) -> Check {
-    v.name.as_deref().map_or(Ok(()), validate_sprint_name)?;
-    chk_p(&v.goal, 0, 2000, false)?;
-    chk_date_o(&v.start_date)?;
-    chk_date_o(&v.end_date)?;
-    v.capacity_hours.flatten().map_or(Ok(()), chk_capacity)
+    let mut a = Acc::new();
+    a.add(
+        "name",
+        v.name.as_deref().map_or(Ok(()), validate_sprint_name),
+    );
+    a.add("goal", chk_p(&v.goal, 0, 2000, false));
+    a.add("startDate", chk_date_o(&v.start_date));
+    a.add("endDate", chk_date_o(&v.end_date));
+    a.add(
+        "capacityHours",
+        v.capacity_hours.flatten().map_or(Ok(()), chk_capacity),
+    );
+    a.finish()
 }
 
 /// `POST /api/sprints/:id/complete`: `move` needs `toSprintId`.
@@ -890,10 +1044,15 @@ pub struct CompleteSprintInput {
 }
 
 pub fn validate_complete_sprint_input(v: &CompleteSprintInput) -> Check {
+    let mut a = Acc::new();
+    a.add("toSprintId", chk_id_o(&v.to_sprint_id));
     if v.open_tasks == SprintCarryOver::Move && v.to_sprint_id.is_none() {
-        return Err("toSprintId is required when openTasks is move".into());
+        a.add(
+            "toSprintId",
+            Err(custom("toSprintId is required when openTasks is move")),
+        );
     }
-    Ok(())
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -930,11 +1089,17 @@ pub struct SetSprintInput {
 }
 
 pub fn validate_set_sprint_input(v: &SetSprintInput) -> Check {
-    validate_sprint_name(&v.name)?;
-    chk_p(&v.goal, 0, 2000, false)?;
-    chk_date_o(&v.start_date)?;
-    chk_date_o(&v.end_date)?;
-    v.capacity_hours.flatten().map_or(Ok(()), chk_capacity)
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("name", validate_sprint_name(&v.name));
+    a.add("goal", chk_p(&v.goal, 0, 2000, false));
+    a.add("startDate", chk_date_o(&v.start_date));
+    a.add("endDate", chk_date_o(&v.end_date));
+    a.add(
+        "capacityHours",
+        v.capacity_hours.flatten().map_or(Ok(()), chk_capacity),
+    );
+    a.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -958,14 +1123,21 @@ pub fn validate_schedule_title(s: &str) -> Check {
     chk(s, 1, SCHEDULE_TITLE_MAX, true)
 }
 /// `CronExpression` length part (trimmed 1..200).
-// Note: the call site also runs the helpers.rs cron check (zod `cronProblem`) at the call site.
 pub fn validate_cron_expression(s: &str) -> Check {
-    chk(s, 1, 200, true)
+    // zod `superRefine`: `cronProblem` runs next to the length checks.
+    let problem = crate::helpers::cron::cron_problem(s.trim()).map_or(Ok(()), |p| Err(custom(p)));
+    all([chk(s, 1, 200, true), problem])
 }
-/// `TimeZoneName` length part (trimmed 1..64).
-// Note: the call site also runs the IANA check (`isValidTimeZone`, helpers.rs).
+/// `TimeZoneName` (trimmed 1..64, a time zone the tz database knows).
 pub fn validate_time_zone_name(s: &str) -> Check {
-    chk(s, 1, 64, true)
+    let known = if crate::helpers::cron::is_valid_time_zone(s.trim()) {
+        Ok(())
+    } else {
+        Err(custom(
+            "Unknown time zone (use an IANA name such as UTC or Europe/Warsaw)",
+        ))
+    };
+    all([chk(s, 1, 64, true), known])
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1015,20 +1187,59 @@ pub struct CreateScheduleInput {
 }
 
 pub fn validate_create_schedule_input(v: &CreateScheduleInput) -> Check {
-    validate_schedule_name(&v.name)?;
-    validate_cron_expression(&v.cron)?;
-    v.timezone
-        .as_deref()
-        .map_or(Ok(()), validate_time_zone_name)?;
-    validate_schedule_title(&v.title)?;
-    chk_o(&v.description, 0, 10000, false)?;
-    v.template
-        .as_deref()
-        .map_or(Ok(()), validate_template_name)?;
-    v.milestone
-        .as_deref()
-        .map_or(Ok(()), validate_milestone_name)?;
-    chk_labels(&v.labels)
+    let mut a = Acc::new();
+    a.add("name", validate_schedule_name(&v.name));
+    a.add("cron", validate_cron_expression(&v.cron));
+    a.add(
+        "timezone",
+        v.timezone
+            .as_deref()
+            .map_or(Ok(()), validate_time_zone_name),
+    );
+    a.add("title", validate_schedule_title(&v.title));
+    a.add("description", chk_o(&v.description, 0, 10000, false));
+    a.add(
+        "template",
+        v.template.as_deref().map_or(Ok(()), validate_template_name),
+    );
+    a.add(
+        "milestone",
+        v.milestone
+            .as_deref()
+            .map_or(Ok(()), validate_milestone_name),
+    );
+    a.add("labels", chk_labels(&v.labels));
+    a.finish()
+}
+
+/// The fields `UpdateScheduleInput` and `SetScheduleInput` share (everything but the name).
+fn schedule_patch(
+    cron: &Option<String>,
+    timezone: &Option<String>,
+    title: &Option<String>,
+    description: &Patch<String>,
+    template: &Patch<String>,
+    milestone: &Patch<String>,
+    labels: &Option<Vec<String>>,
+) -> Check {
+    let mut a = Acc::new();
+    a.add(
+        "cron",
+        cron.as_deref().map_or(Ok(()), validate_cron_expression),
+    );
+    a.add(
+        "timezone",
+        timezone.as_deref().map_or(Ok(()), validate_time_zone_name),
+    );
+    a.add(
+        "title",
+        title.as_deref().map_or(Ok(()), validate_schedule_title),
+    );
+    a.add("description", chk_p(description, 0, 10000, false));
+    a.add("template", chk_p(template, 1, 50, true));
+    a.add("milestone", chk_p(milestone, 1, 80, true));
+    a.add("labels", chk_labels(labels));
+    a.finish()
 }
 
 /// `PATCH /api/schedules/:id`; `null` clears description / template / milestone.
@@ -1068,16 +1279,21 @@ pub struct UpdateScheduleInput {
 }
 
 pub fn validate_update_schedule_input(v: &UpdateScheduleInput) -> Check {
-    v.name.as_deref().map_or(Ok(()), validate_schedule_name)?;
-    v.cron.as_deref().map_or(Ok(()), validate_cron_expression)?;
-    v.timezone
-        .as_deref()
-        .map_or(Ok(()), validate_time_zone_name)?;
-    v.title.as_deref().map_or(Ok(()), validate_schedule_title)?;
-    chk_p(&v.description, 0, 10000, false)?;
-    chk_p(&v.template, 1, 50, true)?;
-    chk_p(&v.milestone, 1, 80, true)?;
-    chk_labels(&v.labels)
+    let mut a = Acc::new();
+    a.add(
+        "name",
+        v.name.as_deref().map_or(Ok(()), validate_schedule_name),
+    );
+    a.add_root(schedule_patch(
+        &v.cron,
+        &v.timezone,
+        &v.title,
+        &v.description,
+        &v.template,
+        &v.milestone,
+        &v.labels,
+    ));
+    a.finish()
 }
 
 /// MCP `set_schedule` (upsert by name): `UpdateScheduleInput` minus `name`, plus `projectId` and a required `name`.
@@ -1117,16 +1333,19 @@ pub struct SetScheduleInput {
 }
 
 pub fn validate_set_schedule_input(v: &SetScheduleInput) -> Check {
-    validate_schedule_name(&v.name)?;
-    v.cron.as_deref().map_or(Ok(()), validate_cron_expression)?;
-    v.timezone
-        .as_deref()
-        .map_or(Ok(()), validate_time_zone_name)?;
-    v.title.as_deref().map_or(Ok(()), validate_schedule_title)?;
-    chk_p(&v.description, 0, 10000, false)?;
-    chk_p(&v.template, 1, 50, true)?;
-    chk_p(&v.milestone, 1, 80, true)?;
-    chk_labels(&v.labels)
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("name", validate_schedule_name(&v.name));
+    a.add_root(schedule_patch(
+        &v.cron,
+        &v.timezone,
+        &v.title,
+        &v.description,
+        &v.template,
+        &v.milestone,
+        &v.labels,
+    ));
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1246,7 +1465,10 @@ pub struct VoteDecisionInput {
 }
 
 pub fn validate_vote_decision_input(v: &VoteDecisionInput) -> Check {
-    chk_n(v.number, 1, i64::MAX)
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("number", chk_int_min(v.number, 1));
+    a.finish()
 }
 
 fn decision_title(s: &str) -> Check {
@@ -1277,13 +1499,24 @@ pub struct ProposeDecisionInput {
 }
 
 pub fn validate_propose_decision_input(v: &ProposeDecisionInput) -> Check {
-    decision_title(&v.title)?;
-    v.context.as_deref().map_or(Ok(()), decision_opt_text)?;
-    decision_text(&v.decision)?;
-    v.consequences
-        .as_deref()
-        .map_or(Ok(()), decision_opt_text)?;
-    v.supersedes.map_or(Ok(()), |n| chk_n(n, 1, i64::MAX))
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("title", decision_title(&v.title));
+    a.add(
+        "context",
+        v.context.as_deref().map_or(Ok(()), decision_opt_text),
+    );
+    a.add("decision", decision_text(&v.decision));
+    a.add(
+        "consequences",
+        v.consequences.as_deref().map_or(Ok(()), decision_opt_text),
+    );
+    a.add("taskId", chk_id_o(&v.task_id));
+    a.add(
+        "supersedes",
+        v.supersedes.map_or(Ok(()), |n| chk_int_min(n, 1)),
+    );
+    a.finish()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1312,10 +1545,20 @@ pub struct CreateDecisionInput {
 }
 
 pub fn validate_create_decision_input(v: &CreateDecisionInput) -> Check {
-    decision_title(&v.title)?;
-    v.context.as_deref().map_or(Ok(()), decision_opt_text)?;
-    decision_text(&v.decision)?;
-    v.consequences.as_deref().map_or(Ok(()), decision_opt_text)
+    let mut a = Acc::new();
+    a.add("title", decision_title(&v.title));
+    a.add(
+        "context",
+        v.context.as_deref().map_or(Ok(()), decision_opt_text),
+    );
+    a.add("decision", decision_text(&v.decision));
+    a.add(
+        "consequences",
+        v.consequences.as_deref().map_or(Ok(()), decision_opt_text),
+    );
+    a.add("taskId", chk_id_o(&v.task_id));
+    a.add("supersedesId", chk_id_o(&v.supersedes_id));
+    a.finish()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1356,16 +1599,28 @@ pub struct UpdateDecisionInput {
 }
 
 pub fn validate_update_decision_input(v: &UpdateDecisionInput) -> Check {
-    v.title.as_deref().map_or(Ok(()), decision_title)?;
-    v.context
-        .as_ref()
-        .and_then(|s| s.as_deref())
-        .map_or(Ok(()), decision_opt_text)?;
-    v.decision.as_deref().map_or(Ok(()), decision_text)?;
-    v.consequences
-        .as_ref()
-        .and_then(|s| s.as_deref())
-        .map_or(Ok(()), decision_opt_text)
+    let mut a = Acc::new();
+    a.add("title", v.title.as_deref().map_or(Ok(()), decision_title));
+    a.add(
+        "context",
+        v.context
+            .as_ref()
+            .and_then(|s| s.as_deref())
+            .map_or(Ok(()), decision_opt_text),
+    );
+    a.add(
+        "decision",
+        v.decision.as_deref().map_or(Ok(()), decision_text),
+    );
+    a.add(
+        "consequences",
+        v.consequences
+            .as_ref()
+            .and_then(|s| s.as_deref())
+            .map_or(Ok(()), decision_opt_text),
+    );
+    a.add("taskId", chk_id_p(&v.task_id));
+    a.finish()
 }
 
 /// `GET /api/projects/:id/decisions?status=&taskId=` (empty values = absent).
@@ -1410,13 +1665,16 @@ pub const DOCUMENT_NAME_RE: &str = r#"(?i)^[^/\\:*?"<>|\x00-\x1f\x7f]+\.md$"#;
 /// `DocumentName`: trimmed 1..120 and `DOCUMENT_NAME_RE`.
 pub fn validate_document_name(s: &str) -> Check {
     let t = s.trim();
-    chk(t, 1, 120, false)?;
     let re = regex::Regex::new(DOCUMENT_NAME_RE).expect("static regex");
-    if re.is_match(t) {
+    let shape = if re.is_match(t) {
         Ok(())
     } else {
-        Err("name must be a file name ending in .md (no path, no control characters)".into())
-    }
+        regex_msg(
+            r#"/^[^/\\:*?"<>|\x00-\x1f\x7f]+\.md$/i"#,
+            "name must be a file name ending in .md (no path, no control characters)",
+        )
+    };
+    all([chk(t, 1, 120, false), shape])
 }
 
 /// One note written by add_note / a release_task note.
@@ -1501,7 +1759,10 @@ pub struct AddCommentInput {
     pub parent_comment_id: Option<Id>,
 }
 pub fn validate_add_comment_input(v: &AddCommentInput) -> Check {
-    comment_body(&v.body)
+    let mut a = Acc::new();
+    a.add("body", comment_body(&v.body));
+    a.add("parentCommentId", chk_id_o(&v.parent_comment_id));
+    a.finish()
 }
 
 /// `PATCH /api/comments/:id` / edit_comment.
@@ -1511,7 +1772,7 @@ pub struct EditCommentInput {
     pub body: String,
 }
 pub fn validate_edit_comment_input(v: &EditCommentInput) -> Check {
-    comment_body(&v.body)
+    comment_body(&v.body).at("body")
 }
 
 fn default_comments_limit() -> i64 {
@@ -1528,7 +1789,10 @@ pub struct ListCommentsQuery {
     pub limit: i64,
 }
 pub fn validate_list_comments_query(v: &ListCommentsQuery) -> Check {
-    chk_n(v.limit, 1, COMMENTS_PAGE_MAX)
+    let mut a = Acc::new();
+    a.add("beforeId", chk_id_o(&v.before_id));
+    a.add("limit", chk_n(v.limit, 1, COMMENTS_PAGE_MAX));
+    a.finish()
 }
 
 /// `GET /api/projects/:id/mentionables`.
@@ -1604,9 +1868,12 @@ pub struct GetDocumentMcpInput {
     pub max_chars: i64,
 }
 pub fn validate_get_document_mcp_input(v: &GetDocumentMcpInput) -> Check {
-    v.version.map_or(Ok(()), |n| chk_n(n, 1, i64::MAX))?;
-    chk_n(v.offset, 0, i64::MAX)?;
-    chk_n(v.max_chars, 1, DOCUMENT_GET_MAX_CHARS)
+    let mut a = Acc::new();
+    a.add("documentId", chk_id(&v.document_id));
+    a.add("version", v.version.map_or(Ok(()), |n| chk_int_min(n, 1)));
+    a.add("offset", chk_int_min(v.offset, 0));
+    a.add("maxChars", chk_n(v.max_chars, 1, DOCUMENT_GET_MAX_CHARS));
+    a.finish()
 }
 
 /// MCP `get_document` result: the requested slice in `content`.
@@ -1643,23 +1910,42 @@ pub struct AttachDocumentInput {
     pub subtask_id: Option<Id>,
 }
 pub fn validate_attach_document_input(v: &AttachDocumentInput) -> Check {
-    validate_document_name(&v.name)?;
-    chk(&v.content, 1, usize::MAX, false)?;
-    if v.content.len() > DOCUMENT_MAX_BYTES {
-        return Err(format!("content must be at most {DOCUMENT_MAX_BYTES} bytes (UTF-8)").into());
-    }
-    Ok(())
+    let mut a = Acc::new();
+    a.add("name", validate_document_name(&v.name));
+    a.add(
+        "content",
+        all([
+            chk(&v.content, 1, usize::MAX, false),
+            if v.content.len() > DOCUMENT_MAX_BYTES {
+                Err(custom(format!(
+                    "content must be at most {DOCUMENT_MAX_BYTES} bytes (UTF-8)"
+                )))
+            } else {
+                Ok(())
+            },
+        ]),
+    );
+    a.add("subtaskId", chk_id_o(&v.subtask_id));
+    a.finish()
 }
 /// MCP `attach_document`: the content is capped at DOCUMENT_MCP_MAX_CHARS (same shape as `AttachDocumentInput`).
 pub fn validate_attach_document_mcp_input(v: &AttachDocumentInput) -> Check {
-    validate_document_name(&v.name)?;
-    chk(&v.content, 1, usize::MAX, false)?;
-    if v.content.encode_utf16().count() > DOCUMENT_MCP_MAX_CHARS {
-        return Err(format!(
-            "content over {DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin script awm-doc.mjs instead"
-        ).into());
-    }
-    Ok(())
+    let mut a = Acc::new();
+    a.add("name", validate_document_name(&v.name));
+    a.add(
+        "content",
+        all([
+            chk(&v.content, 1, usize::MAX, false),
+            with_message(
+                chk(&v.content, 0, DOCUMENT_MCP_MAX_CHARS, false),
+                &format!(
+                    "content over {DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin script awm-doc.mjs instead"
+                ),
+            ),
+        ]),
+    );
+    a.add("subtaskId", chk_id_o(&v.subtask_id));
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1692,9 +1978,10 @@ pub struct Retro {
     pub notes: Option<String>,
 }
 pub fn validate_retro(v: &Retro) -> Check {
-    chk_arr(v.friction.len(), 0, 20)?;
-    v.friction.iter().try_for_each(|f| chk(f, 1, 500, true))?;
-    chk_o(&v.notes, 0, 5000, true)
+    let mut a = Acc::new();
+    a.add("friction", chk_each(&v.friction, 0, 20, 1, 500, true));
+    a.add("notes", chk_o(&v.notes, 0, 5000, true));
+    a.finish()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1748,19 +2035,34 @@ pub struct ReportCheckInput {
     pub retried_pass: Vec<RetriedPass>,
 }
 pub fn validate_report_check_input(v: &ReportCheckInput) -> Check {
-    chk(&v.command, 1, 1000, false)?;
-    v.duration_ms.map_or(Ok(()), |n| chk_n(n, 0, i64::MAX))?;
-    v.total.map_or(Ok(()), |n| chk_n(n, 0, i64::MAX))?;
-    chk_arr(v.failures.len(), 0, 200)?;
-    for f in &v.failures {
-        chk_o(&f.file, 0, 500, false)?;
-        chk(&f.name, 0, 500, false)?;
-        chk_o(&f.message, 0, 2000, false)?;
+    let mut a = Acc::new();
+    a.add("subtaskId", chk_id_o(&v.subtask_id));
+    a.add("command", chk(&v.command, 1, 1000, false));
+    a.add(
+        "durationMs",
+        v.duration_ms.map_or(Ok(()), |n| chk_int_min(n, 0)),
+    );
+    a.add("total", v.total.map_or(Ok(()), |n| chk_int_min(n, 0)));
+    let mut failures = Acc::new();
+    for (i, f) in v.failures.iter().enumerate() {
+        let mut o = Acc::new();
+        o.add("file", chk_o(&f.file, 0, 500, false));
+        o.add("name", chk(&f.name, 0, 500, false));
+        o.add("message", chk_o(&f.message, 0, 2000, false));
+        failures.add(i as u64, o.finish());
     }
-    chk_arr(v.retried_pass.len(), 0, 200)?;
-    v.retried_pass
-        .iter()
-        .try_for_each(|r| chk(&r.file, 0, 500, false).and(chk(&r.name, 0, 500, false)))
+    failures.add_root(chk_arr(v.failures.len(), 0, 200));
+    a.add("failures", failures.finish());
+    let mut retried = Acc::new();
+    for (i, r) in v.retried_pass.iter().enumerate() {
+        let mut o = Acc::new();
+        o.add("file", chk(&r.file, 0, 500, false));
+        o.add("name", chk(&r.name, 0, 500, false));
+        retried.add(i as u64, o.finish());
+    }
+    retried.add_root(chk_arr(v.retried_pass.len(), 0, 200));
+    a.add("retriedPass", retried.finish());
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1801,7 +2103,7 @@ pub struct ListFlakyTestsQuery {
     pub limit: Option<i64>,
 }
 pub fn validate_list_flaky_tests_query(v: &ListFlakyTestsQuery) -> Check {
-    v.limit.map_or(Ok(()), |n| chk_n(n, 1, 200))
+    v.limit.map_or(Ok(()), |n| chk_n(n, 1, 200)).at("limit")
 }
 
 // Features tips (migration 0083)
@@ -1893,7 +2195,7 @@ pub fn validate_tips_report(v: &TipsReport) -> Check {
     {
         Ok(())
     } else {
-        Err("Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/".into())
+        Err(regex_fail(r"/^\d{4}-\d{2}-\d{2}$/").at("day"))
     }
 }
 
@@ -1910,13 +2212,15 @@ fn summary_checks(
     retro: &Option<Retro>,
     max: usize,
 ) -> Check {
-    chk(changed, 1, max, true)?;
-    chk_arr(files.len(), 0, SUMMARY_MAX_FILES)?;
-    files
-        .iter()
-        .try_for_each(|f| chk(f, 1, SUMMARY_FILE_MAX, true))?;
-    chk(remaining, 0, max, true)?;
-    retro.as_ref().map_or(Ok(()), validate_retro)
+    let mut a = Acc::new();
+    a.add("changed", chk(changed, 1, max, true));
+    a.add(
+        "files",
+        chk_each(files, 0, SUMMARY_MAX_FILES, 1, SUMMARY_FILE_MAX, true),
+    );
+    a.add("remaining", chk(remaining, 0, max, true));
+    a.add("retro", retro.as_ref().map_or(Ok(()), validate_retro));
+    a.finish()
 }
 
 /// Handoff written by an agent (update_task / PATCH `summary`).
@@ -2007,7 +2311,7 @@ pub struct SetHandoffFeedbackInput {
     pub comment: Option<String>,
 }
 pub fn validate_set_handoff_feedback_input(v: &SetHandoffFeedbackInput) -> Check {
-    chk_o(&v.comment, 0, HANDOFF_FEEDBACK_COMMENT_MAX, true)
+    chk_o(&v.comment, 0, HANDOFF_FEEDBACK_COMMENT_MAX, true).at("comment")
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2105,7 +2409,7 @@ pub struct ListHandoffsQuery {
     pub limit: i64,
 }
 pub fn validate_list_handoffs_query(v: &ListHandoffsQuery) -> Check {
-    chk_n(v.limit, 1, 20)
+    chk_n(v.limit, 1, 20).at("limit")
 }
 
 // PR link sources
@@ -2206,14 +2510,31 @@ pub struct LinkTasksInput {
     pub close: Option<bool>,
 }
 pub fn validate_link_tasks_input(v: &LinkTasksInput) -> Check {
-    chk_arr(v.targets.len(), 1, MAX_RELATION_TARGETS)?;
+    let mut a = Acc::new();
+    a.add("targets", chk_targets(&v.targets));
     if v.kind == TaskRelationKind::Duplicates && v.targets.len() != 1 {
-        return Err("duplicates takes exactly one target (the original)".into());
+        a.add(
+            "targets",
+            Err(custom("duplicates takes exactly one target (the original)")),
+        );
     }
     if v.close.is_some() && v.kind != TaskRelationKind::Duplicates {
-        return Err("close is only allowed with kind \"duplicates\"".into());
+        a.add(
+            "close",
+            Err(custom("close is only allowed with kind \"duplicates\"")),
+        );
     }
-    Ok(())
+    a.finish()
+}
+
+/// `z.array(Id).min(1).max(MAX_RELATION_TARGETS)`.
+fn chk_targets(t: &[String]) -> Check {
+    let mut a = Acc::new();
+    for (i, id) in t.iter().enumerate() {
+        a.add(i as u64, chk_id(id));
+    }
+    a.add_root(chk_arr(t.len(), 1, MAX_RELATION_TARGETS));
+    a.finish()
 }
 
 /// MCP `unlink_tasks`.
@@ -2223,7 +2544,7 @@ pub struct UnlinkTasksInput {
     pub targets: Vec<Id>,
 }
 pub fn validate_unlink_tasks_input(v: &UnlinkTasksInput) -> Check {
-    chk_arr(v.targets.len(), 1, MAX_RELATION_TARGETS)
+    chk_targets(&v.targets).at("targets")
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2269,7 +2590,10 @@ fn chk_project_key(s: &str) -> Check {
     {
         Ok(())
     } else {
-        Err("Project key must be 2-10 letters/digits starting with a letter".into())
+        regex_msg(
+            "/^[A-Z][A-Z0-9]{1,9}$/",
+            "Project key must be 2-10 letters/digits starting with a letter",
+        )
     }
 }
 /// `owner/repo` (github.com).
@@ -2277,21 +2601,33 @@ fn chk_github_repo(s: &str) -> Check {
     let t = s.trim();
     let re = regex::Regex::new(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
         .expect("static regex");
-    if re.is_match(t) && !t.ends_with("/.") && !t.ends_with("/..") {
+    const MSG: &str = "githubRepo must be \"owner/repo\"";
+    let shape = if re.is_match(t) {
         Ok(())
     } else {
-        Err("githubRepo must be \"owner/repo\"".into())
-    }
+        regex_msg(
+            r"/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/",
+            MSG,
+        )
+    };
+    let dots = if t.ends_with("/.") || t.ends_with("/..") {
+        Err(custom(MSG))
+    } else {
+        Ok(())
+    };
+    all([shape, dots])
 }
-/// `RepoUrl`: http(s) URL, max 500.
+/// `RepoUrl`: http(s) URL, max 500 (both checks are reported).
 fn chk_repo_url(s: &str) -> Check {
-    if !(s.starts_with("http://") || s.starts_with("https://"))
+    let url = if !(s.starts_with("http://") || s.starts_with("https://"))
         || s.len() <= 8
         || s.contains(char::is_whitespace)
     {
-        return Err("Invalid URL".into());
-    }
-    chk(s, 0, 500, false)
+        url_fail()
+    } else {
+        Ok(())
+    };
+    all([url, chk(s, 0, 500, false)])
 }
 fn chk_budget(b: f64) -> Check {
     if b.is_finite() && b > 0.0 {
@@ -2317,12 +2653,20 @@ pub struct CreateProjectInput {
     pub description: Option<String>,
 }
 pub fn validate_create_project_input(v: &CreateProjectInput) -> Check {
-    chk(&v.name, 1, 200, false)?;
-    v.key.as_deref().map_or(Ok(()), chk_project_key)?;
-    chk_o(&v.root_path, 0, 1000, false)?;
-    v.repo_url.as_deref().map_or(Ok(()), chk_repo_url)?;
-    v.github_repo.as_deref().map_or(Ok(()), chk_github_repo)?;
-    chk_o(&v.description, 0, 5000, false)
+    let mut a = Acc::new();
+    a.add("name", chk(&v.name, 1, 200, false));
+    a.add("key", v.key.as_deref().map_or(Ok(()), chk_project_key));
+    a.add("rootPath", chk_o(&v.root_path, 0, 1000, false));
+    a.add(
+        "repoUrl",
+        v.repo_url.as_deref().map_or(Ok(()), chk_repo_url),
+    );
+    a.add(
+        "githubRepo",
+        v.github_repo.as_deref().map_or(Ok(()), chk_github_repo),
+    );
+    a.add("description", chk_o(&v.description, 0, 5000, false));
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2387,30 +2731,56 @@ pub struct UpdateProjectInput {
     pub budget_usd: Patch<f64>,
 }
 pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
-    chk_o(&v.name, 1, 200, false)?;
-    v.key.as_deref().map_or(Ok(()), chk_project_key)?;
-    chk_p(&v.root_path, 0, 1000, false)?;
+    let mut a = Acc::new();
+    a.add("name", chk_o(&v.name, 1, 200, false));
+    a.add("key", v.key.as_deref().map_or(Ok(()), chk_project_key));
+    a.add("rootPath", chk_p(&v.root_path, 0, 1000, false));
     if let Some(r) = &v.root_paths {
-        chk_arr(r.len(), 0, ROOT_PATHS_MAX)?;
-        r.iter().try_for_each(|p| chk(p, 0, 1000, false))?;
+        a.add("rootPaths", chk_each(r, 0, ROOT_PATHS_MAX, 0, 1000, false));
     }
     if let Some(Some(u)) = &v.repo_url {
-        chk_repo_url(u)?;
+        a.add("repoUrl", chk_repo_url(u));
     }
     if let Some(Some(g)) = &v.github_repo {
-        chk_github_repo(g)?;
+        a.add("githubRepo", chk_github_repo(g));
     }
-    chk_p(&v.description, 0, 5000, false)?;
+    a.add("description", chk_p(&v.description, 0, 5000, false));
     if let Some(d) = &v.definition_of_done {
-        chk_texts(d, MAX_DOD_ITEMS, DOD_ITEM_TEXT_MAX)?;
+        let mut dod = Acc::new();
+        dod.add_root(chk_texts(d, MAX_DOD_ITEMS, DOD_ITEM_TEXT_MAX));
         let lower: std::collections::HashSet<_> =
             d.iter().map(|t| t.trim().to_lowercase()).collect();
         if lower.len() != d.len() {
-            return Err("Definition of done items must be unique (case-insensitive)".into());
+            dod.add_root(Err(custom(
+                "Definition of done items must be unique (case-insensitive)",
+            )));
         }
+        a.add("definitionOfDone", dod.finish());
     }
-    v.wip_limit.map_or(Ok(()), |n| chk_n(n, 0, WIP_LIMIT_MAX))?;
-    v.budget_usd.flatten().map_or(Ok(()), chk_budget)
+    if let Some(c) = &v.agent_cleanup {
+        a.add(
+            "agentCleanup",
+            crate::model_a::validate_agent_cleanup_patch(c),
+        );
+    }
+    if let Some(r) = &v.auto_resume {
+        a.add(
+            "autoResume",
+            crate::model_a::validate_update_auto_resume_input(r),
+        );
+    }
+    a.add(
+        "wipLimit",
+        v.wip_limit.map_or(Ok(()), |n| chk_n(n, 0, WIP_LIMIT_MAX)),
+    );
+    if let Some(g) = &v.gates {
+        a.add("gates", crate::model_a::validate_project_gates_patch(g));
+    }
+    a.add(
+        "budgetUsd",
+        v.budget_usd.flatten().map_or(Ok(()), chk_budget),
+    );
+    a.finish()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -2437,13 +2807,18 @@ pub struct RegisterAgentInput {
     pub parent_agent_id: Option<String>,
 }
 pub fn validate_register_agent_input(v: &RegisterAgentInput) -> Check {
-    chk(&v.name, 1, 200, false)?;
-    chk(&v.project, 1, 200, false)?;
-    chk_o(&v.root_path, 0, 1000, false)?;
-    chk_o(&v.session_label, 0, 200, false)?;
-    v.protocol_version.map_or(Ok(()), |n| chk_n(n, 0, 1000))?;
-    chk_o(&v.repo_url, 0, 500, true)?;
-    chk_o(&v.parent_agent_id, 1, 200, false)
+    let mut a = Acc::new();
+    a.add("name", chk(&v.name, 1, 200, false));
+    a.add("project", chk(&v.project, 1, 200, false));
+    a.add("rootPath", chk_o(&v.root_path, 0, 1000, false));
+    a.add("sessionLabel", chk_o(&v.session_label, 0, 200, false));
+    a.add(
+        "protocolVersion",
+        v.protocol_version.map_or(Ok(()), |n| chk_n(n, 0, 1000)),
+    );
+    a.add("repoUrl", chk_o(&v.repo_url, 0, 500, true));
+    a.add("parentAgentId", chk_o(&v.parent_agent_id, 1, 200, false));
+    a.finish()
 }
 
 /// A live custom field as `register_agent` lists it.
@@ -2560,15 +2935,23 @@ pub enum ToolCallStatus {
 
 /// `z.iso.datetime({ offset: true })`.
 fn chk_datetime(s: &str) -> Check {
-    let re =
-        regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$")
-            .expect("static regex");
+    // zod's pattern: seconds are required, an offset needs the colon (`+01:00`), `Z` is allowed.
+    let re = regex::Regex::new(
+        r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$",
+    )
+    .expect("static regex");
     if re.is_match(s) && chk_date(&s[..10]).is_ok() {
         Ok(())
     } else {
-        Err("Invalid ISO datetime".into())
+        Err(format_fail(
+            "datetime",
+            "Invalid ISO datetime",
+            json!({"origin": "string", "pattern": DATETIME_PATTERN}),
+        ))
     }
 }
+/// The `pattern` of zod's `z.iso.datetime({ offset: true })` issue.
+const DATETIME_PATTERN: &str = r"/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$/";
 /// A longer tool-call `summary` is cut, not rejected.
 pub fn truncate_tool_call_summary(s: &str) -> String {
     s.chars().take(TOOL_CALL_SUMMARY_MAX).collect()
@@ -2589,10 +2972,12 @@ pub struct ToolCallInput {
     pub tool_use_id: Option<String>,
 }
 pub fn validate_tool_call_input(v: &ToolCallInput) -> Check {
-    chk(&v.tool, 1, 200, true)?;
-    v.ms.map_or(Ok(()), |n| chk_n(n, 0, 86_400_000))?;
-    chk_datetime(&v.at)?;
-    chk_o(&v.tool_use_id, 1, 200, false)
+    let mut a = Acc::new();
+    a.add("tool", chk(&v.tool, 1, 200, true));
+    a.add("ms", v.ms.map_or(Ok(()), |n| chk_n(n, 0, 86_400_000)));
+    a.add("at", chk_datetime(&v.at));
+    a.add("toolUseId", chk_o(&v.tool_use_id, 1, 200, false));
+    a.finish()
 }
 
 /// `POST /api/agents/:id/tool-calls/start` (PreToolUse).
@@ -2606,9 +2991,11 @@ pub struct ToolCallStartInput {
     pub at: String,
 }
 pub fn validate_tool_call_start_input(v: &ToolCallStartInput) -> Check {
-    chk(&v.tool_use_id, 1, 200, false)?;
-    chk(&v.tool, 1, 200, true)?;
-    chk_datetime(&v.at)
+    let mut a = Acc::new();
+    a.add("toolUseId", chk(&v.tool_use_id, 1, 200, false));
+    a.add("tool", chk(&v.tool, 1, 200, true));
+    a.add("at", chk_datetime(&v.at));
+    a.finish()
 }
 
 /// `POST /api/agents/:id/tool-calls`: one batch (1..50 calls, oldest first).
@@ -2618,8 +3005,12 @@ pub struct ToolCallsBatch {
     pub calls: Vec<ToolCallInput>,
 }
 pub fn validate_tool_calls_batch(v: &ToolCallsBatch) -> Check {
-    chk_arr(v.calls.len(), 1, TOOL_CALLS_PER_AGENT)?;
-    v.calls.iter().try_for_each(validate_tool_call_input)
+    let mut calls = Acc::new();
+    for (i, c) in v.calls.iter().enumerate() {
+        calls.add(i as u64, validate_tool_call_input(c));
+    }
+    calls.add_root(chk_arr(v.calls.len(), 1, TOOL_CALLS_PER_AGENT));
+    calls.finish().at("calls")
 }
 
 /// A stored call.
@@ -2729,7 +3120,20 @@ pub struct ReleaseTaskInput {
     pub note: Option<String>,
 }
 pub fn validate_release_task_input(v: &ReleaseTaskInput) -> Check {
-    chk_o(&v.note, 1, 20000, false)
+    let mut a = Acc::new();
+    a.add("agentId", chk_id(&v.agent_id));
+    a.add("note", chk_o(&v.note, 1, 20000, false));
+    a.finish()
+}
+
+/// `claim_task`: `agentId` is `Id`.
+pub fn validate_claim_task_input(v: &ClaimTaskInput) -> Check {
+    chk_id(&v.agent_id).at("agentId")
+}
+
+/// MCP `restore_task`: `subtaskId` is `Id`.
+pub fn validate_restore_task_input(v: &RestoreTaskInput) -> Check {
+    chk_id_o(&v.subtask_id).at("subtaskId")
 }
 
 /// `POST /api/tasks/:id/release` body (`ReleaseTaskInput` without agentId).
@@ -2740,7 +3144,7 @@ pub struct ReleaseTaskBody {
     pub note: Option<String>,
 }
 pub fn validate_release_task_body(v: &ReleaseTaskBody) -> Check {
-    chk_o(&v.note, 1, 20000, false)
+    chk_o(&v.note, 1, 20000, false).at("note")
 }
 
 pub const DUE_FILTERS: [&str; 4] = ["overdue", "soon", "none", "any"];
@@ -2809,29 +3213,48 @@ pub struct ListTasksInput {
     pub compact: bool,
 }
 pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
-    chk_o(&v.milestone, 1, 50, true)?;
-    chk_o(&v.label, 1, 40, true)?;
-    chk_o(&v.app_type, 1, 40, true)?;
-    chk_o(&v.parent_id, 1, 50, true)?;
+    let mut a = Acc::new();
+    a.add("projectId", chk_id(&v.project_id));
+    a.add("milestone", chk_o(&v.milestone, 1, 50, true));
+    a.add("label", chk_o(&v.label, 1, 40, true));
+    a.add("appType", chk_o(&v.app_type, 1, 40, true));
+    a.add("parentId", chk_o(&v.parent_id, 1, 50, true));
     if let Some(f) = &v.fields {
+        let mut fa = Acc::new();
         for (k, val) in f {
-            chk(k, 1, 60, true)?;
-            match val {
-                FieldFilterValue::Text(s) => chk(s, 0, 200, false)?,
-                FieldFilterValue::Options(o) => {
-                    chk_arr(o.len(), 1, MAX_FIELD_OPTIONS)?;
-                    o.iter().try_for_each(|s| chk(s, 0, 100, false))?;
-                }
-                _ => {}
+            if let Err(e) = chk(k, 1, 60, true) {
+                // zod wraps a bad record key: the key's own issues sit inside `invalid_key`.
+                let mut extra = serde_json::Map::new();
+                extra.insert("origin".into(), json!("record"));
+                extra.insert("issues".into(), json!(e.issues));
+                fa.add_root(Err(ValidationError::one(Issue {
+                    code: "invalid_key".into(),
+                    path: vec![PathSeg::from(k.as_str())],
+                    message: "Invalid key in record".into(),
+                    extra,
+                })));
             }
+            let c = match val {
+                FieldFilterValue::Text(s) => chk(s, 0, 200, false),
+                FieldFilterValue::Options(o) => chk_each(o, 1, MAX_FIELD_OPTIONS, 0, 100, false),
+                _ => Ok(()),
+            };
+            fa.add(PathSeg::from(k.as_str()), c);
         }
         if f.len() > FIELD_FILTER_MAX {
-            return Err(format!("at most {FIELD_FILTER_MAX} field filters").into());
+            fa.add_root(Err(custom(format!(
+                "at most {FIELD_FILTER_MAX} field filters"
+            ))));
         }
+        a.add("fields", fa.finish());
     }
-    v.sprint.as_deref().map_or(Ok(()), validate_sprint_ref)?;
-    chk_n(v.limit, 1, 200)?;
-    chk_o(&v.cursor, 0, 1000, false)
+    a.add(
+        "sprint",
+        v.sprint.as_deref().map_or(Ok(()), validate_sprint_ref),
+    );
+    a.add("limit", chk_n(v.limit, 1, 200));
+    a.add("cursor", chk_o(&v.cursor, 0, 1000, false));
+    a.finish()
 }
 
 // ---------------------------------------------------------------------------
@@ -2903,6 +3326,7 @@ pub struct GetTaskQuery {
 pub fn validate_get_task_query(v: &GetTaskQuery) -> Check {
     v.activity_limit
         .map_or(Ok(()), |n| chk_n(n, 0, TASK_DETAIL_ACTIVITY_LIMIT))
+        .at("activityLimit")
 }
 
 // ---------------------------------------------------------------------------
@@ -2918,7 +3342,7 @@ pub struct ArchiveDoneInput {
     pub older_than_days: i64,
 }
 pub fn validate_archive_done_input(v: &ArchiveDoneInput) -> Check {
-    chk_n(v.older_than_days, 0, 3650)
+    chk_n(v.older_than_days, 0, 3650).at("olderThanDays")
 }
 
 /// `GET /api/projects` / MCP `list_projects` item.
@@ -3066,33 +3490,77 @@ pub struct TaskFilter {
 }
 
 fn chk_ids_filter(f: &Option<NoneOrIds>, max: usize, name: &str, what: &str) -> Check {
-    if let Some(NoneOrIds::Ids(ids)) = f {
-        chk_arr(ids.len(), 1, max)?;
-        if ids.iter().any(|i| i == "none") && ids.len() != 1 {
-            return Err(format!("{name} 'none' cannot be combined with {what}").into());
-        }
+    let Some(NoneOrIds::Ids(ids)) = f else {
+        return Ok(());
+    };
+    let mut a = Acc::new();
+    for (i, id) in ids.iter().enumerate() {
+        a.add(i as u64, chk_id(id));
     }
-    Ok(())
+    a.add_root(chk_arr(ids.len(), 1, max));
+    if ids.iter().any(|i| i == "none") && ids.len() != 1 {
+        a.add_root(Err(custom(format!(
+            "{name} 'none' cannot be combined with {what}"
+        ))));
+    }
+    a.finish()
+}
+
+fn chk_datetime_o(s: &Option<String>) -> Check {
+    s.as_deref().map_or(Ok(()), chk_datetime)
 }
 
 pub fn validate_task_filter(f: &TaskFilter) -> Check {
-    chk_o(&f.q, 1, TASK_FILTER_Q_MAX, true)?;
-    chk_ids_filter(&f.label, MAX_LABELS_PER_TASK, "label", "label ids")?;
-    chk_ids_filter(
-        &f.app_type,
-        MAX_APP_TYPES_PER_PROJECT,
+    let mut a = Acc::new();
+    // `status` / `priority` lists: an empty list is `min(1)` (the query parser makes it absent first).
+    a.add(
+        "status",
+        f.status
+            .as_ref()
+            .map_or(Ok(()), |l| chk_arr(l.len(), 1, usize::MAX)),
+    );
+    a.add("q", chk_o(&f.q, 1, TASK_FILTER_Q_MAX, true));
+    a.add(
+        "priority",
+        f.priority
+            .as_ref()
+            .map_or(Ok(()), |l| chk_arr(l.len(), 1, usize::MAX)),
+    );
+    a.add(
+        "label",
+        chk_ids_filter(&f.label, MAX_LABELS_PER_TASK, "label", "label ids"),
+    );
+    a.add(
         "appType",
-        "app type ids",
-    )?;
+        chk_ids_filter(
+            &f.app_type,
+            MAX_APP_TYPES_PER_PROJECT,
+            "appType",
+            "app type ids",
+        ),
+    );
     if let Some(c) = &f.fields {
-        chk_arr(c.len(), 0, FIELD_FILTER_MAX)?;
-        c.iter().try_for_each(validate_field_filter_clause)?;
+        let mut fa = Acc::new();
+        for (i, cl) in c.iter().enumerate() {
+            fa.add(i as u64, validate_field_filter_clause(cl));
+        }
+        fa.add_root(chk_arr(c.len(), 0, FIELD_FILTER_MAX));
+        a.add("fields", fa.finish());
     }
-    chk_date_o(&f.today)?;
-    match (&f.updated_from, &f.updated_to) {
-        (Some(a), Some(b)) if a > b => Err("updatedFrom must be <= updatedTo".into()),
-        _ => Ok(()),
+    a.add("updatedFrom", chk_datetime_o(&f.updated_from));
+    a.add("updatedTo", chk_datetime_o(&f.updated_to));
+    a.add("today", chk_date_o(&f.today));
+    if let (Some(from), Some(to)) = (&f.updated_from, &f.updated_to)
+        && from > to
+        && chk_datetime(from).is_ok()
+        && chk_datetime(to).is_ok()
+    {
+        a.add(
+            "updatedFrom",
+            Err(custom("updatedFrom must be <= updatedTo")),
+        );
     }
+    a.finish()
 }
 
 /// `GET /api/projects/:id/tasks` query: the filters plus the optional `view`.
@@ -3138,14 +3606,18 @@ mod tests {
         let empty: CreateTemplateInput =
             serde_json::from_value(json!({"name":"x","subtasks":[]})).unwrap();
         assert_eq!(
-            validate_create_template_input(&empty).unwrap_err(),
-            "Too small: expected array to have >=1 items".into()
+            validate_create_template_input(&empty)
+                .unwrap_err()
+                .to_string(),
+            "Too small: expected array to have >=1 items"
         );
         let long: CreateTemplateInput =
             serde_json::from_value(json!({"name":"n".repeat(51),"subtasks":["a"]})).unwrap();
         assert_eq!(
-            validate_create_template_input(&long).unwrap_err(),
-            "Too big: expected string to have <=50 characters".into()
+            validate_create_template_input(&long)
+                .unwrap_err()
+                .to_string(),
+            "Too big: expected string to have <=50 characters"
         );
         let p: TemplateParam = serde_json::from_value(json!({"name":"1bad"})).unwrap();
         assert!(validate_template_param(&p).is_err());
@@ -3159,8 +3631,8 @@ mod tests {
             2
         ];
         assert_eq!(
-            validate_template_params(&dup).unwrap_err(),
-            "Parameter names must be unique".into()
+            validate_template_params(&dup).unwrap_err().to_string(),
+            "Parameter names must be unique"
         );
         let u: UpdateTemplateInput = serde_json::from_value(json!({"description":null})).unwrap();
         assert_eq!(u.description, Some(None));
@@ -3183,8 +3655,10 @@ mod tests {
             app_type: None,
         };
         assert_eq!(
-            validate_create_milestone_input(&bad).unwrap_err(),
-            "Invalid ISO date".into()
+            validate_create_milestone_input(&bad)
+                .unwrap_err()
+                .to_string(),
+            "Invalid ISO date"
         );
         let f: MilestoneForecast = serde_json::from_value(json!({
             "milestoneId":"m1","name":"v1","dueDate":null,"points":[{"date":"2026-01-01","total":1,"open":1,"done":0}],
@@ -3212,8 +3686,8 @@ mod tests {
             capacity_hours: None,
         };
         assert_eq!(
-            validate_create_sprint_input(&r).unwrap_err(),
-            "sprint name cannot be none / active / backlog".into()
+            validate_create_sprint_input(&r).unwrap_err().to_string(),
+            "sprint name cannot be none / active / backlog"
         );
         let r = CreateSprintInput {
             name: "S".into(),
@@ -3223,16 +3697,16 @@ mod tests {
             capacity_hours: Some(0.0),
         };
         assert_eq!(
-            validate_create_sprint_input(&r).unwrap_err(),
-            "Too small: expected number to be >0".into()
+            validate_create_sprint_input(&r).unwrap_err().to_string(),
+            "Too small: expected number to be >0"
         );
         let c = CompleteSprintInput {
             open_tasks: SprintCarryOver::Move,
             to_sprint_id: None,
         };
         assert_eq!(
-            validate_complete_sprint_input(&c).unwrap_err(),
-            "toSprintId is required when openTasks is move".into()
+            validate_complete_sprint_input(&c).unwrap_err().to_string(),
+            "toSprintId is required when openTasks is move"
         );
     }
 
@@ -3265,14 +3739,14 @@ mod tests {
             serde_json::from_value(json!({"projectId":"p","number":0,"vote":"none"})).unwrap();
         assert_eq!(v.vote, VoteChoice::None);
         assert_eq!(
-            validate_vote_decision_input(&v).unwrap_err(),
-            "Too small: expected number to be >=1".into()
+            validate_vote_decision_input(&v).unwrap_err().to_string(),
+            "Too small: expected number to be >=1"
         );
         let p: ProposeDecisionInput =
             serde_json::from_value(json!({"projectId":"p","title":"  ","decision":"x"})).unwrap();
         assert_eq!(
-            validate_propose_decision_input(&p).unwrap_err(),
-            "Too small: expected string to have >=1 characters".into()
+            validate_propose_decision_input(&p).unwrap_err().to_string(),
+            "Too small: expected string to have >=1 characters"
         );
     }
 
@@ -3314,8 +3788,10 @@ mod tests {
             subtask_id: None,
         };
         assert_eq!(
-            validate_attach_document_input(&big).unwrap_err(),
-            "content must be at most 262144 bytes (UTF-8)".into()
+            validate_attach_document_input(&big)
+                .unwrap_err()
+                .to_string(),
+            "content must be at most 262144 bytes (UTF-8)"
         );
         let mcp = AttachDocumentInput {
             content: "x".repeat(DOCUMENT_MCP_MAX_CHARS + 1),
@@ -3372,8 +3848,8 @@ mod tests {
             close: None,
         };
         assert_eq!(
-            validate_link_tasks_input(&dup).unwrap_err(),
-            "duplicates takes exactly one target (the original)".into()
+            validate_link_tasks_input(&dup).unwrap_err().to_string(),
+            "duplicates takes exactly one target (the original)"
         );
         let rel = LinkTasksInput {
             kind: TaskRelationKind::Relates,
@@ -3417,15 +3893,15 @@ mod tests {
         let p: CreateProjectInput =
             serde_json::from_value(json!({"name":"AWM","key":"a"})).unwrap();
         assert_eq!(
-            validate_create_project_input(&p).unwrap_err(),
-            "Project key must be 2-10 letters/digits starting with a letter".into()
+            validate_create_project_input(&p).unwrap_err().to_string(),
+            "Project key must be 2-10 letters/digits starting with a letter"
         );
         let u: UpdateProjectInput =
             serde_json::from_value(json!({"wipLimit":101,"budgetUsd":null})).unwrap();
         assert_eq!(u.budget_usd, Some(None));
         assert_eq!(
-            validate_update_project_input(&u).unwrap_err(),
-            "Too big: expected number to be <=100".into()
+            validate_update_project_input(&u).unwrap_err().to_string(),
+            "Too big: expected number to be <=100"
         );
         let dod: UpdateProjectInput =
             serde_json::from_value(json!({"definitionOfDone":["A","a"]})).unwrap();
@@ -3466,8 +3942,8 @@ mod tests {
         let bad: ListTasksInput =
             serde_json::from_value(json!({"projectId":"p","limit":0})).unwrap();
         assert_eq!(
-            validate_list_tasks_input(&bad).unwrap_err(),
-            "Too small: expected number to be >=1".into()
+            validate_list_tasks_input(&bad).unwrap_err().to_string(),
+            "Too small: expected number to be >=1"
         );
         let c: FieldFilterClause = rt(json!({"fieldId":"f","op":"range","min":"1"}));
         assert!(matches!(c, FieldFilterClause::Range { .. }));
@@ -3477,13 +3953,13 @@ mod tests {
         assert!(validate_task_list_query(&f).is_ok());
         let mixed: TaskFilter = serde_json::from_value(json!({"label":["none","x"]})).unwrap();
         assert_eq!(
-            validate_task_filter(&mixed).unwrap_err(),
-            "label 'none' cannot be combined with label ids".into()
+            validate_task_filter(&mixed).unwrap_err().to_string(),
+            "label 'none' cannot be combined with label ids"
         );
         let range: TaskFilter = serde_json::from_value(json!({"updatedFrom":"2026-02-01T00:00:00.000Z","updatedTo":"2026-01-01T00:00:00.000Z"})).unwrap();
         assert_eq!(
-            validate_task_filter(&range).unwrap_err(),
-            "updatedFrom must be <= updatedTo".into()
+            validate_task_filter(&range).unwrap_err().to_string(),
+            "updatedFrom must be <= updatedTo"
         );
         let a: ArchiveDoneInput = serde_json::from_value(json!({"olderThanDays":4000})).unwrap();
         assert!(validate_archive_done_input(&a).is_err());

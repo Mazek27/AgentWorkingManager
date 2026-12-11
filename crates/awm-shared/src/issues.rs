@@ -341,6 +341,21 @@ pub fn invalid_type(expected: &str, received: &str) -> ValidationError {
         format!("Invalid input: expected {expected}, received {received}"),
     )
 }
+/// A union where no alternative accepts the value: `errors` has one issue list per alternative (paths relative to the
+/// union).
+pub fn invalid_union(errors: &[Vec<Issue>]) -> ValidationError {
+    issue(
+        "invalid_union",
+        json!({ "errors": errors }),
+        "Invalid input".to_string(),
+    )
+}
+/// `z.coerce.number()` of a string that is no number.
+pub fn invalid_nan() -> ValidationError {
+    let mut e = invalid_type("number", "NaN");
+    e.issues[0].extra.insert("received".into(), json!("NaN"));
+    e
+}
 /// zod's `received` word for a JSON value.
 pub fn received(v: Option<&Value>) -> &'static str {
     match v {

@@ -1,6 +1,5 @@
 //! REST routes of `/api/subtasks/{id}` (`http/routes/subtasks.ts`); adding lives under `/api/tasks/{id}/subtasks`.
 
-use super::tasks::no_check;
 use crate::AppState;
 use crate::actor::ActingAgent;
 use crate::errors::ApiError;
@@ -8,6 +7,7 @@ use crate::original_time::original_timestamp;
 use crate::validate::parse_body;
 use awm_core::services::subtasks::{SubtaskOpts, SubtasksService};
 use awm_shared::model_a::Subtask;
+use awm_shared::model_c::validate_move_subtask_input;
 use awm_shared::model_c::{MoveSubtaskInput, UpdateSubtaskInput, validate_update_subtask_input};
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -43,7 +43,7 @@ async fn move_to(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Subtask>, ApiError> {
-    let input: MoveSubtaskInput = parse_body(req, no_check).await?;
+    let input: MoveSubtaskInput = parse_body(req, validate_move_subtask_input).await?;
     Ok(Json(
         app.services
             .get::<SubtasksService>()

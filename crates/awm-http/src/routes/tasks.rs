@@ -21,7 +21,7 @@ use awm_core::services::relations::RelationsService;
 use awm_core::services::subtasks::{SubtaskOpts, SubtasksService};
 use awm_core::services::tasks::{AddLinksOptions, CreateOpts, GetTaskOptions, TasksService};
 use awm_core::services::watchers::WatchersService;
-use awm_shared::check::parse_checked;
+use awm_shared::check::parse_checked_query;
 use awm_shared::errors::Issue;
 use awm_shared::helpers::notify::TaskWatchers;
 use awm_shared::issues::Check;
@@ -84,7 +84,7 @@ pub(crate) fn query<T: DeserializeOwned + JsonSchema + 'static>(
         };
         map.insert(k, value);
     }
-    parse_checked(Value::Object(map), check).map_err(|e| ApiError::Validation(e.issues))
+    parse_checked_query(Value::Object(map), check).map_err(|e| ApiError::Validation(e.issues))
 }
 
 /// A request that carries a content type has a body to parse (Node's optional bodies).
@@ -248,7 +248,7 @@ async fn move_task(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Value>, ApiError> {
-    let input: MoveTaskInput = parse_body(req, no_check).await?;
+    let input: MoveTaskInput = parse_body(req, validate_move_task_input).await?;
     let id = task_id(&app, &id).await?;
     Ok(Json(task_json(
         &app.services
