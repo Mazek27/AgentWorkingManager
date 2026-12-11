@@ -27,9 +27,7 @@ const stub = () => new Proxy(() => stub(), { get: (_t, p) => (p === 'then' ? und
 async function fresh() {
   const sdk = createRequire(join(root, 'packages/server/package.json'));
   const { Client } = await import(pathToFileURL(sdk.resolve('@modelcontextprotocol/sdk/client/index.js')).href);
-  const { InMemoryTransport } = await import(
-    pathToFileURL(sdk.resolve('@modelcontextprotocol/sdk/inMemory.js')).href
-  );
+  const { InMemoryTransport } = await import(pathToFileURL(sdk.resolve('@modelcontextprotocol/sdk/inMemory.js')).href);
   const { createMcpServer } = await import(pathToFileURL(serverJs).href);
   const server = createMcpServer(stub());
   const [a, b] = InMemoryTransport.createLinkedPair();
