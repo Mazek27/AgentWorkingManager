@@ -297,29 +297,3 @@ pub async fn projects_agent_cleanup(conn: &mut SqliteConnection) -> R<Vec<(Strin
         .fetch_all(conn)
         .await
 }
-
-/// A new agent starts with a read cursor: messages created before `before_iso` are read.
-/// Stand-in for `seedReadCursor` of `message-queries.ts` until the messages service is ported.
-pub async fn seed_read_cursor(
-    conn: &mut SqliteConnection,
-    agent_id: &str,
-    project_id: &str,
-    before_iso: &str,
-) -> R<()> {
-    let seq: Option<(Option<i64>,)> =
-        sqlx::query_as("SELECT MAX(seq) FROM messages WHERE project_id = ? AND created_at < ?")
-            .bind(project_id)
-            .bind(before_iso)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some((Some(seq),)) = seq else {
-        return Ok(());
-    };
-    // -- dialect: sqlite (INSERT OR IGNORE = onConflictDoNothing)
-    sqlx::query("INSERT OR IGNORE INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?)")
-        .bind(agent_id)
-        .bind(seq)
-        .execute(conn)
-        .await
-        .map(|_| ())
-}

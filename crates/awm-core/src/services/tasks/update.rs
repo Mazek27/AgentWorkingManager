@@ -26,7 +26,7 @@ use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
-use awm_db::rows::{TaskCommentsRow, TaskDocumentsRow, TasksRow};
+use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, DodCheck, DodItem, LINK_LIMITS, MESSAGE_TEXT_MAX, Status};
 use awm_shared::model_b::{
@@ -48,7 +48,6 @@ mod update_tests;
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
 
 const MESSAGE_ACTIVITY_TEXT_MAX: usize = 200;
-const COMMENT_EXCERPT_MAX: usize = 200;
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
 const PATCHABLE: [&str; 13] = [
@@ -1512,34 +1511,21 @@ async fn add_note_entry(
 }
 
 impl TasksService {
-    /// STAND-IN (questions: `cancelOpenForTask(task, actor, 'task_done')`): every open question of the task, newest
-    /// first, becomes `cancelled` with `question.cancelled {questionId, reason}` and `question.changed` + `task.changed`.
+    /// `questions.cancelOpenForTask(task, actor, 'task_done')`.
     async fn cancel_open_questions(
         &self,
         tx: &mut Tx<ServerEvent>,
         task: &TasksRow,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        for (qid, subtask_id) in sql::open_questions(tx.conn(), &task.id).await? {
-            let ts = now();
-            sql::cancel_question(tx.conn(), &qid, &ts).await?;
-            repo::set_updated_at(tx.conn(), &task.id, &ts).await?;
-            let mut input = Self::base_activity(
-                &task.project_id,
+        self.questions
+            .cancel_open_for_task(
+                tx,
                 &task.id,
                 actor,
-                ActivityType::QuestionCancelled,
-                obj(json!({"questionId": qid, "reason": "task_done"})),
-            );
-            input.subtask_id = subtask_id;
-            self.record(tx, input).await?;
-            let mut e = ServerEvent::new(ServerEventType::QuestionChanged, task.project_id.clone());
-            e.task_id = Some(task.id.clone());
-            e.question_id = Some(qid);
-            tx.emit(e);
-            Self::emit_task(tx, &task.project_id, &task.id, None, None).await?;
-        }
-        Ok(())
+                crate::services::questions::CancelReason::TaskDone,
+            )
+            .await
     }
 
     /// `counters.releaseForTask(task, 'task_done', actor)`.
@@ -1574,9 +1560,7 @@ impl TasksService {
             .map(|_| ())
     }
 
-    /// STAND-IN (comments: `add(taskId, {body}, actor)`): inserts the comment and records `comment.added {commentId,
-    /// excerpt, mentions}` + `comment.changed`. shortcut: no mention parsing / mention DMs (mentions always []), until
-    /// the comments port lands.
+    /// `comments.add(taskId, {body}, actor)` inside the caller's transaction; returns the comment id.
     async fn add_comment(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -1584,39 +1568,16 @@ impl TasksService {
         body: &str,
         actor: &Actor,
     ) -> Result<String, AwmError> {
-        let (agent_id, agent_name, user_id, user_name) =
-            si::author_of(tx.conn(), actor.agent_id.as_deref()).await?;
-        let row = TaskCommentsRow {
-            id: new_id(),
-            task_id: task.id.clone(),
+        let input = awm_shared::model_b::AddCommentInput {
             body: body.to_string(),
-            agent_id: agent_id.clone(),
-            agent_name,
-            user_id,
-            user_name,
-            created_at: now(),
-            edited_at: None,
-            deleted_at: None,
             parent_comment_id: None,
         };
-        sql::insert_comment(tx.conn(), &row).await?;
-        let flat = body.split_whitespace().collect::<Vec<_>>().join(" ");
-        let mut input = RecordActivityInput::new(
-            task.project_id.clone(),
-            ActivityType::CommentAdded,
-            obj(json!({
-                "commentId": row.id,
-                "excerpt": clip_utf16(&flat, COMMENT_EXCERPT_MAX),
-                "mentions": [],
-            })),
-        );
-        input.task_id = Some(task.id.clone());
-        input.agent_id = agent_id;
-        self.record(tx, input).await?;
-        let mut e = ServerEvent::new(ServerEventType::CommentChanged, task.project_id.clone());
-        e.task_id = Some(task.id.clone());
-        tx.emit(e);
-        Ok(row.id)
+        Ok(self
+            .comments
+            .add_in(tx, &task.id, &input, actor)
+            .await?
+            .comment
+            .id)
     }
 
     /// STAND-IN (messages: `post({projectId, text, toAgentId})` without actor): a message from the request's human
@@ -1670,10 +1631,7 @@ impl TasksService {
         Ok(id)
     }
 
-    /// STAND-IN (documents: `attach(taskId, {name, content}, actor)` for a task-level document): inserts it or, under
-    /// a taken name with other content, keeps the old content as a version and bumps `version`; records
-    /// `document.attached` and emits `task.changed`. Same content -> unchanged (no activity). Returns the document id.
-    /// shortcut: older versions are not pruned to DOCUMENT_VERSIONS_KEPT, until the documents port lands.
+    /// `documents.attach(taskId, {name, content}, actor)` for a task-level document, in the caller's transaction.
     async fn attach_document(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -1682,55 +1640,16 @@ impl TasksService {
         content: &str,
         actor: &Actor,
     ) -> Result<String, AwmError> {
-        let task = Self::must_get_task(tx.conn(), task_id).await?;
-        let cur = sql::task_document(tx.conn(), task_id, name).await?;
-        if let Some(c) = cur.as_ref().filter(|c| c.content == content) {
-            return Ok(c.id.clone());
-        }
-        let ts = now();
-        let (agent_id, agent_name, user_id, user_name) =
-            si::author_of(tx.conn(), actor.agent_id.as_deref()).await?;
-        let mut row = TaskDocumentsRow {
-            id: new_id(),
-            project_id: task.project_id.clone(),
-            task_id: task_id.to_string(),
-            subtask_id: None,
+        let input = awm_shared::model_b::AttachDocumentInput {
             name: name.to_string(),
             content: content.to_string(),
-            size: content.len() as i64,
-            version: 1,
-            agent_id,
-            agent_name,
-            created_at: ts.clone(),
-            updated_at: ts.clone(),
-            user_id,
-            user_name,
+            subtask_id: None,
         };
-        match &cur {
-            None => repo::insert_document(tx.conn(), &row).await?,
-            Some(c) => {
-                row.id = c.id.clone();
-                row.created_at = c.created_at.clone();
-                row.version = c.version + 1;
-                sql::replace_document(tx.conn(), c, &new_id(), &row).await?;
-            }
-        }
-        repo::set_updated_at(tx.conn(), task_id, &ts).await?;
-        let input = Self::base_activity(
-            &task.project_id,
-            task_id,
-            actor,
-            ActivityType::DocumentAttached,
-            obj(json!({
-                "documentId": row.id,
-                "name": row.name,
-                "size": row.size,
-                "version": row.version,
-                "subtaskId": null,
-            })),
-        );
-        self.record(tx, input).await?;
-        Self::emit_task(tx, &task.project_id, task_id, None, None).await?;
-        Ok(row.id)
+        Ok(self
+            .documents
+            .attach_in(tx, task_id, input, actor)
+            .await?
+            .meta
+            .id)
     }
 }

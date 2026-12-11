@@ -13,12 +13,18 @@ use super::container::Services;
 pub(super) fn eager(svc: &Services) {
     // --- activity: needs no hook of its own; the services that register hooks on it are listed below.
 
+    // --- webhooks (AWM-759): the outbox registers itself with `activity.on_recorded` when built.
+    svc.get::<super::webhooks::WebhooksService>();
+
     // --- watchers (AWM-727): auto-watch hook on `activity.on_recorded`
     svc.get::<super::watchers::WatchersService>();
 
     // --- tasks (AWM-727): claimable tasks / recent handoffs of `register` (`AgentsService::set_register_tail`)
     svc.get::<super::tasks::TasksService>()
-        .install_register_tail();
+        .install_register_tail(
+            &svc.get::<super::messages::MessagesService>(),
+            &svc.get::<super::decisions::DecisionsService>(),
+        );
 
     svc.get::<super::tasks::TasksService>()
         .install_close_hook(&svc.get::<super::relations::RelationsService>());
