@@ -21,9 +21,8 @@ use awm_shared::helpers::model_prices::{
     EffortTokens, ModelPrices, effort_cost_usd, price_for_model,
 };
 use awm_shared::model_a::{
-    ActualSource, CommitMeta, CommitMetaSource, Effort, EffortTotals, MAX_TASK_DEPTH, PrStatus,
-    Question, REACTION_EMOJIS, REACTION_NAMES_MAX, ReactionSummary, Subtask, TaskAppTypeRef,
-    TaskRelationRef,
+    ActualSource, CommitMeta, CommitMetaSource, Effort, EffortTotals, PrStatus, Question,
+    REACTION_EMOJIS, REACTION_NAMES_MAX, ReactionSummary, Subtask, TaskRelationRef,
 };
 use awm_shared::model_b::{
     Comment, DocumentMeta, HANDOFF_BRIEF_TEXT_MAX, HandoffBrief, MentionRef, NoteEntry, PrSource,
@@ -336,31 +335,6 @@ pub async fn upsert_commit_meta(
     Ok(changed)
 }
 
-/// `(state, checks)` rollup of the task's linked PRs for list items; both `None` without a fetched PR (CONTRACT
-/// "PR status").
-pub async fn pr_rollup(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<
-    (
-        Option<awm_shared::model_a::PrState>,
-        Option<awm_shared::model_a::PrChecks>,
-    ),
-    AwmError,
-> {
-    let (state, checks) = repo::pr_rollup(conn, task_id).await?;
-    Ok((
-        match state {
-            Some(s) => Some(parse_enum!(&s)?),
-            None => None,
-        },
-        match checks {
-            Some(s) => Some(parse_enum!(&s)?),
-            None => None,
-        },
-    ))
-}
-
 // ---------------------------------------------------------------------------
 // Checks, relations, questions
 // ---------------------------------------------------------------------------
@@ -606,47 +580,6 @@ pub async fn documents_for_detail(
             updated_at: d.updated_at,
         })
         .collect())
-}
-
-// ---------------------------------------------------------------------------
-// App type
-// ---------------------------------------------------------------------------
-
-/// The effective app type of a task: its own, else its nearest typed epic's, else its milestone's; `None` when none
-/// (CONTRACT "App types"). A type id whose row is gone falls through to the next source.
-pub async fn app_type_of(
-    conn: &mut SqliteConnection,
-    t: &TasksRow,
-) -> Result<Option<TaskAppTypeRef>, AwmError> {
-    let epic = if t.app_type_id.is_none() {
-        repo::epic_app_type_id(conn, &t.id, MAX_TASK_DEPTH).await?
-    } else {
-        None
-    };
-    let milestone = match &t.milestone_id {
-        Some(m) => repo::milestone_app_type_id(conn, m).await?,
-        None => None,
-    };
-    let sources = [
-        (t.app_type_id.as_deref(), None),
-        (epic.as_deref(), Some("epic")),
-        (milestone.as_deref(), Some("milestone")),
-    ];
-    for (id, from) in sources {
-        let Some(id) = id else { continue };
-        if let Some((name, color)) = repo::app_type_ref(conn, id).await? {
-            return Ok(Some(TaskAppTypeRef {
-                id: id.to_string(),
-                name,
-                color: parse_enum!(&color)?,
-                inherited_from: match from {
-                    Some(f) => Some(parse_enum!(f)?),
-                    None => None,
-                },
-            }));
-        }
-    }
-    Ok(None)
 }
 
 // ---------------------------------------------------------------------------
@@ -954,6 +887,35 @@ pub async fn actual_of_task(
     actual_of_task_at(conn, t, Utc::now().timestamp_millis()).await
 }
 
+/// Actual time per task of `rows` (`actualByTask`): one activity and one effort read for all; tasks without are absent.
+pub(crate) async fn actual_by_task(
+    conn: &mut SqliteConnection,
+    rows: &[TasksRow],
+    ids: &[String],
+) -> Result<HashMap<String, (i64, ActualSource)>, AwmError> {
+    use awm_db::repo::task_queries::rollups;
+    let activity = rollups::time_rows(conn, ids).await?;
+    let effort: HashMap<String, Option<f64>> =
+        rollups::effort(conn, ids).await?.into_iter().collect();
+    let current: Vec<Current> = rows
+        .iter()
+        .map(|t| Current {
+            id: &t.id,
+            task_id: &t.id,
+            status: &t.status,
+            created_at: &t.created_at,
+        })
+        .collect();
+    let (tasks, _) = replay_in_progress(&activity, &current, &[], Utc::now().timestamp_millis());
+    Ok(rows
+        .iter()
+        .filter_map(|t| {
+            let effort = effort.get(&t.id).copied().flatten();
+            task_actual(tasks.get(&t.id).copied(), effort).map(|a| (t.id.clone(), a))
+        })
+        .collect())
+}
+
 /// `actual_of_task` with open intervals running to `now_ms`.
 async fn actual_of_task_at(
     conn: &mut SqliteConnection,
@@ -1117,3 +1079,5 @@ pub use list::*;
 
 #[cfg(test)]
 mod list_tests;
+#[cfg(test)]
+mod plan_tests;

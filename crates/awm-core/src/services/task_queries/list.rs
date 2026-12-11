@@ -4,8 +4,8 @@
 //! task-graph reads (`assertReady`, `ancestorsOf`, `dependencyRefs`, `childrenOf`, `unmetDependencies`, `inProgressOf`,
 //! `dependentIds`, `tasksInProject`, `deletedTasksInProject`).
 //!
-//! Differences from Node: the per-task enrichment of `queryTasks` (counts, labels, blockedBy, ...) runs one row at a
-//! time instead of in grouped queries (same values, more statements), and the `card` view is the full item minus
+//! Differences from Node: the grouped rollups of `queryTasks` run over the listed ids (Node: over the list's `where`),
+//! assignees and app types are read once per distinct id (Node: joined), and the `card` view is the full item minus
 //! `description` with the slim assignee (Node skips reading `description`).
 
 use crate::errors::AwmError;
@@ -15,18 +15,19 @@ use crate::services::task_queries;
 use crate::services::tasks::agent_of;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode};
 use awm_db::repo::task_queries as qrepo;
+use awm_db::repo::task_queries::rollups;
 use awm_db::repo::tasks as repo;
-use awm_db::repo::tasks::standins as sql;
 use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
-    ChildCounts, CriteriaCounts, CustomField, Priority, Status, SubtaskCounts, SubtaskModelCounts,
-    TaskCard, TaskGraphNode, TaskLabelRef, TaskRef, TaskWithCounts,
+    Agent, ChildCounts, CriteriaCounts, CustomField, Priority, Status, SubtaskCounts,
+    SubtaskModelCounts, TaskAppTypeRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskRef,
+    TaskWithCounts,
 };
 use awm_shared::model_b::{TaskFilter, TaskListView};
 use awm_shared::model_d::NOT_ORPHANABLE_STATUSES;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub use qrepo::{Cursor, IdsOrNone, KeyValue, ListFilter};
 
@@ -117,138 +118,221 @@ pub(crate) async fn task_with_counts_in(
     t: &TasksRow,
     fields: ValuesMode,
 ) -> Result<TaskWithCounts, AwmError> {
-    let mut counts = SubtaskCounts {
-        total: 0,
-        todo: 0,
-        in_progress: 0,
-        done: 0,
-        blocked: 0,
-    };
-    let mut models = SubtaskModelCounts {
-        opus: 0,
-        sonnet: 0,
-        haiku: 0,
-        none: 0,
-    };
-    for (status, model, n) in sql::subtask_counts(conn, &t.id).await? {
-        counts.total += n;
+    tasks_with_counts_in(conn, std::slice::from_ref(t), fields)
+        .await?
+        .pop()
+        .ok_or_else(|| AwmError::Internal(format!("task row vanished: {}", t.id)))
+}
+
+/// `queryTasks` over `rows` (output in their order): each rollup is one grouped statement for all rows, as in Node.
+pub(crate) async fn tasks_with_counts_in(
+    conn: &mut SqliteConnection,
+    rows: &[TasksRow],
+    fields: ValuesMode,
+) -> Result<Vec<TaskWithCounts>, AwmError> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<String> = rows.iter().map(|t| t.id.clone()).collect();
+    let mut row_rollups: HashMap<String, rollups::RowRollup> = rollups::row_rollups(conn, &ids)
+        .await?
+        .into_iter()
+        .map(|r| (r.id.clone(), r))
+        .collect();
+    let mut counts: HashMap<String, (SubtaskCounts, SubtaskModelCounts)> = HashMap::new();
+    for (task_id, status, model, n) in rollups::subtask_counts(conn, &ids).await? {
+        let (c, m) = counts.entry(task_id).or_insert_with(empty_counts);
+        c.total += n;
         match status.as_str() {
-            "todo" => counts.todo += n,
-            "in_progress" => counts.in_progress += n,
-            "done" => counts.done += n,
-            "blocked" => counts.blocked += n,
+            "todo" => c.todo += n,
+            "in_progress" => c.in_progress += n,
+            "done" => c.done += n,
+            "blocked" => c.blocked += n,
             _ => {}
         }
         match model.as_deref() {
-            Some("opus") => models.opus += n,
-            Some("sonnet") => models.sonnet += n,
-            Some("haiku") => models.haiku += n,
-            _ => models.none += n,
+            Some("opus") => m.opus += n,
+            Some("sonnet") => m.sonnet += n,
+            Some("haiku") => m.haiku += n,
+            _ => m.none += n,
         }
     }
-    let deps = repo::prerequisites(conn, &t.id, false).await?;
-    let is_ready = deps.iter().all(|(_, _, _, s)| s == "done");
-    let agent = match &t.assigned_agent_id {
-        Some(id) => awm_db::repo::agents::get(conn, id).await?.map(agent_of),
-        None => None,
-    };
-    let orphaned = !NOT_ORPHANABLE_STATUSES.contains(&t.status.as_str())
-        && agent.as_ref().is_some_and(|a| a.stale_at.is_some());
-    let labels = sql::labels_of_task(conn, &t.id)
+    let mut deps: HashMap<String, (Vec<String>, bool)> = HashMap::new();
+    for (task_id, dep_id, dep_status) in rollups::dependencies(conn, &ids).await? {
+        let d = deps.entry(task_id).or_insert_with(|| (Vec::new(), true));
+        d.0.push(dep_id);
+        d.1 &= dep_status == "done";
+    }
+    let open: HashMap<String, i64> = rollups::open_questions(conn, &ids)
         .await?
         .into_iter()
-        .map(|(id, name, color)| {
-            Ok(TaskLabelRef {
-                id,
-                name,
-                color: parse_enum!(&color)?,
-            })
-        })
-        .collect::<Result<Vec<_>, AwmError>>()?;
-    let app_type = task_queries::app_type_of(conn, t).await?;
-    let (pr_state, pr_checks) = task_queries::pr_rollup(conn, &t.id).await?;
-    let actual = task_queries::actual_of_task(conn, t).await?;
-    let scope = SqlFrag {
-        sql: "tasks.id = ?".to_string(),
-        binds: vec![Bind::Text(t.id.clone())],
+        .collect();
+    let mut labels: HashMap<String, Vec<TaskLabelRef>> = HashMap::new();
+    for (task_id, id, name, color) in rollups::labels(conn, &ids).await? {
+        labels.entry(task_id).or_default().push(TaskLabelRef {
+            id,
+            name,
+            color: parse_enum!(&color)?,
+        });
+    }
+    let pairs = |v: Vec<(String, i64, i64)>| -> HashMap<String, (i64, i64)> {
+        v.into_iter()
+            .map(|(id, total, done)| (id, (total, done)))
+            .collect()
     };
-    let field_values = field_values_by_task(conn, &scope, fields)
-        .await?
-        .remove(&t.id)
-        .unwrap_or_default();
-    let overlaps = overlap_refs_for(
-        conn,
-        &[OverlapRow {
+    let criteria = pairs(rollups::criteria(conn, &ids).await?);
+    let children = pairs(rollups::children(conn, &ids).await?);
+    let actual = task_queries::actual_by_task(conn, rows, &ids).await?;
+    let scope = SqlFrag {
+        sql: format!("tasks.id {}", rollups::IN_IDS),
+        binds: vec![Bind::Text(rollups::ids_json(&ids))],
+    };
+    let mut field_values = field_values_by_task(conn, &scope, fields).await?;
+    let overlap_rows: Vec<OverlapRow> = rows
+        .iter()
+        .map(|t| OverlapRow {
             id: t.id.clone(),
             project_id: t.project_id.clone(),
             status: t.status.clone(),
-        }],
+        })
+        .collect();
+    let mut overlaps = overlap_refs_for(conn, &overlap_rows).await?;
+    // Assignees and app types: one read per distinct id (Node joins them).
+    let mut agents: HashMap<String, Option<Agent>> = HashMap::new();
+    let mut app_types: HashMap<String, Option<(String, String)>> = HashMap::new();
+    let mut out = Vec::with_capacity(rows.len());
+    for t in rows {
+        let r = row_rollups
+            .remove(&t.id)
+            .ok_or_else(|| AwmError::Internal(format!("task row vanished: {}", t.id)))?;
+        let agent = match &t.assigned_agent_id {
+            Some(id) => {
+                if !agents.contains_key(id) {
+                    let a = awm_db::repo::agents::get(conn, id).await?.map(agent_of);
+                    agents.insert(id.clone(), a);
+                }
+                agents[id].clone()
+            }
+            None => None,
+        };
+        let orphaned = !NOT_ORPHANABLE_STATUSES.contains(&t.status.as_str())
+            && agent.as_ref().is_some_and(|a| a.stale_at.is_some());
+        // Own type, else the nearest typed epic's, else the milestone's; a type whose row is gone falls through.
+        let mut app_type = None;
+        for (id, from) in [
+            (t.app_type_id.as_deref(), None),
+            (r.epic_app_type_id.as_deref(), Some("epic")),
+            (r.milestone_app_type_id.as_deref(), Some("milestone")),
+        ] {
+            let Some(id) = id else { continue };
+            if !app_types.contains_key(id) {
+                let a = qrepo::app_type_ref(conn, id).await?;
+                app_types.insert(id.to_string(), a);
+            }
+            if let Some((name, color)) = &app_types[id] {
+                app_type = Some(TaskAppTypeRef {
+                    id: id.to_string(),
+                    name: name.clone(),
+                    color: parse_enum!(color)?,
+                    inherited_from: match from {
+                        Some(f) => Some(parse_enum!(f)?),
+                        None => None,
+                    },
+                });
+                break;
+            }
+        }
+        let (subtask_counts, subtask_models) = counts.remove(&t.id).unwrap_or_else(empty_counts);
+        let (blocked_by, is_ready) = deps.remove(&t.id).unwrap_or((Vec::new(), true));
+        let (c_total, c_done) = criteria.get(&t.id).copied().unwrap_or((0, 0));
+        let (ch_total, ch_done) = children.get(&t.id).copied().unwrap_or((0, 0));
+        let status: Status = parse_enum!(&t.status)?;
+        out.push(TaskWithCounts {
+            id: t.id.clone(),
+            project_id: t.project_id.clone(),
+            number: t.number,
+            title: t.title.clone(),
+            status,
+            assigned_agent_id: t.assigned_agent_id.clone(),
+            position: t.position,
+            created_at: t.created_at.clone(),
+            updated_at: t.updated_at.clone(),
+            dod_check: match t.dod_check.as_deref() {
+                Some(d) => parse_json!(d)?,
+                None => None,
+            },
+            archived_at: t.archived_at.clone(),
+            external_ref: t.external_ref.clone(),
+            deleted_at: t.deleted_at.clone(),
+            milestone_id: t.milestone_id.clone(),
+            priority: parse_enum!(&t.priority)?,
+            estimate: match t.estimate.as_deref() {
+                Some(e) => parse_json!(e)?,
+                None => None,
+            },
+            gate_check: match t.gate_check.as_deref() {
+                Some(g) => parse_json!(g)?,
+                None => None,
+            },
+            parent_id: r.live_parent_id,
+            due_date: t.due_date.clone(),
+            budget_usd: t.budget_usd,
+            sprint_id: t.sprint_id.clone(),
+            app_type_id: t.app_type_id.clone(),
+            key: r.key,
+            has_notes: t.notes.as_deref().is_some_and(|n| !n.trim().is_empty()),
+            has_handoff: t.summary.is_some(),
+            subtask_counts,
+            subtask_models,
+            blocked_by,
+            is_ready,
+            orphaned,
+            open_questions: open.get(&t.id).copied().unwrap_or(0),
+            pr_count: r.pr_count,
+            pr_state: match r.pr_state.as_deref() {
+                Some(s) => Some(parse_enum!(s)?),
+                None => None,
+            },
+            pr_checks: match r.pr_checks.as_deref() {
+                Some(s) => Some(parse_enum!(s)?),
+                None => None,
+            },
+            labels: labels.remove(&t.id).unwrap_or_default(),
+            app_type,
+            fields: Some(field_values.remove(&t.id).unwrap_or_default()),
+            actual_minutes: actual.get(&t.id).map(|(m, _)| *m),
+            criteria_counts: CriteriaCounts {
+                total: c_total,
+                done: c_done,
+            },
+            child_counts: ChildCounts {
+                total: ch_total,
+                done: ch_done,
+            },
+            overlaps: overlaps.remove(&t.id),
+            description: t.description.clone(),
+            assigned_agent: agent,
+        });
+    }
+    Ok(out)
+}
+
+fn empty_counts() -> (SubtaskCounts, SubtaskModelCounts) {
+    (
+        SubtaskCounts {
+            total: 0,
+            todo: 0,
+            in_progress: 0,
+            done: 0,
+            blocked: 0,
+        },
+        SubtaskModelCounts {
+            opus: 0,
+            sonnet: 0,
+            haiku: 0,
+            none: 0,
+        },
     )
-    .await?
-    .remove(&t.id);
-    let (c_total, c_done) = sql::criteria_counts(conn, &t.id).await?;
-    let (ch_total, ch_done) = sql::child_counts(conn, &t.id).await?;
-    let status: Status = parse_enum!(&t.status)?;
-    Ok(TaskWithCounts {
-        id: t.id.clone(),
-        project_id: t.project_id.clone(),
-        number: t.number,
-        title: t.title.clone(),
-        status,
-        assigned_agent_id: t.assigned_agent_id.clone(),
-        position: t.position,
-        created_at: t.created_at.clone(),
-        updated_at: t.updated_at.clone(),
-        dod_check: match t.dod_check.as_deref() {
-            Some(d) => parse_json!(d)?,
-            None => None,
-        },
-        archived_at: t.archived_at.clone(),
-        external_ref: t.external_ref.clone(),
-        deleted_at: t.deleted_at.clone(),
-        milestone_id: t.milestone_id.clone(),
-        priority: parse_enum!(&t.priority)?,
-        estimate: match t.estimate.as_deref() {
-            Some(e) => parse_json!(e)?,
-            None => None,
-        },
-        gate_check: match t.gate_check.as_deref() {
-            Some(g) => parse_json!(g)?,
-            None => None,
-        },
-        parent_id: sql::live_parent_of(conn, &t.id).await?,
-        due_date: t.due_date.clone(),
-        budget_usd: t.budget_usd,
-        sprint_id: t.sprint_id.clone(),
-        app_type_id: t.app_type_id.clone(),
-        key: sql::key_of(conn, &t.id).await?,
-        has_notes: t.notes.as_deref().is_some_and(|n| !n.trim().is_empty()),
-        has_handoff: t.summary.is_some(),
-        subtask_counts: counts,
-        subtask_models: models,
-        blocked_by: deps.into_iter().map(|(id, _, _, _)| id).collect(),
-        is_ready,
-        orphaned,
-        open_questions: sql::open_question_count(conn, &t.id).await?,
-        pr_count: sql::pr_count(conn, &t.id).await?,
-        pr_state,
-        pr_checks,
-        labels,
-        app_type,
-        fields: Some(field_values),
-        actual_minutes: actual.map(|(m, _)| m),
-        criteria_counts: CriteriaCounts {
-            total: c_total,
-            done: c_done,
-        },
-        child_counts: ChildCounts {
-            total: ch_total,
-            done: ch_done,
-        },
-        overlaps,
-        description: t.description.clone(),
-        assigned_agent: agent,
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -378,12 +462,13 @@ pub async fn task_items(
     ids: &[String],
     view: Option<TaskListView>,
 ) -> Result<TaskListItems, AwmError> {
-    let mut full = Vec::with_capacity(ids.len());
-    for id in ids {
-        if let Some(row) = repo::get(conn, id).await? {
-            full.push(task_with_counts(conn, &row).await?);
-        }
-    }
+    let mut by_id: HashMap<String, TasksRow> = rollups::task_rows(conn, ids)
+        .await?
+        .into_iter()
+        .map(|r| (r.id.clone(), r))
+        .collect();
+    let rows: Vec<TasksRow> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
+    let full = tasks_with_counts_in(conn, &rows, ValuesMode::List).await?;
     Ok(match view {
         None => TaskListItems::Full(full),
         Some(TaskListView::Card) => {

@@ -100,12 +100,8 @@ fn cols_of(t: Option<String>, n: Option<f64>, j: Option<String>) -> ValueCols {
     }
 }
 
-/// The values of live (not archived) fields on the tasks matching `scope` (a condition on `tasks`, with its binds).
-pub async fn field_values_by_task(
-    conn: &mut SqliteConnection,
-    scope: &SqlFrag,
-    mode: ValuesMode,
-) -> R<Vec<TaskValueRow>> {
+/// SQL of `field_values_by_task` (binds: `scope.binds`).
+pub fn field_values_sql(scope: &SqlFrag, mode: ValuesMode) -> String {
     let groupable = "cf.type IN ('choice', 'boolean')";
     let extra = match mode {
         ValuesMode::List => format!("AND (cf.on_card = 1 OR cf.in_list = 1 OR {groupable})"),
@@ -113,12 +109,21 @@ pub async fn field_values_by_task(
         ValuesMode::All => String::new(),
     };
     // The scope is static text with binds from the task-list repo; `extra` is a constant chosen above.
-    let sql = format!(
+    format!(
         "SELECT fv.task_id, fv.field_id, cf.type, fv.value_text, fv.value_num, fv.value_json \
          FROM task_field_values fv JOIN tasks ON tasks.id = fv.task_id JOIN custom_fields cf ON cf.id = fv.field_id \
          WHERE ({}) AND cf.archived_at IS NULL {extra}",
         scope.sql
-    );
+    )
+}
+
+/// The values of live (not archived) fields on the tasks matching `scope` (a condition on `tasks`, with its binds).
+pub async fn field_values_by_task(
+    conn: &mut SqliteConnection,
+    scope: &SqlFrag,
+    mode: ValuesMode,
+) -> R<Vec<TaskValueRow>> {
+    let sql = field_values_sql(scope, mode);
     let mut q = sqlx::query_as::<_, ValueRow>(sqlx::AssertSqlSafe(sql));
     for b in &scope.binds {
         q = match b {

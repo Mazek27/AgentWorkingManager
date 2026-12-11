@@ -479,9 +479,14 @@ macro_rules! bind_all {
 }
 
 /// Rows matching `where_` (`total`).
-pub async fn count(conn: &mut SqliteConnection, where_: &SqlFrag) -> R<i64> {
+/// SQL of `count` (binds: `where_.binds`).
+pub fn count_sql(where_: &SqlFrag) -> String {
     // `where_.sql` is built above from constants; the values are bound.
-    let sql = format!("SELECT COUNT(*) FROM tasks WHERE {}", where_.sql);
+    format!("SELECT COUNT(*) FROM tasks WHERE {}", where_.sql)
+}
+
+pub async fn count(conn: &mut SqliteConnection, where_: &SqlFrag) -> R<i64> {
+    let sql = count_sql(where_);
     let q = bind_all!(
         sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)),
         &where_.binds
@@ -489,14 +494,13 @@ pub async fn count(conn: &mut SqliteConnection, where_: &SqlFrag) -> R<i64> {
     q.fetch_one(conn).await
 }
 
-/// Keys of the rows matching `where_` and after `cursor`, in `order`, at most `limit` rows when given.
-pub async fn page_keys(
-    conn: &mut SqliteConnection,
+/// SQL and binds of `page_keys`.
+pub fn page_keys_sql(
     where_: &SqlFrag,
     order: &Order,
     cursor: Option<&Cursor>,
     limit: Option<i64>,
-) -> R<Vec<KeyRow>> {
+) -> SqlFrag {
     let key = match order {
         Order::Field(k) => Some(k),
         _ => None,
@@ -514,13 +518,36 @@ pub async fn page_keys(
     }
     let (order_sql, order_binds) = order_by(order);
     binds.extend(order_binds);
-    // An integer, formatted into the text.
-    let limit_sql = limit.map(|l| format!(" LIMIT {l}")).unwrap_or_default();
+    // Bound like Node's: a literal LIMIT makes SQLite prefer (project_id, deleted_at) + a full sort over the
+    // project's position index.
+    let limit_sql = match limit {
+        Some(l) => {
+            binds.push(Bind::Num(l as f64));
+            " LIMIT ?"
+        }
+        None => "",
+    };
     // Text built from constants and `?` placeholders only.
     let sql = format!(
         "SELECT tasks.id, tasks.priority, tasks.due_date, tasks.position, tasks.created_at, tasks.deleted_at, \
          tasks.rowid AS rid, {select_key} AS field_key FROM tasks WHERE {cond} ORDER BY {order_sql}{limit_sql}"
     );
+    frag(sql, binds)
+}
+
+/// Keys of the rows matching `where_` and after `cursor`, in `order`, at most `limit` rows when given.
+pub async fn page_keys(
+    conn: &mut SqliteConnection,
+    where_: &SqlFrag,
+    order: &Order,
+    cursor: Option<&Cursor>,
+    limit: Option<i64>,
+) -> R<Vec<KeyRow>> {
+    let key = match order {
+        Order::Field(k) => Some(k),
+        _ => None,
+    };
+    let SqlFrag { sql, binds } = page_keys_sql(where_, order, cursor, limit);
     let rows = bind_all!(sqlx::query(sqlx::AssertSqlSafe(sql)), &binds)
         .fetch_all(conn)
         .await?;

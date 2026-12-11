@@ -148,41 +148,6 @@ pub async fn pr_sources(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Tas
         .await
 }
 
-/// `(state, checks)` rollup of the task's linked PRs (CONTRACT "PR status"; the SQL of `queryTasks`).
-pub async fn pr_rollup(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<(Option<String>, Option<String>)> {
-    // -- dialect: sqlite (json_valid / json_each over the stored `prs` array)
-    let state: Option<String> = sqlx::query_scalar(
-        "SELECT CASE WHEN json_valid(t.prs) AND t.prs <> '[]' THEN (SELECT CASE \
-         WHEN SUM(ps.state = 'open') > 0 THEN 'open' \
-         WHEN SUM(ps.state = 'draft') > 0 THEN 'draft' \
-         WHEN SUM(ps.state = 'merged') > 0 THEN 'merged' \
-         WHEN COUNT(*) > 0 THEN 'closed' END \
-         FROM json_each(t.prs) AS j JOIN pr_statuses AS ps ON ps.url = j.value WHERE ps.checked_at IS NOT NULL) END \
-         FROM tasks t WHERE t.id = ?",
-    )
-    .bind(task_id)
-    .fetch_optional(&mut *conn)
-    .await?
-    .flatten();
-    // -- dialect: sqlite (json_valid / json_each over the stored `prs` array)
-    let checks: Option<String> = sqlx::query_scalar(
-        "SELECT CASE WHEN json_valid(t.prs) AND t.prs <> '[]' THEN (SELECT CASE \
-         MAX(CASE ps.checks WHEN 'failure' THEN 3 WHEN 'pending' THEN 2 WHEN 'success' THEN 1 ELSE 0 END) \
-         WHEN 3 THEN 'failure' WHEN 2 THEN 'pending' WHEN 1 THEN 'success' WHEN 0 THEN 'none' END \
-         FROM json_each(t.prs) AS j JOIN pr_statuses AS ps ON ps.url = j.value \
-         WHERE ps.checked_at IS NOT NULL AND ps.state IN ('open', 'draft')) END \
-         FROM tasks t WHERE t.id = ?",
-    )
-    .bind(task_id)
-    .fetch_optional(conn)
-    .await?
-    .flatten();
-    Ok((state, checks))
-}
-
 /// Commit metadata rows of the project whose SHA starts with `head` (7 chars; `commitMetaOf`).
 pub async fn commit_meta_by_head(
     conn: &mut SqliteConnection,
@@ -504,38 +469,6 @@ pub async fn effort_seconds(conn: &mut SqliteConnection, task_id: &str) -> R<Opt
 
 // --- app type inheritance
 
-/// The app type id the task inherits from its nearest live typed ancestor (an epic); `None` when none, or the chain
-/// hits a trashed task. Only meaningful for a task without an own type.
-pub async fn epic_app_type_id(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    max_depth: i64,
-) -> R<Option<String>> {
-    sqlx::query_scalar(
-        "WITH RECURSIVE anc(id, d) AS (SELECT parent_id, 1 FROM tasks WHERE id = ? \
-         UNION ALL SELECT p.parent_id, anc.d + 1 FROM tasks p JOIN anc ON p.id = anc.id \
-         WHERE p.deleted_at IS NULL AND p.app_type_id IS NULL AND anc.d < ?) \
-         SELECT p.app_type_id FROM anc JOIN tasks p ON p.id = anc.id \
-         WHERE p.deleted_at IS NULL AND p.app_type_id IS NOT NULL ORDER BY anc.d LIMIT 1",
-    )
-    .bind(task_id)
-    .bind(max_depth)
-    .fetch_optional(conn)
-    .await
-}
-
-/// App type of a milestone; `None` when none.
-pub async fn milestone_app_type_id(
-    conn: &mut SqliteConnection,
-    milestone_id: &str,
-) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT app_type_id FROM milestones WHERE id = ?")
-        .bind(milestone_id)
-        .fetch_optional(conn)
-        .await
-        .map(Option::flatten)
-}
-
 /// `(name, color)` of an app type.
 pub async fn app_type_ref(conn: &mut SqliteConnection, id: &str) -> R<Option<(String, String)>> {
     sqlx::query_as("SELECT name, color FROM app_types WHERE id = ?")
@@ -546,3 +479,4 @@ pub async fn app_type_ref(conn: &mut SqliteConnection, id: &str) -> R<Option<(St
 
 mod list;
 pub use list::*;
+pub mod rollups;
