@@ -1,1 +1,11 @@
-//! Services, domain errors and logging of the AWM server (replaces `packages/server/src/{services,errors.ts,log.ts}`).
+//! Services, domain errors, configuration and logging of the AWM server (replaces
+//! `packages/server/src/{services,errors.ts,log.ts,util.ts,net.ts}` and the env reading of `server.ts` / `cli.ts`).
+
+pub mod config;
+pub mod errors;
+pub mod log;
+pub mod net;
+pub mod util;
+
+/// Agent protocol version the server speaks (`AWM_PROTOCOL_VERSION` of `@awm/shared`; `crates/awm-shared` takes over).
+pub const PROTOCOL_VERSION: u32 = 52;
