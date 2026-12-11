@@ -16,10 +16,12 @@ use crate::services::checks::auto_confirmable_dod_ids;
 #[cfg(test)]
 use crate::services::checks::is_tests_green_item;
 use crate::services::context::Actor;
+use crate::services::fields::FieldsService;
 use crate::services::handoff_overflow::{cut_summary_text, handoff_document};
+use crate::services::messages::PostOptions;
 use crate::services::note_versions::undo_data;
 use crate::services::ordering::{OrderedRow, before_index, old_positions, plan_move, renumber};
-use crate::services::request_user::{current_user, human_user_columns};
+use crate::services::request_user::human_user_columns;
 use crate::services::task_fields::{
     FieldCatalog, apply_field_changes, field_diff_payload, plan_field_changes, resolve_field_input,
 };
@@ -30,16 +32,15 @@ use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
 use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::helpers::counters::compare_counter_values;
-use awm_shared::model_a::{
-    ActivityType, CustomField, DodCheck, DodItem, LINK_LIMITS, MESSAGE_TEXT_MAX, Status,
-};
+use awm_shared::model_a::{ActivityType, DodCheck, DodItem, LINK_LIMITS, MESSAGE_TEXT_MAX, Status};
 use awm_shared::model_b::{
     Retro, SUMMARY_TEXT_MAX, SummaryInput, SummaryOverflow, TaskDetail, TaskSummary,
 };
 use awm_shared::model_c::{
-    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, ReturnTaskInput, UpdateTaskInput,
+    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput, ReturnTaskInput,
+    UpdateTaskInput,
 };
+use awm_shared::model_d::ReservationReleaseReason;
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -50,8 +51,6 @@ mod update_tests;
 
 /// Labels added and removed as (id, name), and the sorted label ids before the change.
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
-
-const MESSAGE_ACTIVITY_TEXT_MAX: usize = 200;
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
 const PATCHABLE: [&str; 13] = [
@@ -1353,41 +1352,21 @@ fn field_json(v: Option<&awm_shared::model_a::FieldValue>) -> Value {
 
 // --- STAND-INs (services not ported yet; SQL in awm_db::repo::tasks::update)
 
-/// STAND-IN (fields service: allOf / get): the project's fields plus the fields `field_values` names by id (a
-/// foreign id must reach `resolve_field_input` to get its Conflict).
+/// The project's fields plus the fields `field_values` names by id (a foreign id must reach `resolve_field_input`
+/// to get its Conflict).
 pub(super) async fn field_catalog(
     conn: &mut SqliteConnection,
     project_id: &str,
     field_values: Option<&BTreeMap<String, Value>>,
 ) -> Result<FieldCatalog, AwmError> {
-    let mut rows = sql::project_fields(conn, project_id).await?;
+    let mut fields = FieldsService::all_of_in(conn, project_id).await?;
     for id in field_values.into_iter().flat_map(BTreeMap::keys) {
-        if !rows.iter().any(|r| &r.id == id)
-            && let Some(r) = sql::field_by_id(conn, id).await?
+        if !fields.iter().any(|f| &f.id == id)
+            && let Some(f) = FieldsService::get_in(conn, id).await?
         {
-            rows.push(r);
+            fields.push(f);
         }
     }
-    let fields = rows
-        .into_iter()
-        .map(|r| {
-            Ok(CustomField {
-                field_type: parse_enum!(&r.r#type)?,
-                options: parse_json!(&r.options)?,
-                id: r.id,
-                project_id: r.project_id,
-                name: r.name,
-                on_card: r.on_card,
-                in_list: r.in_list,
-                filterable: r.filterable,
-                required: r.required,
-                position: r.position,
-                archived_at: r.archived_at,
-                created_at: r.created_at,
-                updated_at: r.updated_at,
-            })
-        })
-        .collect::<Result<Vec<_>, AwmError>>()?;
     Ok(FieldCatalog(fields))
 }
 
@@ -1505,45 +1484,22 @@ impl TasksService {
             .await
     }
 
-    /// STAND-IN (counters: `releaseForTask(task, 'task_done', actor)`): releases the task's active number
-    /// reservations (`reservation.released`), lifts each counter's floor to a higher released value, emits
-    /// `reservation.changed` once.
+    /// `counters.releaseForTask(task, 'task_done', actor)`.
     async fn release_reservations(
         &self,
         tx: &mut Tx<ServerEvent>,
         task: &TasksRow,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        let rows = sql::active_reservations(tx.conn(), &task.id).await?;
-        if rows.is_empty() {
-            return Ok(());
-        }
-        let ts = now();
-        for r in rows {
-            sql::release_reservation(tx.conn(), &r.id, "task_done", &ts).await?;
-            let mut input = RecordActivityInput::new(
-                r.project_id.clone(),
-                ActivityType::ReservationReleased,
-                obj(
-                    json!({"counter": r.counter, "value": r.value, "reservationId": r.id, "reason": "task_done"}),
-                ),
-            );
-            input.task_id = r.task_id.clone();
-            input.agent_id = actor.agent_id.clone().or(r.agent_id.clone());
-            input.created_at = Some(ts.clone());
-            self.record(tx, input).await?;
-            if let Some(c) = sql::counter_row(tx.conn(), &r.project_id, &r.counter).await?
-                && c.floor.as_deref().is_none_or(|f| {
-                    parse_enum!(&c.kind).is_ok_and(|k| compare_counter_values(k, &r.value, f) > 0)
-                })
-            {
-                sql::set_counter_floor(tx.conn(), &r.project_id, &r.counter, &r.value, &ts).await?;
-            }
-        }
-        tx.emit(ServerEvent::new(
-            ServerEventType::ReservationChanged,
-            task.project_id.clone(),
-        ));
+        self.counters
+            .release_for_task(
+                tx,
+                &task.id,
+                &task.project_id,
+                ReservationReleaseReason::TaskDone,
+                actor,
+            )
+            .await?;
         Ok(())
     }
 
@@ -1580,9 +1536,8 @@ impl TasksService {
             .id)
     }
 
-    /// STAND-IN (messages: `post({projectId, text, toAgentId})` without actor): a message from the request's human
-    /// to `to_agent_id` (`message.posted`, `message.changed`). shortcut: no `prune` of old messages, until the
-    /// messages port lands.
+    /// `messages.post({projectId, text, toAgentId})` without actor, in the caller's transaction: a message from the
+    /// request's human to `to_agent_id` (`message.posted`, `message.changed`). Returns the message id.
     async fn post_message(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -1590,45 +1545,17 @@ impl TasksService {
         to_agent_id: &str,
         text: &str,
     ) -> Result<String, AwmError> {
-        let recipient = awm_db::repo::agents::get(tx.conn(), to_agent_id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Agent", to_agent_id, None))?;
-        if recipient.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Recipient {} belongs to another project",
-                recipient.id
-            )));
-        }
-        let human = current_user();
-        let id = new_id();
-        sql::insert_message(
-            tx.conn(),
-            &id,
-            project_id,
-            human.as_ref().map(|h| h.id.as_str()),
-            human.as_ref().map(|h| h.name.as_str()),
-            Some(&recipient.id),
-            Some(&recipient.name),
-            text,
-            &now(),
-        )
-        .await?;
-        let input = RecordActivityInput::new(
-            project_id.to_string(),
-            ActivityType::MessagePosted,
-            obj(json!({
-                "messageId": id,
-                "toAgentId": recipient.id,
-                "toName": recipient.name,
-                "text": clip_utf16(text, MESSAGE_ACTIVITY_TEXT_MAX),
-            })),
-        );
-        self.record(tx, input).await?;
-        tx.emit(ServerEvent::new(
-            ServerEventType::MessageChanged,
-            project_id.to_string(),
-        ));
-        Ok(id)
+        let input = PostMessageInput {
+            project_id: project_id.to_string(),
+            text: text.to_string(),
+            to_agent_id: Some(to_agent_id.to_string()),
+            agent_id: None,
+        };
+        let m = self
+            .messages
+            .post_in(tx, &input, None, &PostOptions::default())
+            .await?;
+        Ok(m.id)
     }
 
     /// `documents.attach(taskId, {name, content}, actor)` for a task-level document, in the caller's transaction.
