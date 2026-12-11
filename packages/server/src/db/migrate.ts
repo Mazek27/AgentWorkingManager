@@ -1,11 +1,16 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import { now } from '../util.js';
 import { MIGRATIONS, type Migration } from './migrations.js';
+import { loadVecToDropSearchVec } from './vec.js';
+
+const DROP_SEARCH_VEC = '0093_drop_search_vec';
 
 /** Applies pending migrations in id order, tracked in `_migrations`; returns ids applied by this call. */
 export function runMigrations(sqlite: BetterSqlite3.Database, migrations: Migration[] = MIGRATIONS): string[] {
   sqlite.exec('CREATE TABLE IF NOT EXISTS _migrations (id TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)');
   const applied = new Set(sqlite.prepare('SELECT id FROM _migrations').pluck().all() as string[]);
+  // The drop of `search_vec` (vec0) needs the module, which a server with embeddings off has not loaded.
+  if (!applied.has(DROP_SEARCH_VEC) && migrations.some((m) => m.id === DROP_SEARCH_VEC)) loadVecToDropSearchVec(sqlite);
   const insert = sqlite.prepare('INSERT INTO _migrations (id, applied_at) VALUES (?, ?)');
   const isApplied = sqlite.prepare('SELECT 1 FROM _migrations WHERE id = ?').pluck();
   const ran: string[] = [];

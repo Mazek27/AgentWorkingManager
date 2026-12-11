@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetLogger } from '../log.js';
+import { restoreEmbeddingTables } from '../testing/embeddings-schema.js';
 import { captureLogs } from '../testing/log-capture.js';
 
 afterEach(() => resetLogger());
 
 import { openDb } from './index.js';
 import { runMigrations } from './migrate.js';
+import { MIGRATIONS } from './migrations.js';
 import {
   DEFAULT_EMBED_DIMS,
   embedDims,
@@ -100,6 +102,7 @@ describe('ensureVecTable', () => {
 
   it('a different dimension drops and recreates search_vec and clears search_embeddings', () => {
     const sqlite = migrated();
+    restoreEmbeddingTables(sqlite);
     loadVec(sqlite, { AWM_EMBED: 'on' });
     ensureVecTable(sqlite, 3);
     sqlite.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:a', vec([1, 0, 0]));
@@ -168,5 +171,49 @@ describe('openDb with sqlite-vec', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('migration 0093_drop_search_vec', () => {
+  const dropId = '0093_drop_search_vec';
+  const names = (s: Database.Database) =>
+    s
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE name LIKE 'search_vec%' OR name LIKE 'search_embeddings%' OR name = 'search_docs_embeddings_ad'",
+      )
+      .pluck()
+      .all();
+
+  it('drops search_vec with its shadow tables, search_embeddings and the trigger, on a connection without sqlite-vec', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'awm-drop-vec-'));
+    const path = join(dir, 'a.db');
+    try {
+      const first = new Database(path);
+      runMigrations(
+        first,
+        MIGRATIONS.filter((m) => m.id !== dropId),
+      );
+      expect(loadVec(first, { AWM_EMBED: 'on' })).toBe(true);
+      expect(ensureVecTable(first, 4)).toBe(true);
+      first.prepare('INSERT INTO search_vec (doc_id, embedding) VALUES (?, ?)').run('task:t1', vec([1, 0, 0, 0]));
+      expect(names(first).length).toBeGreaterThan(3);
+      first.close();
+
+      const second = new Database(path); // no extension loaded: a server with embeddings off
+      expect(runMigrations(second)).toEqual([dropId]);
+      expect(names(second)).toEqual([]);
+      expect(vecLoaded(second)).toBe(false);
+      expect(second.pragma('integrity_check', { simple: true })).toBe('ok');
+      second.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('is a no-op on a database that never had the tables', () => {
+    const sqlite = new Database(':memory:');
+    expect(runMigrations(sqlite).at(-1)).toBe(dropId);
+    expect(names(sqlite)).toEqual([]);
+    sqlite.close();
   });
 });

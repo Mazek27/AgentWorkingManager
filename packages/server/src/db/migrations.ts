@@ -2013,4 +2013,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS app_types_project_name_uq ON app_types(project
       sqlite.exec('CREATE INDEX IF NOT EXISTS tasks_app_type_idx ON tasks(app_type_id) WHERE app_type_id IS NOT NULL');
     },
   },
+  {
+    // Embeddings are gone (ADR-8, AWM-783): drops the `search_vec` vec0 table (with its shadow tables), the embedding
+    // state `search_embeddings` and the `search_docs` delete trigger that cleared it. Needs the sqlite-vec module for
+    // `search_vec`, loaded by runMigrations (migrate.ts); IF EXISTS makes it a no-op where a table never existed
+    // (a database created by the Rust server never has them). Expand/contract: shipped after the image that no longer
+    // reads or writes any of them (embeddings off by default, its embedding statements prepared lazily), so the old
+    // image of a blue/green switch keeps working on the result.
+    id: '0093_drop_search_vec',
+    sql: `
+DROP TABLE IF EXISTS search_vec;
+DROP TRIGGER IF EXISTS search_docs_embeddings_ad;
+DROP TABLE IF EXISTS search_embeddings;
+`,
+  },
 ];

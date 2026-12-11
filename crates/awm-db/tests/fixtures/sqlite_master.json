@@ -805,12 +805,6 @@
  },
  {
   "type": "table",
-  "name": "search_embeddings",
-  "tbl_name": "search_embeddings",
-  "sql": "CREATE TABLE search_embeddings (\n  doc_id TEXT PRIMARY KEY NOT NULL,\n  model TEXT NOT NULL,\n  content_hash TEXT NOT NULL,\n  embedded_at TEXT NOT NULL\n)"
- },
- {
-  "type": "table",
   "name": "search_index",
   "tbl_name": "search_index",
   "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n  title, body, content = 'search_docs', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'\n)"
@@ -1048,12 +1042,6 @@
   "name": "search_docs_au",
   "tbl_name": "search_docs",
   "sql": "CREATE TRIGGER search_docs_au AFTER UPDATE ON search_docs BEGIN\n  INSERT INTO search_index (search_index, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);\n  INSERT INTO search_index (rowid, title, body) VALUES (new.id, new.title, new.body);\nEND"
- },
- {
-  "type": "trigger",
-  "name": "search_docs_embeddings_ad",
-  "tbl_name": "search_docs",
-  "sql": "CREATE TRIGGER search_docs_embeddings_ad AFTER DELETE ON search_docs BEGIN\n  DELETE FROM search_embeddings WHERE doc_id = old.kind || ':' || old.ref_id;\nEND"
  },
  {
   "type": "trigger",
