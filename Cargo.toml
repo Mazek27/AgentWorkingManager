@@ -17,14 +17,21 @@ awm-http = { path = "crates/awm-http" }
 awm-shared = { path = "crates/awm-shared" }
 
 # Versions as in docs/plans/rust-rewrite-adr.md (2.4).
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 nanoid = "0.5.0"
+# MCP (ADR-2): pinned; 3.x implements spec 2026-07-28. Tools are registered dynamically from the exported JSON Schemas.
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+http = "1"
+tokio-util = "0.7"
+bytes = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "postgres", "runtime-tokio", "migrate"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 unicode-normalization = { version = "0.1", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
 flate2 = "1.1"
+clap = { version = "4.6", features = ["derive", "env"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 tower = { version = "0.5", default-features = false, features = ["util"] }
 
 serde = { version = "1", features = ["derive"] }

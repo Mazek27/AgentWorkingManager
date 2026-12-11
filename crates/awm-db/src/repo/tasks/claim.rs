@@ -101,15 +101,3 @@ pub async fn handoff_activity(conn: &mut SqliteConnection, task_id: &str) -> R<V
     .fetch_all(conn)
     .await
 }
-
-/// STAND-IN (path_reservations `clearForTask`): deletes the task's path reservations, returns their patterns.
-pub async fn delete_path_reservations(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<String>> {
-    // -- dialect: sqlite (DELETE ... RETURNING)
-    sqlx::query_scalar("DELETE FROM task_path_reservations WHERE task_id = ? RETURNING pattern")
-        .bind(task_id)
-        .fetch_all(conn)
-        .await
-}

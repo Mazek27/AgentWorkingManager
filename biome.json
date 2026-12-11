@@ -12,6 +12,7 @@
       "!packages/server/src/services/__fixtures__",
       "!packages/shared/src/repoUrl.cases.json",
       "!crates/awm-shared/contract/schemas.json",
+      "!crates/awm-http/contract/mcp-tools.json",
       "!packages/server/parity/golden"
     ]
   },
