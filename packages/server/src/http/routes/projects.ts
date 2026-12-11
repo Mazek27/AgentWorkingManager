@@ -51,12 +51,14 @@ import {
 } from '@awm/shared';
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
+import { ForbiddenError } from '../../errors.js';
 import { renderChangelogMarkdown } from '../../services/changelog-markdown.js';
 import { renderDigestMarkdown } from '../../services/digest-markdown.js';
 import type { Actor, Services } from '../../services/index.js';
 import { unmodelled, withModelWarning } from '../../services/model-warning.js';
 import { renderReviewMarkdown } from '../../services/review-markdown.js';
 import { AGENT_HEADER, actorFrom } from '../actor.js';
+import { canAdminRequest, isLocalRequest } from '../auth.js';
 import { ValidationError } from '../errors.js';
 import { parseBody, parseQuery } from '../validate.js';
 import { contentDisposition } from './documents.js';
@@ -108,7 +110,7 @@ export function projectRoutes(s: Services) {
     const actor = actorFrom(c, s);
     // Any agent header (even an unknown id) counts as an agent for the admin-only gate commands.
     const agentRequest = !!c.req.header(AGENT_HEADER)?.trim();
-    const project = s.projects.update(c.req.param('id'), input, actor, { agentRequest });
+    const project = s.projects.update(c.req.param('id'), input, actor, { agentRequest, local: isLocalRequest(c) });
     touch(actor);
     return c.json(project);
   });
@@ -398,6 +400,8 @@ export function projectRoutes(s: Services) {
    * unreachable / token rejected / redirect / not an AWM.
    */
   app.post('/:id/import/remote', async (c) => {
+    // The server fetches an admin-chosen loopback / LAN URL: admin (or the local owner with auth off) only.
+    if (!canAdminRequest(c)) throw new ForbiddenError('Forbidden: only an admin can run a remote import');
     const input = await parseBody(c, RemoteImportRequest);
     return c.json(await s.projectImport.runRemote(c.req.param('id'), input, actorFrom(c, s)));
   });

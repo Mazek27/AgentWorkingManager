@@ -111,10 +111,11 @@ export const GATE_COMMANDS_FORBIDDEN = 'Forbidden: only an admin can change gate
  * Who may change `buildCommand` / `testCommand` (they run on the agents' machines): a human, never an agent, and only
  * an admin or the anonymous local owner (`canManageUsers`); no request user at all (CLI, tests) passes too.
  */
-function canChangeGateCommands(actor: Actor, opts?: { agentRequest?: boolean }): boolean {
+function canChangeGateCommands(actor: Actor, opts?: { agentRequest?: boolean; local?: boolean }): boolean {
   if (isAgentActor(actor) || opts?.agentRequest) return false;
   const user = currentUser();
-  return user === null || user.role === 'admin';
+  // Anonymous (auth off): only a local peer; `local` absent = no REST request (CLI, tests).
+  return user === null ? opts?.local !== false : user.role === 'admin';
 }
 
 export function createProjectsService(ctx: ServiceContext, deps: { activity: ActivityService; access: AccessService }) {
@@ -210,8 +211,14 @@ export function createProjectsService(ctx: ServiceContext, deps: { activity: Act
   /**
    * Applies `input` (only the fields that differ; none = no-op, no activity). `opts.agentRequest`: the REST request
    * named an agent (`x-awm-agent-id`), even an unknown one; gate command changes are then refused like an agent's.
+   * `opts.local`: the request came from a local peer; `false` refuses an anonymous gate command change.
    */
-  function update(id: string, input: UpdateProjectInput, actor?: Actor, opts?: { agentRequest?: boolean }): Project {
+  function update(
+    id: string,
+    input: UpdateProjectInput,
+    actor?: Actor,
+    opts?: { agentRequest?: boolean; local?: boolean },
+  ): Project {
     return ctx.mutate(() => {
       const cur = mustGet(id);
       const patch: Partial<
