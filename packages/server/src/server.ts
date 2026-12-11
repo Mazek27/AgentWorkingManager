@@ -213,6 +213,7 @@ export function authLogLines(
   host: string,
   port: number,
   scheme: 'http' | 'https' = 'http',
+  tty: boolean = process.stdout.isTTY === true,
 ): string[] {
   if (auth.source === 'disabled') {
     return isLoopbackHost(host)
@@ -238,7 +239,12 @@ export function authLogLines(
           ? `[${host}]`
           : host;
     lines.push(`auth: generated a new token and saved it to ${auth.filePath}`);
-    lines.push(`auth: UI: ${scheme}://${lanHost}:${port}/#token=${auth.token}`);
+    // The link carries the token: keep it out of container logs, which are not private.
+    lines.push(
+      tty
+        ? `auth: UI: ${scheme}://${lanHost}:${port}/#token=${auth.token}`
+        : `auth: login link not logged (no terminal); read the token from ${auth.filePath}`,
+    );
   }
   return lines;
 }
