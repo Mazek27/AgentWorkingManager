@@ -23,16 +23,21 @@ use std::collections::{HashMap, HashSet};
 pub const RELATED_LIMIT: usize = 5;
 const RELATED_SEARCH_LIMIT: u32 = 10;
 
+/// JS `/[\p{L}\p{N}]/u` exactly (`char::is_alphanumeric` also accepts combining marks).
+fn has_letter_or_digit() -> &'static regex::Regex {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::Regex::new(r"[\p{L}\p{N}]").expect("static pattern"))
+}
+
 /// The user's words as an FTS5 query: every word must match (AND), each as a quoted prefix (`"word"*`), so FTS5 syntax
 /// in the input is plain text. Words without a letter or digit are dropped. `None` when no word is left. `any_word`
 /// matches any word instead (bm25 still ranks docs with more of them first).
-// shortcut: "has a letter or digit" is char::is_alphanumeric, a hair wider than JS /[\p{L}\p{N}]/u (some combining
-// marks); upgrade when a probe finds a query where Node drops a word and this keeps it.
 pub fn fts_query(q: &str, any_word: bool) -> Option<String> {
     let words: Vec<String> = q
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || c == '\u{feff}') // JS \s also has the BOM
+        .filter(|w| !w.is_empty())
         .map(|w| w.replace('"', ""))
-        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .filter(|w| has_letter_or_digit().is_match(w))
         .map(|w| format!("\"{w}\"*"))
         .collect();
     (!words.is_empty()).then(|| words.join(if any_word { " OR " } else { " " }))

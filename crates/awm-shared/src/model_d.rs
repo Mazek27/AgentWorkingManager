@@ -2194,7 +2194,8 @@ m! {
         pub project_name: String,
         pub task_id: Option<String>,
         pub task_title: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        // Node always writes it (null for a hit without a task), so no skip_serializing_if.
+        #[serde(default)]
         pub task_key: Option<String>,
         pub task_status: Option<Status>,
         pub archived: bool,
