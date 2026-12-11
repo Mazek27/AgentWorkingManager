@@ -14,6 +14,7 @@ publish = false
 awm-core = { path = "crates/awm-core" }
 awm-db = { path = "crates/awm-db" }
 awm-http = { path = "crates/awm-http" }
+awm-integrations = { path = "crates/awm-integrations" }
 awm-shared = { path = "crates/awm-shared" }
 
 # Versions as in docs/plans/rust-rewrite-adr.md (2.4).
@@ -35,6 +36,11 @@ regex = "1"
 sha2 = "0.11"
 getrandom = "0.3"
 base64 = "0.22"
+
+# Outbound HTTP (webhooks, GitHub, embeddings): rustls only; URL parsing as WHATWG `new URL`; webhook signatures.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+url = "2"
+hmac = "0.13"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
