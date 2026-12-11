@@ -95,6 +95,7 @@ pub struct TasksService {
     pub(crate) ctx: ServiceContext,
     pub(crate) activity: Arc<ActivityService>,
     pub(crate) agents: Arc<AgentsService>,
+    pub(crate) counters: Arc<crate::services::counters::CountersService>,
     pub(crate) projects: Arc<ProjectsService>,
     /// The model price table of `effort.costUsd` (the budget service's, `BudgetConfig::prices`).
     pub(crate) prices: awm_shared::helpers::model_prices::ModelPrices,
@@ -116,6 +117,7 @@ impl Service for TasksService {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
+            counters: svc.get::<crate::services::counters::CountersService>(),
             projects: svc.get::<ProjectsService>(),
             questions: svc.get::<super::questions::QuestionsService>(),
             comments: svc.get::<super::comments::CommentsService>(),
