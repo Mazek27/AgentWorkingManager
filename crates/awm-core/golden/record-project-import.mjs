@@ -156,6 +156,18 @@ const envelope = {
 };
 
 const csvGeneric = fixture('generic.csv');
+// Round trip (TAxHztfgu1Tt): the files the Node EXPORT golden holds (`project-export/`; the Rust export renders the very
+// same bytes, so importing them here is also the import of a Rust export) go through the Node import.
+const exported = (n) => readFileSync(join(here, 'project-export', n), 'utf8');
+const trelloBoard = fixture('trello-board.json');
+const trelloChecklists = JSON.stringify({
+  cards: [{ id: 'a', name: 'X', idList: 'l', idChecklists: ['c0', 'c1'] }],
+  lists: [{ id: 'l', name: 'Backlog' }],
+  checklists: [
+    { id: 'c0', idCard: 'a', name: 'Acceptance criteria', checkItems: [{ name: ' b ', state: 'incomplete', pos: 2 }, { name: 'a', state: 'complete', pos: 1 }] },
+    { id: 'c1', idCard: 'a', name: 'Steps', checkItems: [{ name: 'one', state: 'complete' }] },
+  ],
+});
 const CASES = [
   { name: 'awm-json', source: 'awm-json', content: JSON.stringify(envelope), options: {} },
   { name: 'awm-json-preserve', source: 'awm-json', content: JSON.stringify(envelope), options: { preserveTimestamps: true, fileName: 'x.json' } },
@@ -170,6 +182,17 @@ const CASES = [
     options: { columns: ['title', 'status', 'priority', 'estimate', 'labels'], statusMap: { wip: 'in_progress', parked: 'blocked' }, priorityMap: { meh: 'p3' } },
     dryRun: true,
   },
+  { name: 'trello-board', source: 'trello', content: trelloBoard, options: { fileName: 'b.json' } },
+  { name: 'trello-board-dry', source: 'trello', content: trelloBoard, options: { listStatus: { 'sprint ideas': 'blocked' }, includeClosed: true }, dryRun: true },
+  { name: 'trello-checklists', source: 'trello', content: trelloChecklists, options: {} },
+  { name: 'trello-checklists-subtasks', source: 'trello', content: trelloChecklists, options: { checklists: 'subtasks' } },
+  { name: 'trello-no-cards', source: 'trello', content: '{"lists":[]}', options: {} },
+  { name: 'export-json-all', source: 'awm-json', content: exported('json-all.json'), options: {} },
+  { name: 'export-json-documents', source: 'awm-json', content: exported('json-documents.json'), options: { preserveTimestamps: true } },
+  { name: 'export-json-open', source: 'awm-json', content: exported('json-open.json'), options: {} },
+  { name: 'export-csv-all', source: 'csv', content: exported('csv-all.csv'), options: {} },
+  { name: 'export-csv-semicolon', source: 'csv', content: exported('csv-all.semicolon.csv'), options: {} },
+  { name: 'export-csv-tab', source: 'csv', content: exported('csv-all.tab.csv'), options: {} },
   { name: 'bad-row', source: 'awm-json', content: JSON.stringify({ ...envelope, tasks: [{ ref: 'a', title: 5, status: 'todo' }] }), options: {}, dryRun: true },
 ];
 

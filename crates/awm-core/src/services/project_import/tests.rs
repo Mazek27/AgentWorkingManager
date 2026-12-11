@@ -333,3 +333,4 @@ async fn a_bad_task_is_a_row_error_and_blocks_a_real_run() {
 
 mod comments;
 mod golden;
+mod trello;

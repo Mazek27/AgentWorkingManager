@@ -17,6 +17,7 @@ pub mod draft;
 mod plan;
 pub mod presets;
 pub mod remote;
+pub mod trello;
 pub mod value_maps;
 mod write;
 
@@ -119,10 +120,16 @@ fn parse(req: &ImportRequest) -> Result<(ImportDraft, Extras), AwmError> {
                 },
             ))
         }
-        // STAND-IN (trello parser: the next step): `parse_trello(content, options)` -> draft + status values.
-        ImportSource::Trello => Err(AwmError::InvalidInput(
-            "The Trello import is not available yet".into(),
-        )),
+        ImportSource::Trello => {
+            let t = trello::parse_trello(&req.content, &options)?;
+            Ok((
+                t.draft,
+                Extras {
+                    status_values: Some(t.status_values),
+                    ..Extras::default()
+                },
+            ))
+        }
     }
 }
 
