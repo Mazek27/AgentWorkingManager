@@ -253,9 +253,7 @@
     "expected": {
       "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Thin todo (3)\n- … and 3 more\n\n## Orphaned (25)\n- **Only one listed** (orphaned, 7 d): Held by stale agent a\n- … and 24 more",
       "counts": "3 thin todo, 25 orphaned",
-      "lines": [
-        "**Only one listed** (orphaned, 7 d): Held by stale agent a"
-      ]
+      "lines": ["**Only one listed** (orphaned, 7 d): Held by stale agent a"]
     }
   },
   {
@@ -304,10 +302,7 @@
     "expected": {
       "markdown": "# demo board review\n_2026-10-05 08:00 UTC; stale after 3 d, questions after 2 d, min 2 steps, duplicates at 0.8_\n\n## Old questions (2)\n- **Q** (old question, 5 d): Unanswered: why?\n- **R** (old question, 6 d): Unanswered: how?",
       "counts": "2 old question",
-      "lines": [
-        "**Q** (old question, 5 d): Unanswered: why?",
-        "**R** (old question, 6 d): Unanswered: how?"
-      ]
+      "lines": ["**Q** (old question, 5 d): Unanswered: why?", "**R** (old question, 6 d): Unanswered: how?"]
     }
   }
 ]

@@ -185,11 +185,7 @@
           "summary": "Switched Tailwind.\n\n\n\nToggle in header.",
           "summarySource": "handoff",
           "remaining": "",
-          "commits": [
-            "abcdef1234567890",
-            "fedcba9",
-            "abc"
-          ],
+          "commits": ["abcdef1234567890", "fedcba9", "abc"],
           "files": [],
           "openSubtasks": 0,
           "archived": false,
@@ -291,9 +287,7 @@
           "summary": "Ünïcode 🚀 summary",
           "summarySource": null,
           "remaining": "",
-          "commits": [
-            "ééééééééé"
-          ],
+          "commits": ["ééééééééé"],
           "files": [],
           "openSubtasks": 0,
           "archived": false,
@@ -478,9 +472,7 @@
           "summary": "",
           "summarySource": null,
           "remaining": "",
-          "commits": [
-            "0123456789abcdef"
-          ],
+          "commits": ["0123456789abcdef"],
           "files": [],
           "openSubtasks": 1,
           "archived": false,

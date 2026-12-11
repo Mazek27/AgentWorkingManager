@@ -115,10 +115,7 @@
               {
                 "label": "Flaky tests.",
                 "count": 3,
-                "taskIds": [
-                  "a",
-                  "b"
-                ]
+                "taskIds": ["a", "b"]
               },
               {
                 "label": "unclear brief",

@@ -34,7 +34,15 @@ const digest = (over = {}) => ({
   review: null,
   ...over,
 });
-const stats = (over = {}) => ({ total: 4, done: 1, open: 3, estimatedMinutes: 135, doneMinutes: 45, unestimated: 1, ...over });
+const stats = (over = {}) => ({
+  total: 4,
+  done: 1,
+  open: 3,
+  estimatedMinutes: 135,
+  doneMinutes: 45,
+  unestimated: 1,
+  ...over,
+});
 const closed = (title, over = {}) => ({
   taskId: 't',
   title,
@@ -83,21 +91,63 @@ const full = digest({
   ),
   blocked: sec(
     [
-      { taskId: 'b1', subtaskId: null, title: 'Migrate DB', taskTitle: 'Migrate DB', reason: 'waiting for the DBA', agentName: 'bob' },
-      { taskId: 'b1', subtaskId: 's1', title: 'restore', taskTitle: 'Migrate DB', reason: 'no staging access', agentName: 'bob' },
+      {
+        taskId: 'b1',
+        subtaskId: null,
+        title: 'Migrate DB',
+        taskTitle: 'Migrate DB',
+        reason: 'waiting for the DBA',
+        agentName: 'bob',
+      },
+      {
+        taskId: 'b1',
+        subtaskId: 's1',
+        title: 'restore',
+        taskTitle: 'Migrate DB',
+        reason: 'no staging access',
+        agentName: 'bob',
+      },
       { taskId: 'b2', subtaskId: null, title: 'No reason', taskTitle: 'No reason', reason: null, agentName: null },
       { taskId: 'b3', subtaskId: 's3', title: 'step', taskTitle: '**T**', reason: null, agentName: 'carol' },
     ],
     6,
   ),
   questions: sec([
-    { questionId: 'q1', taskId: 't', taskTitle: 'Pick a framework', question: 'React or Vue?', askedBy: 'alice', askedAt: '2026-10-03T09:00:00.000Z' },
-    { questionId: 'q2', taskId: 't', taskTitle: 'T', question: 'Anonymous?', askedBy: null, askedAt: '2026-10-03T09:00:00.000Z' },
+    {
+      questionId: 'q1',
+      taskId: 't',
+      taskTitle: 'Pick a framework',
+      question: 'React or Vue?',
+      askedBy: 'alice',
+      askedAt: '2026-10-03T09:00:00.000Z',
+    },
+    {
+      questionId: 'q2',
+      taskId: 't',
+      taskTitle: 'T',
+      question: 'Anonymous?',
+      askedBy: null,
+      askedAt: '2026-10-03T09:00:00.000Z',
+    },
   ]),
   inReview: sec(
     [
-      { taskId: 'r1', title: 'Built it', agentName: 'alice', summary: 'Built feature 1.', updatedAt: '2026-10-03T10:00:00.000Z', waitingSince: '2026-10-01T10:00:00.000Z' },
-      { taskId: 'r2', title: 'Bare', agentName: null, summary: null, updatedAt: '2026-10-03T10:00:00.000Z', waitingSince: '2026-10-02T11:30:00.000Z' },
+      {
+        taskId: 'r1',
+        title: 'Built it',
+        agentName: 'alice',
+        summary: 'Built feature 1.',
+        updatedAt: '2026-10-03T10:00:00.000Z',
+        waitingSince: '2026-10-01T10:00:00.000Z',
+      },
+      {
+        taskId: 'r2',
+        title: 'Bare',
+        agentName: null,
+        summary: null,
+        updatedAt: '2026-10-03T10:00:00.000Z',
+        waitingSince: '2026-10-02T11:30:00.000Z',
+      },
     ],
     4,
   ),
@@ -111,8 +161,16 @@ const full = digest({
     { agentId: 'a2', name: 'bob', changes: 1, tasksClosed: 2, commits: 1 },
   ]),
   completedSprints: sec([
-    { name: 'S1', completedAt: '2026-10-04T09:00:00.000Z', stats: { ...stats(), carriedOver: 1, openTasks: 'backlog', toSprintId: null } },
-    { name: 'S0', completedAt: '2026-10-03T09:00:00.000Z', stats: { ...stats({ done: 3 }), carriedOver: 0, openTasks: 'keep', toSprintId: null } },
+    {
+      name: 'S1',
+      completedAt: '2026-10-04T09:00:00.000Z',
+      stats: { ...stats(), carriedOver: 1, openTasks: 'backlog', toSprintId: null },
+    },
+    {
+      name: 'S0',
+      completedAt: '2026-10-03T09:00:00.000Z',
+      stats: { ...stats({ done: 3 }), carriedOver: 0, openTasks: 'keep', toSprintId: null },
+    },
   ]),
   review: review(
     [
@@ -123,27 +181,72 @@ const full = digest({
   ),
 });
 
-const manyFindings = Array.from({ length: 25 }, (_, i) => finding('thin_todo', `Thin ${i}`, 'no description', { ageDays: i }));
+const manyFindings = Array.from({ length: 25 }, (_, i) =>
+  finding('thin_todo', `Thin ${i}`, 'no description', { ageDays: i }),
+);
 
 const fixtures = [
   ['empty period', digest()],
   ['empty period, review settings without findings', digest({ review: review([]) })],
-  ['empty period, an escaped and padded project name', digest({ project: { id: 'p', name: '  *My*\n_proj_ `x` [a](b) <c> ~d~ \\ ' } })],
-  ['active sprint only: no "nothing to report" line', digest({ activeSprint: { name: 'S1', startDate: '2026-10-01', endDate: '2026-10-04', daysLeft: 0, stats: stats({ total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 }) } })],
-  ['active sprint with one day left and fractional hours', digest({ activeSprint: { name: 'S', startDate: '2026-10-01', endDate: '2026-10-04', daysLeft: 1, stats: stats({ estimatedMinutes: 100, doneMinutes: 20 }) } })],
+  [
+    'empty period, an escaped and padded project name',
+    digest({ project: { id: 'p', name: '  *My*\n_proj_ `x` [a](b) <c> ~d~ \\ ' } }),
+  ],
+  [
+    'active sprint only: no "nothing to report" line',
+    digest({
+      activeSprint: {
+        name: 'S1',
+        startDate: '2026-10-01',
+        endDate: '2026-10-04',
+        daysLeft: 0,
+        stats: stats({ total: 0, done: 0, open: 0, estimatedMinutes: 0, doneMinutes: 0, unestimated: 0 }),
+      },
+    }),
+  ],
+  [
+    'active sprint with one day left and fractional hours',
+    digest({
+      activeSprint: {
+        name: 'S',
+        startDate: '2026-10-01',
+        endDate: '2026-10-04',
+        daysLeft: 1,
+        stats: stats({ estimatedMinutes: 100, doneMinutes: 20 }),
+      },
+    }),
+  ],
   ['cost under a dollar', digest({ costUsd: 0.0123 })],
   ['cost of exactly one dollar', digest({ costUsd: 1 })],
   ['cost over a dollar', digest({ costUsd: 12.345 })],
   ['cost zero', digest({ costUsd: 0 })],
   ['cost tie rounds like toFixed', digest({ costUsd: 0.00005 })],
-  ['in review shown when counted', digest({ statusCounts: { todo: 0, in_progress: 0, in_review: 3, blocked: 0, done: 0 } })],
+  [
+    'in review shown when counted',
+    digest({ statusCounts: { todo: 0, in_progress: 0, in_review: 3, blocked: 0, done: 0 } }),
+  ],
   ['status counts missing a status', digest({ statusCounts: { todo: 2 } })],
   ['every section, items and counts above the list', full],
   ['more review findings than the digest lists', digest({ review: review(manyFindings, 30) })],
-  ['unicode titles', digest({ opened: sec([{ taskId: 'u', title: 'ünï ↔ 日本語 😀', status: 'todo', createdAt: '2026-10-03T09:00:00.000Z' }]) })],
-  ['singular and plural', digest({ closed: sec([closed('A', { commits: 1 }), closed('B', { commits: 2 })]), overdue: sec([{ taskId: 'd', title: 'D', dueDate: '2026-10-04', daysOverdue: 1, agentName: null }]), agents: sec([{ agentId: 'a', name: 'x', changes: 1, tasksClosed: 1, commits: 1 }]) })],
+  [
+    'unicode titles',
+    digest({
+      opened: sec([{ taskId: 'u', title: 'ünï ↔ 日本語 😀', status: 'todo', createdAt: '2026-10-03T09:00:00.000Z' }]),
+    }),
+  ],
+  [
+    'singular and plural',
+    digest({
+      closed: sec([closed('A', { commits: 1 }), closed('B', { commits: 2 })]),
+      overdue: sec([{ taskId: 'd', title: 'D', dueDate: '2026-10-04', daysOverdue: 1, agentName: null }]),
+      agents: sec([{ agentId: 'a', name: 'x', changes: 1, tasksClosed: 1, commits: 1 }]),
+    }),
+  ],
   ['cut when over the limit', digest({ closed: sec([closed('x'.repeat(40_000))]) })],
-  ['cut with trailing spaces before the note', digest({ closed: sec([closed(`${'x'.repeat(15_940)}${' '.repeat(80)}tail`)]) })],
+  [
+    'cut with trailing spaces before the note',
+    digest({ closed: sec([closed(`${'x'.repeat(15_940)}${' '.repeat(80)}tail`)]) }),
+  ],
   ['cut inside a surrogate pair run', digest({ closed: sec([closed('😀'.repeat(12_000))]) })],
   ['just under the limit', digest({ closed: sec([closed('y'.repeat(15_940))]) })],
 ];
