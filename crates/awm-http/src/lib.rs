@@ -6,7 +6,7 @@
 //! Outermost first. Every layer that is path-scoped in Node (`/api/*`, `/mcp`, `/metrics`) checks the path itself.
 //!
 //! 1. `request_id`: first of all, so every answer (Host guard 403, 401, 429) carries `x-request-id`.
-//! 2. `access_log`.
+//! 2. `access_log`, then `metrics::observe` (timing for `awm_http_request_duration_seconds`, handler panics -> 500).
 //! 3. `client_middleware`: client IP and `X-Forwarded-Proto` through the trusted proxies (Node: `protoMiddleware`, and the
 //!    one client resolution shared by the auth guard, the limiters and the cookie `Secure` flag).
 //! 4. `host_guard`: allowed `Host` only (403 `Forbidden host`).
@@ -23,7 +23,7 @@
 //! 13. Routes: `/api/health`, `/api/auth`, devices / forward-auth, the groups of `routes/`, the portal routes at the root,
 //!     then the fallback: static web UI / SPA, JSON 404.
 //!
-//! Not in this crate yet (other tickets): `/metrics` body, `/api/ws`, `/mcp`, `/api/health/details`, `/api/meta`.
+//! Not in this crate yet (other tickets): `/api/ws`, `/mcp`, `/api/health/details`, `/api/meta`.
 
 pub mod actor;
 pub mod agent_credentials;
@@ -35,6 +35,7 @@ pub mod devices;
 pub mod errors;
 pub mod health;
 pub mod limits;
+pub mod metrics;
 pub mod original_time;
 pub mod project_access;
 pub mod request_id;
@@ -49,6 +50,8 @@ use auth::{Digest32, digest};
 use awm_core::auth::config::AuthConfig;
 use awm_core::auth::devices_config::DeviceConfig;
 use awm_core::config::{AgentAuthMode, Config, Limits};
+use awm_core::error_capture::ErrorCapture;
+use awm_core::metrics::AppMetrics;
 use awm_core::net::IfaceAddr;
 use awm_core::services::Services;
 use axum::Router;
@@ -116,10 +119,15 @@ pub struct AppState {
     pub agent_auth: AgentAuthMode,
     /// Set after SIGTERM: `GET /api/health?ready=1` answers 503 `draining` (CONTRACT "Graceful shutdown").
     pub draining: AtomicBool,
+    /// Prometheus state (`GET /metrics`) and the capture of unhandled errors (`/api/health/details`).
+    pub metrics: Arc<AppMetrics>,
+    pub errors: Arc<ErrorCapture>,
 }
 
 impl AppState {
     pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
+        let metrics = Arc::new(AppMetrics::new());
+        metrics.set_db_path(Some(cfg.db_path.clone()));
         let extra = csrf::extra_hosts(Some(&cfg.host), &o.interfaces, &cfg.allowed_hosts);
         Self {
             services,
@@ -143,6 +151,8 @@ impl AppState {
             email_enabled: cfg.email_enabled,
             agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
+            errors: Arc::new(ErrorCapture::with_metrics(metrics.clone())),
+            metrics,
         }
     }
 }
@@ -169,13 +179,16 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(health::routes())
         .merge(auth::routes())
         .merge(devices::routes())
+        .merge(metrics::routes())
         .merge(routes::routes())
         .merge(devices::portal_routes())
         .fallback(static_files::fallback)
+        .layer(from_fn(metrics::record_route))
         .with_state(state.clone());
     let stack = ServiceBuilder::new()
         .layer(from_fn(request_id::request_id))
         .layer(from_fn(request_id::access_log))
+        .layer(from_fn_with_state(s(), metrics::observe))
         .layer(from_fn_with_state(s(), client_ip::client_middleware))
         .layer(from_fn_with_state(s(), csrf::host_guard))
         .layer(from_fn(csrf::secure_headers))

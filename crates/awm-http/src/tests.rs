@@ -300,7 +300,6 @@ async fn unknown_routes_and_well_known_are_json_404() {
         "/api/nope",
         "/.well-known/oauth-authorization-server",
         "/mcp/x",
-        "/metrics",
     ] {
         let r = f.get(uri).await;
         assert_eq!(
@@ -1079,3 +1078,5 @@ async fn device_request_flow_sets_the_request_cookie() {
 fn generated_tokens_have_the_node_shape() {
     assert_eq!(generate_token().len(), 43);
 }
+
+mod metrics;

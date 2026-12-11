@@ -7,6 +7,7 @@ mod boot;
 use awm_core::auth::config::{AuthConfig, ResolveAuthOptions, resolve_auth};
 use awm_core::auth::devices_config::{device_config_log_lines, load_device_config};
 use awm_core::config::Config;
+use awm_core::error_capture::install_process_handlers;
 use awm_core::event_relay::{
     EventRelayOptions, Outbox, attach_outbox, event_relay_enabled, start_event_relay,
 };
@@ -235,6 +236,8 @@ async fn serve(mut cfg: Config, args: &[String]) -> ExitCode {
         auth,
         lines,
     } = boot;
+    // Panics are logged and counted (`awm_unhandled_errors_total`); the process stays up like Node's handlers.
+    let _hook = install_process_handlers(state.errors.clone());
     let listener = match tokio::net::TcpListener::bind((bind_host(&cfg.host), cfg.port)).await {
         Ok(l) => l,
         Err(e) => {
@@ -288,6 +291,8 @@ async fn serve(mut cfg: Config, args: &[String]) -> ExitCode {
         .await,
     );
     started.store(true, Ordering::SeqCst);
+    let metrics_lease = lease.clone();
+    state.metrics.set_leader(move || metrics_lease.is_leader());
     if !lease.is_leader() {
         log.info(
             "another instance holds the leader lease: background loops wait for it",
