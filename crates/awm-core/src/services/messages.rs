@@ -267,87 +267,8 @@ impl MessagesService {
             .ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    let project = awm_db::repo::projects::get(tx.conn(), &input.project_id)
-                        .await?
-                        .ok_or_else(|| AwmError::not_found("Project", &input.project_id, None))?;
-                    let sender = match &sender_for_tx {
-                        Some(id) => Some(agent_in(tx, id).await?),
-                        None => None,
-                    };
-                    if let Some(s) = &sender
-                        && s.project_id != project.id
-                    {
-                        return Err(AwmError::Conflict(format!(
-                            "Agent {} belongs to another project",
-                            s.id
-                        )));
-                    }
-                    let recipient = match &input.to_agent_id {
-                        Some(id) => Some(agent_in(tx, id).await?),
-                        None => None,
-                    };
-                    if let Some(r) = &recipient
-                        && r.project_id != project.id
-                    {
-                        return Err(AwmError::Conflict(format!(
-                            "Recipient {} belongs to another project",
-                            r.id
-                        )));
-                    }
-                    if let (Some(r), Some(s)) = (&recipient, &sender)
-                        && r.id == s.id
-                    {
-                        return Err(AwmError::Conflict("Cannot message yourself".into()));
-                    }
-                    let human = if sender.is_some() || opts.system_name.is_some() {
-                        None
-                    } else {
-                        current_user()
-                    };
-                    let from_name = sender
-                        .as_ref()
-                        .map(|s| s.name.clone())
-                        .or_else(|| human.as_ref().map(|h| h.name.clone()))
-                        .or_else(|| opts.system_name.clone());
-                    let row = repo::insert(
-                        tx.conn(),
-                        &MessagesRow {
-                            seq: 0,
-                            id: new_id(),
-                            project_id: project.id.clone(),
-                            from_agent_id: sender.as_ref().map(|s| s.id.clone()),
-                            from_name,
-                            to_agent_id: recipient.as_ref().map(|r| r.id.clone()),
-                            to_name: recipient.as_ref().map(|r| r.name.clone()),
-                            text: input.text.clone(),
-                            created_at: now(),
-                            from_user_id: human.as_ref().map(|h| h.id.clone()),
-                        },
-                    )
-                    .await?;
-                    prune(tx, &project.id, now_ms()).await?;
-                    let mut payload = Map::new();
-                    payload.insert("messageId".into(), json!(row.id));
-                    payload.insert("toAgentId".into(), json!(row.to_agent_id));
-                    payload.insert("toName".into(), json!(row.to_name));
-                    payload.insert(
-                        "text".into(),
-                        json!(truncate(&row.text, MESSAGE_ACTIVITY_TEXT_MAX)),
-                    );
-                    let mut rec = RecordActivityInput::new(
-                        project.id.clone(),
-                        awm_shared::model_a::ActivityType::MessagePosted,
-                        payload,
-                    );
-                    rec.agent_id = sender.as_ref().map(|s| s.id.clone());
-                    this.activity
-                        .record(tx, rec, RecordActivityOptions::default())
-                        .await?;
-                    tx.emit(ServerEvent::new(
-                        ServerEventType::MessageChanged,
-                        project.id.clone(),
-                    ));
-                    Ok(to_message(row))
+                    this.post_in(tx, &input, sender_for_tx.as_deref(), &opts)
+                        .await
                 })
             })
             .await?;
@@ -355,6 +276,99 @@ impl MessagesService {
             self.agents.touch(id).await?;
         }
         Ok(message)
+    }
+
+    /// `post` inside the caller's transaction (the Node nested `messages.post`): `sender_id` is the already resolved
+    /// sender (`None` for a human or `opts.system_name`). Without the sender heartbeat (`post` touches after commit; an
+    /// in-transaction caller covers it with its own write).
+    pub async fn post_in(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        input: &PostMessageInput,
+        sender_id: Option<&str>,
+        opts: &PostOptions,
+    ) -> Result<Message, AwmError> {
+        let project = awm_db::repo::projects::get(tx.conn(), &input.project_id)
+            .await?
+            .ok_or_else(|| AwmError::not_found("Project", &input.project_id, None))?;
+        let sender = match &sender_id {
+            Some(id) => Some(agent_in(tx, id).await?),
+            None => None,
+        };
+        if let Some(s) = &sender
+            && s.project_id != project.id
+        {
+            return Err(AwmError::Conflict(format!(
+                "Agent {} belongs to another project",
+                s.id
+            )));
+        }
+        let recipient = match &input.to_agent_id {
+            Some(id) => Some(agent_in(tx, id).await?),
+            None => None,
+        };
+        if let Some(r) = &recipient
+            && r.project_id != project.id
+        {
+            return Err(AwmError::Conflict(format!(
+                "Recipient {} belongs to another project",
+                r.id
+            )));
+        }
+        if let (Some(r), Some(s)) = (&recipient, &sender)
+            && r.id == s.id
+        {
+            return Err(AwmError::Conflict("Cannot message yourself".into()));
+        }
+        let human = if sender.is_some() || opts.system_name.is_some() {
+            None
+        } else {
+            current_user()
+        };
+        let from_name = sender
+            .as_ref()
+            .map(|s| s.name.clone())
+            .or_else(|| human.as_ref().map(|h| h.name.clone()))
+            .or_else(|| opts.system_name.clone());
+        let row = repo::insert(
+            tx.conn(),
+            &MessagesRow {
+                seq: 0,
+                id: new_id(),
+                project_id: project.id.clone(),
+                from_agent_id: sender.as_ref().map(|s| s.id.clone()),
+                from_name,
+                to_agent_id: recipient.as_ref().map(|r| r.id.clone()),
+                to_name: recipient.as_ref().map(|r| r.name.clone()),
+                text: input.text.clone(),
+                created_at: now(),
+                from_user_id: human.as_ref().map(|h| h.id.clone()),
+            },
+        )
+        .await?;
+        prune(tx, &project.id, now_ms()).await?;
+        let mut payload = Map::new();
+        payload.insert("messageId".into(), json!(row.id));
+        payload.insert("toAgentId".into(), json!(row.to_agent_id));
+        payload.insert("toName".into(), json!(row.to_name));
+        payload.insert(
+            "text".into(),
+            json!(truncate(&row.text, MESSAGE_ACTIVITY_TEXT_MAX)),
+        );
+        let mut rec = RecordActivityInput::new(
+            project.id.clone(),
+            awm_shared::model_a::ActivityType::MessagePosted,
+            payload,
+        );
+        rec.agent_id = sender.as_ref().map(|s| s.id.clone());
+        self.activity
+            .record(tx, rec, RecordActivityOptions::default())
+            .await?;
+        tx.emit(ServerEvent::new(
+            ServerEventType::MessageChanged,
+            project.id.clone(),
+        ));
+        Ok(to_message(row))
     }
 
     /// One page of messages, oldest first: the newest `limit` of the window, `skipped` = the window's older rows (what
