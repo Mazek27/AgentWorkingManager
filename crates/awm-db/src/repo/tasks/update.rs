@@ -153,24 +153,6 @@ pub async fn field_by_id(conn: &mut SqliteConnection, id: &str) -> R<Option<Cust
         .await
 }
 
-// --- checks (STAND-IN, checks.ts latestCheckStatus)
-
-/// Status of the task's newest check of `kind`.
-pub async fn latest_check_status(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    kind: &str,
-) -> R<Option<String>> {
-    // -- dialect: sqlite (rowid breaks ties of equal created_at)
-    sqlx::query_scalar(
-        "SELECT status FROM task_checks WHERE task_id = ? AND kind = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-    )
-    .bind(task_id)
-    .bind(kind)
-    .fetch_optional(conn)
-    .await
-}
-
 // --- questions (STAND-IN, questions.ts cancelOpenForTask)
 
 /// `(id, subtask_id)` of the task's open questions, newest first (`questionsOf(db, id, 'open')`).

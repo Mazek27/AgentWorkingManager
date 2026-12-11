@@ -12,6 +12,9 @@ use super::{
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
+use crate::services::checks::auto_confirmable_dod_ids;
+#[cfg(test)]
+use crate::services::checks::is_tests_green_item;
 use crate::services::context::Actor;
 use crate::services::handoff_overflow::{cut_summary_text, handoff_document};
 use crate::services::note_versions::undo_data;
@@ -199,26 +202,6 @@ pub fn return_message_text(id: &str, title: &str, comment: &str) -> String {
         &format!("Task #{id} \"{title}\" was sent back from review: {comment}"),
         MESSAGE_TEXT_MAX,
     )
-}
-
-/// `TESTS_GREEN_DOD_RE` (`/typecheck.*tests?.*green|tests?.*typecheck.*green/i`; `.` stops at a line break).
-fn is_tests_green_item(text: &str) -> bool {
-    let after = |s: &str, words: &[&str]| -> bool {
-        let mut rest = s;
-        for w in words {
-            match rest.find(w) {
-                Some(i) => rest = &rest[i + w.len()..],
-                None => return false,
-            }
-        }
-        true
-    };
-    text.to_lowercase()
-        .split(['\n', '\r', '\u{2028}', '\u{2029}'])
-        .any(|line| {
-            after(line, &["typecheck", "test", "green"])
-                || after(line, &["test", "typecheck", "green"])
-        })
 }
 
 /// JSON of a serialisable value (null when it cannot be serialised).
@@ -1407,33 +1390,6 @@ async fn field_catalog(
         })
         .collect::<Result<Vec<_>, AwmError>>()?;
     Ok(FieldCatalog(fields))
-}
-
-/// STAND-IN (checks: autoConfirmableDodIds): ids of the open `(id, text)` items matching TESTS_GREEN_DOD_RE when
-/// the task's newest test and typecheck runs both passed.
-async fn auto_confirmable_dod_ids(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    items: &[(String, String)],
-) -> Result<Vec<String>, AwmError> {
-    let matching: Vec<String> = items
-        .iter()
-        .filter(|(_, t)| is_tests_green_item(t))
-        .map(|(id, _)| id.clone())
-        .collect();
-    if matching.is_empty() {
-        return Ok(Vec::new());
-    }
-    for kind in ["test", "typecheck"] {
-        if sql::latest_check_status(conn, task_id, kind)
-            .await?
-            .as_deref()
-            != Some("passed")
-        {
-            return Ok(Vec::new());
-        }
-    }
-    Ok(matching)
 }
 
 /// STAND-IN (agents: an in-transaction `assertAgentActive`; `AgentsService::assert_agent_active` reads through the
