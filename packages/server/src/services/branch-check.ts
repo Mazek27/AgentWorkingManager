@@ -47,7 +47,11 @@ export function branchWarningText(missing: readonly string[], branch: string): s
 
 function git(root: string, args: string[], timeout: number): Promise<{ code: number; out: string }> {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-C', root, ...args], { timeout: Math.max(50, timeout), windowsHide: true }, (err, stdout) => {
+    // root is client-supplied: neutralise config keys that run programs (fsmonitor, hooks, pager) and the system config.
+    const hardened = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat'];
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' };
+    const opts = { timeout: Math.max(50, timeout), windowsHide: true, env };
+    execFile('git', [...hardened, '-C', root, ...args], opts, (err, stdout) => {
       if (!err) return resolve({ code: 0, out: String(stdout).trim() });
       const code = (err as { code?: unknown }).code;
       if (typeof code === 'number') return resolve({ code, out: '' });

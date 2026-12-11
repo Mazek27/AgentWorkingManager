@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,18 @@ describe('branch check via local git', () => {
     });
     const svc = service({ githubRepo: 'o/r', repoUrl: null, rootPath: work }, client);
     expect(await svc.check('p', [local])).toContain('not on the default branch main');
+  });
+
+  it('a hostile .git/config (fsmonitor, hooksPath) runs no code', async () => {
+    const { work, local } = repoWithOrigin();
+    const marker = join(work, '..', 'pwned');
+    const script = join(work, '..', 'evil.sh');
+    writeFileSync(script, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    sh(work, 'config', 'core.fsmonitor', script);
+    sh(work, 'config', 'core.pager', script);
+    const svc = service({ githubRepo: null, repoUrl: null, rootPath: work }, fakeClient());
+    expect(await svc.check('p', [local])).toContain('not on the default branch main');
+    expect(existsSync(marker)).toBe(false);
   });
 
   it('a path that is not a git repo gives no warning', async () => {
