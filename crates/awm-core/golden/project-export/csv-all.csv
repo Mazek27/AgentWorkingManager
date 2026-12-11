@@ -1,0 +1,17 @@
+ref,title,description,status,priority,estimate,labels,milestone,blocked_by,archived,assignee,created_at,updated_at,completed_at,subtasks,notes,summary_changed,summary_remaining,files,commits,prs,external_ref,key,parent,due_date,criteria,sprint,field:Note,field:Severity,field:Areas,field:Hot,field:Old,field:Size,field:Due
+PYC5BfTBvT0b,A open,"line1
+line2, ""quoted""
+line3	tab",done,p2,M,"a,b\;""c""; bug; ui",v1,,false,,2026-12-11T21:03:12.035Z,2026-12-11T21:03:12.699Z,2026-12-11T21:03:12.524Z,"[x] one
+[~] two
+[x] three
+[!] four
+[ ] five;semi",task notes,"did it, ""really""","nothing
+else",a.ts; b\;c.ts,deadbeef,https://github.com/o/r/pull/1,,DEM-1,,2026-11-05,[x] first; [ ] has \; semi; [x] third; [ ] =formula,Sprint 2,'=SUM(1),high,ui; a\;b,false,3,2.5,2026-05-06
+fmiXde_pIcWP,B done,,done,p2,,,,PYC5BfTBvT0b,false,,2026-12-11T21:03:12.082Z,2026-12-11T21:03:12.679Z,2026-12-11T21:03:12.085Z,,,,,,,,,DEM-2,,,,Sprint 1,,low,,,,1000000,
+VYoulaZB0qGb,C archived,,done,p2,45,,,,true,,2026-12-11T21:03:12.124Z,2026-12-11T21:03:12.593Z,2026-12-11T21:03:12.127Z,,,,,,,,,DEM-3,,,,,,,,,,,
+jazgmKI87wkA,Kid of A,,in_progress,p2,,,,,false,bob,2026-12-11T21:03:12.198Z,2026-12-11T21:03:12.586Z,,,,,,,,,,DEM-5,PYC5BfTBvT0b,,,,,,,,,,
+EcdZ9Fr9bZi7,'=SUM(A1),'@cmd,todo,p2,,,,,false,,2026-12-11T21:03:12.241Z,2026-12-11T21:03:12.241Z,,,,,,,,,,DEM-6,,,,,,,,,,,
+pS4UTjZ4d8ds,'+1,'-1,todo,p2,,,,,false,,2026-12-11T21:03:12.261Z,2026-12-11T21:03:12.261Z,,,,,,,,,,DEM-7,,,,,,,,,,,
+tjUuayYe8AS8,''=x,'	tab first,todo,p2,,,,,false,,2026-12-11T21:03:12.282Z,2026-12-11T21:03:12.282Z,,,,,,,,,,DEM-8,,,,,,,,,,,
+gCBns1RiPSgo,Zażółć gęślą jaźń — 日本語 😀,"ünïcödé, “smart”",todo,p2,,,,,false,,2026-12-11T21:03:12.300Z,2026-12-11T21:03:12.300Z,,,,,,,,,,DEM-9,,,,,,,,,,,
+FMD67LtNWjZ6,p1 task,,todo,p1,,,,,false,,2026-12-11T21:03:12.320Z,2026-12-11T21:03:12.320Z,,,,,,,,,,DEM-10,,,,,,,,,,,

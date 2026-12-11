@@ -1,0 +1,25 @@
+{
+  "format": "awm-export",
+  "version": 1,
+  "exportedAt": "2026-01-02T03:04:05.678Z",
+  "generator": {
+    "name": "awm",
+    "version": "0.1.0",
+    "protocolVersion": 52
+  },
+  "project": {
+    "id": "rFnRQLcZ6sXn",
+    "name": "empty",
+    "key": "EMP"
+  },
+  "scope": "all",
+  "includeArchived": true,
+  "counts": {
+    "tasks": 0,
+    "subtasks": 0
+  },
+  "labels": [],
+  "milestones": [],
+  "relations": [],
+  "tasks": []
+}

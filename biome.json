@@ -10,6 +10,8 @@
       "!crates/awm-db/tests/fixtures",
       "!crates/awm-core/src/webhooks/testdata",
       "!crates/awm-integrations/testdata",
+      "!crates/awm-core/golden/project-export",
+      "!crates/awm-core/golden/project-import",
       "!plugin/.claude-plugin/types",
       "!packages/server/src/services/__fixtures__",
       "!packages/shared/src/repoUrl.cases.json",

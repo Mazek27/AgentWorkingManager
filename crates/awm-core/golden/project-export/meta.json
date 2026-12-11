@@ -1,0 +1,80 @@
+{
+  "nowMs": 1767323045678,
+  "serverVersion": "0.1.0",
+  "cases": {
+    "json-all": {
+      "project": "main",
+      "format": "json",
+      "opts": {},
+      "file": "json-all.json"
+    },
+    "json-open": {
+      "project": "main",
+      "format": "json",
+      "opts": {
+        "scope": "open"
+      },
+      "file": "json-open.json"
+    },
+    "json-done-noarchived": {
+      "project": "main",
+      "format": "json",
+      "opts": {
+        "scope": "done",
+        "includeArchived": false
+      },
+      "file": "json-done-noarchived.json"
+    },
+    "json-documents": {
+      "project": "main",
+      "format": "json",
+      "opts": {
+        "documents": true
+      },
+      "file": "json-documents.json"
+    },
+    "csv-all": {
+      "project": "main",
+      "format": "csv",
+      "opts": {},
+      "file": "csv-all.csv"
+    },
+    "csv-open": {
+      "project": "main",
+      "format": "csv",
+      "opts": {
+        "scope": "open"
+      },
+      "file": "csv-open.csv"
+    },
+    "json-big": {
+      "project": "big",
+      "format": "json",
+      "opts": {},
+      "file": "json-big.json"
+    },
+    "csv-big": {
+      "project": "big",
+      "format": "csv",
+      "opts": {},
+      "file": "csv-big.csv"
+    },
+    "json-empty": {
+      "project": "empty",
+      "format": "json",
+      "opts": {},
+      "file": "json-empty.json"
+    },
+    "csv-empty": {
+      "project": "empty",
+      "format": "csv",
+      "opts": {},
+      "file": "csv-empty.csv"
+    }
+  },
+  "ids": {
+    "project": "nxqzFRtBC3Qq",
+    "big": "N5WR8ZPfEgd2",
+    "empty": "rFnRQLcZ6sXn"
+  }
+}

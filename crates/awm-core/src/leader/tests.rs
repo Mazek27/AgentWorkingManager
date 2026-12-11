@@ -170,6 +170,18 @@ fn log_of(e: &Events) -> Vec<String> {
     e.lock().unwrap().clone()
 }
 
+/// Waits for `cond` with a generous bound, so the result does not depend on how long a loaded host takes.
+async fn wait_until(cond: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !cond() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "condition not reached in 30 s"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 fn manual(t: &Arc<AtomicI64>) -> Clock {
     let t = t.clone();
     Arc::new(move || t.load(Ordering::SeqCst))
@@ -190,9 +202,8 @@ async fn two_processes_on_one_file_only_one_leads_and_release_hands_over() {
 
     a.release().await;
     assert!(!a.is_leader());
-    assert_eq!(log_of(&events), ["a+", "a-"]);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(b.is_leader());
+    assert_eq!(log_of(&events)[..2], ["a+", "a-"]); // b may already have taken over
+    wait_until(|| b.is_leader()).await;
     assert_eq!(log_of(&events), ["a+", "a-", "b+"]);
     a.release().await; // idempotent
     a.tick().await; // no-op once released
