@@ -8383,7 +8383,7 @@ export const DeviceNameSchema = z
 /** One host session of a device (a service it has used). The token is never returned. */
 export const DeviceSessionSchema = z.object({
   id: Id,
-  /** Service host, lowercase, without port (e.g. `kamery.home`). */
+  /** Service host, lowercase, without port (e.g. `cam.home`). */
   host: z.string(),
   createdAt: Timestamp,
   lastSeenAt: Timestamp.nullable(),

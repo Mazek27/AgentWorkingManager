@@ -74,7 +74,7 @@ describe('isAbsolutePath', () => {
     for (const p of ['C:\\Users\\me', 'c:/x', '/home/me', '\\\\host\\share']) expect(isAbsolutePath(p)).toBe(true);
   });
   it('rejects drive paths without a separator, relative paths and empty values', () => {
-    for (const p of ['C:UserskarluPycharmProjects', 'C:', 'repo', './repo', '', null, undefined]) {
+    for (const p of ['C:UsersmePycharmProjects', 'C:', 'repo', './repo', '', null, undefined]) {
       expect(isAbsolutePath(p)).toBe(false);
     }
   });

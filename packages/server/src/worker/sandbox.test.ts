@@ -154,9 +154,9 @@ describe('buildDockerRun (session)', () => {
   });
 
   it('leaves a LAN board URL alone and adds no host entry', () => {
-    const { args } = buildDockerRun(input({ runnerEnv: { AWM_URL: 'http://192.168.1.22:4000' } }));
+    const { args } = buildDockerRun(input({ runnerEnv: { AWM_URL: 'http://192.168.1.20:4000' } }));
     expect(args).not.toContain('--add-host');
-    expect(envArgs(args)).toContain('AWM_URL=http://192.168.1.22:4000');
+    expect(envArgs(args)).toContain('AWM_URL=http://192.168.1.20:4000');
   });
 
   it('adds --network and the proxy env when set', () => {

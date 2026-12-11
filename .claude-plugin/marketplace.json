@@ -2,7 +2,7 @@
   "name": "awm",
   "description": "Local marketplace for the AgentWorkingManager (AWM) Claude Code plugin",
   "owner": {
-    "name": "karlu"
+    "name": "Mazek27"
   },
   "plugins": [
     {
