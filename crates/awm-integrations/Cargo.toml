@@ -8,17 +8,18 @@ publish.workspace = true
 
 [dependencies]
 awm-core.workspace = true
+awm-db.workspace = true
 awm-shared.workspace = true
 chrono.workspace = true
 hmac.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["process"] }
 url.workspace = true
 
 [dev-dependencies]
-awm-db.workspace = true
+axum.workspace = true
 
 [lints]
 workspace = true
