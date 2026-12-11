@@ -9,7 +9,7 @@ use awm_shared::model_c::{ChangelogEntry, ProjectChangelog};
 pub const SHORT_SHA_LENGTH: usize = 7;
 
 /// JS `n.toFixed(digits)` for a non-negative amount: Rust rounds an exact tie (`0.125`) to even, JS up.
-fn to_fixed(n: f64, digits: usize) -> String {
+pub(crate) fn to_fixed(n: f64, digits: usize) -> String {
     let long = format!("{n:.30}");
     let tie = long.split_once('.').is_some_and(|(_, f)| {
         f.len() > digits
