@@ -616,6 +616,7 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub due_date: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub budget_usd: Option<f64>,
     }
     pub struct CreateTaskInput {
@@ -732,7 +733,7 @@ structs! {
         #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<String>")]
         pub due_date: Option<Option<String>>,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub budget_usd: Option<Option<f64>>,
     }
@@ -1415,8 +1416,11 @@ structs! {
         pub title: String,
         pub count: u64,
         pub total_seconds: u64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub avg_seconds: f64,
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub avg_input_tokens: Option<f64>,
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub avg_output_tokens: Option<f64>,
         #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<String>")]
@@ -1427,10 +1431,13 @@ structs! {
         pub name: String,
         pub count: u64,
         pub total_seconds: u64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub avg_seconds: f64,
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub avg_input_tokens: Option<f64>,
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub avg_output_tokens: Option<f64>,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub cost_usd: Option<Option<f64>>,
     }
@@ -1440,18 +1447,20 @@ structs! {
         pub project_id: Id,
         pub entries: u64,
         pub seconds: u64,
+        #[serde(serialize_with = "crate::js_num::opt")]
         pub cost_usd: Option<f64>,
     }
     pub struct ModelEffort {
         pub model: Option<String>,
         pub count: u64,
         pub total_seconds: u64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub avg_seconds: f64,
         pub with_tokens: u64,
         pub input_tokens: u64,
         pub output_tokens: u64,
         pub cache_read_tokens: u64,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub cost_usd: Option<Option<f64>>,
     }
@@ -1460,6 +1469,7 @@ structs! {
         pub key: Option<String>,
         pub name: String,
         pub count: u64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub median_ratio: f64,
         pub estimate_minutes: u64,
         pub actual_minutes: u64,
@@ -1486,18 +1496,23 @@ structs! {
         pub task_id: Id,
         pub task_key: Option<String>,
         pub title: String,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub cost_usd: f64,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub budget_usd: Option<Option<f64>>,
     }
     pub struct CostPrice {
         pub model: String,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub input: f64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub output: f64,
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub cache_read: f64,
     }
     pub struct MetricsCost {
+        #[serde(serialize_with = "crate::js_num::f64")]
         pub total_usd: f64,
         pub priced_entries: u64,
         pub unpriced_entries: u64,
@@ -1843,7 +1858,7 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub subtasks: Option<Vec<ChangelogSubtask>>,
         pub due_date: Option<String>,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub cost_usd: Option<Option<f64>>,
     }
@@ -1859,7 +1874,7 @@ structs! {
         pub generated_at: Timestamp,
         pub total: u64,
         pub entries: Vec<ChangelogEntry>,
-        #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
+        #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub cost_usd: Option<Option<f64>>,
     }

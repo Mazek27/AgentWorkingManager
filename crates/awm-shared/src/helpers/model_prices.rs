@@ -11,9 +11,12 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelPrice {
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub input: f64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub output: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub cache_read: Option<f64>,
 }
 

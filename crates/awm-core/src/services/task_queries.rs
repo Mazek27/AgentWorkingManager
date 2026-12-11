@@ -5,11 +5,11 @@
 //! later step. Every function is a read over `&mut SqliteConnection` (or, `upsert_commit_meta`, runs in the caller's
 //! transaction).
 //!
-//! STAND-INs: the status replay of the actual time (`replay_in_progress`) stands in for `metrics.ts` `inProgressTimes`;
-//! note entries, comments (with their mentions and reactions), documents, questions and checks are read here, as
+//! STAND-INs: note entries, comments (with their mentions and reactions), documents, questions and checks are read here, as
 //! Node's `forDetail` / `questionsOf` / `checksOf` do, until their services are ported.
 
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
+use crate::services::metrics::{MetricsRow, MetricsSubtask, MetricsTask, in_progress_times};
 use crate::services::request_user::{current_user, human_user_columns};
 use crate::services::tasks::clip_utf16;
 use crate::util::iso;
@@ -22,7 +22,7 @@ use awm_shared::helpers::model_prices::{
 };
 use awm_shared::model_a::{
     ActualSource, CommitMeta, CommitMetaSource, Effort, EffortTotals, PrStatus, Question,
-    REACTION_EMOJIS, REACTION_NAMES_MAX, ReactionSummary, Subtask, TaskRelationRef,
+    REACTION_EMOJIS, REACTION_NAMES_MAX, ReactionSummary, Status, Subtask, TaskRelationRef,
 };
 use awm_shared::model_b::{
     Comment, DocumentMeta, HANDOFF_BRIEF_TEXT_MAX, HandoffBrief, MentionRef, NoteEntry, PrSource,
@@ -640,78 +640,7 @@ fn js_round(n: f64) -> i64 {
     (n + 0.5).floor() as i64
 }
 
-fn parse_ms(s: &str) -> i64 {
-    DateTime::parse_from_rfc3339(s)
-        .map(|d| d.timestamp_millis())
-        .unwrap_or(0)
-}
-
-/// One task or subtask in the status replay: only what the `in_progress` time needs.
-struct Track {
-    task_id: String,
-    status: String,
-    since: i64,
-    in_progress_ms: i64,
-    closed: bool,
-    deleted: bool,
-    closed_with_task: bool,
-}
-
-impl Track {
-    fn new(task_id: &str, status: &str, since: i64) -> Self {
-        Track {
-            task_id: task_id.to_string(),
-            status: status.to_string(),
-            since,
-            in_progress_ms: 0,
-            closed: false,
-            deleted: false,
-            closed_with_task: false,
-        }
-    }
-
-    fn add_interval(&mut self, until: i64, end_ms: i64) {
-        let hi = until.min(end_ms);
-        if hi > self.since && self.status == "in_progress" {
-            self.in_progress_ms += hi - self.since;
-        }
-    }
-
-    fn transition(&mut self, to: &str, t: i64, end_ms: i64) {
-        if self.closed || to == self.status {
-            return;
-        }
-        self.add_interval(t, end_ms);
-        self.status = to.to_string();
-        self.since = self.since.max(t);
-    }
-
-    fn close(&mut self, t: i64, deleted: bool, end_ms: i64) {
-        if self.closed {
-            return;
-        }
-        self.add_interval(t, end_ms);
-        self.closed = true;
-        self.deleted = deleted;
-    }
-
-    fn reopen(&mut self, t: i64) {
-        if !self.closed || !self.deleted {
-            return;
-        }
-        self.closed = false;
-        self.deleted = false;
-        self.closed_with_task = false;
-        self.since = self.since.max(t);
-    }
-}
-
 const STATUSES: [&str; 5] = ["todo", "in_progress", "in_review", "done", "blocked"];
-
-fn status_of(v: Option<&Value>) -> Option<&'static str> {
-    let s = v?.as_str()?;
-    STATUSES.iter().copied().find(|x| *x == s)
-}
 
 /// A task or subtask as it is now: `(id, task_id, status, created_at)`.
 struct Current<'a> {
@@ -721,8 +650,8 @@ struct Current<'a> {
     created_at: &'a str,
 }
 
-/// STAND-IN (metrics, `inProgressTimes`): time spent `in_progress` (ms, open intervals up to `now_ms`) per task and
-/// subtask from an unwindowed status replay of the activity rows (CONTRACT "Estimates and actual time"). Entities
+/// Time spent `in_progress` (ms, open intervals up to `now_ms`) per task and subtask from an unwindowed status replay
+/// of the activity rows (`inProgressTimes` of the metrics service; CONTRACT "Estimates and actual time"). Entities
 /// with no such time are absent.
 fn replay_in_progress(
     rows: &[ActivityRow],
@@ -730,139 +659,40 @@ fn replay_in_progress(
     subtasks: &[Current],
     now_ms: i64,
 ) -> (HashMap<String, i64>, HashMap<String, i64>) {
-    let mut task_tracks: HashMap<String, Track> = HashMap::new();
-    let mut sub_tracks: HashMap<String, Track> = HashMap::new();
-    let created_of = |cur: &[Current], id: &str, t: i64| {
-        cur.iter()
-            .find(|c| c.id == id)
-            .map_or(t, |c| parse_ms(c.created_at))
+    let status = |c: &Current| {
+        serde_json::from_value(Value::String(c.status.to_string())).unwrap_or(Status::Todo)
     };
-    for row in rows {
-        let t = parse_ms(&row.created_at);
-        let payload: Value = serde_json::from_str(&row.payload).unwrap_or(Value::Null);
-        match (row.task_id.as_deref(), row.subtask_id.as_deref()) {
-            (Some(task_id), None) => match row.r#type.as_str() {
-                "task.created" => {
-                    task_tracks.entry(task_id.to_string()).or_insert_with(|| {
-                        Track::new(
-                            task_id,
-                            status_of(payload.get("status")).unwrap_or("todo"),
-                            t,
-                        )
-                    });
-                }
-                "task.status_changed" | "task.claimed" | "task.released" => {
-                    let to = match row.r#type.as_str() {
-                        "task.claimed" => Some("in_progress"),
-                        "task.released" => status_of(payload.get("statusTo")),
-                        _ => status_of(payload.get("to")),
-                    };
-                    if let Some(to) = to {
-                        let created = created_of(tasks, task_id, t);
-                        let tr = task_tracks.entry(task_id.to_string()).or_insert_with(|| {
-                            Track::new(
-                                task_id,
-                                status_of(payload.get("from")).unwrap_or("todo"),
-                                created.min(t),
-                            )
-                        });
-                        tr.transition(to, t, now_ms);
-                    }
-                }
-                "task.deleted" => {
-                    let created = created_of(tasks, task_id, t);
-                    let tr = task_tracks.entry(task_id.to_string()).or_insert_with(|| {
-                        Track::new(
-                            task_id,
-                            status_of(payload.get("from")).unwrap_or("todo"),
-                            created.min(t),
-                        )
-                    });
-                    tr.close(t, true, now_ms);
-                    for sub in sub_tracks.values_mut() {
-                        if sub.task_id == task_id && !sub.closed {
-                            sub.close(t, true, now_ms);
-                            sub.closed_with_task = true;
-                        }
-                    }
-                }
-                "task.restored" => {
-                    if let Some(tr) = task_tracks.get_mut(task_id) {
-                        tr.reopen(t);
-                    }
-                    for sub in sub_tracks.values_mut() {
-                        if sub.task_id == task_id && sub.closed_with_task {
-                            sub.reopen(t);
-                        }
-                    }
-                }
-                _ => {}
-            },
-            (Some(task_id), Some(id)) => match row.r#type.as_str() {
-                "subtask.created" => {
-                    sub_tracks.entry(id.to_string()).or_insert_with(|| {
-                        Track::new(
-                            task_id,
-                            status_of(payload.get("status")).unwrap_or("todo"),
-                            t,
-                        )
-                    });
-                }
-                "subtask.status_changed" | "subtask.deleted" => {
-                    let created = created_of(subtasks, id, t);
-                    let tr = sub_tracks.entry(id.to_string()).or_insert_with(|| {
-                        Track::new(
-                            task_id,
-                            status_of(payload.get("from")).unwrap_or("todo"),
-                            created.min(t),
-                        )
-                    });
-                    if row.r#type == "subtask.deleted" {
-                        tr.close(t, true, now_ms);
-                    } else if let Some(to) = status_of(payload.get("to")) {
-                        tr.transition(to, t, now_ms);
-                    }
-                }
-                "subtask.restored" => {
-                    if let Some(tr) = sub_tracks.get_mut(id) {
-                        tr.reopen(t);
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-    // Open intervals run to `now` in the row's current status (authoritative: heals missing / legacy rows).
-    let finish = |tracks: &mut HashMap<String, Track>, current: &[Current]| {
-        for cur in current {
-            let tr = tracks
-                .entry(cur.id.to_string())
-                .or_insert_with(|| Track::new(cur.task_id, cur.status, parse_ms(cur.created_at)));
-            if tr.closed {
-                continue;
-            }
-            tr.status = cur.status.to_string();
-            tr.add_interval(now_ms, now_ms);
-            tr.closed = true;
-        }
-        // Seen in activity but gone without a delete row: closed at their last state change.
-        for tr in tracks.values_mut() {
-            if !tr.closed {
-                let at = tr.since;
-                tr.close(at, true, now_ms);
-            }
-        }
-    };
-    finish(&mut task_tracks, tasks);
-    finish(&mut sub_tracks, subtasks);
-    let collect = |m: HashMap<String, Track>| {
-        m.into_iter()
-            .filter(|(_, t)| t.in_progress_ms > 0)
-            .map(|(id, t)| (id, t.in_progress_ms))
-            .collect()
-    };
-    (collect(task_tracks), collect(sub_tracks))
+    let rows: Vec<MetricsRow> = rows
+        .iter()
+        .filter_map(|r| {
+            Some(MetricsRow {
+                activity_type: serde_json::from_value(Value::String(r.r#type.clone())).ok()?,
+                task_id: r.task_id.clone(),
+                subtask_id: r.subtask_id.clone(),
+                agent_id: r.agent_id.clone(),
+                agent_name: r.agent_name.clone(),
+                payload: serde_json::from_str(&r.payload).unwrap_or_default(),
+                created_at: r.created_at.clone(),
+            })
+        })
+        .collect();
+    let tasks: Vec<MetricsTask> = tasks
+        .iter()
+        .map(|c| MetricsTask::new(c.id, status(c), c.created_at))
+        .collect();
+    let subtasks: Vec<MetricsSubtask> = subtasks
+        .iter()
+        .map(|c| MetricsSubtask {
+            id: c.id.to_string(),
+            task_id: c.task_id.to_string(),
+            title: String::new(),
+            status: status(c),
+            position: 0,
+            created_at: c.created_at.to_string(),
+            effort: None,
+        })
+        .collect();
+    in_progress_times(&rows, &tasks, &subtasks, now_ms)
 }
 
 /// A task's actual time: its time `in_progress` (ms), else its subtasks' summed effort (seconds); `None` when neither

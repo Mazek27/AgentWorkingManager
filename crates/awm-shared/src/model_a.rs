@@ -221,6 +221,7 @@ pub struct BackupLastRun {
     pub stage: Option<BackupStage>,
     pub file: String,
     pub bytes: i64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub duration_ms: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -236,6 +237,7 @@ pub struct BackupStatus {
     pub cron: String,
     pub time_zone: String,
     pub keep: i64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub max_age_days: f64,
     pub dir: String,
     pub next_run_at: Option<String>,
@@ -321,6 +323,7 @@ pub struct HealthDetails {
     pub server_version: String,
     pub protocol_version: i64,
     pub started_at: String,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub uptime_sec: f64,
     pub leader: bool,
     pub db: HealthDetailsDb,
@@ -1207,7 +1210,9 @@ pub const BUDGET_WARN_THRESHOLDS: [i64; 2] = [80, 100];
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskBudget {
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub limit: f64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub spent: f64,
     pub pct: i64,
 }
@@ -1241,6 +1246,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
     #[serde(default)]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
@@ -1404,9 +1410,12 @@ pub struct Effort {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelPrice {
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub input: f64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub output: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub cache_read: Option<f64>,
 }
 /// Price table keyed by a model-id PREFIX (lower-case); the longest matching key wins.
@@ -1463,6 +1472,7 @@ pub struct EffortTotals {
         deserialize_with = "dbl::de",
         skip_serializing_if = "Option::is_none"
     )]
+    #[serde(serialize_with = "crate::js_num::dopt::serialize")]
     pub cost_usd: Option<Option<f64>>,
 }
 
@@ -1648,6 +1658,7 @@ pub struct Task {
     /// `YYYY-MM-DD`.
     pub due_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2127,7 +2138,7 @@ pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Chk {
 #[serde(untagged)]
 pub enum FieldValue {
     Text(String),
-    Number(f64),
+    Number(#[serde(serialize_with = "crate::js_num::f64")] f64),
     Boolean(bool),
     List(Vec<String>),
 }
@@ -2352,6 +2363,7 @@ macro_rules! task_item {
             pub parent_id: Option<String>,
             pub due_date: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[serde(serialize_with = "crate::js_num::opt")]
             pub budget_usd: Option<f64>,
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
