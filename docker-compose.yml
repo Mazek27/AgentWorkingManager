@@ -26,8 +26,9 @@ x-awm: &awm
     AWM_TRUST_PROXY: ${AWM_TRUST_PROXY:-subnet}
     # Clients on the Docker host itself (loopback published port -> docker-proxy) reach Caddy as the compose network
     # gateway; `gateway` = the container's default route = the host. They count like loopback: no token, no rate limit.
-    # LAN clients keep their real IP and need the token.
-    AWM_LOCAL_PEERS: ${AWM_LOCAL_PEERS:-gateway}
+    # LAN clients keep their real IP and need the token. Not on Docker Desktop / rootless Docker (every client looks
+    # like the gateway): deploy.mjs sets it empty there when AWM_BIND is not loopback. No colon: an empty value stays empty.
+    AWM_LOCAL_PEERS: ${AWM_LOCAL_PEERS-gateway}
     # LAN access (README "Docker" > "Open the board on the LAN"): the server's Host guard only accepts loopback and the
     # container's own interface IPs, so list the names and the LAN IP the board is reached by (comma-separated).
     AWM_ALLOWED_HOSTS: ${AWM_ALLOWED_HOSTS:-}

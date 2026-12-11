@@ -476,6 +476,26 @@ function afterDeploy() {
   if (free && !opts.dryRun) log(`disk: ${fmtGb(free.bytes)} free on the ${free.label} filesystem after pruning`);
 }
 
+/**
+ * Docker Desktop (a VM) and rootless Docker do not keep the client source address: every published-port connection
+ * reaches the proxy as the network gateway, which AWM_LOCAL_PEERS=gateway treats as local (token-free, admin). With the
+ * port published beyond loopback that would open the board to the LAN, so there the default becomes "no local peers"
+ * (an explicit AWM_LOCAL_PEERS, also empty, always wins). Non-mutating; a failing `docker info` changes nothing.
+ */
+function guardLocalPeers() {
+  const bind = setting('AWM_BIND') || '127.0.0.1';
+  if (/^(127\.|::1$|\[::1\]$|localhost$)/.test(bind) || setting('AWM_LOCAL_PEERS') !== undefined) return;
+  const r = docker(['info', '--format', '{{.OperatingSystem}}|{{json .SecurityOptions}}'], {
+    mutating: false,
+    allowFail: true,
+  });
+  if (r.status !== 0 || !/Docker Desktop|rootless/i.test(r.stdout)) return;
+  process.env.AWM_LOCAL_PEERS = '';
+  log(
+    `WARNING: AWM_BIND=${bind} on Docker Desktop / rootless Docker (client addresses are not preserved): AWM_LOCAL_PEERS defaults to empty, so every client needs the token. Set AWM_LOCAL_PEERS explicitly to override.`,
+  );
+}
+
 /** Fails early when the docker daemon has no nvidia runtime. Non-mutating (also runs under --dry-run); a failing `docker info` only warns. */
 function checkNvidiaRuntime() {
   const r = docker(['info', '--format', '{{json .Runtimes}}'], { mutating: false, allowFail: true });
@@ -559,6 +579,7 @@ async function main() {
     );
   }
 
+  guardLocalPeers();
   const states = colourStates();
   const running = COLOURS.filter((c) => states[c].running);
   if (running.length > 1)
