@@ -9,10 +9,12 @@ use super::access::{AccessService, Principal};
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::mail::{EnqueueMessageInput, MailService, MailServiceConfig};
 use super::request_user::{RequestUser, current_user, run_as_user};
 use super::users::{IssuedToken, hash_token, login_path, new_token};
 use crate::errors::AwmError;
 use crate::util::{iso, new_id};
+use awm_db::BoxFut;
 use awm_db::repo::invites as repo;
 use awm_db::repo::users as users_repo;
 use awm_db::rows::{InvitesRow, UsersRow};
@@ -53,9 +55,29 @@ pub struct MailMessage {
     pub html: String,
 }
 
-/// Queues one mail; `Err(message)` is reported as `emailError`. The mail service ticket replaces this hook with the
-/// real `MailService::enqueue_message` (a plain hook so invites compile and test without it).
-pub type MailSender = Arc<dyn Fn(MailMessage) -> Result<(), String> + Send + Sync>;
+/// Queues one mail; `Err(message)` is reported as `emailError`. The default is [`mail_service_sender`]
+/// (`MailService::enqueue_message`); tests inject a fake through [`InvitesConfig::mail`].
+pub type MailSender = Arc<dyn Fn(MailMessage) -> BoxFut<'static, Result<(), String>> + Send + Sync>;
+
+/// The sender backed by the mail outbox (Node `mail.enqueueMessage`): an invalid address answers
+/// `Invalid email address: ...` as `emailError`.
+pub fn mail_service_sender(mail: Arc<MailService>) -> MailSender {
+    Arc::new(move |m| {
+        let mail = mail.clone();
+        Box::pin(async move {
+            mail.enqueue_message(&EnqueueMessageInput {
+                to: m.to,
+                subject: m.subject,
+                text: m.text,
+                html: m.html,
+                ..Default::default()
+            })
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
+    })
+}
 
 /// Settings of the invites service (Node `opts`); tests inject a clock for the expiry.
 #[derive(Clone)]
@@ -65,7 +87,7 @@ pub struct InvitesConfig {
     pub mail_enabled: bool,
     /// The board's public base URL (`AWM_PUBLIC_URL` / the listening URL); `deliver` falls back to its `origin`.
     pub public_url: Option<Arc<dyn Fn() -> Option<String> + Send + Sync>>,
-    /// The mail hook; without one `deliver` answers `emailed: false`.
+    /// Overrides the mail hook (tests); default: the mail outbox ([`mail_service_sender`]).
     pub mail: Option<MailSender>,
 }
 
@@ -260,15 +282,24 @@ pub struct InvitesService {
     access: Arc<AccessService>,
     activity: Arc<ActivityService>,
     cfg: Arc<InvitesConfig>,
+    mail: MailSender,
+    /// SMTP is configured (`InvitesConfig::mail_enabled` or `MailServiceConfig::enabled`).
+    mail_enabled: bool,
 }
 
 impl Service for InvitesService {
     fn build(svc: &Services) -> Self {
+        let cfg = svc.config::<InvitesConfig>();
         Self {
+            mail: cfg
+                .mail
+                .clone()
+                .unwrap_or_else(|| mail_service_sender(svc.get::<MailService>())),
+            mail_enabled: cfg.mail_enabled || svc.config::<MailServiceConfig>().enabled,
             ctx: svc.ctx().clone(),
             access: svc.get::<AccessService>(),
             activity: svc.get::<ActivityService>(),
-            cfg: svc.config::<InvitesConfig>(),
+            cfg,
         }
     }
 }
@@ -376,16 +407,13 @@ impl InvitesService {
     /// E-mails a fresh link (create / resend) when the invite has an address and SMTP is on. A failure to queue keeps
     /// the invite and is returned as `email_error`. Neither the token nor the link is logged or put into activity
     /// (only the outbox row stores the body).
-    pub fn deliver(&self, issued: &IssuedInvite, origin: Option<&str>) -> InviteDelivery {
+    pub async fn deliver(&self, issued: &IssuedInvite, origin: Option<&str>) -> InviteDelivery {
         let no = InviteDelivery {
             emailed: false,
             email_error: None,
         };
         let invite = &issued.invite;
-        let (Some(email), true) = (&invite.email, self.cfg.mail_enabled) else {
-            return no;
-        };
-        let Some(send) = &self.cfg.mail else {
+        let (Some(email), true) = (&invite.email, self.mail_enabled) else {
             return no;
         };
         let public = self
@@ -433,7 +461,7 @@ impl InvitesService {
             text: lines.join("\n"),
             html,
         };
-        match send(msg) {
+        match (self.mail)(msg).await {
             Ok(()) => InviteDelivery {
                 emailed: true,
                 email_error: None,
