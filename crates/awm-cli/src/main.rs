@@ -298,6 +298,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     };
     let port = listener.local_addr().map_or(cfg.port, |a| a.port());
     let lifecycle = Lifecycle::new();
+    state.ws.set_shutdown(lifecycle.shutdown());
     let mut server = {
         let mut stop = lifecycle.shutdown();
         let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
