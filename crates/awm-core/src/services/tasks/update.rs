@@ -1355,7 +1355,7 @@ fn field_json(v: Option<&awm_shared::model_a::FieldValue>) -> Value {
 
 /// STAND-IN (fields service: allOf / get): the project's fields plus the fields `field_values` names by id (a
 /// foreign id must reach `resolve_field_input` to get its Conflict).
-async fn field_catalog(
+pub(super) async fn field_catalog(
     conn: &mut SqliteConnection,
     project_id: &str,
     field_values: Option<&BTreeMap<String, Value>>,

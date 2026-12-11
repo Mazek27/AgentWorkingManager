@@ -4,14 +4,17 @@
 use super::TasksService;
 use super::standins::{self as si, task_ref};
 use crate::errors::AwmError;
-use crate::services::checks::{TASK_DETAIL_CHECKS_LIMIT, checks_of};
-use crate::services::pr_status::{pr_sources_of, pr_statuses_of};
+use crate::services::budget::task_budget_of;
+use crate::services::handoff_feedback::current_handoff_feedback;
+use crate::services::request_user::current_user;
+use crate::services::task_queries as tq;
+use awm_db::repo::task_fields::ValuesMode;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
-use awm_shared::model_a::{Activity, Criterion, EffortTotals, Status, Subtask, TaskRef};
+use awm_shared::model_a::{Activity, Criterion, Status, TaskRef};
 use awm_shared::model_b::{
-    DeletedSubtask, ProjectCounts, StatusCounts, TASK_DETAIL_ACTIVITY_LIMIT, TaskDetail,
-    TaskSummary, Trash, TrashCounts,
+    DeletedSubtask, ProjectCounts, StatusCounts, TASK_DETAIL_ACTIVITY_LIMIT, TaskDetail, Trash,
+    TrashCounts,
 };
 use awm_shared::model_c::{TaskActivityQuery, TaskIndex, TaskIndexCounts, TaskIndexEntry};
 use std::collections::BTreeMap;
@@ -35,33 +38,6 @@ pub struct OpenTaskRef {
     pub project_name: String,
 }
 
-/// `TaskDetail.effort` over the live subtasks; `None` when none is measured. STAND-IN (task_queries / model
-/// prices): `costUsd` is always null (no price table yet).
-fn effort_totals(subs: &[Subtask]) -> Option<EffortTotals> {
-    let mut t = EffortTotals {
-        seconds: 0,
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_read_tokens: 0,
-        measured: 0,
-        with_tokens: 0,
-        cost_usd: Some(None),
-    };
-    for e in subs.iter().filter_map(|s| s.effort.as_ref()) {
-        t.measured += 1;
-        t.seconds += e.input.seconds;
-        let i = &e.input;
-        if i.input_tokens.is_none() && i.output_tokens.is_none() && i.cache_read_tokens.is_none() {
-            continue;
-        }
-        t.with_tokens += 1;
-        t.input_tokens += i.input_tokens.unwrap_or(0);
-        t.output_tokens += i.output_tokens.unwrap_or(0);
-        t.cache_read_tokens += i.cache_read_tokens.unwrap_or(0);
-    }
-    (t.measured > 0).then_some(t)
-}
-
 impl TasksService {
     /// The task's detail; `None` when missing or trashed (unless `include_deleted`).
     pub async fn get(
@@ -76,7 +52,7 @@ impl TasksService {
         if row.deleted_at.is_some() && !opts.include_deleted {
             return Ok(None);
         }
-        let task = si::task_with_counts(&mut conn, &row).await?;
+        let task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
         let subtasks = repo::subtasks_of(&mut conn, id)
             .await?
             .into_iter()
@@ -112,14 +88,39 @@ impl TasksService {
             .collect::<Result<Vec<_>, _>>()?;
         let ancestors = si::ancestors_of(&mut conn, id).await?;
         let auto_resume_attempts = repo::auto_resume_attempts(&mut conn, id).await?;
-        let checks = checks_of(&mut conn, id, Some(TASK_DETAIL_CHECKS_LIMIT)).await?;
+        let files: Vec<String> = parse_json!(&row.files)?;
+        let commits: Vec<String> = parse_json!(&row.commits)?;
         let prs: Vec<String> = parse_json!(&row.prs)?;
-        let pr_sources = pr_sources_of(&mut conn, id, &prs).await?;
-        let pr_statuses = pr_statuses_of(&mut conn, &prs).await?;
-        let commit_shas: Vec<String> = parse_json!(&row.commits)?;
-        let commit_meta =
-            crate::services::commit_meta::commit_meta_of(&mut conn, &row.project_id, &commit_shas)
+        // The task's and its subtasks' commits, first seen first.
+        let mut shas = commits.clone();
+        for s in subtasks.iter().flat_map(|s| &s.commits) {
+            if !shas.contains(s) {
+                shas.push(s.clone());
+            }
+        }
+        let pr_sources = crate::services::pr_status::pr_sources_of(&mut conn, id, &prs).await?;
+        let pr_statuses = crate::services::pr_status::pr_statuses_of(&mut conn, &prs).await?;
+        let commit_meta = tq::commit_meta_of(&mut conn, &row.project_id, &shas).await?;
+        let checks = tq::checks_of(&mut conn, id, tq::TASK_DETAIL_CHECKS_LIMIT).await?;
+        let relations = tq::relation_refs(&mut conn, id).await?;
+        let questions = tq::questions_of(&mut conn, id).await?;
+        let (note_entries, note_entries_total) = tq::note_entries_for_detail(&mut conn, id).await?;
+        let (comments, comments_total) = tq::comments_for_detail(&mut conn, id).await?;
+        let documents = tq::documents_for_detail(&mut conn, id).await?;
+        let actual = tq::actual_of_task(&mut conn, &row).await?;
+        let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
+        let summary = tq::summary_of(&mut conn, id).await?;
+        let handoff_feedback =
+            current_handoff_feedback(&mut conn, id, current_user().map(|u| u.id).as_deref())
                 .await?;
+        let effort = tq::effort_totals(&subtasks, &self.prices);
+        let budget = task_budget_of(
+            &mut conn,
+            &row.project_id,
+            row.budget_usd,
+            effort.as_ref().and_then(|e| e.cost_usd.flatten()),
+        )
+        .await?;
         drop(conn);
         let limit = opts.activity_limit.unwrap_or(TASK_DETAIL_ACTIVITY_LIMIT);
         let activity = if limit > 0 {
@@ -127,21 +128,13 @@ impl TasksService {
         } else {
             Vec::new()
         };
-        let effort = effort_totals(&subtasks);
         Ok(Some(TaskDetail {
             notes: row.notes.clone(),
-            // parseSummary: a corrupt stored value reads as null.
-            summary: row
-                .summary
-                .as_deref()
-                .and_then(|s| serde_json::from_str::<TaskSummary>(s).ok()),
-            // STAND-IN (handoff_feedback): the current user's vote is not read yet.
-            handoff_feedback: None,
-            files: parse_json!(&row.files)?,
-            commits: parse_json!(&row.commits)?,
-            prs: parse_json!(&row.prs)?,
-            // STAND-IN (AWM-728/734: relations, questions, note
-            // entries, comments, documents, budget, actual time): empty until those services are ported.
+            summary,
+            handoff_feedback,
+            files,
+            commits,
+            prs,
             pr_sources,
             pr_statuses,
             commit_meta,
@@ -151,18 +144,18 @@ impl TasksService {
             activity,
             blocked_by_tasks,
             blocks,
-            relations: Vec::new(),
-            questions: Vec::new(),
-            note_entries: Vec::new(),
-            note_entries_total: 0,
-            comments: Vec::new(),
-            comments_total: 0,
+            relations,
+            questions,
+            note_entries,
+            note_entries_total,
+            comments,
+            comments_total,
             auto_resume_attempts: Some(auto_resume_attempts),
-            documents: Vec::new(),
+            documents,
             effort,
-            budget: None,
-            actual_source: None,
-            subtask_actual_minutes: BTreeMap::new(),
+            budget,
+            actual_source: actual.map(|(_, s)| s),
+            subtask_actual_minutes,
             ancestors,
             children,
             task,
@@ -288,11 +281,7 @@ impl TasksService {
         self.projects.must_get(project_id).await?;
         let mut conn = self.ctx.db.pool().acquire().await?;
         let mut tasks = Vec::new();
-        for id in sql::deleted_task_ids(&mut conn, project_id).await? {
-            if let Some(r) = repo::get(&mut conn, &id).await? {
-                tasks.push(si::task_with_counts(&mut conn, &r).await?);
-            }
-        }
+        tasks.extend(tq::deleted_tasks_in_project(&mut conn, project_id).await?);
         let subtasks = sql::deleted_subtasks(&mut conn, project_id)
             .await?
             .into_iter()

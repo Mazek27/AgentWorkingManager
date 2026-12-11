@@ -1,7 +1,7 @@
 //! SQL of the tasks lifecycle paths: delete / restore (trash cascade), archive, links and notes, plus the SQL of the
 //! stand-ins for the counters, path reservations, questions and commit metadata services (AWM-727).
 
-use crate::rows::{CommitMetaRow, SubtasksRow, TasksRow};
+use crate::rows::{SubtasksRow, TasksRow};
 use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
@@ -263,58 +263,6 @@ pub async fn set_pr_source_removed(
     .bind(ts)
     .bind(ts)
     .bind(ts)
-    .execute(conn)
-    .await
-    .map(|_| ())
-}
-
-// --- commit metadata (STAND-IN, task_queries: `upsertCommitMeta`)
-
-pub async fn commit_meta(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    sha: &str,
-) -> R<Option<CommitMetaRow>> {
-    sqlx::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
-        .bind(project_id)
-        .bind(sha)
-        .fetch_optional(conn)
-        .await
-}
-
-pub async fn insert_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
-        "INSERT INTO commit_meta (project_id, sha, subject, author, author_login, committed_at, source, fetched_at, \
-         error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&r.project_id)
-    .bind(&r.sha)
-    .bind(&r.subject)
-    .bind(&r.author)
-    .bind(&r.author_login)
-    .bind(&r.committed_at)
-    .bind(&r.source)
-    .bind(&r.fetched_at)
-    .bind(&r.error)
-    .execute(conn)
-    .await
-    .map(|_| ())
-}
-
-pub async fn update_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
-        "UPDATE commit_meta SET subject = ?, author = ?, author_login = ?, committed_at = ?, source = ?, \
-         fetched_at = ?, error = ? WHERE project_id = ? AND sha = ?",
-    )
-    .bind(&r.subject)
-    .bind(&r.author)
-    .bind(&r.author_login)
-    .bind(&r.committed_at)
-    .bind(&r.source)
-    .bind(&r.fetched_at)
-    .bind(&r.error)
-    .bind(&r.project_id)
-    .bind(&r.sha)
     .execute(conn)
     .await
     .map(|_| ())

@@ -453,6 +453,20 @@ pub type IndexRow = (
     bool,
 );
 
+/// SQL of `index_rows` (binds: project id, include_archived).
+pub const INDEX_ROWS_SQL: &str = concat!(
+    "SELECT t.id, ",
+    key_sql!(),
+    " AS key, t.title, t.status, t.archived_at, t.priority, t.assigned_agent_id, lp.id AS parent_id, \
+     t.milestone_id, t.sprint_id, \
+     (t.status NOT IN ('done', 'in_review') AND EXISTS (SELECT 1 FROM agents a \
+       WHERE a.id = t.assigned_agent_id AND a.stale_at IS NOT NULL)) AS orphaned, \
+     EXISTS (SELECT 1 FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS needs_input \
+     FROM tasks t LEFT JOIN tasks lp ON lp.id = t.parent_id AND lp.deleted_at IS NULL \
+     WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) \
+     ORDER BY t.position, t.created_at, t.id"
+);
+
 /// The project's live tasks (archived ones with `include_archived`) for the index, board order; `parent_id` is the
 /// effective (live) parent.
 pub async fn index_rows(
@@ -460,23 +474,17 @@ pub async fn index_rows(
     project_id: &str,
     include_archived: bool,
 ) -> R<Vec<IndexRow>> {
-    sqlx::query_as(concat!(
-        "SELECT t.id, ",
-        key_sql!(),
-        " AS key, t.title, t.status, t.archived_at, t.priority, t.assigned_agent_id, lp.id AS parent_id, \
-         t.milestone_id, t.sprint_id, \
-         (t.status NOT IN ('done', 'in_review') AND EXISTS (SELECT 1 FROM agents a \
-           WHERE a.id = t.assigned_agent_id AND a.stale_at IS NOT NULL)) AS orphaned, \
-         EXISTS (SELECT 1 FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS needs_input \
-         FROM tasks t LEFT JOIN tasks lp ON lp.id = t.parent_id AND lp.deleted_at IS NULL \
-         WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) \
-         ORDER BY t.position, t.created_at, t.id"
-    ))
-    .bind(project_id)
-    .bind(include_archived)
-    .fetch_all(conn)
-    .await
+    sqlx::query_as(INDEX_ROWS_SQL)
+        .bind(project_id)
+        .bind(include_archived)
+        .fetch_all(conn)
+        .await
 }
+
+/// SQL of `index_label_ids` (binds: project id, include_archived).
+pub const INDEX_LABEL_IDS_SQL: &str = "SELECT tl.task_id, l.id FROM task_labels tl JOIN tasks t ON t.id = tl.task_id \
+     JOIN labels l ON l.id = tl.label_id \
+     WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) ORDER BY l.name, l.id";
 
 /// `(task_id, label_id)` of the project's live tasks (archived ones with `include_archived`), labels by name.
 pub async fn index_label_ids(
@@ -484,14 +492,11 @@ pub async fn index_label_ids(
     project_id: &str,
     include_archived: bool,
 ) -> R<Vec<(String, String)>> {
-    sqlx::query_as(
-        "SELECT tl.task_id, l.id FROM task_labels tl JOIN tasks t ON t.id = tl.task_id JOIN labels l ON l.id = tl.label_id \
-         WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) ORDER BY l.name, l.id",
-    )
-    .bind(project_id)
-    .bind(include_archived)
-    .fetch_all(conn)
-    .await
+    sqlx::query_as(INDEX_LABEL_IDS_SQL)
+        .bind(project_id)
+        .bind(include_archived)
+        .fetch_all(conn)
+        .await
 }
 
 /// Insert of an imported note entry (`ImportExtras.noteEntries`).

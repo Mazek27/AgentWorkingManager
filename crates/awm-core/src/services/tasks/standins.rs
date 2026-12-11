@@ -4,19 +4,13 @@
 
 use crate::errors::AwmError;
 use crate::services::links;
-use crate::services::request_user::human_user_columns;
-use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
-use awm_db::rows::{AgentsRow, SubtasksRow, TasksRow};
+use awm_db::rows::{AgentsRow, SubtasksRow};
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{
-    Agent, ChildCounts, CriteriaCounts, DodItem, Estimate, LabelColor, Priority, Status, Subtask,
-    SubtaskCounts, SubtaskModelCounts, TaskAppTypeRef, TaskLabelRef, TaskRef, TaskWithCounts,
-};
+use awm_shared::model_a::{Agent, DodItem, Estimate, Priority, Subtask};
 use awm_shared::model_b::{TemplateParam, TemplateStep};
-use awm_shared::model_d::NOT_ORPHANABLE_STATUSES;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 // --- projects (`projects.mustGet` inside the transaction; ProjectsService::must_get_in is private)
 
@@ -474,62 +468,9 @@ pub(crate) async fn root_paths_of(
     links::root_path_of(conn, project_id).await
 }
 
-/// `authorOf` (task_queries): author columns `(agent_id, agent_name, user_id, user_name)` of a row by `agent_id`.
-pub(crate) async fn author_of(
-    conn: &mut SqliteConnection,
-    agent_id: Option<&str>,
-) -> Result<
-    (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ),
-    AwmError,
-> {
-    let name = match agent_id {
-        Some(id) => awm_db::repo::activity::agent_name(conn, id).await?,
-        None => None,
-    };
-    let (user_id, user_name) = human_user_columns(agent_id);
-    Ok((agent_id.map(str::to_string), name, user_id, user_name))
-}
+pub(crate) use crate::services::task_queries::author_of;
 
-// --- task queries (STAND-IN, task_queries: assertReady / queryTasks / subtasksOf / ancestorsOf)
-
-pub(crate) fn task_ref((id, key, title, status): repo::RefRow) -> Result<TaskRef, AwmError> {
-    Ok(TaskRef {
-        id,
-        key,
-        title,
-        status: parse_enum!(&status)?,
-    })
-}
-
-/// `assertReady`: an agent actor may not start a task whose live prerequisites are not all done.
-pub(crate) async fn assert_ready(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    agent_id: Option<&str>,
-    hint: Option<&str>,
-) -> Result<(), AwmError> {
-    if agent_id.is_none() {
-        return Ok(());
-    }
-    let unmet = repo::prerequisites(conn, task_id, true).await?;
-    if unmet.is_empty() {
-        return Ok(());
-    }
-    let list: Vec<String> = unmet
-        .iter()
-        .map(|(id, _, title, status)| format!("#{id} '{title}' ({status})"))
-        .collect();
-    Err(AwmError::Conflict(format!(
-        "Task #{task_id} is waiting on: {}; {}",
-        list.join(", "),
-        hint.unwrap_or("finish those first or pick a task with isReady: true")
-    )))
-}
+// --- task queries (assertReady / queryTasks / ancestorsOf now live in `task_queries`; `subtasksOf` is a STAND-IN)
 
 pub(crate) fn to_subtask(r: SubtasksRow) -> Result<Subtask, AwmError> {
     Ok(Subtask {
@@ -559,167 +500,6 @@ pub(crate) fn to_subtask(r: SubtasksRow) -> Result<Subtask, AwmError> {
     })
 }
 
-/// The ancestor chain, root first (`ancestorsOf`): stops at a trashed / missing ancestor and after MAX_TASK_DEPTH.
-pub(crate) async fn ancestors_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<TaskRef>, AwmError> {
-    let mut chain = Vec::new();
-    let mut seen = HashSet::from([task_id.to_string()]);
-    let mut parent = repo::raw_parent_of(conn, task_id).await?.flatten();
-    while let Some(p) = parent {
-        if !seen.insert(p.clone()) || chain.len() as i64 >= awm_shared::model_a::MAX_TASK_DEPTH {
-            break;
-        }
-        let Some((id, title, status, next, deleted)) = repo::ancestor_row(conn, &p).await? else {
-            break;
-        };
-        if deleted.is_some() {
-            break;
-        }
-        chain.push(TaskRef {
-            id,
-            key: None,
-            title,
-            status: parse_enum!(&status)?,
-        });
-        parent = next;
-    }
-    chain.reverse();
-    Ok(chain)
-}
-
-/// One `TaskWithCounts` (`queryTasks` for one row). STAND-IN parts until task_queries lands: `actualMinutes` null,
-/// no `prState` / `prChecks` / `overlaps`, `fields` empty, `appType` only the task's own type (no epic / milestone
-/// inheritance).
-pub(crate) async fn task_with_counts(
-    conn: &mut SqliteConnection,
-    t: &TasksRow,
-) -> Result<TaskWithCounts, AwmError> {
-    let mut counts = SubtaskCounts {
-        total: 0,
-        todo: 0,
-        in_progress: 0,
-        done: 0,
-        blocked: 0,
-    };
-    let mut models = SubtaskModelCounts {
-        opus: 0,
-        sonnet: 0,
-        haiku: 0,
-        none: 0,
-    };
-    for (status, model, n) in sql::subtask_counts(conn, &t.id).await? {
-        counts.total += n;
-        match status.as_str() {
-            "todo" => counts.todo += n,
-            "in_progress" => counts.in_progress += n,
-            "done" => counts.done += n,
-            "blocked" => counts.blocked += n,
-            _ => {}
-        }
-        match model.as_deref() {
-            Some("opus") => models.opus += n,
-            Some("sonnet") => models.sonnet += n,
-            Some("haiku") => models.haiku += n,
-            _ => models.none += n,
-        }
-    }
-    let deps = repo::prerequisites(conn, &t.id, false).await?;
-    let is_ready = deps.iter().all(|(_, _, _, s)| s == "done");
-    let agent = match &t.assigned_agent_id {
-        Some(id) => awm_db::repo::agents::get(conn, id).await?.map(agent_of),
-        None => None,
-    };
-    let orphaned = !NOT_ORPHANABLE_STATUSES.contains(&t.status.as_str())
-        && agent.as_ref().is_some_and(|a| a.stale_at.is_some());
-    let labels = sql::labels_of_task(conn, &t.id)
-        .await?
-        .into_iter()
-        .map(|(id, name, color)| {
-            Ok(TaskLabelRef {
-                id,
-                name,
-                color: parse_enum!(&color)?,
-            })
-        })
-        .collect::<Result<Vec<_>, AwmError>>()?;
-    let app_type = match &t.app_type_id {
-        Some(id) => sql::app_type_by_id(conn, id)
-            .await?
-            .map(|a| -> Result<TaskAppTypeRef, AwmError> {
-                let color: LabelColor = parse_enum!(&a.color)?;
-                Ok(TaskAppTypeRef {
-                    id: a.id,
-                    name: a.name,
-                    color,
-                    inherited_from: None,
-                })
-            })
-            .transpose()?,
-        None => None,
-    };
-    let (c_total, c_done) = sql::criteria_counts(conn, &t.id).await?;
-    let (ch_total, ch_done) = sql::child_counts(conn, &t.id).await?;
-    let status: Status = parse_enum!(&t.status)?;
-    Ok(TaskWithCounts {
-        id: t.id.clone(),
-        project_id: t.project_id.clone(),
-        number: t.number,
-        title: t.title.clone(),
-        status,
-        assigned_agent_id: t.assigned_agent_id.clone(),
-        position: t.position,
-        created_at: t.created_at.clone(),
-        updated_at: t.updated_at.clone(),
-        dod_check: match t.dod_check.as_deref() {
-            Some(d) => parse_json!(d)?,
-            None => None,
-        },
-        archived_at: t.archived_at.clone(),
-        external_ref: t.external_ref.clone(),
-        deleted_at: t.deleted_at.clone(),
-        milestone_id: t.milestone_id.clone(),
-        priority: parse_enum!(&t.priority)?,
-        estimate: match t.estimate.as_deref() {
-            Some(e) => parse_json!(e)?,
-            None => None,
-        },
-        gate_check: match t.gate_check.as_deref() {
-            Some(g) => parse_json!(g)?,
-            None => None,
-        },
-        parent_id: sql::live_parent_of(conn, &t.id).await?,
-        due_date: t.due_date.clone(),
-        budget_usd: t.budget_usd,
-        sprint_id: t.sprint_id.clone(),
-        app_type_id: t.app_type_id.clone(),
-        key: sql::key_of(conn, &t.id).await?,
-        has_notes: t.notes.as_deref().is_some_and(|n| !n.trim().is_empty()),
-        has_handoff: t.summary.is_some(),
-        subtask_counts: counts,
-        subtask_models: models,
-        blocked_by: deps.into_iter().map(|(id, _, _, _)| id).collect(),
-        is_ready,
-        orphaned,
-        open_questions: sql::open_question_count(conn, &t.id).await?,
-        pr_count: sql::pr_count(conn, &t.id).await?,
-        pr_state: None,
-        pr_checks: None,
-        labels,
-        app_type,
-        fields: Some(BTreeMap::new()),
-        actual_minutes: None,
-        criteria_counts: CriteriaCounts {
-            total: c_total,
-            done: c_done,
-        },
-        child_counts: ChildCounts {
-            total: ch_total,
-            done: ch_done,
-        },
-        overlaps: None,
-        description: t.description.clone(),
-        assigned_agent: agent,
-    })
-}
+pub(crate) use crate::services::task_queries::{
+    ancestors_of, assert_ready, task_ref, task_with_counts, task_with_counts_in,
+};
