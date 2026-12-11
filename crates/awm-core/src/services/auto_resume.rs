@@ -11,16 +11,15 @@
 //!
 //! Never changes a task's status or assignee and never asks a human. Rows have no agent and no user (shown as "AWM").
 //!
-//! Stand-in: Node changes the labels through `tasks.update`; until the tasks service is ported `change_labels` below
-//! does the same writes (label rows, `updated_at`, the `task.updated` activity with its `labels` diff and undo data).
+//! Labels change through `TasksService::apply_update` (as Node's `tasks.update`), inside the caller's transaction.
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use super::note_entries::NoteEntriesService;
 use super::task_events::emit_task_changed;
+use super::tasks::TasksService;
 use crate::errors::AwmError;
-use crate::util::now;
 use awm_db::Tx;
 use awm_db::repo::auto_resume as repo;
 use awm_shared::model_a::{ActivityType, AutoResumeSettings, DEFAULT_AUTO_RESUME};
@@ -46,6 +45,7 @@ pub struct AutoResumeService {
     ctx: ServiceContext,
     activity: Arc<ActivityService>,
     note_entries: Arc<NoteEntriesService>,
+    tasks: Arc<TasksService>,
 }
 
 impl Service for AutoResumeService {
@@ -54,6 +54,7 @@ impl Service for AutoResumeService {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             note_entries: svc.get::<NoteEntriesService>(),
+            tasks: svc.get::<TasksService>(),
         }
     }
 }
@@ -90,52 +91,34 @@ impl AutoResumeService {
         Ok(())
     }
 
-    /// Stand-in for `tasks.update(taskId, { labelIds })`: adds `add` and removes `remove` (label ids), in the same
-    /// writes and with the same `task.updated` row as Node. No-op when nothing changes.
+    /// `tasks.update(taskId, { labelIds })`: adds `add` and removes `remove` (label ids) through the tasks service
+    /// (label rows, `updated_at`, the `task.updated` activity with its `labels` diff and undo data). No-op when
+    /// nothing changes.
     async fn change_labels(
         &self,
         tx: &mut Tx<ServerEvent>,
-        project_id: &str,
+        _project_id: &str,
         task_id: &str,
         add: &[String],
         remove: &[String],
     ) -> Result<(), AwmError> {
+        let mut ids: Vec<String> = Vec::new();
         let current = repo::task_labels(tx.conn(), task_id).await?;
-        let add: Vec<String> = add
-            .iter()
-            .filter(|id| !current.iter().any(|(c, _)| &c == id))
-            .cloned()
-            .collect();
-        let remove: Vec<(String, String)> = current
-            .iter()
-            .filter(|(c, _)| remove.contains(c))
-            .cloned()
-            .collect();
-        if add.is_empty() && remove.is_empty() {
-            return Ok(());
-        }
-        let mut before: Vec<String> = current.iter().map(|(id, _)| id.clone()).collect();
-        before.sort();
-        let added_names: Vec<String> = repo::label_names(tx.conn(), &add)
-            .await?
+        for id in current
             .into_iter()
-            .map(|(_, n)| n)
-            .collect();
-        let remove_ids: Vec<String> = remove.iter().map(|(id, _)| id.clone()).collect();
-        repo::change_labels(tx.conn(), task_id, &add, &remove_ids, &now()).await?;
-        self.record(
-            tx,
-            project_id,
-            task_id,
-            ActivityType::TaskUpdated,
-            json!({
-                "changed": ["labels"],
-                "labels": {"added": added_names, "removed": remove.iter().map(|(_, n)| n.clone()).collect::<Vec<_>>()},
-                "before": {"labels": before},
-            }),
-        )
-        .await?;
-        emit_task_changed(tx, project_id, task_id, None, None).await
+            .map(|(id, _)| id)
+            .chain(add.iter().cloned())
+        {
+            if !remove.contains(&id) && !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        let input = serde_json::from_value(json!({ "labelIds": ids }))
+            .map_err(|e| AwmError::Internal(e.to_string()))?;
+        self.tasks
+            .apply_update(tx, task_id, input, &Actor::default(), Map::new())
+            .await?;
+        Ok(())
     }
 
     pub async fn run_due(&self, at: DateTime<Utc>) -> Result<AutoResumeRunResult, AwmError> {

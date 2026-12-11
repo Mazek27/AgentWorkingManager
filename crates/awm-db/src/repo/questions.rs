@@ -1,1 +1,226 @@
-//! Queries of the `questions` service (`services/questions.ts`): not ported yet. Recipe: docs/plans/rust-service-porting.md.
+//! Queries of the `questions` service (`services/questions.ts`), with the question reads of `task-queries.ts`
+//! (`queryQuestions`, `questionsOf`, `taskKeySql`) as STAND-INs (task_queries, AWM-728).
+
+use crate::rows::QuestionsRow;
+use sqlx::sqlite::SqliteRow;
+use sqlx::{AssertSqlSafe, FromRow, Row, SqliteConnection};
+
+type R<T> = Result<T, sqlx::Error>;
+
+/// A question row with the joined names of `queryQuestions`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuestionView {
+    pub row: QuestionsRow,
+    pub asked_by_name: Option<String>,
+    pub to_user_name: Option<String>,
+    pub answered_by_user_name: Option<String>,
+}
+
+impl<'r> FromRow<'r, SqliteRow> for QuestionView {
+    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            row: QuestionsRow::from_row(row)?,
+            asked_by_name: row.try_get("asked_by_name")?,
+            to_user_name: row.try_get("to_user_name")?,
+            answered_by_user_name: row.try_get("answered_by_user_name")?,
+        })
+    }
+}
+
+/// Which questions a listing covers (the `where` of `queryQuestions`).
+#[derive(Debug, Clone, Default)]
+pub struct Filter<'a> {
+    pub id: Option<&'a str>,
+    pub task_id: Option<&'a str>,
+    pub project_id: Option<&'a str>,
+    /// `None` = every project; `Some(ids)` = these projects only.
+    pub project_ids: Option<&'a [String]>,
+    pub asked_by_agent_id: Option<&'a str>,
+    pub status: Option<&'a str>,
+    /// `answered_at > since`.
+    pub answered_after: Option<&'a str>,
+    /// Leaves out questions of deleted tasks.
+    pub live_task: bool,
+    pub limit: Option<i64>,
+}
+
+/// STAND-IN (task_queries, AWM-728): `queryQuestions`, newest first (`created_at`, then rowid).
+pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<QuestionView>> {
+    let mut sql = String::from(
+        "SELECT q.*, a.name AS asked_by_name, tu.name AS to_user_name, au.name AS answered_by_user_name \
+         FROM questions q LEFT JOIN agents a ON a.id = q.asked_by_agent_id \
+         LEFT JOIN users tu ON tu.id = q.to_user_id LEFT JOIN users au ON au.id = q.answered_by_user_id WHERE 1 = 1",
+    );
+    let mut binds: Vec<&str> = Vec::new();
+    for (col, v) in [
+        ("q.id", f.id),
+        ("q.task_id", f.task_id),
+        ("q.project_id", f.project_id),
+        ("q.asked_by_agent_id", f.asked_by_agent_id),
+        ("q.status", f.status),
+    ] {
+        if let Some(v) = v {
+            sql.push_str(&format!(" AND {col} = ?"));
+            binds.push(v);
+        }
+    }
+    if let Some(since) = f.answered_after {
+        sql.push_str(" AND q.answered_at > ?");
+        binds.push(since);
+    }
+    if let Some(ids) = f.project_ids {
+        let marks = vec!["?"; ids.len()].join(", ");
+        sql.push_str(&format!(" AND q.project_id IN ({marks})"));
+        binds.extend(ids.iter().map(String::as_str));
+    }
+    if f.live_task {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = q.task_id AND t.deleted_at IS NULL)",
+        );
+    }
+    sql.push_str(" ORDER BY q.created_at DESC, q.rowid DESC");
+    if let Some(n) = f.limit {
+        sql.push_str(&format!(" LIMIT {n}"));
+    }
+    let mut q = sqlx::query_as::<_, QuestionView>(AssertSqlSafe(sql));
+    for b in binds {
+        q = q.bind(b);
+    }
+    q.fetch_all(conn).await
+}
+
+pub async fn get(conn: &mut SqliteConnection, id: &str) -> R<Option<QuestionView>> {
+    let f = Filter {
+        id: Some(id),
+        ..Filter::default()
+    };
+    Ok(query(conn, &f).await?.into_iter().next())
+}
+
+pub async fn count_open(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM questions WHERE task_id = ? AND status = 'open'")
+        .bind(task_id)
+        .fetch_one(conn)
+        .await
+}
+
+/// `(task_id, deleted_at)` of a subtask.
+pub async fn subtask_owner(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> R<Option<(String, Option<String>)>> {
+    sqlx::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
+    sqlx::query(
+        "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
+         answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&r.id)
+    .bind(&r.project_id)
+    .bind(&r.task_id)
+    .bind(&r.subtask_id)
+    .bind(&r.asked_by_agent_id)
+    .bind(&r.question)
+    .bind(&r.options)
+    .bind(&r.status)
+    .bind(&r.answer)
+    .bind(&r.answered_by_agent_id)
+    .bind(&r.answered_at)
+    .bind(&r.created_at)
+    .bind(&r.updated_at)
+    .bind(&r.to_user_id)
+    .bind(&r.answered_by_user_id)
+    .bind(&r.kind)
+    .bind(&r.cancel_reason)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Marks a question answered.
+pub async fn answer(
+    conn: &mut SqliteConnection,
+    id: &str,
+    answer: &str,
+    by_agent: Option<&str>,
+    by_user: Option<&str>,
+    ts: &str,
+) -> R<()> {
+    sqlx::query(
+        "UPDATE questions SET status = 'answered', answer = ?, answered_by_agent_id = ?, answered_by_user_id = ?, \
+         answered_at = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(answer)
+    .bind(by_agent)
+    .bind(by_user)
+    .bind(ts)
+    .bind(ts)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Marks a question cancelled; `reason` `None` leaves `cancel_reason` as it is.
+pub async fn cancel(
+    conn: &mut SqliteConnection,
+    id: &str,
+    reason: Option<&str>,
+    ts: &str,
+) -> R<()> {
+    sqlx::query(
+        "UPDATE questions SET status = 'cancelled', cancel_reason = COALESCE(?, cancel_reason), answered_at = ?, \
+         updated_at = ? WHERE id = ?",
+    )
+    .bind(reason)
+    .bind(ts)
+    .bind(ts)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn project_names(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> R<Vec<(String, String)>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT id, name FROM projects WHERE id IN ({})",
+        vec!["?"; ids.len()].join(", ")
+    );
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in ids {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
+
+/// STAND-IN (task_queries `taskKeySql`, AWM-728): `(id, key, title)` of the tasks.
+pub async fn task_refs(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> R<Vec<(String, Option<String>, String)>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title \
+         FROM tasks t WHERE t.id IN ({})",
+        vec!["?"; ids.len()].join(", ")
+    );
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in ids {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
