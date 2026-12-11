@@ -41,6 +41,7 @@ pub mod original_time;
 pub mod project_access;
 pub mod request_id;
 pub mod routes;
+pub mod runtimes;
 pub mod static_files;
 pub mod validate;
 
@@ -125,6 +126,8 @@ pub struct AppState {
     /// Prometheus state (`GET /metrics`) and the capture of unhandled errors (`/api/health/details`).
     pub metrics: Arc<AppMetrics>,
     pub errors: Arc<ErrorCapture>,
+    /// Dispatcher / mail / push / GitHub client that boot wires after the app is built (`runtimes.rs`).
+    pub runtimes: runtimes::Runtimes,
 }
 
 impl AppState {
@@ -169,6 +172,7 @@ impl AppState {
             agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
             errors: Arc::new(ErrorCapture::with_metrics(metrics.clone())),
+            runtimes: runtimes::Runtimes::new(cfg.db_path.clone()),
             metrics,
         }
     }

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 awm-core.workspace = true
 awm-db.workspace = true
+awm-integrations.workspace = true
 awm-shared.workspace = true
 nanoid.workspace = true
 serde.workspace = true
@@ -23,6 +24,7 @@ http.workspace = true
 tokio-util.workspace = true
 bytes.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"
