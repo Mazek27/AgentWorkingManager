@@ -1,0 +1,21 @@
+{
+  "vapid": {
+    "publicKey": "BLedpZbpir5EiX1HPCf-HRaMa_5ae_-AQFsmUJLV1aZoe0FW3bE3MIuMeqk8nKq5Pyp-W9htW8aGjM38hFw9ksU",
+    "privateKey": "XoWtXCHq_rMRFGWQ5UyTo-o51yMd4rmeCAODk6-7Tuc"
+  },
+  "uaPrivate": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+  "uaPublic": "BHE1-k_ZOgnc6Yu_aBtL_PUOfA1jVOYq-wv_KjQpYXhl7UwfAt25Aj7lalV-UV1qncZsEfIglg3llDNN9Yh3ZyQ",
+  "auth": "BwcHBwcHBwcHBwcHBwcHBw",
+  "subject": "mailto:awm@localhost",
+  "endpoint": "https://push.example/abc/def",
+  "payload": "{\"kind\":\"done\",\"title\":\"Fix login\",\"body\":\"claude\",\"tag\":\"awm-a1\",\"url\":\"/\"}",
+  "headers": {
+    "TTL": 86400,
+    "Content-Length": 179,
+    "Content-Type": "application/octet-stream",
+    "Content-Encoding": "aes128gcm",
+    "Authorization": "vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJodHRwczovL3B1c2guZXhhbXBsZSIsImV4cCI6MTc5NzA2ODQ4MCwic3ViIjoibWFpbHRvOmF3bUBsb2NhbGhvc3QifQ.AvJ6ACkcbYqOB2jcpDsO6shhXdIAOWpiGYAWMNsVWTaX1lwiNYeeQFTbSGkF5bou-ViVwnCl_NiFjMIv7PUu-w, k=BLedpZbpir5EiX1HPCf-HRaMa_5ae_-AQFsmUJLV1aZoe0FW3bE3MIuMeqk8nKq5Pyp-W9htW8aGjM38hFw9ksU",
+    "Urgency": "high"
+  },
+  "body": "xnyQkbsa7KJEOB5CDkT0NAAAEABBBL-tdFEW4nkF_ZCvC_quZF8ENsiO2lm6wNr-4c8OdVkKJ0HjhXyUBHUsaQh0xQgIUsxpHZs-Sra7qhxKa2BgcbC-GhWmGwcF8YZSB05J6E4q0AFEwZnBI6QlIWrtX_1wSVrXGv6WeXwwL98iGy93XLNXG84zIC68Y0pqG2Usoylpk4okan7rqKgQgrArlNvtLb6uc4OcK1B7TRoXMtA"
+}

@@ -119,7 +119,9 @@ impl Fx {
 }
 
 fn ms(s: &str) -> i64 {
-    parse_ms(s)
+    chrono::DateTime::parse_from_rfc3339(s)
+        .map(|d| d.timestamp_millis())
+        .unwrap_or(0)
 }
 
 const FULL: &str = "abcdef1234567890abcdef1234567890abcdef12";

@@ -827,6 +827,7 @@ pub struct MilestoneForecast {
     /// null / absent when the range is longer than FORECAST_INTRADAY_MAX_HOURS.
     #[serde(default)]
     pub intraday: Option<MilestoneForecastIntraday>,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub velocity_per_day: f64,
     pub open: i64,
     pub eta_date: Option<String>,
@@ -931,6 +932,7 @@ pub struct Sprint {
     pub completed_at: Option<Timestamp>,
     /// Hours, > 0, <= 10000; null = unset. Optional for old payloads.
     #[serde(default)]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub capacity_hours: Option<f64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -967,6 +969,7 @@ pub struct CreateSprintInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub capacity_hours: Option<f64>,
 }
 
@@ -2475,9 +2478,9 @@ pub struct TaskDetail {
     pub note_entries_total: i64,
     pub comments: Vec<Comment>,
     pub comments_total: i64,
+    pub documents: Vec<DocumentMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_resume_attempts: Option<i64>,
-    pub documents: Vec<DocumentMeta>,
     pub effort: Option<EffortTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<TaskBudget>,
@@ -3162,7 +3165,7 @@ pub enum DueFilter {
 #[serde(untagged)]
 pub enum FieldFilterValue {
     Bool(bool),
-    Number(f64),
+    Number(#[serde(serialize_with = "crate::js_num::f64")] f64),
     Text(String),
     Options(Vec<String>),
 }

@@ -41,7 +41,7 @@ x-awm: &awm
     # auto = use it when it answers, FTS only otherwise; off = never; on = like auto, louder logs.
     AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
     AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
-    AWM_EMBED: ${AWM_EMBED:-auto}
+    AWM_EMBED: ${AWM_EMBED:-off}
     # Per-request timeout and texts per request; raise the timeout / lower the batch for a CPU-only llm (README "Local LLM").
     AWM_EMBED_TIMEOUT_MS: ${AWM_EMBED_TIMEOUT_MS:-30000}
     AWM_EMBED_BATCH: ${AWM_EMBED_BATCH:-16}

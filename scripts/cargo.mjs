@@ -73,6 +73,10 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
       'HOME=/tmp',
       '-e',
       'RUSTUP_TOOLCHAIN=1.99.1',
+      // Ignored tests that take a path (scripts/search-parity.mjs): paths relative to the repo root.
+      ...Object.keys(process.env)
+        .filter((k) => k.startsWith('AWM_SEARCH_PARITY_'))
+        .flatMap((k) => ['-e', `${k}=${process.env[k]}`]),
       '-v',
       `${cache}:/cargo`,
       '-v',

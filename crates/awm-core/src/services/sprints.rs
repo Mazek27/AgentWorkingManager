@@ -357,15 +357,23 @@ impl SprintsService {
     /// Sprints of the project (active, planned by start date, completed newest first) with stats; 404 project.
     pub async fn list(&self, project_id: &str) -> Result<Vec<SprintWithStats>, AwmError> {
         let mut c = self.ctx.db.pool().acquire().await?;
-        must_get_project(&mut c, project_id).await?;
-        let mut rows = repo::rows_of(&mut c, project_id).await?;
+        Self::list_on(&mut c, project_id).await
+    }
+
+    /// [`Self::list`] on the caller's connection (inside its transaction, as the digest does).
+    pub async fn list_on(
+        c: &mut awm_db::sqlx::SqliteConnection,
+        project_id: &str,
+    ) -> Result<Vec<SprintWithStats>, AwmError> {
+        must_get_project(c, project_id).await?;
+        let mut rows = repo::rows_of(c, project_id).await?;
         rows.sort_by(compare);
         let ids: Vec<&str> = rows
             .iter()
             .filter(|r| r.state != "completed")
             .map(|r| r.id.as_str())
             .collect();
-        let live = stats_of(&mut c, project_id, &ids).await?;
+        let live = stats_of(c, project_id, &ids).await?;
         rows.iter().map(|r| with_stats(r, &live)).collect()
     }
 

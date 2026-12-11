@@ -7,7 +7,7 @@ use super::context::ServiceContext;
 use crate::errors::AwmError;
 use awm_db::repo::agent_cost as repo;
 use awm_shared::helpers::model_prices::{
-    DEFAULT_MODEL_PRICES, EffortTokens, ModelPrices, effort_cost_usd, price_for_model,
+    DEFAULT_MODEL_PRICES, EffortTokens, ModelPrice, ModelPrices, effort_cost_usd, price_for_model,
 };
 use awm_shared::model_a::Effort;
 use awm_shared::model_c::AgentCost;
@@ -102,6 +102,91 @@ pub fn build_agent_costs(rows: &[AgentCostRow], prices: &ModelPrices) -> Vec<Age
         .collect();
     out.sort_by(|a, b| locale_compare(&a.agent_id, &b.agent_id));
     out
+}
+
+fn js_type(v: &serde_json::Value) -> &'static str {
+    use serde_json::Value::*;
+    match v {
+        Null => "null",
+        Bool(_) => "boolean",
+        Number(_) => "number",
+        String(_) => "string",
+        Array(_) => "array",
+        Object(_) => "object",
+    }
+}
+
+/// `ModelPricesSchema.safeParse`: the table, or the first zod issue as `message at path` (the Node warning text).
+fn parse_price_table(v: &serde_json::Value) -> Result<ModelPrices, String> {
+    use serde_json::{Map, Value};
+    let Value::Object(map) = v else {
+        return Err(format!(
+            "Invalid input: expected record, received {} at ",
+            js_type(v)
+        ));
+    };
+    let num = |o: &Map<String, Value>, k: &str, key: &str, optional: bool| match o.get(k) {
+        None if optional => Ok(None),
+        Some(n) if n.is_number() => match n.as_f64() {
+            Some(f) if f >= 0.0 => Ok(Some(f)),
+            _ => Err(format!("Too small: expected number to be >=0 at {key}.{k}")),
+        },
+        other => Err(format!(
+            "Invalid input: expected number, received {} at {key}.{k}",
+            other.map_or("undefined", js_type)
+        )),
+    };
+    let mut out = ModelPrices::new();
+    for (key, p) in map {
+        let Value::Object(o) = p else {
+            return Err(format!(
+                "Invalid input: expected object, received {} at {key}",
+                js_type(p)
+            ));
+        };
+        let input = num(o, "input", key, false)?.unwrap_or(0.0);
+        let output = num(o, "output", key, false)?.unwrap_or(0.0);
+        let cache_read = num(o, "cacheRead", key, true)?;
+        out.insert(
+            key.clone(),
+            ModelPrice {
+                input,
+                output,
+                cache_read,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// Port of `parseModelPrices`: the defaults merged with `AWM_MODEL_PRICES` (JSON, keys trimmed + lower-cased); invalid
+/// JSON / schema = one `warn` call and the defaults. Returns `(prices, from_env)`. The caller reads the env var.
+/// shortcut: `str::trim` lacks JS's U+FEFF, and the first issue follows serde_json's (sorted) key order.
+pub fn effective_model_prices(raw: Option<&str>, warn: impl FnOnce(&str)) -> (ModelPrices, bool) {
+    let defaults = || (DEFAULT_MODEL_PRICES.clone(), false);
+    let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
+        return defaults();
+    };
+    let json = match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(j) => j,
+        Err(e) => {
+            warn(&format!("AWM_MODEL_PRICES ignored: invalid JSON ({e})"));
+            return defaults();
+        }
+    };
+    match parse_price_table(&json) {
+        Ok(parsed) => {
+            let mut merged = DEFAULT_MODEL_PRICES.clone();
+            for (k, v) in parsed {
+                merged.insert(k.trim().to_lowercase(), v);
+            }
+            (merged, true)
+        }
+        Err(msg) => {
+            warn(&format!("AWM_MODEL_PRICES ignored: {msg}"));
+            defaults()
+        }
+    }
 }
 
 /// Settings of the service (`Services::with_config`).

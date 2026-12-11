@@ -15,6 +15,7 @@ pub struct TraceEffort {
     /// The model that produced the tokens; null when unknown (or the dominant one for a child task row).
     pub model: Option<String>,
     /// USD (4 decimals) from the effective model prices; null when the model has no price.
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub cost_usd: Option<f64>,
 }
 

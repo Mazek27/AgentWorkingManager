@@ -105,6 +105,12 @@ fn fts_query_quotes_words_and_neutralises_syntax() {
         Some("\"a\"* \"OR\"* \"b\"* \"-c\"* \"NEAR(x)\"*")
     );
     assert_eq!(fts_query("  - * \" ", false), None);
+    // a combining mark alone is neither a letter nor a digit (JS /[\p{L}\p{N}]/u)
+    assert_eq!(fts_query("\u{93e} \u{301}", false), None);
+    assert_eq!(
+        fts_query("x\u{301}", false).as_deref(),
+        Some("\"x\u{301}\"*")
+    );
     assert_eq!(
         fts_query("deploy proxy", true).as_deref(),
         Some("\"deploy\"* OR \"proxy\"*")
@@ -362,4 +368,64 @@ async fn related_matches_any_word_and_excludes_the_own_task() {
             .await
             .is_empty()
     );
+}
+
+/// Parity with Node (`AWM_EMBED=off`) on a database copy: run by `scripts/search-parity.mjs`, which sets
+/// `AWM_SEARCH_PARITY_DB` (a copy, opened for writing), `_QUERIES` (JSON) and `_OUT` (JSON written here).
+#[tokio::test]
+#[ignore = "needs a database copy; run through scripts/search-parity.mjs"]
+async fn parity_with_node() {
+    // Paths are relative to the repository root (a cargo test runs in the crate directory).
+    let var = |k: &str| {
+        let v = std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
+        format!("{}/../../{v}", env!("CARGO_MANIFEST_DIR"))
+    };
+    let db = Db::<ServerEvent>::open(&var("AWM_SEARCH_PARITY_DB"))
+        .await
+        .unwrap();
+    let ctx = ServiceContext::new(db, EventBus::new());
+    let search = Services::new(ctx).start().get::<SearchService>();
+    let queries: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(var("AWM_SEARCH_PARITY_QUERIES")).unwrap())
+            .unwrap();
+    let all = VisibleProjects::All;
+    let mut out = vec![];
+    for q in &queries {
+        let hits = if q["type"] == "related" {
+            let exclude: Vec<String> = q["exclude"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect();
+            search
+                .related(
+                    q["projectId"].as_str().unwrap(),
+                    q["title"].as_str().unwrap(),
+                    q["description"].as_str(),
+                    &exclude,
+                    &all,
+                )
+                .await
+        } else {
+            let mut input = json!({"q": q["q"]});
+            for k in ["limit", "kinds", "projectId"] {
+                if !q[k].is_null() {
+                    input[k] = q[k].clone();
+                }
+            }
+            let query: SearchQuery = serde_json::from_value(input).unwrap();
+            search
+                .search(&query, &all, q["anyWord"] == true)
+                .await
+                .unwrap()
+                .results
+        };
+        out.push(serde_json::to_value(hits).unwrap());
+    }
+    std::fs::write(
+        var("AWM_SEARCH_PARITY_OUT"),
+        serde_json::to_string(&out).unwrap(),
+    )
+    .unwrap();
 }

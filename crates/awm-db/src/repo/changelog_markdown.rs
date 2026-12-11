@@ -1,1 +1,1 @@
-//! Queries of the `changelog-markdown` service (`services/changelog-markdown.ts`): not ported yet. Recipe: docs/plans/rust-service-porting.md.
+//! The changelog Markdown renderer (`services/changelog-markdown.ts`) is pure: it has no queries.
