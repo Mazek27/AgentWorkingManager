@@ -424,13 +424,15 @@ impl TasksService {
             self.record_task(tx, &cur, agent_id, ActivityType::NoteAdded, payload)
                 .await?;
         }
-        // STAND-IN (path_reservations `clearForTask(task, 'task_released', actor)`).
-        let patterns = sql::delete_path_reservations(tx.conn(), id).await?;
-        if !patterns.is_empty() {
-            let payload = json!({"patterns": patterns, "reason": "task_released"});
-            self.record_task(tx, &cur, agent_id, ActivityType::TaskPathsReleased, payload)
-                .await?;
-        }
+        self.path_reservations
+            .clear_for_task(
+                tx,
+                id,
+                &cur.project_id,
+                "task_released",
+                &Actor::agent(agent_id),
+            )
+            .await?;
         Self::emit_task(tx, &cur.project_id, id, Some(to), Some(from)).await?;
         Ok(to)
     }
@@ -615,13 +617,26 @@ impl TasksService {
         })
     }
 
-    /// Registers [`Self::register_tail`] as the agents service's register hook (called from `services::eager`).
-    pub fn install_register_tail(&self) {
-        let this = self.clone();
+    /// Registers [`Self::register_tail`] as the agents service's register hook (called from `services::eager`),
+    /// merged with the messages part (`unread_messages`) and the decisions part (`project_notes`, `decisions`).
+    pub fn install_register_tail(
+        &self,
+        messages: &crate::services::messages::MessagesService,
+        decisions: &crate::services::decisions::DecisionsService,
+    ) {
+        let (this, messages, decisions) = (self.clone(), messages.clone(), decisions.clone());
         self.agents
             .set_register_tail(Arc::new(move |agent, project| {
-                let this = this.clone();
-                Box::pin(async move { this.register_tail(&agent, &project).await })
+                let (this, messages, decisions) =
+                    (this.clone(), messages.clone(), decisions.clone());
+                Box::pin(async move {
+                    let mut tail = this.register_tail(&agent, &project).await?;
+                    tail.unread_messages = messages.unread_count(&agent.id).await?;
+                    let (notes, decs) = decisions.register_short(&project.id).await?;
+                    tail.project_notes = notes;
+                    tail.decisions = decs;
+                    Ok(tail)
+                })
             }));
     }
 }
