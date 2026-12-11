@@ -89,6 +89,7 @@ dependencies = [
  "nanoid",
  "serde_json",
  "sha2",
+ "sqlx",
  "tokio",
 ]
 
