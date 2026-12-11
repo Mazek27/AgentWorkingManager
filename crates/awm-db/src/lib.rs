@@ -27,6 +27,9 @@
 //! `strftime` and `PRAGMA` use (migrations, maintenance, time-travel), the online backup / `VACUUM INTO`
 //! (`db/maintenance.ts`), `INSERT OR ...` / `rowid` tricks (leader, embeddings, migrations).
 
+pub mod backup;
+pub mod backup_copy;
+pub mod maintenance;
 pub mod migrations;
 // Generated (scripts/gen-rust-migrations.mjs), not rustfmt-formatted so the drift check can compare it byte for byte.
 #[rustfmt::skip]
@@ -237,3 +240,5 @@ pub async fn is_server_running(port: u16, timeout: Duration) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod testutil;
