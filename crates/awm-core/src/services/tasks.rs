@@ -37,9 +37,12 @@ macro_rules! to_json {
 mod claim;
 mod create;
 mod lifecycle;
+mod list;
 mod read;
 pub(crate) mod standins;
 mod update;
+
+pub(crate) use standins::agent_of;
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
 pub use create::{
@@ -47,6 +50,7 @@ pub use create::{
     ImportedInfo, ScheduleRef,
 };
 pub use lifecycle::{AddLinksOptions, PrSourceInput};
+pub use list::TaskPageItems;
 pub use read::{GetTaskOptions, OpenTaskRef};
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
@@ -93,6 +97,8 @@ pub struct TasksService {
     pub(crate) agents: Arc<AgentsService>,
     pub(crate) counters: Arc<crate::services::counters::CountersService>,
     pub(crate) projects: Arc<ProjectsService>,
+    /// The model price table of `effort.costUsd` (the budget service's, `BudgetConfig::prices`).
+    pub(crate) prices: awm_shared::helpers::model_prices::ModelPrices,
     pub(crate) questions: Arc<super::questions::QuestionsService>,
     pub(crate) comments: Arc<super::comments::CommentsService>,
     pub(crate) documents: Arc<super::documents::DocumentsService>,
@@ -102,6 +108,11 @@ pub struct TasksService {
 impl Service for TasksService {
     fn build(svc: &Services) -> Self {
         Self {
+            prices: svc
+                .config::<super::budget::BudgetConfig>()
+                .prices
+                .clone()
+                .unwrap_or_else(|| awm_shared::helpers::model_prices::DEFAULT_MODEL_PRICES.clone()),
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
