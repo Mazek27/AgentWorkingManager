@@ -218,6 +218,16 @@ pub trait RatePause: Send + Sync {
 #[derive(Debug, Default)]
 pub struct MemoryRatePause(Mutex<i64>);
 
+impl MemoryRatePause {
+    /// Epoch ms until which GitHub is not called (0 = no pause).
+    pub fn until(&self) -> i64 {
+        *self.0.lock().expect("pause lock")
+    }
+    pub fn clear(&self) {
+        *self.0.lock().expect("pause lock") = 0;
+    }
+}
+
 impl RatePause for MemoryRatePause {
     fn is_paused(&self, now_ms: i64) -> bool {
         now_ms < *self.0.lock().expect("pause lock")
