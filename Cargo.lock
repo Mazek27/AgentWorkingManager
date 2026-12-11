@@ -70,7 +70,9 @@ version = "0.1.0"
 dependencies = [
  "awm-db",
  "awm-shared",
+ "base64",
  "chrono",
+ "getrandom 0.3.4",
  "nanoid",
  "serde_json",
  "sha2",
