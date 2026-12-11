@@ -8,7 +8,9 @@
 //!   worker thread**. Reads use the pool (`Db::pool`), WAL lets them run beside a writer.
 //! * Per connection: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000` (the Node
 //!   pragmas; the file may be shared with another process during the blue/green switch).
-//! * sqlite-vec 0.1.9 is linked statically and registered once per process via `sqlite3_auto_extension`.
+//! * No sqlite-vec / vec0 (ADR-8: the Rust server has no embeddings). A database written by the Node server may
+//!   hold a `search_vec` virtual table; it opens and migrates fine without the module as long as nothing touches that
+//!   table (see `migrate` for the one operation that does).
 //! * Every mutation goes through [`Db::mutate`]: `BEGIN IMMEDIATE`, events queued with [`Tx::emit`] and callbacks
 //!   queued with [`Tx::after_commit`] run only after the outermost commit and are dropped on rollback. Nested
 //!   [`Tx::nested`] is a savepoint; on error only what it queued is dropped. Activity rows are plain inserts inside
@@ -20,18 +22,22 @@
 //! Services call repository functions of this crate; nothing outside it writes SQL, so the PostgreSQL stage
 //! (ADR-7) replaces this crate. Statements that only SQLite accepts carry `-- dialect: sqlite`. SQLite-only
 //! constructs of the Node server that the port must replace for PostgreSQL: FTS5 (`search_index`, `bm25`,
-//! `snippet`, `highlight`: `services/search.ts`), sqlite-vec `vec0` (`db/vec.ts`, `services/embeddings.ts`,
-//! `services/search.ts`), `json_extract` / `json_each` (digest, overlap, task-queries, timeline, budget,
+//! `snippet`, `highlight`: `services/search.ts`), `json_extract` / `json_each` (digest, overlap, task-queries, timeline, budget,
 //! time-travel, search), `COLLATE NOCASE` (leases, task-queries, search, templates, sprints, users, schema),
 //! `strftime` and `PRAGMA` use (migrations, maintenance, time-travel), the online backup / `VACUUM INTO`
 //! (`db/maintenance.ts`), `INSERT OR ...` / `rowid` tricks (leader, embeddings, migrations).
+
+pub mod migrations;
+// Generated (scripts/gen-rust-migrations.mjs), not rustfmt-formatted so the drift check can compare it byte for byte.
+#[rustfmt::skip]
+pub mod rows;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -57,25 +63,6 @@ pub fn default_db_path() -> PathBuf {
     PathBuf::from(home).join(".awm").join("awm.db")
 }
 
-#[allow(unsafe_code)]
-fn register_vec() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        type Init = unsafe extern "C" fn(
-            *mut libsqlite3_sys::sqlite3,
-            *mut *mut std::ffi::c_char,
-            *const libsqlite3_sys::sqlite3_api_routines,
-        ) -> std::ffi::c_int;
-        // SAFETY: sqlite3_vec_init has the extension-entry signature (the crate declares it without
-        // arguments); it is handed to sqlite3_auto_extension once, before the first connection is opened.
-        unsafe {
-            libsqlite3_sys::sqlite3_auto_extension(Some(std::mem::transmute::<*const (), Init>(
-                sqlite_vec::sqlite3_vec_init as *const (),
-            )));
-        }
-    });
-}
-
 /// Database handle; `E` is the event type queued by mutations (`ServerEvent` in the server).
 pub struct Db<E> {
     pool: SqlitePool,
@@ -95,7 +82,6 @@ impl<E: Send + 'static> Db<E> {
     /// Opens (creating it and its directory when missing) the database; `":memory:"` is a private in-memory one.
     /// Migrations are not run here (the migration runner of the schema ticket does that).
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, sqlx::Error> {
-        register_vec();
         let path = path.as_ref();
         let memory = path == Path::new(":memory:");
         let opts = if memory {

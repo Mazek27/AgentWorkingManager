@@ -1,0 +1,2 @@
+
+ALTER TABLE projects ADD COLUMN review_required INTEGER NOT NULL DEFAULT 0;

@@ -1,0 +1,1196 @@
+[
+ {
+  "type": "index",
+  "name": "activity_project_created_idx",
+  "tbl_name": "activity",
+  "sql": "CREATE INDEX activity_project_created_idx ON activity(project_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "activity_project_idx",
+  "tbl_name": "activity",
+  "sql": "CREATE INDEX activity_project_idx ON activity(project_id)"
+ },
+ {
+  "type": "index",
+  "name": "activity_task_idx",
+  "tbl_name": "activity",
+  "sql": "CREATE INDEX activity_task_idx ON activity(task_id)"
+ },
+ {
+  "type": "index",
+  "name": "agents_project_name_uq",
+  "tbl_name": "agents",
+  "sql": "CREATE UNIQUE INDEX agents_project_name_uq ON agents(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "app_types_project_name_uq",
+  "tbl_name": "app_types",
+  "sql": "CREATE UNIQUE INDEX app_types_project_name_uq ON app_types(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "comment_mentions_target_idx",
+  "tbl_name": "comment_mentions",
+  "sql": "CREATE INDEX comment_mentions_target_idx ON comment_mentions(target_kind, target_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "custom_fields_project_name_uq",
+  "tbl_name": "custom_fields",
+  "sql": "CREATE UNIQUE INDEX custom_fields_project_name_uq ON custom_fields(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "custom_fields_project_pos_idx",
+  "tbl_name": "custom_fields",
+  "sql": "CREATE INDEX custom_fields_project_pos_idx ON custom_fields(project_id, position)"
+ },
+ {
+  "type": "index",
+  "name": "decision_votes_decision_idx",
+  "tbl_name": "decision_votes",
+  "sql": "CREATE INDEX decision_votes_decision_idx ON decision_votes(decision_id)"
+ },
+ {
+  "type": "index",
+  "name": "decision_votes_voter_uq",
+  "tbl_name": "decision_votes",
+  "sql": "CREATE UNIQUE INDEX decision_votes_voter_uq ON decision_votes(decision_id, voter_kind, voter_id)"
+ },
+ {
+  "type": "index",
+  "name": "decisions_project_number_uq",
+  "tbl_name": "decisions",
+  "sql": "CREATE UNIQUE INDEX decisions_project_number_uq ON decisions(project_id, number)"
+ },
+ {
+  "type": "index",
+  "name": "decisions_task_idx",
+  "tbl_name": "decisions",
+  "sql": "CREATE INDEX decisions_task_idx ON decisions(task_id)"
+ },
+ {
+  "type": "index",
+  "name": "device_sessions_live_uq",
+  "tbl_name": "device_sessions",
+  "sql": "CREATE UNIQUE INDEX device_sessions_live_uq ON device_sessions(device_id, host) WHERE revoked_at IS NULL"
+ },
+ {
+  "type": "index",
+  "name": "device_sessions_token_hash_uq",
+  "tbl_name": "device_sessions",
+  "sql": "CREATE UNIQUE INDEX device_sessions_token_hash_uq ON device_sessions(token_hash)"
+ },
+ {
+  "type": "index",
+  "name": "devices_request_secret_hash_uq",
+  "tbl_name": "devices",
+  "sql": "CREATE UNIQUE INDEX devices_request_secret_hash_uq ON devices(request_secret_hash) WHERE request_secret_hash IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "devices_token_hash_uq",
+  "tbl_name": "devices",
+  "sql": "CREATE UNIQUE INDEX devices_token_hash_uq ON devices(token_hash) WHERE token_hash IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "document_versions_doc_version_uq",
+  "tbl_name": "document_versions",
+  "sql": "CREATE UNIQUE INDEX document_versions_doc_version_uq ON document_versions(document_id, version)"
+ },
+ {
+  "type": "index",
+  "name": "flaky_tests_uq",
+  "tbl_name": "flaky_tests",
+  "sql": "CREATE UNIQUE INDEX flaky_tests_uq ON flaky_tests(project_id, file, name)"
+ },
+ {
+  "type": "index",
+  "name": "handoff_feedback_uq",
+  "tbl_name": "handoff_feedback",
+  "sql": "CREATE UNIQUE INDEX handoff_feedback_uq ON handoff_feedback(task_id, handoff_created_at, COALESCE(user_id, ''))"
+ },
+ {
+  "type": "index",
+  "name": "idx_agents_parent",
+  "tbl_name": "agents",
+  "sql": "CREATE INDEX idx_agents_parent ON agents(parent_agent_id)"
+ },
+ {
+  "type": "index",
+  "name": "idx_device_codes_expires",
+  "tbl_name": "device_codes",
+  "sql": "CREATE INDEX idx_device_codes_expires ON device_codes(expires_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_device_sessions_device",
+  "tbl_name": "device_sessions",
+  "sql": "CREATE INDEX idx_device_sessions_device ON device_sessions(device_id, last_seen_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_devices_status",
+  "tbl_name": "devices",
+  "sql": "CREATE INDEX idx_devices_status ON devices(status, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_handoff_feedback_project",
+  "tbl_name": "handoff_feedback",
+  "sql": "CREATE INDEX idx_handoff_feedback_project ON handoff_feedback(project_id, updated_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_number_reservations_counter",
+  "tbl_name": "number_reservations",
+  "sql": "CREATE INDEX idx_number_reservations_counter ON number_reservations(project_id, counter, status)"
+ },
+ {
+  "type": "index",
+  "name": "idx_project_lease_waiters_queue",
+  "tbl_name": "project_lease_waiters",
+  "sql": "CREATE INDEX idx_project_lease_waiters_queue ON project_lease_waiters(project_id, name, enqueued_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_server_events_created",
+  "tbl_name": "server_events",
+  "sql": "CREATE INDEX idx_server_events_created ON server_events(created_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_task_checks_task",
+  "tbl_name": "task_checks",
+  "sql": "CREATE INDEX idx_task_checks_task ON task_checks(task_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "idx_task_path_reservations_project",
+  "tbl_name": "task_path_reservations",
+  "sql": "CREATE INDEX idx_task_path_reservations_project ON task_path_reservations(project_id)"
+ },
+ {
+  "type": "index",
+  "name": "idx_tips_reports_project_day",
+  "tbl_name": "tips_reports",
+  "sql": "CREATE INDEX idx_tips_reports_project_day ON tips_reports(project_id, day DESC)"
+ },
+ {
+  "type": "index",
+  "name": "idx_worker_runs_finished",
+  "tbl_name": "worker_runs",
+  "sql": "CREATE INDEX idx_worker_runs_finished ON worker_runs(agent_id, finished_at, started_at) WHERE outcome IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "idx_worker_runs_open",
+  "tbl_name": "worker_runs",
+  "sql": "CREATE INDEX idx_worker_runs_open ON worker_runs(agent_id) WHERE outcome IS NULL"
+ },
+ {
+  "type": "index",
+  "name": "idx_worker_runs_task",
+  "tbl_name": "worker_runs",
+  "sql": "CREATE INDEX idx_worker_runs_task ON worker_runs(task_id, started_at)"
+ },
+ {
+  "type": "index",
+  "name": "invites_token_hash_uq",
+  "tbl_name": "invites",
+  "sql": "CREATE UNIQUE INDEX invites_token_hash_uq ON invites(token_hash)"
+ },
+ {
+  "type": "index",
+  "name": "labels_project_name_uq",
+  "tbl_name": "labels",
+  "sql": "CREATE UNIQUE INDEX labels_project_name_uq ON labels(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "mail_deliveries_due_idx",
+  "tbl_name": "mail_deliveries",
+  "sql": "CREATE INDEX mail_deliveries_due_idx ON mail_deliveries(status, next_attempt_at)"
+ },
+ {
+  "type": "index",
+  "name": "mail_deliveries_user_idx",
+  "tbl_name": "mail_deliveries",
+  "sql": "CREATE INDEX mail_deliveries_user_idx ON mail_deliveries(user_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "messages_project_created_idx",
+  "tbl_name": "messages",
+  "sql": "CREATE INDEX messages_project_created_idx ON messages(project_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "messages_project_seq_idx",
+  "tbl_name": "messages",
+  "sql": "CREATE INDEX messages_project_seq_idx ON messages(project_id, seq)"
+ },
+ {
+  "type": "index",
+  "name": "milestones_project_name_uq",
+  "tbl_name": "milestones",
+  "sql": "CREATE UNIQUE INDEX milestones_project_name_uq ON milestones(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "note_entries_target_idx",
+  "tbl_name": "note_entries",
+  "sql": "CREATE INDEX note_entries_target_idx ON note_entries(task_id, subtask_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "note_versions_target_idx",
+  "tbl_name": "note_versions",
+  "sql": "CREATE INDEX note_versions_target_idx ON note_versions(task_id, subtask_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "notifications_unread_idx",
+  "tbl_name": "notifications",
+  "sql": "CREATE INDEX notifications_unread_idx ON notifications(user_id) WHERE read_at IS NULL"
+ },
+ {
+  "type": "index",
+  "name": "notifications_user_idx",
+  "tbl_name": "notifications",
+  "sql": "CREATE INDEX notifications_user_idx ON notifications(user_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "number_reservations_active_uq",
+  "tbl_name": "number_reservations",
+  "sql": "CREATE UNIQUE INDEX number_reservations_active_uq ON number_reservations(project_id, counter, value) WHERE status = 'active'"
+ },
+ {
+  "type": "index",
+  "name": "project_digests_due_idx",
+  "tbl_name": "project_digests",
+  "sql": "CREATE INDEX project_digests_due_idx ON project_digests(next_run_at)"
+ },
+ {
+  "type": "index",
+  "name": "project_members_user_idx",
+  "tbl_name": "project_members",
+  "sql": "CREATE INDEX project_members_user_idx ON project_members(user_id)"
+ },
+ {
+  "type": "index",
+  "name": "project_reviews_due_idx",
+  "tbl_name": "project_reviews",
+  "sql": "CREATE INDEX project_reviews_due_idx ON project_reviews(next_run_at)"
+ },
+ {
+  "type": "index",
+  "name": "projects_key_uq",
+  "tbl_name": "projects",
+  "sql": "CREATE UNIQUE INDEX projects_key_uq ON projects(key COLLATE NOCASE) WHERE key IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "push_subscriptions_endpoint_uq",
+  "tbl_name": "push_subscriptions",
+  "sql": "CREATE UNIQUE INDEX push_subscriptions_endpoint_uq ON push_subscriptions(endpoint)"
+ },
+ {
+  "type": "index",
+  "name": "questions_project_status_idx",
+  "tbl_name": "questions",
+  "sql": "CREATE INDEX questions_project_status_idx ON questions(project_id, status)"
+ },
+ {
+  "type": "index",
+  "name": "questions_task_idx",
+  "tbl_name": "questions",
+  "sql": "CREATE INDEX questions_task_idx ON questions(task_id)"
+ },
+ {
+  "type": "index",
+  "name": "reactions_author_uq",
+  "tbl_name": "reactions",
+  "sql": "CREATE UNIQUE INDEX reactions_author_uq\n  ON reactions(target_kind, target_id, emoji, COALESCE(agent_id, ''), COALESCE(user_id, ''))"
+ },
+ {
+  "type": "index",
+  "name": "reactions_target_idx",
+  "tbl_name": "reactions",
+  "sql": "CREATE INDEX reactions_target_idx ON reactions(target_kind, target_id)"
+ },
+ {
+  "type": "index",
+  "name": "schedules_due_idx",
+  "tbl_name": "schedules",
+  "sql": "CREATE INDEX schedules_due_idx ON schedules(enabled, next_run_at)"
+ },
+ {
+  "type": "index",
+  "name": "schedules_project_name_uq",
+  "tbl_name": "schedules",
+  "sql": "CREATE UNIQUE INDEX schedules_project_name_uq ON schedules(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "search_docs_project_idx",
+  "tbl_name": "search_docs",
+  "sql": "CREATE INDEX search_docs_project_idx ON search_docs (project_id)"
+ },
+ {
+  "type": "index",
+  "name": "search_docs_task_idx",
+  "tbl_name": "search_docs",
+  "sql": "CREATE INDEX search_docs_task_idx ON search_docs (task_id)"
+ },
+ {
+  "type": "index",
+  "name": "sprints_project_active_uq",
+  "tbl_name": "sprints",
+  "sql": "CREATE UNIQUE INDEX sprints_project_active_uq ON sprints(project_id) WHERE state = 'active'"
+ },
+ {
+  "type": "index",
+  "name": "sprints_project_name_uq",
+  "tbl_name": "sprints",
+  "sql": "CREATE UNIQUE INDEX sprints_project_name_uq ON sprints(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "subtasks_task_idx",
+  "tbl_name": "subtasks",
+  "sql": "CREATE INDEX subtasks_task_idx ON subtasks(task_id)"
+ },
+ {
+  "type": "index",
+  "name": "task_comments_task_idx",
+  "tbl_name": "task_comments",
+  "sql": "CREATE INDEX task_comments_task_idx ON task_comments(task_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "task_criteria_task_idx",
+  "tbl_name": "task_criteria",
+  "sql": "CREATE INDEX task_criteria_task_idx ON task_criteria(task_id, position)"
+ },
+ {
+  "type": "index",
+  "name": "task_dependencies_dep_idx",
+  "tbl_name": "task_dependencies",
+  "sql": "CREATE INDEX task_dependencies_dep_idx ON task_dependencies(depends_on_task_id)"
+ },
+ {
+  "type": "index",
+  "name": "task_documents_project_idx",
+  "tbl_name": "task_documents",
+  "sql": "CREATE INDEX task_documents_project_idx ON task_documents(project_id)"
+ },
+ {
+  "type": "index",
+  "name": "task_documents_target_name_uq",
+  "tbl_name": "task_documents",
+  "sql": "CREATE UNIQUE INDEX task_documents_target_name_uq ON task_documents(task_id, coalesce(subtask_id, ''), name)"
+ },
+ {
+  "type": "index",
+  "name": "task_field_values_num_idx",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE INDEX task_field_values_num_idx ON task_field_values(field_id, value_num)"
+ },
+ {
+  "type": "index",
+  "name": "task_field_values_text_idx",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE INDEX task_field_values_text_idx ON task_field_values(field_id, value_text)"
+ },
+ {
+  "type": "index",
+  "name": "task_labels_label_idx",
+  "tbl_name": "task_labels",
+  "sql": "CREATE INDEX task_labels_label_idx ON task_labels(label_id)"
+ },
+ {
+  "type": "index",
+  "name": "task_path_reservations_task_pattern_uq",
+  "tbl_name": "task_path_reservations",
+  "sql": "CREATE UNIQUE INDEX task_path_reservations_task_pattern_uq ON task_path_reservations(task_id, pattern)"
+ },
+ {
+  "type": "index",
+  "name": "task_relations_related_idx",
+  "tbl_name": "task_relations",
+  "sql": "CREATE INDEX task_relations_related_idx ON task_relations(related_task_id)"
+ },
+ {
+  "type": "index",
+  "name": "task_templates_project_name_uq",
+  "tbl_name": "task_templates",
+  "sql": "CREATE UNIQUE INDEX task_templates_project_name_uq ON task_templates(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "task_watchers_user_idx",
+  "tbl_name": "task_watchers",
+  "sql": "CREATE INDEX task_watchers_user_idx ON task_watchers(user_id)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_app_type_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_app_type_idx ON tasks(app_type_id) WHERE app_type_id IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "tasks_parent_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_parent_idx ON tasks(parent_id)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_archived_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_archived_idx ON tasks(project_id, archived_at)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_deleted_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_deleted_idx ON tasks(project_id, deleted_at)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_due_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_due_idx ON tasks(project_id, due_date) WHERE due_date IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_external_ref_uq",
+  "tbl_name": "tasks",
+  "sql": "CREATE UNIQUE INDEX tasks_project_external_ref_uq ON tasks(project_id, external_ref) WHERE external_ref IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_idx ON tasks(project_id)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_milestone_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_milestone_idx ON tasks(project_id, milestone_id)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_number_uq",
+  "tbl_name": "tasks",
+  "sql": "CREATE UNIQUE INDEX tasks_project_number_uq ON tasks(project_id, number) WHERE number IS NOT NULL"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_position_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_position_idx ON tasks(project_id, position)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_priority_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_priority_idx ON tasks(project_id, priority, position)"
+ },
+ {
+  "type": "index",
+  "name": "tasks_project_sprint_idx",
+  "tbl_name": "tasks",
+  "sql": "CREATE INDEX tasks_project_sprint_idx ON tasks(project_id, sprint_id)"
+ },
+ {
+  "type": "index",
+  "name": "tips_reports_project_day_uq",
+  "tbl_name": "tips_reports",
+  "sql": "CREATE UNIQUE INDEX tips_reports_project_day_uq ON tips_reports(COALESCE(project_id, ''), day)"
+ },
+ {
+  "type": "index",
+  "name": "users_name_uq",
+  "tbl_name": "users",
+  "sql": "CREATE UNIQUE INDEX users_name_uq ON users(name)"
+ },
+ {
+  "type": "index",
+  "name": "users_token_hash_uq",
+  "tbl_name": "users",
+  "sql": "CREATE UNIQUE INDEX users_token_hash_uq ON users(token_hash)"
+ },
+ {
+  "type": "index",
+  "name": "views_project_default_uq",
+  "tbl_name": "views",
+  "sql": "CREATE UNIQUE INDEX views_project_default_uq ON views(project_id) WHERE is_default = 1"
+ },
+ {
+  "type": "index",
+  "name": "views_project_name_uq",
+  "tbl_name": "views",
+  "sql": "CREATE UNIQUE INDEX views_project_name_uq ON views(project_id, name)"
+ },
+ {
+  "type": "index",
+  "name": "webhook_deliveries_due_idx",
+  "tbl_name": "webhook_deliveries",
+  "sql": "CREATE INDEX webhook_deliveries_due_idx ON webhook_deliveries(status, next_attempt_at)"
+ },
+ {
+  "type": "index",
+  "name": "webhook_deliveries_hook_idx",
+  "tbl_name": "webhook_deliveries",
+  "sql": "CREATE INDEX webhook_deliveries_hook_idx ON webhook_deliveries(webhook_id, created_at)"
+ },
+ {
+  "type": "index",
+  "name": "webhooks_project_idx",
+  "tbl_name": "webhooks",
+  "sql": "CREATE INDEX webhooks_project_idx ON webhooks(project_id)"
+ },
+ {
+  "type": "table",
+  "name": "_migrations",
+  "tbl_name": "_migrations",
+  "sql": "CREATE TABLE _migrations (id TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)"
+ },
+ {
+  "type": "table",
+  "name": "activity",
+  "tbl_name": "activity",
+  "sql": "CREATE TABLE activity (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL,\n  task_id TEXT,\n  subtask_id TEXT,\n  agent_id TEXT,\n  agent_name TEXT,\n  type TEXT NOT NULL,\n  payload TEXT NOT NULL DEFAULT '{}',\n  created_at TEXT NOT NULL\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "agents",
+  "tbl_name": "agents",
+  "sql": "CREATE TABLE agents (\n  id TEXT PRIMARY KEY NOT NULL,\n  name TEXT NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  session_label TEXT,\n  registered_at TEXT NOT NULL,\n  last_seen_at TEXT NOT NULL\n, stale_at TEXT, removed_at TEXT, role TEXT CHECK (role IS NULL OR role IN ('planner', 'implementer', 'reviewer', 'other')), paused_at TEXT, pause_reason TEXT, paused_by TEXT, stop_requested_at TEXT, stop_reason TEXT, secret_hash TEXT, parent_agent_id TEXT, description TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "app_types",
+  "tbl_name": "app_types",
+  "sql": "CREATE TABLE app_types (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  color TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "comment_mentions",
+  "tbl_name": "comment_mentions",
+  "sql": "CREATE TABLE comment_mentions (\n  comment_id TEXT NOT NULL REFERENCES task_comments(id) ON DELETE CASCADE,\n  target_kind TEXT NOT NULL CHECK (target_kind IN ('user', 'agent')),\n  target_id TEXT NOT NULL,\n  target_name TEXT NOT NULL,\n  task_id TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (comment_id, target_kind, target_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "commit_meta",
+  "tbl_name": "commit_meta",
+  "sql": "CREATE TABLE commit_meta (\n  project_id TEXT NOT NULL,\n  sha TEXT NOT NULL,\n  subject TEXT,\n  author TEXT,\n  author_login TEXT,\n  committed_at TEXT,\n  source TEXT NOT NULL,\n  fetched_at TEXT NOT NULL,\n  error TEXT,\n  PRIMARY KEY (project_id, sha)\n)"
+ },
+ {
+  "type": "table",
+  "name": "custom_fields",
+  "tbl_name": "custom_fields",
+  "sql": "CREATE TABLE custom_fields (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  type TEXT NOT NULL CHECK (type IN ('text','number','date','choice','multi_choice','boolean')),\n  options TEXT NOT NULL DEFAULT '[]',\n  on_card INTEGER NOT NULL DEFAULT 0,\n  in_list INTEGER NOT NULL DEFAULT 0,\n  filterable INTEGER NOT NULL DEFAULT 0,\n  required INTEGER NOT NULL DEFAULT 0,\n  position INTEGER NOT NULL,\n  archived_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "decision_votes",
+  "tbl_name": "decision_votes",
+  "sql": "CREATE TABLE decision_votes (\n  id TEXT PRIMARY KEY,\n  decision_id TEXT NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  voter_kind TEXT NOT NULL CHECK (voter_kind IN ('agent', 'user')),\n  voter_id TEXT NOT NULL,\n  voter_name TEXT,\n  vote TEXT NOT NULL CHECK (vote IN ('for', 'against')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "decisions",
+  "tbl_name": "decisions",
+  "sql": "CREATE TABLE decisions (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  number INTEGER NOT NULL,\n  title TEXT NOT NULL,\n  context TEXT,\n  decision TEXT NOT NULL,\n  consequences TEXT,\n  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'accepted', 'rejected', 'superseded')),\n  supersedes_id TEXT REFERENCES decisions(id) ON DELETE SET NULL,\n  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  decided_at TEXT\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "device_codes",
+  "tbl_name": "device_codes",
+  "sql": "CREATE TABLE device_codes (\n  code_hash TEXT PRIMARY KEY,\n  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,\n  host TEXT NOT NULL,\n  rd TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "device_sessions",
+  "tbl_name": "device_sessions",
+  "sql": "CREATE TABLE device_sessions (\n  id TEXT PRIMARY KEY,\n  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,\n  host TEXT NOT NULL,\n  token_hash TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  last_seen_at TEXT,\n  last_ip TEXT,\n  revoked_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "devices",
+  "tbl_name": "devices",
+  "sql": "CREATE TABLE devices (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'revoked')),\n  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,\n  token_hash TEXT,\n  request_secret_hash TEXT,\n  created_at TEXT NOT NULL,\n  approved_at TEXT,\n  approved_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,\n  token_issued_at TEXT,\n  rejected_at TEXT,\n  revoked_at TEXT,\n  last_seen_at TEXT,\n  last_ip TEXT,\n  user_agent TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "document_versions",
+  "tbl_name": "document_versions",
+  "sql": "CREATE TABLE document_versions (\n  id TEXT PRIMARY KEY,\n  document_id TEXT NOT NULL REFERENCES task_documents(id) ON DELETE CASCADE,\n  version INTEGER NOT NULL,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "flaky_tests",
+  "tbl_name": "flaky_tests",
+  "sql": "CREATE TABLE flaky_tests (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  file TEXT NOT NULL,\n  name TEXT NOT NULL,\n  count INTEGER NOT NULL DEFAULT 0,\n  first_seen TEXT NOT NULL,\n  last_seen TEXT NOT NULL,\n  task_ids TEXT NOT NULL DEFAULT '[]'\n)"
+ },
+ {
+  "type": "table",
+  "name": "handoff_feedback",
+  "tbl_name": "handoff_feedback",
+  "sql": "CREATE TABLE handoff_feedback (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL,\n  handoff_created_at TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  reason TEXT,\n  comment TEXT,\n  user_id TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "invites",
+  "tbl_name": "invites",
+  "sql": "CREATE TABLE invites (\n  id TEXT PRIMARY KEY,\n  token_hash TEXT NOT NULL,\n  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),\n  project_ids TEXT NOT NULL DEFAULT '[]',\n  email TEXT,\n  created_by TEXT REFERENCES users(id),\n  created_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  used_at TEXT,\n  used_by_user_id TEXT REFERENCES users(id),\n  revoked_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "labels",
+  "tbl_name": "labels",
+  "sql": "CREATE TABLE labels (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  color TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "leases",
+  "tbl_name": "leases",
+  "sql": "CREATE TABLE leases (\n  name TEXT PRIMARY KEY,\n  holder TEXT NOT NULL,\n  expires_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "mail_deliveries",
+  "tbl_name": "mail_deliveries",
+  "sql": "CREATE TABLE mail_deliveries (\n  id TEXT PRIMARY KEY,\n  user_id TEXT REFERENCES users(id),\n  to_email TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  project_id TEXT,\n  payload TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending','sent','failed')),\n  send_after TEXT NOT NULL,\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_attempt_at TEXT,\n  lease_until TEXT,\n  last_attempt_at TEXT,\n  error TEXT,\n  message_id TEXT,\n  batch_id TEXT,\n  created_at TEXT NOT NULL,\n  sent_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "message_cursors",
+  "tbl_name": "message_cursors",
+  "sql": "CREATE TABLE message_cursors (\n  agent_id TEXT PRIMARY KEY NOT NULL REFERENCES agents(id) ON DELETE CASCADE,\n  last_read_seq INTEGER NOT NULL DEFAULT 0\n)"
+ },
+ {
+  "type": "table",
+  "name": "messages",
+  "tbl_name": "messages",
+  "sql": "CREATE TABLE messages (\n  seq INTEGER PRIMARY KEY AUTOINCREMENT,\n  id TEXT NOT NULL UNIQUE,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  from_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  from_name TEXT,\n  to_agent_id TEXT REFERENCES agents(id) ON DELETE CASCADE,\n  to_name TEXT,\n  text TEXT NOT NULL,\n  created_at TEXT NOT NULL\n, from_user_id TEXT REFERENCES users(id))"
+ },
+ {
+  "type": "table",
+  "name": "milestones",
+  "tbl_name": "milestones",
+  "sql": "CREATE TABLE milestones (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  description TEXT,\n  due_date TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, app_type_id TEXT REFERENCES app_types(id) ON DELETE SET NULL)"
+ },
+ {
+  "type": "table",
+  "name": "note_entries",
+  "tbl_name": "note_entries",
+  "sql": "CREATE TABLE note_entries (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,\n  body TEXT NOT NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "note_versions",
+  "tbl_name": "note_versions",
+  "sql": "CREATE TABLE note_versions (\n  id TEXT PRIMARY KEY NOT NULL,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,\n  body TEXT NOT NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "notifications",
+  "tbl_name": "notifications",
+  "sql": "CREATE TABLE notifications (\n  id TEXT PRIMARY KEY,\n  user_id TEXT NOT NULL REFERENCES users(id),\n  project_id TEXT NOT NULL,\n  task_id TEXT,\n  subtask_id TEXT,\n  activity_id TEXT,\n  kind TEXT NOT NULL,\n  reason TEXT NOT NULL,\n  title TEXT NOT NULL,\n  body TEXT NOT NULL,\n  url TEXT NOT NULL,\n  actor_name TEXT,\n  created_at TEXT NOT NULL,\n  read_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "number_reservations",
+  "tbl_name": "number_reservations",
+  "sql": "CREATE TABLE number_reservations (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  counter TEXT NOT NULL,\n  value TEXT NOT NULL,\n  task_id TEXT,\n  agent_id TEXT,\n  user_id TEXT,\n  note TEXT,\n  status TEXT NOT NULL DEFAULT 'active',\n  release_reason TEXT,\n  created_at TEXT NOT NULL,\n  released_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "pr_statuses",
+  "tbl_name": "pr_statuses",
+  "sql": "CREATE TABLE pr_statuses (\n  url TEXT PRIMARY KEY,\n  repo TEXT NOT NULL,\n  number INTEGER NOT NULL,\n  title TEXT,\n  state TEXT NOT NULL,\n  checks TEXT NOT NULL DEFAULT 'none',\n  head_sha TEXT,\n  merged_at TEXT,\n  etag TEXT,\n  error TEXT,\n  fetched_at TEXT NOT NULL,\n  checked_at TEXT\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_counters",
+  "tbl_name": "project_counters",
+  "sql": "CREATE TABLE project_counters (\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  width INTEGER NOT NULL DEFAULT 0,\n  floor TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (project_id, name)\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_digest_notices",
+  "tbl_name": "project_digest_notices",
+  "sql": "CREATE TABLE project_digest_notices (\n  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n  reason TEXT NOT NULL,\n  webhook_name TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_digests",
+  "tbl_name": "project_digests",
+  "sql": "CREATE TABLE project_digests (\n  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n  cron TEXT NOT NULL,\n  timezone TEXT NOT NULL DEFAULT 'UTC',\n  webhook_id TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,\n  last_run_at TEXT NOT NULL,\n  next_run_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, consecutive_failures INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_failed_at TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "project_lease_waiters",
+  "tbl_name": "project_lease_waiters",
+  "sql": "CREATE TABLE project_lease_waiters (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  agent_id TEXT NOT NULL,\n  task_id TEXT,\n  note TEXT,\n  ttl_seconds INTEGER NOT NULL,\n  enqueued_at TEXT NOT NULL,\n  seen_at TEXT NOT NULL,\n  UNIQUE (project_id, name, agent_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_leases",
+  "tbl_name": "project_leases",
+  "sql": "CREATE TABLE project_leases (\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  holder_agent_id TEXT NOT NULL,\n  task_id TEXT,\n  note TEXT,\n  ttl_seconds INTEGER NOT NULL,\n  acquired_at TEXT NOT NULL,\n  renewed_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL,\n  PRIMARY KEY (project_id, name)\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_members",
+  "tbl_name": "project_members",
+  "sql": "CREATE TABLE project_members (\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  user_id TEXT NOT NULL REFERENCES users(id),\n  role TEXT NOT NULL CHECK (role IN ('owner', 'member')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (project_id, user_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_notes",
+  "tbl_name": "project_notes",
+  "sql": "CREATE TABLE project_notes (\n  project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  text TEXT NOT NULL,\n  version INTEGER NOT NULL,\n  updated_by_agent_id TEXT,\n  updated_by_name TEXT,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "project_reviews",
+  "tbl_name": "project_reviews",
+  "sql": "CREATE TABLE project_reviews (\n  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n  enabled INTEGER NOT NULL DEFAULT 0,\n  cron TEXT NOT NULL,\n  timezone TEXT NOT NULL DEFAULT 'UTC',\n  stale_days INTEGER NOT NULL DEFAULT 3,\n  question_days INTEGER NOT NULL DEFAULT 2,\n  min_steps INTEGER NOT NULL DEFAULT 2,\n  duplicate_threshold REAL NOT NULL DEFAULT 0.8,\n  allow_proposals INTEGER NOT NULL DEFAULT 0,\n  post_message INTEGER NOT NULL DEFAULT 1,\n  last_run_at TEXT,\n  next_run_at TEXT,\n  last_result TEXT,\n  consecutive_failures INTEGER NOT NULL DEFAULT 0,\n  last_error TEXT,\n  last_failed_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "projects",
+  "tbl_name": "projects",
+  "sql": "CREATE TABLE projects (\n  id TEXT PRIMARY KEY NOT NULL,\n  name TEXT NOT NULL UNIQUE COLLATE NOCASE,\n  root_path TEXT,\n  description TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, repo_url TEXT, definition_of_done TEXT NOT NULL DEFAULT '[]', github_repo TEXT, agent_cleanup TEXT NOT NULL DEFAULT '{\"enabled\":false,\"idleMinutes\":30,\"onTaskDone\":true}', review_required INTEGER NOT NULL DEFAULT 0, wip_limit INTEGER NOT NULL DEFAULT 0, root_paths TEXT NOT NULL DEFAULT '[]', key TEXT, next_task_number INTEGER NOT NULL DEFAULT 1, visibility TEXT NOT NULL DEFAULT 'open' CHECK (visibility IN ('open', 'restricted')), pr_merge_action TEXT NOT NULL DEFAULT 'none', pr_key_match INTEGER NOT NULL DEFAULT 1, pr_sync_etag TEXT, gates TEXT NOT NULL DEFAULT '{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}', require_criteria INTEGER NOT NULL DEFAULT 0, auto_resume TEXT NOT NULL DEFAULT '{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}', budget_usd REAL, tool_trace INTEGER NOT NULL DEFAULT 0)"
+ },
+ {
+  "type": "table",
+  "name": "push_subscriptions",
+  "tbl_name": "push_subscriptions",
+  "sql": "CREATE TABLE push_subscriptions (\n  id TEXT PRIMARY KEY,\n  endpoint TEXT NOT NULL,\n  p256dh TEXT NOT NULL,\n  auth TEXT NOT NULL,\n  kinds TEXT NOT NULL,\n  user_id TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  last_success_at TEXT,\n  last_error TEXT,\n  consecutive_failures INTEGER NOT NULL DEFAULT 0\n)"
+ },
+ {
+  "type": "table",
+  "name": "questions",
+  "tbl_name": "questions",
+  "sql": "CREATE TABLE questions (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE SET NULL,\n  asked_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  question TEXT NOT NULL,\n  options TEXT,\n  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered', 'cancelled')),\n  answer TEXT,\n  answered_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  answered_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, to_user_id TEXT REFERENCES users(id), answered_by_user_id TEXT REFERENCES users(id), kind TEXT, cancel_reason TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "reactions",
+  "tbl_name": "reactions",
+  "sql": "CREATE TABLE reactions (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL,\n  target_kind TEXT NOT NULL CHECK (target_kind IN ('comment', 'message')),\n  target_id TEXT NOT NULL,\n  emoji TEXT NOT NULL,\n  agent_id TEXT,\n  user_id TEXT,\n  name TEXT,\n  created_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "schedules",
+  "tbl_name": "schedules",
+  "sql": "CREATE TABLE schedules (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  cron TEXT NOT NULL,\n  timezone TEXT NOT NULL DEFAULT 'UTC',\n  title TEXT NOT NULL,\n  description TEXT,\n  template_id TEXT REFERENCES task_templates(id) ON DELETE SET NULL,\n  milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  last_run_at TEXT,\n  next_run_at TEXT,\n  last_task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, label_ids TEXT NOT NULL DEFAULT '[]', consecutive_failures INTEGER NOT NULL DEFAULT 0, last_error TEXT, last_failed_at TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "search_docs",
+  "tbl_name": "search_docs",
+  "sql": "CREATE TABLE search_docs (\n  id INTEGER PRIMARY KEY,\n  kind TEXT NOT NULL,\n  ref_id TEXT NOT NULL,\n  project_id TEXT NOT NULL,\n  task_id TEXT,\n  title TEXT NOT NULL DEFAULT '',\n  body TEXT NOT NULL DEFAULT '',\n  UNIQUE (kind, ref_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "search_embeddings",
+  "tbl_name": "search_embeddings",
+  "sql": "CREATE TABLE search_embeddings (\n  doc_id TEXT PRIMARY KEY NOT NULL,\n  model TEXT NOT NULL,\n  content_hash TEXT NOT NULL,\n  embedded_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "search_index",
+  "tbl_name": "search_index",
+  "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n  title, body, content = 'search_docs', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'\n)"
+ },
+ {
+  "type": "table",
+  "name": "search_index_config",
+  "tbl_name": "search_index_config",
+  "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+ },
+ {
+  "type": "table",
+  "name": "search_index_data",
+  "tbl_name": "search_index_data",
+  "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+ },
+ {
+  "type": "table",
+  "name": "search_index_docsize",
+  "tbl_name": "search_index_docsize",
+  "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+ },
+ {
+  "type": "table",
+  "name": "search_index_idx",
+  "tbl_name": "search_index_idx",
+  "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+ },
+ {
+  "type": "table",
+  "name": "server_events",
+  "tbl_name": "server_events",
+  "sql": "CREATE TABLE server_events (\n  seq INTEGER PRIMARY KEY AUTOINCREMENT,\n  project_id TEXT,\n  origin TEXT NOT NULL,\n  payload TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "server_settings",
+  "tbl_name": "server_settings",
+  "sql": "CREATE TABLE server_settings (\n  key TEXT PRIMARY KEY,\n  value TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "sprints",
+  "tbl_name": "sprints",
+  "sql": "CREATE TABLE sprints (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  goal TEXT,\n  start_date TEXT NOT NULL,\n  end_date TEXT NOT NULL,\n  state TEXT NOT NULL DEFAULT 'planned',\n  started_at TEXT,\n  completed_at TEXT,\n  completed_stats TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, capacity_hours REAL)"
+ },
+ {
+  "type": "table",
+  "name": "subtasks",
+  "tbl_name": "subtasks",
+  "sql": "CREATE TABLE subtasks (\n  id TEXT PRIMARY KEY NOT NULL,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  title TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'done', 'blocked')),\n  notes TEXT,\n  position INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, files TEXT NOT NULL DEFAULT '[]', commits TEXT NOT NULL DEFAULT '[]', deleted_at TEXT, effort TEXT, estimate TEXT, model TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "task_checks",
+  "tbl_name": "task_checks",
+  "sql": "CREATE TABLE task_checks (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT,\n  agent_id TEXT,\n  kind TEXT NOT NULL CHECK (kind IN ('test', 'lint', 'typecheck', 'check')),\n  status TEXT NOT NULL CHECK (status IN ('passed', 'failed')),\n  command TEXT NOT NULL,\n  duration_ms INTEGER,\n  total INTEGER,\n  failures TEXT NOT NULL DEFAULT '[]',\n  retried_pass TEXT NOT NULL DEFAULT '[]',\n  created_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_comments",
+  "tbl_name": "task_comments",
+  "sql": "CREATE TABLE task_comments (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  body TEXT NOT NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  user_id TEXT,\n  user_name TEXT,\n  created_at TEXT NOT NULL,\n  edited_at TEXT,\n  deleted_at TEXT\n, parent_comment_id TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "task_criteria",
+  "tbl_name": "task_criteria",
+  "sql": "CREATE TABLE task_criteria (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  text TEXT NOT NULL,\n  done INTEGER NOT NULL DEFAULT 0,\n  position INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_dependencies",
+  "tbl_name": "task_dependencies",
+  "sql": "CREATE TABLE task_dependencies (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  depends_on_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, depends_on_task_id),\n  CHECK (task_id <> depends_on_task_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_documents",
+  "tbl_name": "task_documents",
+  "sql": "CREATE TABLE task_documents (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  content TEXT NOT NULL,\n  size INTEGER NOT NULL,\n  version INTEGER NOT NULL DEFAULT 1,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, user_id TEXT, user_name TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "task_due_notifications",
+  "tbl_name": "task_due_notifications",
+  "sql": "CREATE TABLE task_due_notifications (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  state TEXT NOT NULL,\n  due_date TEXT NOT NULL,\n  notified_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, state, due_date)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_field_values",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE TABLE task_field_values (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  field_id TEXT NOT NULL REFERENCES custom_fields(id) ON DELETE CASCADE,\n  value_text TEXT,\n  value_num REAL,\n  value_json TEXT,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, field_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_labels",
+  "tbl_name": "task_labels",
+  "sql": "CREATE TABLE task_labels (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, label_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_path_reservations",
+  "tbl_name": "task_path_reservations",
+  "sql": "CREATE TABLE task_path_reservations (\n  id TEXT PRIMARY KEY,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL,\n  agent_id TEXT,\n  pattern TEXT NOT NULL,\n  created_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_pr_sources",
+  "tbl_name": "task_pr_sources",
+  "sql": "CREATE TABLE task_pr_sources (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  url TEXT NOT NULL,\n  source TEXT NOT NULL,\n  matched_key TEXT,\n  matched_in TEXT,\n  linked_at TEXT NOT NULL,\n  removed_at TEXT,\n  PRIMARY KEY (task_id, url)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_relations",
+  "tbl_name": "task_relations",
+  "sql": "CREATE TABLE task_relations (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  related_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  kind TEXT NOT NULL CHECK (kind IN ('relates', 'duplicates')),\n  created_at TEXT NOT NULL,\n  PRIMARY KEY (task_id, related_task_id),\n  CHECK (task_id <> related_task_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "task_templates",
+  "tbl_name": "task_templates",
+  "sql": "CREATE TABLE \"task_templates\" (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  description TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  label_ids TEXT NOT NULL DEFAULT '[]',\n  task_description TEXT,\n  criteria TEXT NOT NULL DEFAULT '[]',\n  priority TEXT,\n  estimate TEXT,\n  steps TEXT NOT NULL DEFAULT '[]'\n, params TEXT NOT NULL DEFAULT '[]', verification TEXT NOT NULL DEFAULT '[]', app_type_id TEXT REFERENCES app_types(id) ON DELETE SET NULL)"
+ },
+ {
+  "type": "table",
+  "name": "task_watchers",
+  "tbl_name": "task_watchers",
+  "sql": "CREATE TABLE task_watchers (\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  user_id TEXT NOT NULL REFERENCES users(id),\n  project_id TEXT NOT NULL,\n  source TEXT NOT NULL CHECK (source IN ('manual','creator','answer','asked')),\n  created_at TEXT NOT NULL,\n  unwatched_at TEXT,\n  PRIMARY KEY (task_id, user_id)\n)"
+ },
+ {
+  "type": "table",
+  "name": "tasks",
+  "tbl_name": "tasks",
+  "sql": "CREATE TABLE \"tasks\" (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  title TEXT NOT NULL,\n  description TEXT,\n  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'in_review', 'done', 'blocked')),\n  assigned_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  notes TEXT,\n  position INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, summary TEXT, files TEXT NOT NULL DEFAULT '[]', commits TEXT NOT NULL DEFAULT '[]', dod_check TEXT, archived_at TEXT, external_ref TEXT, deleted_at TEXT, milestone_id TEXT REFERENCES milestones(id) ON DELETE SET NULL, priority TEXT NOT NULL DEFAULT 'p2' CHECK (priority IN ('p0', 'p1', 'p2', 'p3')), prs TEXT NOT NULL DEFAULT '[]', estimate TEXT, parent_id TEXT REFERENCES tasks(id) ON DELETE SET NULL, number INTEGER, due_date TEXT, sprint_id TEXT REFERENCES sprints(id) ON DELETE SET NULL, gate_check TEXT, budget_usd REAL, app_type_id TEXT REFERENCES app_types(id) ON DELETE SET NULL)"
+ },
+ {
+  "type": "table",
+  "name": "tips_reports",
+  "tbl_name": "tips_reports",
+  "sql": "CREATE TABLE tips_reports (\n  id TEXT PRIMARY KEY,\n  project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,\n  day TEXT NOT NULL,\n  json TEXT NOT NULL,\n  markdown TEXT NOT NULL,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "user_notification_settings",
+  "tbl_name": "user_notification_settings",
+  "sql": "CREATE TABLE user_notification_settings (\n  user_id TEXT NOT NULL REFERENCES users(id),\n  scope TEXT NOT NULL,\n  settings TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  PRIMARY KEY (user_id, scope)\n)"
+ },
+ {
+  "type": "table",
+  "name": "users",
+  "tbl_name": "users",
+  "sql": "CREATE TABLE users (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL COLLATE NOCASE,\n  token_hash TEXT NOT NULL,\n  role TEXT NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),\n  is_bootstrap INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  last_seen_at TEXT,\n  deactivated_at TEXT\n, email TEXT)"
+ },
+ {
+  "type": "table",
+  "name": "views",
+  "tbl_name": "views",
+  "sql": "CREATE TABLE views (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL COLLATE NOCASE,\n  tab TEXT NOT NULL DEFAULT 'board' CHECK (tab IN ('board', 'list')),\n  query TEXT NOT NULL DEFAULT '{}',\n  is_default INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "webhook_deliveries",
+  "tbl_name": "webhook_deliveries",
+  "sql": "CREATE TABLE webhook_deliveries (\n  id TEXT PRIMARY KEY NOT NULL,\n  webhook_id TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL,\n  activity_id TEXT,\n  event TEXT NOT NULL,\n  envelope TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('pending', 'sending', 'success', 'failed')),\n  attempts INTEGER NOT NULL DEFAULT 0,\n  next_attempt_at TEXT,\n  lease_until TEXT,\n  last_attempt_at TEXT,\n  response_status INTEGER,\n  response_snippet TEXT,\n  error TEXT,\n  duration_ms INTEGER,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+ },
+ {
+  "type": "table",
+  "name": "webhooks",
+  "tbl_name": "webhooks",
+  "sql": "CREATE TABLE webhooks (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  name TEXT NOT NULL,\n  url TEXT NOT NULL,\n  format TEXT NOT NULL DEFAULT 'json' CHECK (format IN ('json', 'slack', 'discord', 'ntfy')),\n  events TEXT NOT NULL,\n  to_statuses TEXT,\n  secret TEXT,\n  headers TEXT,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  consecutive_failures INTEGER NOT NULL DEFAULT 0,\n  disabled_reason TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, user_id TEXT REFERENCES users(id))"
+ },
+ {
+  "type": "table",
+  "name": "worker_runs",
+  "tbl_name": "worker_runs",
+  "sql": "CREATE TABLE worker_runs (\n  id TEXT PRIMARY KEY,\n  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  attempt INTEGER NOT NULL,\n  phase TEXT NOT NULL,\n  phase_at TEXT NOT NULL,\n  last_output_at TEXT,\n  branch TEXT,\n  worktree TEXT,\n  session_id TEXT,\n  pr_url TEXT,\n  outcome TEXT,\n  error TEXT,\n  escalated INTEGER NOT NULL DEFAULT 0,\n  started_at TEXT NOT NULL,\n  finished_at TEXT\n, exit_code INTEGER)"
+ },
+ {
+  "type": "table",
+  "name": "workers",
+  "tbl_name": "workers",
+  "sql": "CREATE TABLE workers (\n  agent_id TEXT PRIMARY KEY REFERENCES agents(id) ON DELETE CASCADE,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  host TEXT NOT NULL,\n  slot INTEGER NOT NULL,\n  pid INTEGER,\n  version TEXT NOT NULL,\n  label_id TEXT,\n  config TEXT NOT NULL DEFAULT '{}',\n  started_at TEXT NOT NULL,\n  stopped_at TEXT\n)"
+ },
+ {
+  "type": "trigger",
+  "name": "reactions_comment_ad",
+  "tbl_name": "task_comments",
+  "sql": "CREATE TRIGGER reactions_comment_ad AFTER DELETE ON task_comments BEGIN\n  DELETE FROM reactions WHERE target_kind = 'comment' AND target_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "reactions_message_ad",
+  "tbl_name": "messages",
+  "sql": "CREATE TRIGGER reactions_message_ad AFTER DELETE ON messages BEGIN\n  DELETE FROM reactions WHERE target_kind = 'message' AND target_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_custom_fields_archive",
+  "tbl_name": "custom_fields",
+  "sql": "CREATE TRIGGER search_custom_fields_archive AFTER UPDATE OF archived_at ON custom_fields BEGIN\n  DELETE FROM search_docs WHERE new.archived_at IS NOT NULL AND kind = 'field' AND substr(ref_id, 1, length(new.id) + 1) = new.id || ':';\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'field', v.field_id || ':' || v.task_id, t.project_id, v.task_id, '', v.value_text\n  FROM task_field_values v JOIN tasks t ON t.id = v.task_id\n  WHERE v.field_id = new.id AND v.value_text IS NOT NULL\n    AND new.archived_at IS NULL AND old.archived_at IS NOT NULL AND new.type = 'text'\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_decisions_ad",
+  "tbl_name": "decisions",
+  "sql": "CREATE TRIGGER search_decisions_ad AFTER DELETE ON decisions BEGIN\n  DELETE FROM search_docs WHERE kind = 'decision' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_decisions_ai",
+  "tbl_name": "decisions",
+  "sql": "CREATE TRIGGER search_decisions_ai AFTER INSERT ON decisions BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'decision', new.id, new.project_id, NULL, ('ADR-' || new.number || ' ' || new.title), trim(coalesce(new.context, '') || char(10) || new.decision || char(10) || coalesce(new.consequences, ''), char(9, 10, 13, 32)) WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_decisions_au",
+  "tbl_name": "decisions",
+  "sql": "CREATE TRIGGER search_decisions_au AFTER UPDATE OF number, title, context, decision, consequences, project_id ON decisions BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'decision', new.id, new.project_id, NULL, ('ADR-' || new.number || ' ' || new.title), trim(coalesce(new.context, '') || char(10) || new.decision || char(10) || coalesce(new.consequences, ''), char(9, 10, 13, 32)) WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_docs_ad",
+  "tbl_name": "search_docs",
+  "sql": "CREATE TRIGGER search_docs_ad AFTER DELETE ON search_docs BEGIN\n  INSERT INTO search_index (search_index, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_docs_ai",
+  "tbl_name": "search_docs",
+  "sql": "CREATE TRIGGER search_docs_ai AFTER INSERT ON search_docs BEGIN\n  INSERT INTO search_index (rowid, title, body) VALUES (new.id, new.title, new.body);\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_docs_au",
+  "tbl_name": "search_docs",
+  "sql": "CREATE TRIGGER search_docs_au AFTER UPDATE ON search_docs BEGIN\n  INSERT INTO search_index (search_index, rowid, title, body) VALUES ('delete', old.id, old.title, old.body);\n  INSERT INTO search_index (rowid, title, body) VALUES (new.id, new.title, new.body);\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_docs_embeddings_ad",
+  "tbl_name": "search_docs",
+  "sql": "CREATE TRIGGER search_docs_embeddings_ad AFTER DELETE ON search_docs BEGIN\n  DELETE FROM search_embeddings WHERE doc_id = old.kind || ':' || old.ref_id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_messages_ad",
+  "tbl_name": "messages",
+  "sql": "CREATE TRIGGER search_messages_ad AFTER DELETE ON messages BEGIN\n  DELETE FROM search_docs WHERE kind = 'message' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_messages_ai",
+  "tbl_name": "messages",
+  "sql": "CREATE TRIGGER search_messages_ai AFTER INSERT ON messages BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'message', new.id, new.project_id, NULL, '', new.text WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_note_entries_ad",
+  "tbl_name": "note_entries",
+  "sql": "CREATE TRIGGER search_note_entries_ad AFTER DELETE ON note_entries BEGIN\n  DELETE FROM search_docs WHERE kind = 'note' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_note_entries_ai",
+  "tbl_name": "note_entries",
+  "sql": "CREATE TRIGGER search_note_entries_ai AFTER INSERT ON note_entries BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'note', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.body WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_note_entries_au",
+  "tbl_name": "note_entries",
+  "sql": "CREATE TRIGGER search_note_entries_au AFTER UPDATE OF body ON note_entries BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'note', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.body WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_project_notes_ad",
+  "tbl_name": "project_notes",
+  "sql": "CREATE TRIGGER search_project_notes_ad AFTER DELETE ON project_notes BEGIN\n  DELETE FROM search_docs WHERE kind = 'project_notes' AND ref_id = old.project_id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_project_notes_ai",
+  "tbl_name": "project_notes",
+  "sql": "CREATE TRIGGER search_project_notes_ai AFTER INSERT ON project_notes BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'project_notes', new.project_id, new.project_id, NULL, '', new.text WHERE new.text <> ''\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_project_notes_au",
+  "tbl_name": "project_notes",
+  "sql": "CREATE TRIGGER search_project_notes_au AFTER UPDATE OF text ON project_notes BEGIN\n  DELETE FROM search_docs WHERE kind = 'project_notes' AND ref_id = new.project_id AND new.text = '';\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'project_notes', new.project_id, new.project_id, NULL, '', new.text WHERE new.text <> ''\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_subtasks_ad",
+  "tbl_name": "subtasks",
+  "sql": "CREATE TRIGGER search_subtasks_ad AFTER DELETE ON subtasks BEGIN\n  DELETE FROM search_docs WHERE kind = 'subtask' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_subtasks_ai",
+  "tbl_name": "subtasks",
+  "sql": "CREATE TRIGGER search_subtasks_ai AFTER INSERT ON subtasks BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'subtask', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, new.title, coalesce(new.notes, '') WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_subtasks_au",
+  "tbl_name": "subtasks",
+  "sql": "CREATE TRIGGER search_subtasks_au AFTER UPDATE OF title, notes, task_id ON subtasks BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'subtask', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, new.title, coalesce(new.notes, '') WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_comments_ad",
+  "tbl_name": "task_comments",
+  "sql": "CREATE TRIGGER search_task_comments_ad AFTER DELETE ON task_comments BEGIN\n  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_comments_ai",
+  "tbl_name": "task_comments",
+  "sql": "CREATE TRIGGER search_task_comments_ai AFTER INSERT ON task_comments BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'comment', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.body WHERE new.deleted_at IS NULL\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_comments_au",
+  "tbl_name": "task_comments",
+  "sql": "CREATE TRIGGER search_task_comments_au AFTER UPDATE OF body, deleted_at ON task_comments BEGIN\n  DELETE FROM search_docs WHERE kind = 'comment' AND ref_id = new.id AND new.deleted_at IS NOT NULL;\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'comment', new.id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.body WHERE new.deleted_at IS NULL\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_documents_ad",
+  "tbl_name": "task_documents",
+  "sql": "CREATE TRIGGER search_task_documents_ad AFTER DELETE ON task_documents BEGIN\n  DELETE FROM search_docs WHERE kind = 'document' AND ref_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_documents_ai",
+  "tbl_name": "task_documents",
+  "sql": "CREATE TRIGGER search_task_documents_ai AFTER INSERT ON task_documents BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'document', new.id, new.project_id, new.task_id, new.name, new.content WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_documents_au",
+  "tbl_name": "task_documents",
+  "sql": "CREATE TRIGGER search_task_documents_au AFTER UPDATE OF name, content, task_id, project_id ON task_documents BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'document', new.id, new.project_id, new.task_id, new.name, new.content WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_field_values_ad",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE TRIGGER search_task_field_values_ad AFTER DELETE ON task_field_values BEGIN\n  DELETE FROM search_docs WHERE kind = 'field' AND ref_id = old.field_id || ':' || old.task_id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_field_values_ai",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE TRIGGER search_task_field_values_ai AFTER INSERT ON task_field_values BEGIN\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'field', new.field_id || ':' || new.task_id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.value_text WHERE new.value_text IS NOT NULL AND (SELECT type FROM custom_fields WHERE id = new.field_id) = 'text' AND (SELECT archived_at FROM custom_fields WHERE id = new.field_id) IS NULL\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_task_field_values_au",
+  "tbl_name": "task_field_values",
+  "sql": "CREATE TRIGGER search_task_field_values_au AFTER UPDATE OF value_text ON task_field_values BEGIN\n  DELETE FROM search_docs WHERE kind = 'field' AND ref_id = new.field_id || ':' || new.task_id AND new.value_text IS NULL;\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'field', new.field_id || ':' || new.task_id, (SELECT project_id FROM tasks WHERE id = new.task_id), new.task_id, '', new.value_text WHERE new.value_text IS NOT NULL AND (SELECT type FROM custom_fields WHERE id = new.field_id) = 'text' AND (SELECT archived_at FROM custom_fields WHERE id = new.field_id) IS NULL\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_tasks_ad",
+  "tbl_name": "tasks",
+  "sql": "CREATE TRIGGER search_tasks_ad AFTER DELETE ON tasks BEGIN\n  DELETE FROM search_docs WHERE task_id = old.id;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_tasks_ai",
+  "tbl_name": "tasks",
+  "sql": "CREATE TRIGGER search_tasks_ai AFTER INSERT ON tasks BEGIN\n  \n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'task', new.id, new.project_id, new.id, new.title, trim(coalesce(new.description, '') || char(10) || coalesce(new.notes, ''), char(9, 10, 13, 32)) WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\n  DELETE FROM search_docs WHERE kind = 'handoff' AND ref_id = new.id AND (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) = '';\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'handoff', new.id, new.project_id, new.id, new.title, (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) WHERE (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) <> ''\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\nEND"
+ },
+ {
+  "type": "trigger",
+  "name": "search_tasks_au",
+  "tbl_name": "tasks",
+  "sql": "CREATE TRIGGER search_tasks_au AFTER UPDATE OF title, description, notes, summary, project_id ON tasks BEGIN\n  \n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'task', new.id, new.project_id, new.id, new.title, trim(coalesce(new.description, '') || char(10) || coalesce(new.notes, ''), char(9, 10, 13, 32)) WHERE true\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\n  DELETE FROM search_docs WHERE kind = 'handoff' AND ref_id = new.id AND (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) = '';\n  INSERT INTO search_docs (kind, ref_id, project_id, task_id, title, body)\n  SELECT 'handoff', new.id, new.project_id, new.id, new.title, (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) WHERE (CASE WHEN json_valid(new.summary) THEN trim(coalesce(json_extract(new.summary, '$.changed'), '') || char(10) || coalesce(json_extract(new.summary, '$.remaining'), ''), char(9, 10, 13, 32)) ELSE '' END) <> ''\n  ON CONFLICT (kind, ref_id) DO UPDATE SET\n    project_id = excluded.project_id, task_id = excluded.task_id, title = excluded.title, body = excluded.body;\n  UPDATE search_docs SET project_id = new.project_id WHERE task_id = new.id AND project_id <> new.project_id;\nEND"
+ }
+]

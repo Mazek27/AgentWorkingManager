@@ -2167,6 +2167,8 @@ During a blue/green deploy the new instance applies its migrations at start whil
 
 **Rollback to an older image** (the database has `_migrations` ids this build does not know): the server skips them, logs `[awm] the database has migrations this server version does not know: <ids>; running anyway` and keeps running. That is safe exactly when those migrations followed the rule above; otherwise restore the pre-deploy backup (`awm import`). `awm import` itself still refuses a file with unknown migration ids ("from a newer AWM").
 
+**Rust server (rewrite, until the cutover).** `crates/awm-db` applies the same list on the same `_migrations` ledger: its list and the SQL files in `crates/awm-db/migrations/` are generated from `packages/server/src/db/migrations.ts` by `node scripts/gen-rust-migrations.mjs` (also the row types and the `sqlite_master` fixture of its tests). A migration is written in the Node list first and the generated files go into the same PR (`pnpm check` compares the id lists, and the SQL when `@awm/shared` is built); a migration with a `run` callback also needs its Rust port in `crates/awm-db/src/migrations/steps.rs` (a Rust test fails otherwise). The rules above bind both servers, and the Rust runner skips unknown ids the same way.
+
 ## Soft delete
 
 Deleting a task or subtask moves it to the **trash** instead of removing it (migration `0015_soft_delete`: nullable `tasks.deleted_at` and `subtasks.deleted_at`, index `tasks(project_id, deleted_at)`; existing rows are live). Only `awm purge` removes rows for good.
