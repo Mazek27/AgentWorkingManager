@@ -1,6 +1,5 @@
 //! Ported from `invites.test.ts` ("invites service", "invites.deliver (e-mail)"). Mail goes through the
-//! [`MailSender`] hook, so the deliver cases use a fake sender instead of the mail outbox (the mail service ticket
-//! owns the "Invalid email" queueing failure itself).
+//! [`MailSender`] hook: the deliver cases use a fake sender, the last two use the real mail outbox (default sender).
 
 use super::*;
 use crate::events::EventBus;
@@ -779,7 +778,7 @@ fn recorder() -> (Sent, MailSender) {
         sent,
         Arc::new(move |m| {
             s.lock().unwrap().push(m);
-            Ok(())
+            Box::pin(async { Ok(()) })
         }),
     )
 }
@@ -799,7 +798,7 @@ async fn deliver_queues_the_link_mail() {
         .await
         .unwrap();
     assert_eq!(
-        f.svc.deliver(&issued, Some("http://ignored")),
+        f.svc.deliver(&issued, Some("http://ignored")).await,
         InviteDelivery {
             emailed: true,
             email_error: None
@@ -824,14 +823,14 @@ async fn deliver_queues_the_link_mail() {
 // Ported from invites.test.ts "keeps the invite and returns emailError when queuing fails"
 #[tokio::test]
 async fn deliver_keeps_the_invite_when_queuing_fails() {
-    let sender: MailSender = Arc::new(|_| Err("Invalid email address".into()));
+    let sender: MailSender = Arc::new(|_| Box::pin(async { Err("Invalid email address".into()) }));
     let f = fx_with(true, None, Some(sender)).await;
     let issued = f
         .svc
         .create(input(UserRole::Member, &[], Some("not-an-email")), &a())
         .await
         .unwrap();
-    let res = f.svc.deliver(&issued, None);
+    let res = f.svc.deliver(&issued, None).await;
     assert!(!res.emailed);
     assert!(res.email_error.unwrap().contains("Invalid email"));
     assert_eq!(f.svc.list(Some(&None)).await.unwrap().len(), 1);
@@ -851,18 +850,51 @@ async fn deliver_is_a_noop_without_smtp_or_address() {
         .create(input(UserRole::Member, &[], Some("ola@example.com")), &a())
         .await
         .unwrap();
-    assert_eq!(f.svc.deliver(&a1, None), no);
+    assert_eq!(f.svc.deliver(&a1, None).await, no);
     let f = fx_with(true, None, Some(sender)).await;
     let b = f.svc.create(plain(), &a()).await.unwrap();
-    assert_eq!(f.svc.deliver(&b, None), no);
+    assert_eq!(f.svc.deliver(&b, None).await, no);
     assert!(sent.lock().unwrap().is_empty());
+}
+
+// Ported from invites.test.ts "queues the link mail and reports emailed" (real outbox: the default sender)
+#[tokio::test]
+async fn deliver_queues_into_the_mail_outbox_by_default() {
     let f = fx_with(true, None, None).await;
     let c = f
         .svc
-        .create(input(UserRole::Member, &[], Some("ola@example.com")), &a())
+        .create(input(UserRole::Member, &[], Some("Ola@Example.com")), &a())
         .await
         .unwrap();
-    assert_eq!(f.svc.deliver(&c, None), no);
+    assert_eq!(
+        f.svc.deliver(&c, Some("http://board.local")).await,
+        InviteDelivery {
+            emailed: true,
+            email_error: None
+        }
+    );
+    let (to, kind, payload): (String, String, String) =
+        awm_db::sqlx::query_as("SELECT to_email, kind, payload FROM mail_deliveries")
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap();
+    assert_eq!((to.as_str(), kind.as_str()), ("ola@example.com", "message"));
+    assert!(payload.contains(&format!("http://board.local/invite/{}", c.token)));
+}
+
+// Ported from invites.test.ts "keeps the invite and returns emailError when queuing fails" (real outbox: "Invalid email")
+#[tokio::test]
+async fn deliver_reports_invalid_email_from_the_mail_outbox() {
+    let f = fx_with(true, None, None).await;
+    let issued = f
+        .svc
+        .create(input(UserRole::Member, &[], Some("not-an-email")), &a())
+        .await
+        .unwrap();
+    let res = f.svc.deliver(&issued, None).await;
+    assert!(!res.emailed);
+    assert!(res.email_error.unwrap().contains("Invalid email"));
+    assert_eq!(f.svc.list(Some(&None)).await.unwrap().len(), 1);
 }
 
 // Ported from invites.test.ts "falls back to the request origin without a public URL"
@@ -875,7 +907,9 @@ async fn deliver_falls_back_to_the_request_origin() {
         .create(input(UserRole::Member, &[], Some("ola@example.com")), &a())
         .await
         .unwrap();
-    f.svc.deliver(&issued, Some("http://board.local:4000"));
+    f.svc
+        .deliver(&issued, Some("http://board.local:4000"))
+        .await;
     assert!(
         sent.lock().unwrap()[0]
             .text
