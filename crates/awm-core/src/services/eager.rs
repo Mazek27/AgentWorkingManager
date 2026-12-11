@@ -52,4 +52,7 @@ pub(super) fn eager(svc: &Services) {
 
     // --- leases (AWM-733): stale-agent hook releases leases and drops waiters
     svc.get::<super::leases::LeasesService>();
+
+    // --- workers: the stale-agent hook abandons the open runs of a stale worker
+    svc.get::<super::workers::WorkersService>();
 }
