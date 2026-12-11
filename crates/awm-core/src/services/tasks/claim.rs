@@ -598,18 +598,29 @@ impl TasksService {
         &self,
         messages: &crate::services::messages::MessagesService,
         decisions: &crate::services::decisions::DecisionsService,
+        users: &crate::services::users::UsersService,
     ) {
-        let (this, messages, decisions) = (self.clone(), messages.clone(), decisions.clone());
+        let (this, messages, decisions, users) = (
+            self.clone(),
+            messages.clone(),
+            decisions.clone(),
+            users.clone(),
+        );
         self.agents
             .set_register_tail(Arc::new(move |agent, project| {
-                let (this, messages, decisions) =
-                    (this.clone(), messages.clone(), decisions.clone());
+                let (this, messages, decisions, users) = (
+                    this.clone(),
+                    messages.clone(),
+                    decisions.clone(),
+                    users.clone(),
+                );
                 Box::pin(async move {
                     let mut tail = this.register_tail(&agent, &project).await?;
                     tail.unread_messages = messages.unread_count(&agent.id).await?;
                     let (notes, decs) = decisions.register_short(&project.id).await?;
                     tail.project_notes = notes;
                     tail.decisions = decs;
+                    tail.users = users.active_names().await?;
                     Ok(tail)
                 })
             }));
