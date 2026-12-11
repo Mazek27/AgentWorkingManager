@@ -193,6 +193,7 @@ dependencies = [
  "awm-core",
  "awm-db",
  "awm-shared",
+ "axum",
  "chrono",
  "hmac",
  "reqwest",
