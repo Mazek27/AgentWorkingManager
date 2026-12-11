@@ -1,10 +1,9 @@
 //! Port of `services/review-markdown.ts`: the Markdown of a board review report (pure). No SQL (so no
 //! `repo/review_markdown.rs` content). Byte-identity with Node is checked against `golden/review-markdown.json`
 //! (`golden/review-markdown-record.mjs`).
-//!
-//! STAND-IN: `mdEscape` of `digest-markdown.ts` (not ported yet) is `tips_markdown::md_escape`; the digest port replaces it.
 
-use super::tips_markdown::{flat, md_escape};
+use super::digest_markdown::md_escape;
+use super::tips_markdown::flat;
 use awm_shared::model_d::{ReviewFinding, ReviewFindingKind, ReviewReport};
 
 /// `REVIEW_FINDING_KINDS`, in report order.

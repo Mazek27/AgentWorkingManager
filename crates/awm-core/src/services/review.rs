@@ -8,16 +8,17 @@
 //! or transaction, without the pool) and [`ReviewService::has_settings`] / [`ReviewService::has_settings_on`]; the Markdown
 //! helpers are in `review_markdown`.
 //!
-//! STAND-INs (services that are not ported yet): `nextCronRunIso` (cron-due) is [`next_cron_run_iso`],
-//! `scheduleRetryDelayMs` (schedules) is [`schedule_retry_delay_ms`], and `messages.post({.., }, undefined, {systemName})`
-//! (it has no in-transaction form) is `post_in`; the `orphaned` service is ported and used as is.
+//! STAND-IN: `messages.post({.., }, undefined, {systemName})` (it has no in-transaction form) is `post_in`;
+//! `cron_due::next_cron_run_iso` and `schedules::schedule_retry_delay_ms` are the ported services.
 
 use super::activity::{ActivityService, RecordActivityInput};
 use super::changelog::truncate_summary;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::cron_due::next_cron_run_iso;
 use super::orphaned::orphaned_tasks;
 use super::review_heuristics::{DuplicateItem, find_duplicates};
+use super::schedules::schedule_retry_delay_ms;
 use super::review_markdown::{REVIEW_FINDING_KINDS, kind_str, review_counts_text};
 use super::tips_markdown::{flat, is_js_space};
 use crate::errors::AwmError;
@@ -28,15 +29,12 @@ use awm_db::repo::projects as projects_repo;
 use awm_db::repo::review as repo;
 use awm_db::rows::{MessagesRow, ProjectReviewsRow};
 use awm_db::sqlx::{Connection, SqliteConnection};
-use awm_shared::helpers::cron::{canonical_time_zone, next_cron_run};
+use awm_shared::helpers::cron::canonical_time_zone;
 use awm_shared::helpers::task_key::format_task_key;
 use awm_shared::model_a::{
     ActivityType, MESSAGE_RETENTION_MAX_AGE_DAYS, MESSAGE_RETENTION_MAX_PER_PROJECT,
 };
-use awm_shared::model_b::{
-    DEFAULT_SCHEDULE_TIMEZONE, SCHEDULE_AUTO_DISABLE_AFTER, SCHEDULE_RETRY_BASE_MS,
-    SCHEDULE_RETRY_MAX_MS,
-};
+use awm_shared::model_b::{DEFAULT_SCHEDULE_TIMEZONE, SCHEDULE_AUTO_DISABLE_AFTER};
 use awm_shared::model_d::{
     DEFAULT_REVIEW_CRON, IdName, ReviewFinding, ReviewFindingKind, ReviewFindings, ReviewReport,
     ReviewSettings, ReviewThresholds, RunReviewResult, ServerEvent, ServerEventType,
@@ -96,27 +94,6 @@ pub struct FailedReview {
 pub struct ReviewRunResult {
     pub ran: Vec<RanReview>,
     pub failed: Vec<FailedReview>,
-}
-
-// --- STAND-INs
-
-/// STAND-IN (cron-due): `nextCronRunIso`: the next occurrence of `cron` after `from` as ISO, None when it never fires
-/// again. An invalid expression or time zone is an `InvalidInput` (Node: a thrown error).
-pub fn next_cron_run_iso(
-    cron: &str,
-    from: DateTime<Utc>,
-    timezone: &str,
-) -> Result<Option<String>, AwmError> {
-    let next = next_cron_run(cron, from.timestamp_millis(), timezone)
-        .map_err(|e| AwmError::InvalidInput(e.to_string()))?;
-    Ok(next.and_then(DateTime::from_timestamp_millis).map(iso))
-}
-
-/// STAND-IN (schedules): `scheduleRetryDelayMs`: the wait after the n-th failure in a row (n >= 1): 1, 2, 4, ... min,
-/// capped at 1 h.
-pub fn schedule_retry_delay_ms(failures: i64) -> i64 {
-    let doublings = (failures - 1).clamp(0, 30) as u32;
-    (SCHEDULE_RETRY_BASE_MS * (1i64 << doublings)).min(SCHEDULE_RETRY_MAX_MS)
 }
 
 /// STAND-IN (messages): `messages.post({projectId, text}, undefined, {systemName: 'AWM'})` inside the caller's
@@ -727,7 +704,7 @@ impl ReviewService {
                         return to_settings(&project_id, cur.as_ref());
                     }
                     let next_run_at = if input.enabled {
-                        next_cron_run_iso(&input.cron, (this.clock)(), &timezone)?
+                        next_cron_run_iso(&input.cron, (this.clock)().timestamp_millis(), &timezone)?
                     } else {
                         None
                     };
@@ -951,7 +928,7 @@ impl ReviewService {
                             return Ok(None);
                         }
                         let run = this.run_in(tx, &pid, at, "auto", &Actor::default()).await?;
-                        let next = next_cron_run_iso(&cur.cron, at, &cur.timezone)?;
+                        let next = next_cron_run_iso(&cur.cron, at_ms, &cur.timezone)?;
                         repo::advance(tx.conn(), &pid, next.as_deref()).await?;
                         Ok::<_, AwmError>(Some(run))
                     })

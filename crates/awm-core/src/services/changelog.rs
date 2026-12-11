@@ -6,7 +6,6 @@
 
 use super::container::{Service, Services};
 use super::context::ServiceContext;
-use super::projects::ProjectsService;
 use super::task_fields::{field_values_by_task, named_field_values};
 use super::task_queries::{TaskListItems, effort_totals_of, parse_summary, task_items};
 use crate::errors::AwmError;
@@ -15,6 +14,7 @@ use awm_db::repo::changelog as repo;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode};
 use awm_db::repo::task_queries::rollups;
 use awm_db::rows::{ActivityRow, CustomFieldsRow};
+use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::helpers::model_prices::{DEFAULT_MODEL_PRICES, ModelPrices};
 use awm_shared::model_a::{CustomField, Effort, FieldValue, Status};
 use awm_shared::model_c::{
@@ -118,7 +118,6 @@ pub struct ChangelogOptions {
 #[derive(Clone)]
 pub struct ChangelogService {
     ctx: ServiceContext,
-    projects: std::sync::Arc<ProjectsService>,
     prices: ModelPrices,
 }
 
@@ -126,7 +125,6 @@ impl Service for ChangelogService {
     fn build(svc: &Services) -> Self {
         Self {
             ctx: svc.ctx().clone(),
-            projects: svc.get::<ProjectsService>(),
             prices: svc
                 .config::<ChangelogConfig>()
                 .prices
@@ -352,11 +350,28 @@ impl ChangelogService {
         opts: &ChangelogOptions,
         now_ms: i64,
     ) -> Result<ProjectChangelog, AwmError> {
-        let (since, until) = resolve_changelog_range(opts.since.as_deref(), opts.until.as_deref())?;
-        let project = self.projects.must_get(project_id).await?;
         // One read transaction: tasks, summaries, activity and subtasks come from the same snapshot.
-        let mut rx = self.ctx.db.pool().begin().await?;
-        let conn = &mut *rx;
+        let mut c = self.ctx.db.pool().acquire().await?;
+        let mut rx = c.begin().await?;
+        let out = self
+            .build_changelog_on(&mut rx, project_id, opts, now_ms)
+            .await?;
+        rx.commit().await?;
+        Ok(out)
+    }
+
+    /// [`Self::build_changelog_at`] on the caller's connection (inside its transaction, as the digest does).
+    pub async fn build_changelog_on(
+        &self,
+        conn: &mut SqliteConnection,
+        project_id: &str,
+        opts: &ChangelogOptions,
+        now_ms: i64,
+    ) -> Result<ProjectChangelog, AwmError> {
+        let (since, until) = resolve_changelog_range(opts.since.as_deref(), opts.until.as_deref())?;
+        let project = awm_db::repo::projects::get(conn, project_id)
+            .await?
+            .ok_or_else(|| AwmError::not_found("Project", project_id, None))?;
         let ids = repo::candidate_ids(conn, project_id, since.as_deref(), until.as_deref()).await?;
         let ids_json = Value::from(ids.clone()).to_string();
         let items = task_items(conn, &ids, None).await?;
@@ -389,8 +404,6 @@ impl ChangelogService {
             };
             field_values = field_values_by_task(conn, &scope, ValuesMode::All).await?;
         }
-        rx.commit().await?;
-
         let include_archived = opts.include_archived.unwrap_or(true);
         let done: Vec<_> = done
             .into_iter()

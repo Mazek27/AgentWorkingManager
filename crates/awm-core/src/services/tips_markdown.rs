@@ -1,26 +1,13 @@
 //! Port of `services/tips-markdown.ts`: the Markdown of a tips report (pure): title, window, totals, then one heading per
 //! non-empty section. No SQL (so no `repo/tips_markdown.rs` content). Byte-identity with Node is checked against
 //! `golden/tips-markdown.json` (`golden/tips-markdown-record.mjs`).
-//!
-//! STAND-IN: `mdEscape` of `digest-markdown.ts` (not ported yet) is [`md_escape`] below; the digest port replaces it.
 
+use super::digest_markdown::md_escape;
 use awm_shared::model_b::{TipsReportData, TipsSectionId};
 
 /// JS `\s` (`String.prototype.trim` set): Rust's `is_whitespace` minus U+0085, plus U+FEFF.
 pub(super) fn is_js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
-}
-
-/// STAND-IN (digest-markdown): `mdEscape`, a backslash before each of `\ * _ ~ ` [ ] < >`.
-pub fn md_escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if "\\*_~`[]<>".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }
 
 /// `text.replace(/\s+/g, ' ').trim()`.
