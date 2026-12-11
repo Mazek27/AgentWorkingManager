@@ -18,6 +18,7 @@ use awm_core::services::agent_credentials::{
 };
 use awm_core::services::agents::AgentsService;
 use awm_core::services::request_user::run_as_user;
+use awm_core::services::tasks::TasksService;
 use awm_shared::model_a::Agent;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Map, Value, json};
@@ -202,6 +203,40 @@ fn expected_of(schema: &Value) -> Option<(bool, String)> {
     }
 }
 
+/// The first value (depth first, array items and object properties included) the schema does not accept, worded like
+/// the SDK with its zod path (`items[0].status`).
+fn first_issue(schema: &Value, v: &Value, path: &str) -> Option<String> {
+    if !accepts(schema, v) {
+        return Some(match expected_of(schema) {
+            Some((true, e)) => format!("Invalid option: expected {e} at {path}"),
+            Some((false, e)) => format!(
+                "Invalid input: expected {e}, received {} at {path}",
+                received(v)
+            ),
+            None => format!("Invalid input at {path}"),
+        });
+    }
+    if let (Some(items), Value::Array(list)) = (schema.get("items"), v) {
+        for (i, x) in list.iter().enumerate() {
+            if let Some(m) = first_issue(items, x, &format!("{path}[{i}]")) {
+                return Some(m);
+            }
+        }
+    }
+    if let (Some(props), Value::Object(o)) =
+        (schema.get("properties").and_then(Value::as_object), v)
+    {
+        for (k, field) in props {
+            if let Some(x) = o.get(k)
+                && let Some(m) = first_issue(field, x, &format!("{path}.{k}"))
+            {
+                return Some(m);
+            }
+        }
+    }
+    None
+}
+
 /// The SDK's input check (`validateToolInput`) as far as the schema alone decides it: a missing required argument
 /// (named, with an example) and the first argument of a wrong type or outside an enum. Everything finer (lengths,
 /// ranges, formats) is the handler's serde input struct: it answers `ToolError::Invalid`.
@@ -225,20 +260,11 @@ pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
     }
     for (key, field) in properties(spec).into_iter().flatten() {
         let Some(v) = args.get(key) else { continue };
-        if accepts(field, v) {
-            continue;
+        if let Some(issue) = first_issue(field, v, key) {
+            return Err(format!(
+                "Input validation error: Invalid arguments for tool {name}: {issue}"
+            ));
         }
-        let issue = match expected_of(field) {
-            Some((true, e)) => format!("Invalid option: expected {e} at {key}"),
-            Some((false, e)) => format!(
-                "Invalid input: expected {e}, received {} at {key}",
-                received(v)
-            ),
-            None => format!("Invalid input at {key}"),
-        };
-        return Err(format!(
-            "Input validation error: Invalid arguments for tool {name}: {issue}"
-        ));
     }
     Ok(())
 }
@@ -363,32 +389,6 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
         }
     }
     Ok(())
-}
-
-/// `tasks.resolveRef`: a task id or key (`AWM-12`, any case) as the task id; anything unknown is returned as it is.
-/// TODO(AWM-727): move into the tasks service once it is ported.
-async fn resolve_task_ref(services: &Services, reference: &str) -> Result<String, AwmError> {
-    let mut c = services.ctx().db.pool().acquire().await?;
-    let known: Option<String> = awm_db::sqlx::query_scalar("SELECT id FROM tasks WHERE id = ?")
-        .bind(reference)
-        .fetch_optional(&mut *c)
-        .await?;
-    if known.is_some() {
-        return Ok(reference.to_string());
-    }
-    let Some(key) = awm_shared::helpers::task_key::parse_task_key(reference) else {
-        return Ok(reference.to_string());
-    };
-    // dialect: sqlite (COLLATE NOCASE)
-    let id: Option<String> = awm_db::sqlx::query_scalar(
-        "SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id \
-         WHERE p.key = ? COLLATE NOCASE AND t.number = ?",
-    )
-    .bind(&key.project_key)
-    .bind(key.number as i64)
-    .fetch_optional(&mut *c)
-    .await?;
-    Ok(id.unwrap_or_else(|| reference.to_string()))
 }
 
 // --- agentControl
@@ -539,7 +539,7 @@ async fn run_checked(
         if let Some(Value::String(t)) = args.get("taskId").cloned() {
             args.insert(
                 "taskId".into(),
-                Value::String(resolve_task_ref(services, &t).await?),
+                Value::String(services.get::<TasksService>().resolve_ref(&t).await?),
             );
         }
         guard_args(services, &args).await?;

@@ -2175,9 +2175,9 @@ pub struct TaskDetail {
     pub note_entries_total: i64,
     pub comments: Vec<Comment>,
     pub comments_total: i64,
+    pub documents: Vec<DocumentMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_resume_attempts: Option<i64>,
-    pub documents: Vec<DocumentMeta>,
     pub effort: Option<EffortTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<TaskBudget>,

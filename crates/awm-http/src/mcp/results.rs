@@ -134,20 +134,18 @@ pub fn compact_list_item(
 ) -> Obj {
     let get = |k: &str| task.get(k).cloned().unwrap_or(Value::Null);
     let mut item = Obj::new();
-    item.insert("id".into(), get("id"));
+    for k in ["id", "title", "status", "priority", "isReady"] {
+        item.insert(k.into(), get(k));
+    }
     if let Some(key) = task
         .get("key")
         .filter(|k| k.as_str().is_some_and(|s| !s.is_empty()))
     {
         item.insert("key".into(), key.clone());
     }
-    for k in ["title", "status", "priority"] {
-        item.insert(k.into(), get(k));
-    }
     if let Some(name) = task.get("assignedAgent").and_then(|a| a.get("name")) {
         item.insert("assignee".into(), name.clone());
     }
-    item.insert("isReady".into(), get("isReady"));
     if let Some(Value::Array(b)) = task.get("blockedBy")
         && !b.is_empty()
     {

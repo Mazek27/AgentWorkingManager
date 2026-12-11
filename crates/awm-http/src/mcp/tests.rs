@@ -286,7 +286,7 @@ fn every_registered_handler_names_a_listed_tool() {
     let r = registry::registry();
     assert_eq!(r.order.len(), 74);
     assert!(r.get("register_agent").unwrap().handler.is_some());
-    assert!(r.get("get_task").unwrap().handler.is_none());
+    assert!(r.get("get_task").unwrap().handler.is_some());
 }
 
 #[tokio::test]
@@ -319,21 +319,6 @@ async fn unknown_tool_and_bad_arguments_are_is_error_results() {
 }
 
 /// A tool whose ticket has not landed is listed and answers an `isError` result (not a JSON-RPC error).
-#[tokio::test]
-async fn an_unported_tool_answers_is_error() {
-    let fx = fx().await;
-    let r = fx
-        .call("get_task", json!({"taskId": "doesnotexist1"}))
-        .await;
-    assert_eq!(r["isError"], true);
-    assert!(
-        r["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("not ported")
-    );
-}
-
 #[tokio::test]
 async fn register_agent_and_list_projects_end_to_end() {
     let fx = fx().await;

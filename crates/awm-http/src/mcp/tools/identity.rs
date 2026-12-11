@@ -25,7 +25,7 @@ pub fn tools() -> Vec<(&'static str, ToolFn)> {
 async fn register_agent(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("parentAgentId");
     let input: RegisterAgentInput = input(&a)?;
-    validate_register_agent_input(&input).map_err(ToolError::Invalid)?;
+    validate_register_agent_input(&input).map_err(super::tasks::at(&a))?;
     let protocol_version = input.protocol_version;
     let registered = c
         .services
