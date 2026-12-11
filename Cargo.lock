@@ -68,23 +68,24 @@ dependencies = [
 name = "awm-core"
 version = "0.1.0"
 dependencies = [
+ "awm-db",
+ "awm-shared",
  "chrono",
  "nanoid",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
 name = "awm-db"
 version = "0.1.0"
 dependencies = [
- "awm-core",
  "awm-shared",
  "chrono",
  "flate2",
  "serde_json",
  "sqlx",
  "tokio",
- "unicode-normalization",
 ]
 
 [[package]]

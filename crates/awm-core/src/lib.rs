@@ -3,8 +3,10 @@
 
 pub mod config;
 pub mod errors;
+pub mod events;
 pub mod log;
 pub mod net;
+pub mod services;
 pub mod util;
 
 /// Agent protocol version the server speaks (`AWM_PROTOCOL_VERSION` of `@awm/shared`; `crates/awm-shared` takes over).

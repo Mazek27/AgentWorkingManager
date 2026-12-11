@@ -817,6 +817,28 @@ m! {
     }
 }
 
+impl ServerEvent {
+    /// An event with only `type` and `projectId` set (the other fields are filled with struct update syntax).
+    pub fn new(r#type: ServerEventType, project_id: impl Into<String>) -> Self {
+        Self {
+            r#type,
+            project_id: project_id.into(),
+            task_id: None,
+            subtask_id: None,
+            status: None,
+            from: None,
+            question_id: None,
+            activity: None,
+            webhook_id: None,
+            user_id: None,
+            name: None,
+            device_id: None,
+            day: None,
+            agent_id: None,
+        }
+    }
+}
+
 // ===========================================================================
 // Project leases (CONTRACT "Project leases")
 // ===========================================================================
