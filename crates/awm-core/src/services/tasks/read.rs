@@ -116,6 +116,10 @@ impl TasksService {
         let prs: Vec<String> = parse_json!(&row.prs)?;
         let pr_sources = pr_sources_of(&mut conn, id, &prs).await?;
         let pr_statuses = pr_statuses_of(&mut conn, &prs).await?;
+        let commit_shas: Vec<String> = parse_json!(&row.commits)?;
+        let commit_meta =
+            crate::services::commit_meta::commit_meta_of(&mut conn, &row.project_id, &commit_shas)
+                .await?;
         drop(conn);
         let limit = opts.activity_limit.unwrap_or(TASK_DETAIL_ACTIVITY_LIMIT);
         let activity = if limit > 0 {
@@ -136,11 +140,11 @@ impl TasksService {
             files: parse_json!(&row.files)?,
             commits: parse_json!(&row.commits)?,
             prs: parse_json!(&row.prs)?,
-            // STAND-IN (AWM-728/729/734: commit meta, relations, questions, note
+            // STAND-IN (AWM-728/734: relations, questions, note
             // entries, comments, documents, budget, actual time): empty until those services are ported.
             pr_sources,
             pr_statuses,
-            commit_meta: Vec::new(),
+            commit_meta,
             subtasks,
             criteria,
             checks: Some(checks),
