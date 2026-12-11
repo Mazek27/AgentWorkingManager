@@ -85,7 +85,7 @@ pub fn schedule_retry_delay_ms(failures: i64) -> i64 {
 
 /// `errorText`: the error's message, clipped to LAST_ERROR_MAX UTF-16 units. A database failure keeps SQLite's own
 /// message (what Node's `SqliteError.message` is), not the generic 500 text.
-fn error_text(error: &AwmError) -> String {
+pub(crate) fn error_text(error: &AwmError) -> String {
     let text = match error {
         AwmError::Internal(d) => {
             let d = d

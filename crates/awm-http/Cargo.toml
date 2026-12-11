@@ -9,21 +9,26 @@ publish.workspace = true
 [dependencies]
 awm-core.workspace = true
 awm-db.workspace = true
+awm-integrations.workspace = true
 awm-shared.workspace = true
 nanoid.workspace = true
 serde.workspace = true
 sha2.workspace = true
 tower.workspace = true
 chrono.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+url.workspace = true
 axum.workspace = true
 rmcp.workspace = true
 http.workspace = true
 tokio-util.workspace = true
 bytes.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
 
 [dev-dependencies]
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", features = ["sink"] }
 
 
 [lints]

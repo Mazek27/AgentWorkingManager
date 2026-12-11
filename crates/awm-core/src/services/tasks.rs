@@ -43,13 +43,14 @@ pub(crate) mod standins;
 mod update;
 
 pub(crate) use standins::agent_of;
+pub(crate) use update::{dod_on_status_change, dod_summary};
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
 pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
-pub use lifecycle::{AddLinksOptions, PrSourceInput};
+pub use lifecycle::{AddLinksOptions, ArchiveDoneOptions, PrSourceInput};
 pub use list::TaskPageItems;
 pub use read::{GetTaskOptions, OpenTaskRef};
 

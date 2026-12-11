@@ -221,6 +221,7 @@ pub struct BackupLastRun {
     pub stage: Option<BackupStage>,
     pub file: String,
     pub bytes: i64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub duration_ms: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -236,6 +237,7 @@ pub struct BackupStatus {
     pub cron: String,
     pub time_zone: String,
     pub keep: i64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub max_age_days: f64,
     pub dir: String,
     pub next_run_at: Option<String>,
@@ -321,6 +323,7 @@ pub struct HealthDetails {
     pub server_version: String,
     pub protocol_version: i64,
     pub started_at: String,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub uptime_sec: f64,
     pub leader: bool,
     pub db: HealthDetailsDb,
@@ -1207,7 +1210,9 @@ pub const BUDGET_WARN_THRESHOLDS: [i64; 2] = [80, 100];
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskBudget {
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub limit: f64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub spent: f64,
     pub pct: i64,
 }
@@ -1241,6 +1246,7 @@ pub struct Project {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
     #[serde(default)]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
@@ -1404,9 +1410,12 @@ pub struct Effort {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelPrice {
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub input: f64,
+    #[serde(serialize_with = "crate::js_num::f64")]
     pub output: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub cache_read: Option<f64>,
 }
 /// Price table keyed by a model-id PREFIX (lower-case); the longest matching key wins.
@@ -1463,6 +1472,7 @@ pub struct EffortTotals {
         deserialize_with = "dbl::de",
         skip_serializing_if = "Option::is_none"
     )]
+    #[serde(serialize_with = "crate::js_num::dopt::serialize")]
     pub cost_usd: Option<Option<f64>>,
 }
 
@@ -1626,8 +1636,6 @@ str_enum!(DueNotifyState, DUE_NOTIFY_STATES { Soon = "soon", Overdue = "overdue"
 pub struct Task {
     pub id: String,
     pub project_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<i64>,
     pub title: String,
     pub description: Option<String>,
     pub status: Status,
@@ -1644,10 +1652,15 @@ pub struct Task {
     pub priority: Priority,
     pub estimate: Option<Estimate>,
     pub gate_check: Option<GateCheck>,
+    /// Per-project task number (`12` in `AWM-12`). Serialised after `gateCheck`: the order of Node's task row
+    /// (the MCP text of a result is compared as text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
     pub parent_id: Option<String>,
     /// `YYYY-MM-DD`.
     pub due_date: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2127,7 +2140,7 @@ pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Chk {
 #[serde(untagged)]
 pub enum FieldValue {
     Text(String),
-    Number(f64),
+    Number(#[serde(serialize_with = "crate::js_num::f64")] f64),
     Boolean(bool),
     List(Vec<String>),
 }
@@ -2326,16 +2339,15 @@ fn default_subtask_models() -> SubtaskModelCounts {
 }
 
 macro_rules! task_item {
-    ($(#[$m:meta])* $name:ident { $($extra:tt)* }) => {
+    ($(#[$m:meta])* $name:ident { $($desc:tt)* } { $($agent:tt)* }) => {
         $(#[$m])*
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
             pub id: String,
             pub project_id: String,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            pub number: Option<i64>,
             pub title: String,
+            $($desc)*
             pub status: Status,
             pub assigned_agent_id: Option<String>,
             pub position: i64,
@@ -2349,9 +2361,12 @@ macro_rules! task_item {
             pub priority: Priority,
             pub estimate: Option<Estimate>,
             pub gate_check: Option<GateCheck>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub number: Option<i64>,
             pub parent_id: Option<String>,
             pub due_date: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
+            #[serde(serialize_with = "crate::js_num::opt")]
             pub budget_usd: Option<f64>,
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2365,6 +2380,7 @@ macro_rules! task_item {
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
+            $($agent)*
             pub blocked_by: Vec<String>,
             pub is_ready: bool,
             pub orphaned: bool,
@@ -2384,7 +2400,6 @@ macro_rules! task_item {
             pub child_counts: ChildCounts,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub overlaps: Option<Vec<TaskOverlapRef>>,
-            $($extra)*
         }
     };
 }
@@ -2393,6 +2408,7 @@ task_item!(
     /// A task list item (REST task lists, the trash, MCP `list_tasks`): the task without its `notes` text.
     TaskWithCounts {
         pub description: Option<String>,
+    } {
         pub assigned_agent: Option<Agent>,
     }
 );
@@ -2400,6 +2416,7 @@ task_item!(
 task_item!(
     /// `TaskWithCounts` without `description` (zod `.omit({ description: true })`; base of `OverviewTask`).
     TaskWithoutDescription {
+    } {
         pub assigned_agent: Option<Agent>,
     }
 );
@@ -2417,6 +2434,7 @@ pub struct TaskAgentRef {
 task_item!(
     /// A task list item for the web Board / List / Sprint planning (`view=card`): no `description`, slim assignee.
     TaskCard {
+    } {
         pub assigned_agent: Option<TaskAgentRef>,
     }
 );
