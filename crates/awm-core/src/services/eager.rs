@@ -13,6 +13,9 @@ use super::container::Services;
 pub(super) fn eager(svc: &Services) {
     // --- activity: needs no hook of its own; the services that register hooks on it are listed below.
 
+    // --- webhooks (AWM-759): the outbox registers itself with `activity.on_recorded` when built.
+    svc.get::<super::webhooks::WebhooksService>();
+
     // --- watchers (AWM-727): auto-watch hook on `activity.on_recorded`
     svc.get::<super::watchers::WatchersService>();
 
