@@ -25,8 +25,8 @@ pub async fn task_budget_row(
         .await
 }
 
-// STAND-IN (task_queries, not ported yet): `subtasksOf` reduced to the stored effort JSON of the live subtasks, in
-// `subtasksOf` order. The later task_queries ticket can replace it.
+// `subtasksOf` of task-queries reduced to the stored effort JSON of the live subtasks, in
+// `subtasksOf` order (priced by `task_queries::effort_totals_of`).
 pub async fn live_subtask_efforts(
     conn: &mut SqliteConnection,
     task_id: &str,
