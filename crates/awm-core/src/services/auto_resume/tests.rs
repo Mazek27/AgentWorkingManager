@@ -29,7 +29,7 @@ impl Fx {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         self.sql(&format!(
             "UPDATE agents SET stale_at = '{}' WHERE id = '{agent}'",
-            now()
+            crate::util::now()
         ))
         .await;
     }
@@ -130,7 +130,7 @@ async fn setup(auto_resume: Value) -> Fx {
         "INSERT INTO projects (id, name, created_at, updated_at, auto_resume) VALUES ('p1', 'demo', 't', 't', '{auto_resume}')"
     ))
     .await;
-    f.sql("INSERT INTO labels (id, project_id, name, color, created_at, updated_at) VALUES ('l1', 'p1', 'agent-ready', '#fff', 't', 't')").await;
+    f.sql("INSERT INTO labels (id, project_id, name, color, created_at, updated_at) VALUES ('l1', 'p1', 'agent-ready', 'gray', 't', 't')").await;
     for (id, name) in [
         ("alice", "alice"),
         ("w1", "worker-box-1"),
