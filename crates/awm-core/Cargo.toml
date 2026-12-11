@@ -12,10 +12,8 @@ awm-shared.workspace = true
 chrono.workspace = true
 nanoid.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-sha2.workspace = true
