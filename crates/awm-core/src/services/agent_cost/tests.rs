@@ -8,6 +8,78 @@ use awm_shared::model_d::ServerEvent;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+// Ported from model-prices.test.ts "empty / unset = defaults, no warning"
+#[test]
+fn empty_or_unset_is_the_defaults_without_a_warning() {
+    for raw in [None, Some("  ")] {
+        let (p, from_env) = effective_model_prices(raw, |m| panic!("warned: {m}"));
+        assert!(!from_env);
+        assert_eq!(p, *DEFAULT_MODEL_PRICES);
+    }
+}
+
+// Ported from model-prices.test.ts "merges valid entries over the defaults (override and add), keys lower-cased"
+#[test]
+fn merges_valid_entries_over_the_defaults_with_lower_cased_keys() {
+    let (p, from_env) = effective_model_prices(
+        Some(
+            r#"{"claude-opus-5":{"input":1,"output":2},"My-Model":{"input":3,"output":4,"cacheRead":0.5}}"#,
+        ),
+        |m| panic!("warned: {m}"),
+    );
+    assert!(from_env);
+    let mp = |input, output, cache_read| ModelPrice {
+        input,
+        output,
+        cache_read,
+    };
+    assert_eq!(p["claude-opus-5"], mp(1.0, 2.0, None));
+    assert_eq!(p["my-model"], mp(3.0, 4.0, Some(0.5)));
+    assert_eq!(
+        p["claude-sonnet-5"],
+        DEFAULT_MODEL_PRICES["claude-sonnet-5"]
+    );
+    assert_eq!(
+        DEFAULT_MODEL_PRICES["claude-opus-5"],
+        mp(5.0, 25.0, Some(0.5))
+    );
+}
+
+// Ported from model-prices.test.ts "invalid JSON or schema = one warning and the defaults" (+ the zod texts)
+#[test]
+fn invalid_json_or_schema_is_one_warning_and_the_defaults() {
+    for (raw, msg) in [
+        ("{nope", "AWM_MODEL_PRICES ignored: invalid JSON ("),
+        (
+            r#"{"x":{"input":-1,"output":1}}"#,
+            "AWM_MODEL_PRICES ignored: Too small: expected number to be >=0 at x.input",
+        ),
+        (
+            r#"{"x":{"input":"a"}}"#,
+            "AWM_MODEL_PRICES ignored: Invalid input: expected number, received string at x.input",
+        ),
+        (
+            r#"{"x":{"input":1}}"#,
+            "AWM_MODEL_PRICES ignored: Invalid input: expected number, received undefined at x.output",
+        ),
+        (
+            r#"{"x":1}"#,
+            "AWM_MODEL_PRICES ignored: Invalid input: expected object, received number at x",
+        ),
+        (
+            "[]",
+            "AWM_MODEL_PRICES ignored: Invalid input: expected record, received array at ",
+        ),
+    ] {
+        let mut warns = vec![];
+        let (p, from_env) = effective_model_prices(Some(raw), |m| warns.push(m.to_string()));
+        assert!(!from_env);
+        assert_eq!(p, *DEFAULT_MODEL_PRICES);
+        assert_eq!(warns.len(), 1);
+        assert!(warns[0].starts_with(msg), "{raw}: {}", warns[0]);
+    }
+}
+
 fn eff(v: Value) -> Effort {
     let mut base =
         json!({"seconds": 60, "measuredAt": "2026-01-01T00:10:00.000Z", "agentId": "a1"});
