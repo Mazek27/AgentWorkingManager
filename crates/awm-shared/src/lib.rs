@@ -3,6 +3,10 @@
 //! Every public type derives `Serialize, Deserialize, JsonSchema` with `#[serde(rename_all = "camelCase")]`.
 #[cfg(test)]
 mod contract; // drift check against contract/schemas.json
+#[cfg(test)]
+mod contract_deep; // ... property types, presence and limits
+#[cfg(test)]
+mod contract_deep_tests; // the check fails for a wrong type, optionality or limit
 pub mod errors; // zod issue shape, prettifyError, REST/MCP/WS error bodies
 pub mod helpers; // cron, notify, pathPatterns, repoUrl, trace, taskKey, mentions, commitMeta, modelPrices
 pub mod model_a; // index.ts lines 1-2696

@@ -9,6 +9,8 @@ pub mod model_prices;
 pub mod notify;
 pub mod path_patterns;
 pub mod repo_url;
+#[cfg(test)]
+mod shared_cases; // same case table as packages/shared/src/helpers.cases.test.ts
 pub mod task_key;
 pub mod trace;
 

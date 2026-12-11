@@ -1,9 +1,9 @@
 //! Drift check (ADR section 5): the JSON Schema of every Rust type that has a zod schema of the same name is
 //! compared with `contract/schemas.json` (exported from `@awm/shared` by `scripts/export-contract.mjs`).
-//! Compared per type: the set of property names (union over unions / allOf) and the set of string enum values.
-//! `contract/known-drift.txt` lists differences accepted so far (`Name: message` per line); any difference not in
-//! it fails the test, so a changed zod schema or Rust type must be reconciled or listed on purpose.
-//! `AWM_UPDATE_DRIFT=1 cargo test -p awm-shared contract` rewrites the list.
+//! Compared per type: the set of property names (union over unions / allOf) and the set of string enum values, then
+//! (`contract_deep`) each property: type shape, presence (required / optional / nullable) and the limits the Rust schema declares.
+//! `contract/known-drift.txt` lists differences accepted on purpose (`# reason` line, then prefixes of differences); any other
+//! difference fails the test, so a changed zod schema or Rust type must be reconciled or listed with its reason.
 use std::collections::BTreeSet;
 
 use serde_json::Value;
@@ -83,6 +83,7 @@ pub fn drift() -> Vec<String> {
         diff("properties", &zp, &rp, &mut d);
         diff("enum values", &ze, &re, &mut d);
         out.extend(d.into_iter().map(|m| format!("{name}: {m}")));
+        out.extend(crate::contract_deep::deep_diff(name, z, &rust));
     }
     out.sort();
     out
@@ -95,23 +96,18 @@ mod tests {
     #[test]
     fn rust_types_match_the_zod_contract() {
         let found = drift();
-        if std::env::var_os("AWM_UPDATE_DRIFT").is_some() {
-            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/contract/known-drift.txt");
-            std::fs::write(
-                path,
-                found.iter().map(|l| format!("{l}\n")).collect::<String>(),
-            )
-            .unwrap();
-            return;
-        }
-        let known: BTreeSet<&str> = KNOWN.lines().filter(|l| !l.is_empty()).collect();
+        // known-drift.txt: `# reason` lines and entries; an entry accepts every difference that starts with it
+        let known: Vec<&str> = KNOWN
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .collect();
         let fresh: Vec<_> = found
             .iter()
-            .filter(|l| !known.contains(l.as_str()))
+            .filter(|l| !known.iter().any(|k| l.starts_with(k)))
             .collect();
         assert!(
             fresh.is_empty(),
-            "Rust types drifted from the zod contract (fix the type, or accept with AWM_UPDATE_DRIFT=1):\n{}",
+            "Rust types drifted from the zod contract (fix the type, or list it in contract/known-drift.txt with the reason):\n{}",
             fresh
                 .iter()
                 .map(|l| l.as_str())
