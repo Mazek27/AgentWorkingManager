@@ -20,6 +20,7 @@ struct Fx {
     svc: Arc<TasksService>,
     project: Project,
     agent: String,
+    services: Arc<Services>,
 }
 
 async fn fx() -> Fx {
@@ -37,6 +38,7 @@ async fn fx() -> Fx {
         .unwrap();
     Fx {
         svc: services.get::<TasksService>(),
+        services,
         ctx,
         project: r.project,
         agent: r.agent.id,
@@ -590,4 +592,751 @@ async fn card_and_graph_views() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+// --- gap cases of services.test.ts: list / trash / counts / open refs -------------------------------------------
+
+impl Fx {
+    async fn items(&self, filter: Value) -> Vec<Value> {
+        let f = serde_json::from_value(filter).unwrap();
+        match self.svc.list(&self.project.id, &f, None).await.unwrap() {
+            TaskListItems::Full(v) => v.iter().map(|t| serde_json::to_value(t).unwrap()).collect(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    async fn update(&self, id: &str, input: Value) {
+        self.svc
+            .update(
+                id,
+                serde_json::from_value(input).unwrap(),
+                &Actor::default(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn delete(&self, id: &str) {
+        self.svc.delete(id, &Actor::default()).await.unwrap();
+    }
+
+    async fn detail(&self, id: &str) -> Value {
+        let opts = crate::services::tasks::GetTaskOptions::default();
+        serde_json::to_value(self.svc.must_get(id, opts).await.unwrap()).unwrap()
+    }
+
+    async fn trash_json(&self) -> Vec<Value> {
+        let t = self.svc.trash(&self.project.id).await.unwrap();
+        t.tasks
+            .iter()
+            .map(|x| serde_json::to_value(x).unwrap())
+            .collect()
+    }
+
+    async fn register(&self, name: &str, role: Option<&str>) -> String {
+        let mut input = json!({"name": name, "project": "demo"});
+        if let Some(r) = role {
+            input["role"] = json!(r);
+        }
+        self.services
+            .get::<AgentsService>()
+            .register(
+                serde_json::from_value(input).unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+            .agent
+            .id
+    }
+}
+
+fn by_title(items: &[Value], key: &str) -> Value {
+    Value::Object(
+        items
+            .iter()
+            .map(|t| (t["title"].as_str().unwrap().to_string(), t[key].clone()))
+            .collect(),
+    )
+}
+
+// Ported from services.test.ts "task lists filter by the role of the assigned agent"
+#[tokio::test]
+async fn role_filter_on_list_and_page() {
+    let f = fx().await;
+    let imp = f.register("impl", Some("implementer")).await;
+    let rev = f.register("rev", Some("reviewer")).await;
+    let plain = f.register("plain", None).await;
+    for (title, agent) in [
+        ("by impl", Some(&imp)),
+        ("by rev", Some(&rev)),
+        ("by plain", Some(&plain)),
+        ("unassigned", None),
+    ] {
+        let id = f.mk(title, json!({})).await;
+        if let Some(a) = agent {
+            f.sql(
+                "UPDATE tasks SET assigned_agent_id = ? WHERE id = ?",
+                &[a, &id],
+            )
+            .await;
+        }
+    }
+    assert_eq!(
+        f.list(json!({"role": "implementer"})).await,
+        s(&["by impl"])
+    );
+    assert_eq!(f.list(json!({"role": "reviewer"})).await, s(&["by rev"]));
+    assert!(f.list(json!({"role": "planner"})).await.is_empty());
+    assert_eq!(f.list(json!({})).await.len(), 4);
+    let page = f.page(json!({"role": "reviewer"})).await;
+    assert_eq!(titles(&page.items), s(&["by rev"]));
+    match page.items {
+        TaskListItems::Full(v) => {
+            assert_eq!(
+                serde_json::to_value(&v[0]).unwrap()["assignedAgent"]["role"],
+                "reviewer"
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+// Ported from services.test.ts "list items carry hasNotes instead of the notes text; the detail keeps the notes"
+#[tokio::test]
+async fn list_items_carry_has_notes_not_the_text() {
+    let f = fx().await;
+    let noted = f.mk("Noted", json!({})).await;
+    f.update(&noted, json!({"notes": "long scratchpad"})).await;
+    let blank = f.mk("Blank", json!({})).await;
+    f.update(&blank, json!({"notes": "   "})).await;
+    f.mk("Bare", json!({})).await;
+    let list = f.items(json!({})).await;
+    assert!(list.iter().all(|t| t.get("notes").is_none()));
+    assert_eq!(
+        by_title(&list, "hasNotes"),
+        json!({"Noted": true, "Blank": false, "Bare": false})
+    );
+    match f.page(json!({"limit": 10})).await.items {
+        TaskListItems::Full(v) => {
+            assert!(
+                v.iter()
+                    .all(|t| serde_json::to_value(t).unwrap().get("notes").is_none())
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+    let d = f.detail(&noted).await;
+    assert_eq!(
+        (d["notes"].as_str(), d["hasNotes"].as_bool()),
+        (Some("long scratchpad"), Some(true))
+    );
+    f.delete(&noted).await;
+    let t = &f.trash_json().await[0];
+    assert_eq!(
+        (t["id"].as_str(), t["hasNotes"].as_bool()),
+        (Some(noted.as_str()), Some(true))
+    );
+    assert!(t.get("notes").is_none());
+}
+
+// Ported from services.test.ts "list items carry hasHandoff: true once the task has a handoff summary" and
+// "list / tasksInProject / register results carry no summary" (the list part)
+#[tokio::test]
+async fn list_items_carry_has_handoff_not_the_summary() {
+    let f = fx().await;
+    let done = f.mk("Done", json!({})).await;
+    f.update(
+        &done,
+        json!({"status": "done", "summary": {"changed": "x", "files": [], "remaining": ""}}),
+    )
+    .await;
+    let open = f.mk("Open", json!({})).await;
+    let list = f.items(json!({})).await;
+    assert_eq!(
+        by_title(&list, "hasHandoff"),
+        json!({"Done": true, "Open": false})
+    );
+    assert!(list.iter().all(|t| t.get("summary").is_none()));
+    assert_eq!(f.detail(&done).await["hasHandoff"], true);
+    assert_eq!(f.detail(&open).await["hasHandoff"], false);
+    f.delete(&done).await;
+    assert_eq!(f.trash_json().await[0]["hasHandoff"], true);
+}
+
+// Ported from services.test.ts "list results (tasks.list, register claimableTasks) omit files and commits" (list part)
+#[tokio::test]
+async fn list_items_omit_files_and_commits() {
+    let f = fx().await;
+    let id = f.mk("t", json!({})).await;
+    f.update(&id, json!({"files": ["a.ts"], "commits": ["abc1234"]}))
+        .await;
+    let list = f.items(json!({})).await;
+    assert!(list[0].get("files").is_none() && list[0].get("commits").is_none());
+}
+
+// Ported from services.test.ts "list items carry subtaskModels: live subtasks of every status per model, none = no model"
+#[tokio::test]
+async fn list_items_carry_subtask_models() {
+    let f = fx().await;
+    let t = f
+        .mk(
+            "mixed",
+            json!({"subtasks": [
+                {"title": "o1", "model": "opus"}, {"title": "o2", "model": "opus"},
+                {"title": "s", "model": "sonnet"}, {"title": "h", "model": "haiku"},
+                "plain", {"title": "gone", "model": "haiku"}
+            ]}),
+        )
+        .await;
+    f.mk("empty", json!({})).await;
+    f.sql(
+        "UPDATE subtasks SET status = 'done' WHERE title = 'o2'",
+        &[],
+    )
+    .await;
+    f.sql(
+        "UPDATE subtasks SET status = 'in_progress' WHERE title = 's'",
+        &[],
+    )
+    .await;
+    f.sql(
+        "UPDATE subtasks SET deleted_at = 't' WHERE title = 'gone'",
+        &[],
+    )
+    .await;
+    let mixed = json!({"opus": 2, "sonnet": 1, "haiku": 1, "none": 1});
+    let zeros = json!({"opus": 0, "sonnet": 0, "haiku": 0, "none": 0});
+    let want = json!({"mixed": mixed, "empty": zeros});
+    let list = f.items(json!({})).await;
+    assert_eq!(by_title(&list, "subtaskModels"), want);
+    assert_eq!(f.detail(&t).await["subtaskModels"], mixed);
+    match f.page(json!({})).await.items {
+        TaskListItems::Full(v) => {
+            let j: Vec<Value> = v.iter().map(|t| serde_json::to_value(t).unwrap()).collect();
+            assert_eq!(by_title(&j, "subtaskModels"), want);
+        }
+        other => panic!("{other:?}"),
+    }
+    let empty = list.iter().find(|t| t["title"] == "empty").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    f.delete(&empty).await;
+    assert_eq!(f.trash_json().await[0]["subtaskModels"], zeros);
+}
+
+// Ported from services.test.ts "openQuestions appears in tasks.list, tasks.get, projects.list and register
+// claimableTasks" (list and get)
+#[tokio::test]
+async fn open_questions_on_list_and_detail() {
+    let f = fx().await;
+    let id = f.mk("t", json!({})).await;
+    for (qid, text, status, at) in [
+        ("q1", "a", "answered", "2026-01-01"),
+        ("q2", "b", "open", "2026-01-02"),
+    ] {
+        f.sql(
+            "INSERT INTO questions (id, project_id, task_id, question, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            &[qid, &f.project.id, &id, text, status, at, at],
+        )
+        .await;
+    }
+    assert_eq!(f.items(json!({})).await[0]["openQuestions"], 1);
+    let d = f.detail(&id).await;
+    assert_eq!(d["openQuestions"], 1);
+    let qs: Vec<&str> = d["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["question"].as_str().unwrap())
+        .collect();
+    assert_eq!(qs, ["b", "a"]);
+}
+
+// Ported from services.test.ts "tasks.list filters by status list"
+#[tokio::test]
+async fn status_list_filter() {
+    let f = fx().await;
+    f.mk("A", json!({})).await;
+    f.mk("B", json!({"status": "blocked"})).await;
+    f.mk("C", json!({"status": "done"})).await;
+    assert_eq!(
+        f.list(json!({"status": ["todo", "blocked"]})).await,
+        s(&["A", "B"])
+    );
+    assert_eq!(f.list(json!({"status": ["done"]})).await, s(&["C"]));
+    assert_eq!(f.list(json!({})).await, s(&["A", "B", "C"]));
+}
+
+// Ported from services.test.ts "tasks.list q matches title, description, notes case-insensitively"
+#[tokio::test]
+async fn search_matches_title_description_notes() {
+    let f = fx().await;
+    f.mk("Fix LOGIN page", json!({})).await;
+    f.mk("Other", json!({"description": "about the Login flow"}))
+        .await;
+    let n = f.mk("Third", json!({})).await;
+    f.update(&n, json!({"notes": "touches login.ts"})).await;
+    f.mk("Unrelated", json!({})).await;
+    assert_eq!(
+        f.list(json!({"q": "login"})).await,
+        s(&["Fix LOGIN page", "Other", "Third"])
+    );
+    assert!(f.list(json!({"q": "nothing-like-this"})).await.is_empty());
+}
+
+// Ported from services.test.ts "tasks.list q matches subtask title/notes and returns unfiltered subtaskCounts"
+#[tokio::test]
+async fn search_matches_subtasks_and_keeps_unfiltered_counts() {
+    let f = fx().await;
+    f.mk(
+        "Parent",
+        json!({"subtasks": ["write migration", "other step", "third"]}),
+    )
+    .await;
+    f.sql(
+        "UPDATE subtasks SET status = 'done', notes = 'see zebra.md' WHERE title = 'other step'",
+        &[],
+    )
+    .await;
+    f.mk("Sibling", json!({"subtasks": ["unrelated"]})).await;
+    let list = f.items(json!({"q": "MIGRATION"})).await;
+    assert_eq!(list[0]["title"], "Parent");
+    let c = &list[0]["subtaskCounts"];
+    assert_eq!(
+        (c["total"].as_i64(), c["todo"].as_i64(), c["done"].as_i64()),
+        (Some(3), Some(2), Some(1))
+    );
+    assert_eq!(f.list(json!({"q": "zebra"})).await, s(&["Parent"]));
+}
+
+// Ported from services.test.ts "tasks.list q ANDs multiple terms"
+#[tokio::test]
+async fn search_terms_are_anded() {
+    let f = fx().await;
+    f.mk("alpha beta", json!({})).await;
+    f.mk("alpha", json!({"subtasks": ["gamma"]})).await;
+    f.mk("beta", json!({})).await;
+    assert_eq!(f.list(json!({"q": "alpha beta"})).await, s(&["alpha beta"]));
+    assert_eq!(
+        f.list(json!({"q": "  gamma   ALPHA "})).await,
+        s(&["alpha"])
+    );
+    assert_eq!(
+        f.list(json!({"q": "alpha"})).await,
+        s(&["alpha beta", "alpha"])
+    );
+}
+
+// Ported from services.test.ts "tasks.list q treats % _ and backslash literally"
+#[tokio::test]
+async fn search_treats_like_wildcards_literally() {
+    let f = fx().await;
+    for t in [
+        "100% done",
+        "1000 done",
+        "snake_case",
+        "snakeXcase",
+        "C:\\temp",
+        "it's \"quoted\"",
+    ] {
+        f.mk(t, json!({})).await;
+    }
+    assert_eq!(f.list(json!({"q": "0%"})).await, s(&["100% done"]));
+    assert_eq!(f.list(json!({"q": "e_c"})).await, s(&["snake_case"]));
+    assert_eq!(f.list(json!({"q": ":\\t"})).await, s(&["C:\\temp"]));
+    assert_eq!(
+        f.list(json!({"q": "'s \"quoted"})).await,
+        s(&["it's \"quoted\""])
+    );
+    assert_eq!(f.list(json!({"q": "%"})).await, s(&["100% done"]));
+}
+
+// Ported from services.test.ts "tasks.list agent filter: agentId and none (unassigned)"
+#[tokio::test]
+async fn agent_filter_id_none_and_unknown() {
+    let f = fx().await;
+    let bob = f.register("bob", None).await;
+    let mine = f.mk("mine", json!({})).await;
+    f.sql(
+        "UPDATE tasks SET assigned_agent_id = ? WHERE id = ?",
+        &[&f.agent, &mine],
+    )
+    .await;
+    let bobs = f.mk("bobs", json!({})).await;
+    f.sql(
+        "UPDATE tasks SET assigned_agent_id = ? WHERE id = ?",
+        &[&bob, &bobs],
+    )
+    .await;
+    f.mk("free", json!({})).await;
+    assert_eq!(
+        f.list(json!({"agent": f.agent.clone()})).await,
+        s(&["mine"])
+    );
+    assert_eq!(f.list(json!({"agent": bob})).await, s(&["bobs"]));
+    assert_eq!(f.list(json!({"agent": "none"})).await, s(&["free"]));
+    assert!(f.list(json!({"agent": "unknown-agent"})).await.is_empty());
+}
+
+// Ported from services.test.ts "tasks.list updatedFrom/updatedTo bounds are inclusive"
+#[tokio::test]
+async fn updated_bounds_are_inclusive() {
+    let f = fx().await;
+    for (t, at) in [
+        ("jan1", "2026-01-01T10:00:00.000Z"),
+        ("jan2", "2026-01-02T10:00:00.000Z"),
+        ("jan3", "2026-01-03T10:00:00.000Z"),
+    ] {
+        let id = f.mk(t, json!({})).await;
+        f.sql("UPDATE tasks SET updated_at = ? WHERE id = ?", &[at, &id])
+            .await;
+    }
+    let d2 = "2026-01-02T10:00:00.000Z";
+    assert_eq!(
+        f.list(json!({"updatedFrom": d2})).await,
+        s(&["jan2", "jan3"])
+    );
+    assert_eq!(f.list(json!({"updatedTo": d2})).await, s(&["jan1", "jan2"]));
+    assert_eq!(
+        f.list(json!({"updatedFrom": d2, "updatedTo": d2})).await,
+        s(&["jan2"])
+    );
+    assert!(
+        f.list(json!({"updatedFrom": "2026-01-04T00:00:00.000Z"}))
+            .await
+            .is_empty()
+    );
+}
+
+// Ported from services.test.ts "tasks.list combines filters; order stays position,createdAt"
+#[tokio::test]
+async fn filters_combine_in_board_order() {
+    let f = fx().await;
+    for (t, mine, status) in [
+        ("api one", true, "todo"),
+        ("api two", false, "todo"),
+        ("api three", true, "blocked"),
+        ("web four", true, "todo"),
+        ("api five", true, "todo"),
+    ] {
+        let id = f.mk(t, json!({"status": status})).await;
+        if mine {
+            f.sql(
+                "UPDATE tasks SET assigned_agent_id = ? WHERE id = ?",
+                &[&f.agent, &id],
+            )
+            .await;
+        }
+    }
+    assert_eq!(
+        f.list(json!({"q": "api", "agent": f.agent.clone(), "status": ["todo", "blocked"]}))
+            .await,
+        s(&["api one", "api three", "api five"])
+    );
+}
+
+// Ported from services.test.ts "tasks.list throws NotFoundError for unknown project"
+#[tokio::test]
+async fn list_of_an_unknown_project_is_not_found() {
+    let f = fx().await;
+    for filter in [json!({}), json!({"q": "x"})] {
+        let filter = serde_json::from_value(filter).unwrap();
+        let e = f.svc.list("nope", &filter, None).await.unwrap_err();
+        assert!(e.to_string().contains("not found"), "{e}");
+    }
+}
+
+// Ported from services.test.ts "list excludes archived by default; includeArchived returns them"
+#[tokio::test]
+async fn archived_hidden_unless_include_archived() {
+    let f = fx().await;
+    f.mk("Open", json!({})).await;
+    let done = f.mk("Done", json!({"status": "done"})).await;
+    f.update(&done, json!({"archived": true})).await;
+    assert_eq!(f.list(json!({})).await, s(&["Open"]));
+    assert!(f.list(json!({"status": ["done"]})).await.is_empty());
+    assert_eq!(
+        f.list(json!({"includeArchived": true})).await,
+        s(&["Open", "Done"])
+    );
+    let d = f
+        .items(json!({"includeArchived": true, "status": ["done"]}))
+        .await;
+    assert!(!d[0]["archivedAt"].is_null());
+}
+
+// Ported from services.test.ts "tasks carry a milestone by name or id; list filters by milestone / none; counts follow
+// status" (the list filter part)
+#[tokio::test]
+async fn milestone_filter_combines_with_status() {
+    let f = fx().await;
+    for (id, n) in [("m1", "v1.0"), ("m2", "v2.0")] {
+        f.sql(
+            "INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES (?, ?, ?, 't', 't')",
+            &[id, &f.project.id, n],
+        )
+        .await;
+    }
+    f.mk("A", json!({"milestoneId": "m1"})).await;
+    f.mk("B", json!({"milestoneId": "m1", "status": "done"}))
+        .await;
+    f.mk("C", json!({})).await;
+    assert_eq!(f.list(json!({"milestone": "m1"})).await, s(&["A", "B"]));
+    assert!(f.list(json!({"milestone": "m2"})).await.is_empty());
+    assert_eq!(f.list(json!({"milestone": "none"})).await, s(&["C"]));
+    assert_eq!(
+        f.list(json!({"milestone": "m1", "status": ["done"]})).await,
+        s(&["B"])
+    );
+}
+
+// Ported from services.test.ts "tasks.list filters by sprint: none (backlog), active, an id; active without an active
+// sprint matches nothing"
+#[tokio::test]
+async fn sprint_filter() {
+    let f = fx().await;
+    for (id, name, state) in [("sp1", "S1", "active"), ("sp2", "S2", "planned")] {
+        f.sql(
+            "INSERT INTO sprints (id, project_id, name, start_date, end_date, state, created_at, updated_at) VALUES (?, ?, ?, '2026-10-01', '2026-10-14', ?, 't', 't')",
+            &[id, &f.project.id, name, state],
+        )
+        .await;
+    }
+    f.mk("backlog", json!({})).await;
+    f.mk("now", json!({"sprintId": "sp1"})).await;
+    f.mk("next", json!({"sprintId": "sp2"})).await;
+    assert_eq!(
+        sorted(f.list(json!({"sprint": "none"})).await),
+        s(&["backlog"])
+    );
+    assert_eq!(f.list(json!({"sprint": "active"})).await, s(&["now"]));
+    assert_eq!(f.list(json!({"sprint": "sp2"})).await, s(&["next"]));
+    assert_eq!(
+        sorted(f.list(json!({})).await),
+        s(&["backlog", "next", "now"])
+    );
+    f.sql(
+        "UPDATE sprints SET state = 'completed' WHERE id = 'sp1'",
+        &[],
+    )
+    .await;
+    assert!(f.list(json!({"sprint": "active"})).await.is_empty());
+    assert_eq!(
+        titles(&f.page(json!({"sprint": "none"})).await.items),
+        s(&["backlog"])
+    );
+}
+
+// Ported from services.test.ts "list filter priority combines with status and milestone"
+#[tokio::test]
+async fn priority_filter_combines() {
+    let f = fx().await;
+    f.sql(
+        "INSERT INTO milestones (id, project_id, name, created_at, updated_at) VALUES ('m1', ?, 'v1', 't', 't')",
+        &[&f.project.id],
+    )
+    .await;
+    f.mk("A", json!({"priority": "p0"})).await;
+    f.mk(
+        "B",
+        json!({"priority": "p0", "status": "done", "milestoneId": "m1"}),
+    )
+    .await;
+    f.mk("C", json!({"priority": "p1", "milestoneId": "m1"}))
+        .await;
+    f.mk("D", json!({})).await;
+    assert_eq!(f.list(json!({"priority": ["p0"]})).await, s(&["A", "B"]));
+    assert_eq!(
+        f.list(json!({"priority": ["p0", "p1"]})).await,
+        s(&["A", "B", "C"])
+    );
+    assert_eq!(
+        f.list(json!({"priority": ["p0"], "status": ["todo"]}))
+            .await,
+        s(&["A"])
+    );
+    assert_eq!(
+        f.list(json!({"priority": ["p0", "p1"], "milestone": "m1"}))
+            .await,
+        s(&["B", "C"])
+    );
+    assert!(f.list(json!({"priority": ["p3"]})).await.is_empty());
+}
+
+// Ported from services.test.ts "tasks.delete sets deletedAt and hides the task from list, get, register openTasks,
+// overview and project counts" (list, get, counts and open refs)
+#[tokio::test]
+async fn deleted_task_is_hidden_from_list_get_counts_and_open_refs() {
+    let f = fx().await;
+    let t = f.mk("Doomed", json!({"subtasks": ["a", "b"]})).await;
+    f.mk("Other", json!({})).await;
+    f.delete(&t).await;
+    assert_eq!(f.list(json!({})).await, s(&["Other"]));
+    assert!(f.list(json!({"q": "Doomed"})).await.is_empty());
+    assert_eq!(f.svc.counts(&f.project.id).await.unwrap().by_status.todo, 1);
+    let refs = f.svc.list_open_refs(10).await.unwrap();
+    assert_eq!(
+        refs.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(),
+        ["Other"]
+    );
+    let opts = crate::services::tasks::GetTaskOptions::default();
+    assert!(f.svc.get(&t, opts).await.unwrap().is_none());
+    let opts = crate::services::tasks::GetTaskOptions {
+        include_deleted: true,
+        ..Default::default()
+    };
+    let d = serde_json::to_value(f.svc.get(&t, opts).await.unwrap().unwrap()).unwrap();
+    assert!(d["deletedAt"].is_string());
+}
+
+// Ported from services.test.ts "tasks.list({deleted:true}) and trash() list deleted tasks and deleted subtasks of live
+// tasks, newest first"
+#[tokio::test]
+async fn trash_lists_deleted_tasks_and_subtasks_newest_first() {
+    let f = fx().await;
+    let t = f.mk("Doomed", json!({"subtasks": ["a", "b"]})).await;
+    f.mk("Other", json!({"subtasks": ["x"]})).await;
+    let third = f.mk("Third", json!({"status": "done"})).await;
+    f.update(&third, json!({"archived": true})).await;
+    f.delete(&t).await;
+    f.delete(&third).await;
+    f.sql(
+        "UPDATE subtasks SET deleted_at = 't' WHERE title = 'x'",
+        &[],
+    )
+    .await;
+    f.sql(
+        "UPDATE tasks SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = ?",
+        &[&t],
+    )
+    .await;
+    assert_eq!(
+        f.list(json!({"deleted": true})).await,
+        s(&["Third", "Doomed"])
+    );
+    assert_eq!(
+        f.list(json!({"deleted": true, "status": ["done"]})).await,
+        s(&["Third"])
+    );
+    let rows: Vec<(String, i64)> = f
+        .trash_json()
+        .await
+        .iter()
+        .map(|j| {
+            (
+                j["title"].as_str().unwrap().to_string(),
+                j["subtaskCounts"]["total"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(rows, [("Third".to_string(), 0), ("Doomed".to_string(), 2)]);
+    let trash = f.svc.trash(&f.project.id).await.unwrap();
+    assert_eq!(trash.subtasks.len(), 1);
+    let sj = serde_json::to_value(&trash.subtasks[0]).unwrap();
+    assert_eq!(
+        (sj["title"].as_str(), sj["taskTitle"].as_str()),
+        (Some("x"), Some("Other"))
+    );
+    assert!(f.svc.trash("nope").await.is_err());
+}
+
+// Ported from http/app.test.ts "GET /api/projects/:id/counts matches trash, archivedCount and live tasks per status"
+// (the service part: TasksService::counts)
+#[tokio::test]
+async fn counts_match_trash_archived_and_live_status() {
+    let f = fx().await;
+    let a = f.mk("A", json!({})).await;
+    let other = f.mk("Other", json!({"subtasks": ["x"]})).await;
+    let c = f.svc.counts(&f.project.id).await.unwrap();
+    assert_eq!(
+        (
+            c.by_status.todo,
+            c.archived,
+            c.trash.tasks,
+            c.trash.subtasks
+        ),
+        (2, 0, 0, 0)
+    );
+    f.update(&other, json!({"status": "done"})).await;
+    f.update(&other, json!({"archived": true})).await;
+    f.sql(
+        "UPDATE subtasks SET deleted_at = 't' WHERE title = 'x'",
+        &[],
+    )
+    .await;
+    f.delete(&a).await;
+    let c = f.svc.counts(&f.project.id).await.unwrap();
+    assert_eq!(
+        (
+            c.by_status.todo,
+            c.by_status.done,
+            c.archived,
+            c.trash.tasks,
+            c.trash.subtasks
+        ),
+        (0, 0, 1, 1, 1)
+    );
+    assert!(f.svc.counts("nope").await.is_err());
+}
+
+// Ported from review-gate.test.ts "an in_review task is not orphaned when its agent goes stale" (the
+// `index().counts` assertion: counts follow status, orphaned and archived)
+#[tokio::test]
+async fn index_counts_follow_status_orphaned_and_archived() {
+    let f = fx().await;
+    let a = f.mk("a", json!({})).await;
+    f.mk("b", json!({"status": "done"})).await;
+    f.sql(
+        "UPDATE tasks SET status = 'in_review', assigned_agent_id = ? WHERE id = ?",
+        &[&f.agent, &a],
+    )
+    .await;
+    f.sql("UPDATE agents SET stale_at = 't' WHERE id = ?", &[&f.agent])
+        .await;
+    let i = f.svc.index(&f.project.id, false).await.unwrap();
+    let c = serde_json::to_value(&i.counts).unwrap();
+    let n = |k: &str| c[k].as_i64();
+    assert_eq!(
+        (n("in_review"), n("in_progress"), n("orphaned"), n("all")),
+        (Some(1), Some(0), Some(0), Some(2))
+    );
+    let b = i.tasks.iter().find(|t| t.title == "b").unwrap().id.clone();
+    f.update(&b, json!({"archived": true})).await;
+    let i = f.svc.index(&f.project.id, false).await.unwrap();
+    assert_eq!(serde_json::to_value(&i.counts).unwrap()["all"], 1);
+    let i = f.svc.index(&f.project.id, true).await.unwrap();
+    let c = serde_json::to_value(&i.counts).unwrap();
+    assert_eq!(
+        (c["all"].as_i64(), c["archived"].as_i64()),
+        (Some(2), Some(1))
+    );
+}
+
+// Ported from services.test.ts "tasks.listOpenRefs returns only open tasks with project names, newest first" and
+// "respects the limit"
+#[tokio::test]
+async fn open_refs_are_open_tasks_newest_first_and_limited() {
+    let f = fx().await;
+    let a = f.mk("a", json!({})).await;
+    let b = f.mk("b", json!({"status": "blocked"})).await;
+    f.mk("done", json!({"status": "done"})).await;
+    let c = f.mk("c", json!({"status": "in_progress"})).await;
+    for (id, at) in [
+        (&a, "2026-01-01T00:04:00.000Z"),
+        (&b, "2026-01-01T00:01:00.000Z"),
+        (&c, "2026-01-01T00:03:00.000Z"),
+    ] {
+        f.sql("UPDATE tasks SET updated_at = ? WHERE id = ?", &[at, id])
+            .await;
+    }
+    let refs = f.svc.list_open_refs(100).await.unwrap();
+    let got: Vec<(&str, &str)> = refs
+        .iter()
+        .map(|r| (r.title.as_str(), r.project_name.as_str()))
+        .collect();
+    assert_eq!(got, [("a", "demo"), ("c", "demo"), ("b", "demo")]);
+    assert_eq!(f.svc.list_open_refs(2).await.unwrap().len(), 2);
+    assert!(f.svc.list_open_refs(0).await.unwrap().is_empty());
 }

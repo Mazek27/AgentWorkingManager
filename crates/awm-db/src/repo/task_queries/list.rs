@@ -132,7 +132,7 @@ fn term_match(term: &str) -> SqlFrag {
         like("match_doc.content"),
         text_field.sql
     );
-    let mut binds: Vec<Bind> = (0..9).map(|_| Bind::Text(p.clone())).collect();
+    let mut binds: Vec<Bind> = (0..8).map(|_| Bind::Text(p.clone())).collect();
     binds.extend(text_field.binds);
     frag(sql, binds)
 }
