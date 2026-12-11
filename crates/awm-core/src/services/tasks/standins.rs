@@ -69,15 +69,6 @@ pub(crate) fn agent_of(r: AgentsRow) -> Agent {
     }
 }
 
-fn not_found_listing(entity: &str, name: &str, names: &[String]) -> AwmError {
-    let avail = if names.is_empty() {
-        "none defined".to_string()
-    } else {
-        format!("available: {}", names.join(", "))
-    };
-    AwmError::NotFound(format!("{entity} not found: {name} ({avail})"))
-}
-
 // --- milestones (the real service: `milestones.mustGetByName` / `mustGet`)
 
 pub(crate) use crate::services::milestones::{
