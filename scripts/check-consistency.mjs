@@ -51,6 +51,26 @@ export function checkMigrations(src, baseSrc) {
   return r;
 }
 
+// Until the cutover the Rust server keeps the same migration ids (ADR-6): `crates/awm-db/src/migrations/list.rs` is
+// generated from migrations.ts by scripts/gen-rust-migrations.mjs; this compares the id lists, so a migration added to
+// one list only (or a stale generated copy) fails here. The SQL itself is compared by `--check` of that script.
+export const rustMigrationIds = (src) => [...src.matchAll(/^\s*id:\s*"([^"]+)"/gm)].map((m) => m[1]);
+
+export function checkRustMigrations(nodeSrc, rustSrc) {
+  const r = res();
+  const node = migrationIds(nodeSrc);
+  const rust = rustMigrationIds(rustSrc);
+  const rustSet = new Set(rust);
+  const nodeSet = new Set(node);
+  for (const id of node)
+    if (!rustSet.has(id))
+      r.errors.push(`migration "${id}" is missing in the Rust list (run node scripts/gen-rust-migrations.mjs)`);
+  for (const id of rust)
+    if (!nodeSet.has(id))
+      r.errors.push(`Rust migration "${id}" is not in migrations.ts (run node scripts/gen-rust-migrations.mjs)`);
+  return r;
+}
+
 // --- 2. Protocol: shared version == plugin version, fingerprints entry exists, vs base +0/+1 with the matching bumps.
 export const sharedProtocolVersion = (src) => Number(/AWM_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
 export const pluginProtocolVersion = (src) => Number(/export const PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
@@ -178,6 +198,22 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
     plugin: 'plugin/.claude-plugin/plugin.json',
   };
   add(checkMigrations(read(P.mig), show(P.mig)));
+  const rustList = 'crates/awm-db/src/migrations/list.rs';
+  if (existsSync(join(root, rustList))) {
+    add(checkRustMigrations(read(P.mig), read(rustList)));
+    // The SQL and the row types need the TypeScript sources to run (built @awm/shared, installed dependencies).
+    const gen = await import(pathToFileURL(join(root, 'scripts/gen-rust-migrations.mjs')).href);
+    if (gen.canGenerate()) {
+      for (const [path, text] of await gen.generate())
+        if (!existsSync(path) || readFileSync(path, 'utf8') !== text)
+          out.errors.push(
+            `${path.slice(root.length + 1)} differs from what migrations.ts / schema.ts generate (run node scripts/gen-rust-migrations.mjs)`,
+          );
+    } else
+      out.notices.push(
+        'Rust schema files not compared with migrations.ts (needs pnpm install and a built @awm/shared)',
+      );
+  }
 
   const plugin = JSON.parse(read(P.plugin));
   const baseRaw = show(P.plugin);

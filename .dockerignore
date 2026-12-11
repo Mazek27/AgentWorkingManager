@@ -13,3 +13,4 @@
 .env
 k8s
 docker-compose.yml
+target

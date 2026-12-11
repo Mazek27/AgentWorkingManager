@@ -94,6 +94,7 @@ Libraries spike: one Cargo project with the whole set, `cargo run --release` aga
 | Hashing (`createHash`, `createHmac`, `timingSafeEqual`, `randomBytes`) | sha2, hmac, subtle/`rand`; all uses in `packages/server/src` are sha256, hmac-sha256 and random bytes **[code]** | built **[ran]** |
 | Backups (`gzip`) | flate2 1.1.11 | candidate: version read from crates.io on 2026-12-11, not built (AWM-755) |
 | Logs (`log.ts`, `AWM_LOG_FORMAT`, `AWM_LOG_LEVEL`) | tracing + tracing-subscriber (`json`, `env-filter`) | built **[ran]** |
+| Logs, as built in AWM-717 | hand-written logger in `awm-core::log` (serde_json, same record shape and field order as `log.ts`); `tracing` is not used because its JSON layer cannot produce `{time, level, subsystem, msg, ...fields}` | **[ran]** unit tests |
 | CLI (commander) | clap 4.6 derive + env | built **[ran]** |
 | TLS (`AWM_TLS_CERT/KEY`) | axum-server 0.9.2 + rustls 0.23.48 | candidate: versions from crates.io, not built; AWM-754 verifies |
 | Static UI + SPA fallback | tower-http 0.7.1 `ServeDir` | candidate: version from crates.io, not built; AWM-741 verifies |
