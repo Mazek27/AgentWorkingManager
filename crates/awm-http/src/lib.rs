@@ -41,6 +41,7 @@ pub mod original_time;
 pub mod project_access;
 pub mod request_id;
 pub mod routes;
+pub mod runtimes;
 pub mod static_files;
 pub mod validate;
 
@@ -125,12 +126,24 @@ pub struct AppState {
     /// Prometheus state (`GET /metrics`) and the capture of unhandled errors (`/api/health/details`).
     pub metrics: Arc<AppMetrics>,
     pub errors: Arc<ErrorCapture>,
+    /// Dispatcher / mail / push / GitHub client that boot wires after the app is built (`runtimes.rs`).
+    pub runtimes: runtimes::Runtimes,
 }
 
 impl AppState {
     pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
         let metrics = Arc::new(AppMetrics::new());
         metrics.set_db_path(Some(cfg.db_path.clone()));
+        // `awm_agent_auth_total`: every agent-auth outcome (app.ts `services.agentAuth.onOutcome`). The unsubscribe
+        // function is dropped on purpose: the listener lives as long as the services.
+        let m = metrics.clone();
+        let _ = services
+            .get::<awm_core::services::agent_auth::AgentAuthService>()
+            .on_outcome(move |o| {
+                if let Ok(serde_json::Value::String(s)) = serde_json::to_value(o) {
+                    m.record_agent_auth(&s);
+                }
+            });
         let ws = routes::ws::WsHub::new(services.clone());
         let hub = ws.clone();
         metrics.set_ws_clients(move || hub.size() as i64);
@@ -159,6 +172,7 @@ impl AppState {
             agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
             errors: Arc::new(ErrorCapture::with_metrics(metrics.clone())),
+            runtimes: runtimes::Runtimes::new(cfg.db_path.clone()),
             metrics,
         }
     }
