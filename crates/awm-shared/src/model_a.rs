@@ -1626,8 +1626,6 @@ str_enum!(DueNotifyState, DUE_NOTIFY_STATES { Soon = "soon", Overdue = "overdue"
 pub struct Task {
     pub id: String,
     pub project_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub number: Option<i64>,
     pub title: String,
     pub description: Option<String>,
     pub status: Status,
@@ -1644,6 +1642,10 @@ pub struct Task {
     pub priority: Priority,
     pub estimate: Option<Estimate>,
     pub gate_check: Option<GateCheck>,
+    /// Per-project task number (`12` in `AWM-12`). Serialised after `gateCheck`: the order of Node's task row
+    /// (the MCP text of a result is compared as text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
     pub parent_id: Option<String>,
     /// `YYYY-MM-DD`.
     pub due_date: Option<String>,
@@ -2326,16 +2328,15 @@ fn default_subtask_models() -> SubtaskModelCounts {
 }
 
 macro_rules! task_item {
-    ($(#[$m:meta])* $name:ident { $($extra:tt)* }) => {
+    ($(#[$m:meta])* $name:ident { $($desc:tt)* } { $($agent:tt)* }) => {
         $(#[$m])*
         #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
         #[serde(rename_all = "camelCase")]
         pub struct $name {
             pub id: String,
             pub project_id: String,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            pub number: Option<i64>,
             pub title: String,
+            $($desc)*
             pub status: Status,
             pub assigned_agent_id: Option<String>,
             pub position: i64,
@@ -2349,6 +2350,8 @@ macro_rules! task_item {
             pub priority: Priority,
             pub estimate: Option<Estimate>,
             pub gate_check: Option<GateCheck>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub number: Option<i64>,
             pub parent_id: Option<String>,
             pub due_date: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2365,6 +2368,7 @@ macro_rules! task_item {
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
+            $($agent)*
             pub blocked_by: Vec<String>,
             pub is_ready: bool,
             pub orphaned: bool,
@@ -2384,7 +2388,6 @@ macro_rules! task_item {
             pub child_counts: ChildCounts,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub overlaps: Option<Vec<TaskOverlapRef>>,
-            $($extra)*
         }
     };
 }
@@ -2393,6 +2396,7 @@ task_item!(
     /// A task list item (REST task lists, the trash, MCP `list_tasks`): the task without its `notes` text.
     TaskWithCounts {
         pub description: Option<String>,
+    } {
         pub assigned_agent: Option<Agent>,
     }
 );
@@ -2400,6 +2404,7 @@ task_item!(
 task_item!(
     /// `TaskWithCounts` without `description` (zod `.omit({ description: true })`; base of `OverviewTask`).
     TaskWithoutDescription {
+    } {
         pub assigned_agent: Option<Agent>,
     }
 );
@@ -2417,6 +2422,7 @@ pub struct TaskAgentRef {
 task_item!(
     /// A task list item for the web Board / List / Sprint planning (`view=card`): no `description`, slim assignee.
     TaskCard {
+    } {
         pub assigned_agent: Option<TaskAgentRef>,
     }
 );

@@ -24,6 +24,7 @@ pub(super) fn eager(svc: &Services) {
         .install_register_tail(
             &svc.get::<super::messages::MessagesService>(),
             &svc.get::<super::decisions::DecisionsService>(),
+            &svc.get::<super::users::UsersService>(),
         );
 
     svc.get::<super::tasks::TasksService>()
