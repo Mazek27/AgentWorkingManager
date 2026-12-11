@@ -1,9 +1,10 @@
 //! MCP tools of the `schedules` group (AWM-752): list_schedules, set_schedule, run_schedule, delete_schedule.
 
 use super::tasks::{actor, at, touch};
-use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
+use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use awm_core::services::schedules::SchedulesService;
 use awm_core::services::tasks::TasksService;
+use awm_shared::helpers::cron::{cron_problem, is_valid_time_zone};
 use awm_shared::model_b::{Schedule, SetScheduleInput, validate_set_schedule_input};
 use serde_json::{Value, json};
 
@@ -58,6 +59,18 @@ async fn set_schedule(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: SetScheduleInput = input(&a)?;
     validate_set_schedule_input(&i).map_err(at(&a))?;
+    // zod refinements of Node's input schema (the service would word these differently).
+    if let Some(p) = i.cron.as_deref().and_then(cron_problem) {
+        return Err(ToolError::Invalid(format!("{p} at cron")));
+    }
+    if i.timezone
+        .as_deref()
+        .is_some_and(|z| !is_valid_time_zone(z))
+    {
+        return Err(ToolError::Invalid(
+            "Unknown time zone (use an IANA name such as UTC or Europe/Warsaw) at timezone".into(),
+        ));
+    }
     let (s, created) = c
         .services
         .get::<SchedulesService>()
