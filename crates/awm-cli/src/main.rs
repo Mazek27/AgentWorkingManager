@@ -1,8 +1,18 @@
 //! `awm`: the Rust binary. `awm [serve]` boots the server (start-up order of `server.ts`, graceful drain, leader lease,
-//! event relay); `awm health` is the container healthcheck (the Rust image has no Node; ADR section 6.4). The other
-//! commands come with the CLI ticket of the epic.
+//! event relay); `awm health` is the container healthcheck (the Rust image has no Node; ADR section 6.4). The command
+//! tree is `cli.rs`, the other commands live in `commands/` (one file per group).
 
 mod boot;
+mod cli;
+#[allow(dead_code)] // shared by the command tickets that follow
+mod client;
+mod commands;
+#[allow(dead_code)] // shared by the command tickets that follow
+mod format;
+#[cfg(test)]
+mod golden_tests;
+#[allow(dead_code)] // shared by the command tickets that follow
+mod resolve;
 
 use awm_core::auth::config::{AuthConfig, ResolveAuthOptions, resolve_auth};
 use awm_core::auth::devices_config::{device_config_log_lines, load_device_config};
@@ -25,6 +35,8 @@ use awm_http::static_files::default_static_dir;
 use awm_http::{AppOptions, AppState, router};
 use awm_shared::model_d::ServerEvent;
 use boot::{Lifecycle, agent_auth_log_line, auth_log_lines, start_leader_loops, stop_leader_loops};
+use cli::{Command, ServeArgs};
+use client::CliContext;
 use serde_json::json;
 use std::io::{IsTerminal, Read, Write};
 use std::net::SocketAddr;
@@ -81,21 +93,21 @@ async fn shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
-/// `serve` flags (`--host --port --token --db --no-push --no-auth`) over the environment; unknown flags are ignored.
-fn apply_flags(cfg: &mut Config, args: &[String]) -> (Option<String>, bool) {
-    let (mut token, mut no_auth) = (None, false);
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--host" => cfg.host = it.next().cloned().unwrap_or_default(),
-            "--port" => cfg.port = it.next().and_then(|p| p.parse().ok()).unwrap_or(cfg.port),
-            "--db" => cfg.db_path = it.next().map(std::path::PathBuf::from).unwrap_or_default(),
-            "--token" => token = it.next().cloned(),
-            "--no-auth" => no_auth = true,
-            _ => {}
-        }
-    }
-    (token, no_auth)
+/// Best effort: the UI in the default browser (`--open`).
+fn open_browser(url: &str) {
+    let (bin, args): (&str, Vec<&str>) = if cfg!(windows) {
+        ("cmd", vec!["/c", "start", "\"\"", url])
+    } else if cfg!(target_os = "macos") {
+        ("open", vec![url])
+    } else {
+        ("xdg-open", vec![url])
+    };
+    let _ = std::process::Command::new(bin)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 /// What the start-up builds before the listener exists (`startServer` up to `serve()` in server.ts).
@@ -213,9 +225,13 @@ fn url_host(host: &str) -> String {
 /// Boot (CONTRACT "Graceful shutdown" and "Leader lease"): config, database, services, listener, leader lease, event
 /// relay, start-up log; then SIGTERM / SIGINT drain: health says `draining` for the delay, the leader lease is handed
 /// over, the listener stops accepting and open requests finish; what is open after the timeout is cut.
-async fn serve(mut cfg: Config, args: &[String]) -> ExitCode {
+async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     let log = logger("server");
-    let (token, no_auth) = apply_flags(&mut cfg, args);
+    if let Err(e) = args.apply(&mut cfg) {
+        eprintln!("{e}");
+        return ExitCode::FAILURE;
+    }
+    let (token, no_auth) = (args.token.clone(), args.no_auth);
     for w in &cfg.warnings {
         log.warn(w, json!({}));
     }
@@ -317,6 +333,9 @@ async fn serve(mut cfg: Config, args: &[String]) -> ExitCode {
         ),
         json!({"url": url, "db": cfg.db_path.display().to_string()}),
     );
+    if args.open {
+        open_browser(&url);
+    }
     let tty = std::io::stdout().is_terminal();
     for l in auth_log_lines(&auth, &cfg.host, port, "http", tty) {
         if l.starts_with("WARNING") {
@@ -383,20 +402,39 @@ async fn serve(mut cfg: Config, args: &[String]) -> ExitCode {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let cfg = match Config::from_process_env() {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let cli = match cli::parse_from(&argv) {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("{e}");
-            return ExitCode::FAILURE;
-        }
+        Err(code) => return ExitCode::from(code),
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        None | Some("serve") => serve(cfg, args.get(1..).unwrap_or_default()).await,
-        Some("health") => health(&cfg),
-        Some(other) => {
-            eprintln!("unknown command: {other} (awm [serve] | awm health)");
-            ExitCode::from(2)
-        }
+    let ctx = CliContext::from_process();
+    // The server and the health probe read the environment; the other commands report their own errors.
+    let config = || {
+        Config::from_process_env().map_err(|e| {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        })
+    };
+    match cli.command {
+        Command::Serve(a) => match config() {
+            Ok(cfg) => serve(cfg, a).await,
+            Err(code) => code,
+        },
+        Command::Health => match config() {
+            Ok(cfg) => health(&cfg),
+            Err(code) => code,
+        },
+        Command::Migrate(a) => commands::migrate::run(a, &ctx).await,
+        Command::Init(a) => commands::init::run(a, &ctx).await,
+        Command::Export(a) => commands::export::run(a, &ctx).await,
+        Command::Backup(a) => commands::backup::run(a, &ctx).await,
+        Command::BackupPrune(a) => commands::backup_prune::run(a, &ctx).await,
+        Command::Import(a) => commands::import::run(a, &ctx).await,
+        Command::Purge(a) => commands::purge::run(a, &ctx).await,
+        Command::BackfillLinks(a) => commands::backfill_links::run(a, &ctx).await,
+        Command::User(a) => commands::user::run(a, &ctx).await,
+        Command::Task(a) => commands::task::run(a, &ctx).await,
+        Command::Status(a) => commands::status::run(a, &ctx).await,
+        Command::Worker(a) => commands::worker::run(a, &ctx).await,
     }
 }

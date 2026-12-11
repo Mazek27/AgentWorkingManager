@@ -23,7 +23,7 @@
 //! 13. Routes: `/api/health`, `/api/auth`, devices / forward-auth, the groups of `routes/`, the portal routes at the root,
 //!     then the fallback: static web UI / SPA, JSON 404.
 //!
-//! Not in this crate yet (other tickets): `/api/ws`, `/mcp`, `/api/health/details`, `/api/meta`.
+//! Not in this crate yet (other tickets): `/api/ws`, `/api/health/details`, `/api/meta`. `/mcp` lives in `mcp/`.
 
 pub mod actor;
 pub mod agent_credentials;
@@ -35,6 +35,7 @@ pub mod devices;
 pub mod errors;
 pub mod health;
 pub mod limits;
+pub mod mcp;
 pub mod metrics;
 pub mod original_time;
 pub mod project_access;
@@ -163,8 +164,10 @@ async fn wrong_method_is_404(
     next: middleware::Next,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
+    // `/mcp` answers its own 405 (JSON-RPC error body, `Allow: POST`) like the Node server.
+    let own_405 = req.uri().path() == "/mcp";
     let res = next.run(req).await;
-    if res.status() == axum::http::StatusCode::METHOD_NOT_ALLOWED {
+    if !own_405 && res.status() == axum::http::StatusCode::METHOD_NOT_ALLOWED {
         errors::not_found().into_response()
     } else {
         res
