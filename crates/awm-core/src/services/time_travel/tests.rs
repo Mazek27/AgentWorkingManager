@@ -1,16 +1,21 @@
 //! Ported from `services/time-travel.test.ts` (and the service-level part of `http/time-travel.test.ts`). The Node
-//! `buildHistory()` needs services not ported yet (schedules, decisions, trash purge, fields); the unit cases build
-//! their state by hand instead, and the history cases use a smaller history through the ported services. The fake
+//! `buildHistory()` is `build_history` below (the real services); the pure unit cases build their state by hand. The fake
 //! clock of the Node tests is a short sleep (`tick`) between steps: the log has millisecond timestamps.
 
 use super::*;
 use crate::events::EventBus;
 use crate::services::agents::{AgentsConfig, RegisterOptions};
+use crate::services::decisions::DecisionsService;
 use crate::services::labels::LabelsService;
 use crate::services::milestones::MilestonesService;
 use crate::services::projects::UpdateOpts;
+use crate::services::schedules::SchedulesService;
 use crate::services::subtasks::{SubtaskOpts, SubtasksService};
-use crate::services::tasks::{AddLinksOptions, CreateOpts, GetTaskOptions, TasksService};
+use crate::services::tasks::{
+    AddLinksOptions, ArchiveDoneOptions, CreateOpts, GetTaskOptions, TasksService,
+};
+use crate::services::trash::{PurgeOptions, TrashService};
+use crate::util::new_id;
 use awm_db::Db;
 use awm_shared::model_a::{Agent, Priority, Project};
 use awm_shared::model_c::TimeTravelChange;
@@ -644,6 +649,13 @@ impl Fx {
         self.up_as(id, v, &ui()).await;
     }
 
+    async fn sub_up(&self, id: &str, v: Value, actor: &Actor) {
+        self.subtasks()
+            .update(id, de!(v), actor, SubtaskOpts::default())
+            .await
+            .unwrap();
+    }
+
     async fn links(&self, id: &str, v: Value) {
         self.tasks()
             .add_links(id, &de!(v), &ui(), &AddLinksOptions::default())
@@ -763,36 +775,52 @@ async fn reconstruct_unknown_project_is_not_found() {
     assert!(matches!(err, AwmError::NotFound(_)), "{err:?}");
 }
 
-// Ported from time-travel.test.ts "equals the database at every checkpoint of a varied history (incl. now and before
-// the project)" (a smaller history through the ported services: no schedules, decisions, purge or custom fields)
-#[tokio::test]
-async fn equals_the_database_at_every_checkpoint() {
-    let f = fx().await;
+struct History {
+    pid: String,
+    before_project: String,
+    checkpoints: Vec<(String, BoardState, &'static str)>,
+    a: String,
+    c: String,
+    tmp: String,
+    ui: String,
+}
+
+fn position_of(t: &TaskState) -> i64 {
+    t.position.as_i64().unwrap()
+}
+
+async fn hist_fx() -> Fx {
+    fx_with(Some(AgentsConfig::with_stale_after_ms(10 * 60 * 1000))).await
+}
+
+/// Node `buildHistory`: a varied history through the services; a checkpoint after each step records the moment and
+/// the database state.
+async fn build_history(f: &Fx) -> History {
     let (alice, project) = f.register("alice", "demo").await;
     let pid = project.id.clone();
     let (bob, _) = f.register("bob", "demo").await;
     let before_project = now();
     let milestones = f.services.get::<MilestonesService>();
     let labels = f.services.get::<LabelsService>();
-    let m2 = milestones
-        .create(&pid, de!({"name": "v2"}), &ui())
-        .await
-        .unwrap();
     milestones
         .create(&pid, de!({"name": "v1"}), &ui())
         .await
         .unwrap();
-    let tmp = labels
-        .create(&pid, de!({"name": "tmp"}), &ui())
+    let m2 = milestones
+        .create(&pid, de!({"name": "v2"}), &ui())
         .await
         .unwrap();
-    for name in ["bug", "ui"] {
-        labels
-            .create(&pid, de!({"name": name}), &ui())
-            .await
-            .unwrap();
+    let mut made = vec![];
+    for name in ["bug", "ui", "tmp"] {
+        made.push(
+            labels
+                .create(&pid, de!({"name": name}), &ui())
+                .await
+                .unwrap(),
+        );
     }
-    let mut checkpoints: Vec<(String, BoardState, &str)> = vec![];
+    let tmp = made[2].clone();
+    let mut checkpoints: Vec<(String, BoardState, &'static str)> = vec![];
     macro_rules! checkpoint {
         ($label:expr) => {{
             tick().await;
@@ -806,14 +834,12 @@ async fn equals_the_database_at_every_checkpoint() {
         .await;
     let a_id = id(&a);
     checkpoint!("create A");
-    let b = f
+    let b_id = id(&f
         .create(json!({"projectId": pid, "title": "B", "status": "in_progress", "agentId": alice.id, "priority": "p1"}))
-        .await;
-    let b_id = id(&b);
-    let c = f
+        .await);
+    let c_id = id(&f
         .create(json!({"projectId": pid, "title": "C", "blockedBy": [a_id]}))
-        .await;
-    let c_id = id(&c);
+        .await);
     checkpoint!("create B, C");
     f.up_as(
         &a_id,
@@ -827,21 +853,19 @@ async fn equals_the_database_at_every_checkpoint() {
     f.up(&b_id, json!({"status": "blocked"})).await;
     checkpoint!("notes, assignee, status");
     let subs: Vec<String> = a["subtasks"].as_array().unwrap().iter().map(id).collect();
+    let (s1, s2, s3) = (&subs[0], &subs[1], &subs[2]);
+    f.sub_up(
+        s1,
+        json!({"status": "done", "title": "a1 done", "notes": "sub note"}),
+        &ui(),
+    )
+    .await;
     f.subtasks()
-        .update(
-            &subs[0],
-            de!({"status": "done", "title": "a1 done", "notes": "sub note"}),
-            &ui(),
-            SubtaskOpts::default(),
-        )
-        .await
-        .unwrap();
-    f.subtasks()
-        .move_to(&subs[2], de!({"beforeId": subs[0]}), &ui())
+        .move_to(s3, de!({"beforeId": s1}), &ui())
         .await
         .unwrap();
     checkpoint!("subtask update + move");
-    f.subtasks().delete(&subs[1], &ui()).await.unwrap();
+    f.subtasks().delete(s2, &ui()).await.unwrap();
     f.subtasks()
         .add(&c_id, de!({"titles": ["c1", "c2"]}), &ui())
         .await
@@ -865,34 +889,363 @@ async fn equals_the_database_at_every_checkpoint() {
     .await;
     f.up(&b_id, json!({"files": ["src/y.ts", "src/x.ts"]}))
         .await;
-    f.links(&b_id, json!({"prs": ["https://github.com/o/r/pull/1"]}))
-        .await;
+    f.sub_up(s1, json!({"commits": ["1234567"]}), &ui()).await;
     checkpoint!("links");
+    // Effort is measurement metadata, not tracked state: its subtask.updated rows must not disturb the undo.
+    f.sub_up(
+        s1,
+        json!({"effort": {"seconds": 42, "inputTokens": 10}}),
+        &Actor::agent(&alice.id),
+    )
+    .await;
+    f.sub_up(
+        s3,
+        json!({"effort": {"seconds": 7}, "title": "a3 measured"}),
+        &ui(),
+    )
+    .await;
+    f.sub_up(s1, json!({"effort": null}), &ui()).await;
+    checkpoint!("effort (not tracked)");
+    f.links(
+        &b_id,
+        json!({"prs": ["https://github.com/o/r/pull/1"], "commits": ["fedcba9"]}),
+    )
+    .await;
+    f.links(&b_id, json!({"prs": ["https://github.com/o/r/pull/2"]}))
+        .await;
+    checkpoint!("prs added");
+    f.up(
+        &b_id,
+        json!({"prs": ["https://github.com/o/r/pull/3", "https://github.com/o/r/pull/1"]}),
+    )
+    .await;
+    checkpoint!("prs replaced");
     f.up(&c_id, json!({"blockedBy": [b_id]})).await;
     f.tasks().delete(&b_id, &ui()).await.unwrap();
     checkpoint!("deps + delete B");
-    f.subtasks().restore(&subs[1], &ui()).await.unwrap();
+    f.subtasks().restore(s2, &ui()).await.unwrap();
     f.tasks().restore(&b_id, &ui()).await.unwrap();
     f.up(&a_id, json!({"status": "todo"})).await;
     checkpoint!("restore B + subtask, reopen A");
     milestones.delete(&m2.id, &ui()).await.unwrap();
+    let many = f
+        .tasks()
+        .create_many(
+            de!({"projectId": pid, "tasks": [
+                {"key": "d", "title": "D", "subtasks": ["d1"]},
+                {"key": "e", "title": "E", "blockedBy": ["d"]},
+            ]}),
+            &ui(),
+            None,
+        )
+        .await
+        .unwrap();
+    let d_id = many.tasks[0].id.clone();
+    checkpoint!("milestone delete + createMany");
     f.up(&c_id, json!({"labels": ["tmp", "ui"], "priority": "p3"}))
         .await;
-    checkpoint!("milestone delete, labels on C");
+    f.up(&b_id, json!({"labelIds": [tmp.id]})).await;
+    f.up(&a_id, json!({"labels": ["bug"], "priority": "p2"}))
+        .await;
+    checkpoint!("labels + priority on A, B, C");
     labels.delete(&tmp.id, &ui()).await.unwrap();
-    checkpoint!("label delete detaches C");
+    checkpoint!("label delete detaches B, C");
+    f.subtasks()
+        .sync(
+            &c_id,
+            de!({"items": [{"title": "c1", "status": "done"}, {"title": "c3", "status": "todo"}], "prune": true}),
+            &ui(),
+            SubtaskOpts::default(),
+        )
+        .await
+        .unwrap();
+    checkpoint!("sync with prune (promotes C)");
     f.tasks().release(&a_id, &bob.id, None).await.unwrap();
     f.up(&b_id, json!({"status": "todo"})).await;
-    f.tasks().claim(&a_id, &alice.id).await.unwrap();
+    f.tasks().claim(&d_id, &bob.id).await.unwrap();
     checkpoint!("release + claim");
 
-    assert!(checkpoints.len() > 10);
-    for (at, state, label) in &checkpoints {
-        assert_eq!(&f.reconstruct(&pid, at).await, state, "{label}");
+    // alice (holding B) goes stale; bob takes her task.
+    f.sql(&format!(
+        "UPDATE agents SET last_seen_at = '2020-01-01T00:00:00.000Z' WHERE id = '{}'",
+        alice.id
+    ))
+    .await;
+    f.services
+        .get::<AgentsService>()
+        .touch(&bob.id)
+        .await
+        .unwrap();
+    f.tasks().claim(&b_id, &bob.id).await.unwrap();
+    f.up(&d_id, json!({"status": "done"})).await;
+    f.up(&d_id, json!({"archived": true})).await;
+    f.tasks()
+        .archive_done(
+            &ArchiveDoneOptions {
+                project_id: Some(pid.clone()),
+                older_than_days: 0.0,
+                auto: false,
+            },
+            &ui(),
+        )
+        .await
+        .unwrap();
+    checkpoint!("stale claim + archive sweep");
+
+    // Activity of other features: a scheduled task (run now, then a scheduler run blocked by the first), a decision
+    // proposal and an agent removed by agent cleanup when its last task is done. Only the scheduled tasks are tracked.
+    f.update_project(&pid, json!({"agentCleanup": {"enabled": true}}))
+        .await;
+    let (carol, _) = f.register("carol", "demo").await;
+    let job = id(&f
+        .create(json!({"projectId": pid, "title": "J", "agentId": carol.id}))
+        .await);
+    f.up_as(&job, json!({"status": "done"}), &Actor::agent(&carol.id))
+        .await;
+    let removed = f
+        .services
+        .get::<AgentsService>()
+        .get(&carol.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(removed.removed_at.is_some());
+    let schedules = f.services.get::<SchedulesService>();
+    let weekly = schedules
+        .create(
+            &pid,
+            de!({"name": "Weekly", "cron": "@weekly", "title": "S"}),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let run1 = schedules
+        .run_now(&weekly.id, &Actor::agent(&bob.id))
+        .await
+        .unwrap();
+    schedules
+        .run_due(Some(Utc::now() + chrono::Duration::days(8)))
+        .await
+        .unwrap();
+    let scheduled = f
+        .state(&pid)
+        .await
+        .values()
+        .filter(|t| t.title.as_str().is_some_and(|s| s.starts_with("S ")))
+        .count();
+    assert_eq!(scheduled, 2);
+    f.services
+        .get::<DecisionsService>()
+        .propose(
+            de!({"projectId": pid, "title": "Use SQLite", "decision": "One file", "taskId": run1.task_id}),
+            &Actor::agent(&bob.id),
+        )
+        .await
+        .unwrap();
+    checkpoint!("scheduled tasks, decision, agent removed");
+
+    // Purge leaves gaps in positions (hard-deleted rows keep their slots) and detaches the purged rows' activity, move
+    // rows included: their sibling positions must still be undone, and a later status-only move that renumbers the
+    // siblings must record them.
+    let p = id(&f.create(json!({"projectId": pid, "title": "P"})).await);
+    let q = id(&f.create(json!({"projectId": pid, "title": "Q"})).await);
+    let r = id(&f
+        .create(json!({"projectId": pid, "title": "R", "status": "blocked"}))
+        .await);
+    let first = f
+        .state(&pid)
+        .await
+        .into_values()
+        .min_by_key(position_of)
+        .unwrap();
+    f.tasks()
+        .move_task(&p, de!({"beforeId": first.id}), &ui())
+        .await
+        .unwrap();
+    checkpoint!("P moved first");
+    f.tasks().delete(&p, &ui()).await.unwrap();
+    f.services
+        .get::<TrashService>()
+        .purge(PurgeOptions {
+            project_id: Some(pid.clone()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    checkpoint!("P (and pruned subtasks) purged: gap at position 1");
+    f.tasks()
+        .move_task(&q, de!({"status": "blocked", "beforeId": r}), &ui())
+        .await
+        .unwrap();
+    checkpoint!("status-only move renumbers the siblings");
+
+    History {
+        pid,
+        before_project,
+        checkpoints,
+        a: a_id,
+        c: c_id,
+        tmp: tmp.id,
+        ui: made[1].id.clone(),
+    }
+}
+
+/// `withoutPurged`: `state` without the tasks / subtasks that no longer exist (purged: not part of any past board).
+fn without_purged(state: &BoardState, now_state: &BoardState) -> BoardState {
+    state
+        .iter()
+        .filter(|(id, _)| now_state.contains_key(*id))
+        .map(|(id, t)| {
+            let mut t = t.clone();
+            t.blocked_by.retain(|b| now_state.contains_key(b));
+            t.subtasks
+                .retain(|sid, _| now_state[id].subtasks.contains_key(sid));
+            (id.clone(), t)
+        })
+        .collect()
+}
+
+fn checkpoint_at<'a>(h: &'a History, label: &str) -> &'a str {
+    &h.checkpoints.iter().find(|c| c.2 == label).unwrap().0
+}
+
+// Ported from time-travel.test.ts "equals the database at every checkpoint of a varied history (incl. now and before
+// the project)"
+#[tokio::test]
+async fn equals_the_database_at_every_checkpoint() {
+    let f = hist_fx().await;
+    let h = build_history(&f).await;
+    assert!(h.checkpoints.len() > 10);
+    let now_state = f.state(&h.pid).await;
+    // The purge step really removed something, and the status-only move really renumbered siblings.
+    assert!(
+        h.checkpoints
+            .iter()
+            .any(|(_, s, _)| without_purged(s, &now_state).len() < s.len())
+    );
+    let payload: String = awm_db::sqlx::query_scalar(
+        "SELECT payload FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    )
+    .fetch_one(f.ctx.db.pool())
+    .await
+    .unwrap();
+    let status_move: Value = serde_json::from_str(&payload).unwrap();
+    assert!(!status_move["positions"].as_object().unwrap().is_empty());
+    assert!(status_move.get("position").is_none());
+    // Labels and priority changed along the way, and the label delete detached tasks.
+    let label_sets: HashSet<String> = h
+        .checkpoints
+        .iter()
+        .flat_map(|(_, s, _)| s.values().map(|t| format!("{}:{}", t.id, t.labels)))
+        .collect();
+    let priorities: std::collections::BTreeSet<String> = h
+        .checkpoints
+        .iter()
+        .flat_map(|(_, s, _)| s.values().map(|t| t.priority.as_str().unwrap().to_string()))
+        .collect();
+    assert!(label_sets.len() > 5);
+    assert_eq!(
+        priorities.into_iter().collect::<Vec<_>>(),
+        ["p0", "p1", "p2", "p3"]
+    );
+    for (at, state, label) in &h.checkpoints {
+        assert_eq!(
+            f.reconstruct(&h.pid, at).await,
+            without_purged(state, &now_state),
+            "{label}"
+        );
     }
     tick().await;
-    assert_eq!(f.reconstruct(&pid, &now()).await, f.state(&pid).await);
-    assert!(f.reconstruct(&pid, &before_project).await.is_empty());
+    assert_eq!(f.reconstruct(&h.pid, &now()).await, f.state(&h.pid).await);
+    assert!(f.reconstruct(&h.pid, &h.before_project).await.is_empty());
+}
+
+// Ported from time-travel.test.ts "never points a task at a milestone deleted since"
+#[tokio::test]
+async fn never_points_a_task_at_a_deleted_milestone() {
+    let f = hist_fx().await;
+    let h = build_history(&f).await;
+    let board = f
+        .tt()
+        .board(&h.pid, checkpoint_at(&h, "update A fields"))
+        .await
+        .unwrap();
+    let a = board.tasks.iter().find(|t| t.id == h.a).unwrap();
+    // A had milestone v2 then; v2 is deleted now: shown, but not restorable.
+    assert!(a.milestone_id.is_some());
+    let u = board
+        .restore
+        .unrecoverable
+        .iter()
+        .find(|u| u.task_id == h.a)
+        .unwrap();
+    assert!(u.fields.contains(&"milestoneId".to_string()));
+}
+
+// Ported from time-travel.test.ts "never puts a label deleted since back on a task"
+#[tokio::test]
+async fn never_puts_a_deleted_label_back() {
+    let f = hist_fx().await;
+    let h = build_history(&f).await;
+    let at = checkpoint_at(&h, "labels + priority on A, B, C");
+    // C had tmp + ui then; tmp is deleted now: its label set is shown but not restorable.
+    let mut want = vec![h.tmp.clone(), h.ui.clone()];
+    want.sort();
+    assert_eq!(f.reconstruct(&h.pid, at).await[&h.c].labels, json!(want));
+    let board = f.tt().board(&h.pid, at).await.unwrap();
+    let c = board.tasks.iter().find(|t| t.id == h.c).unwrap();
+    assert!(c.changed_fields.contains(&"labels".to_string()));
+    let u = board
+        .restore
+        .unrecoverable
+        .iter()
+        .find(|u| u.task_id == h.c)
+        .unwrap();
+    assert_eq!(u.fields, ["labels"]);
+    assert!(board.restore.unrecoverable.iter().all(|u| u.task_id != h.a));
+}
+
+// Ported from time-travel.test.ts "shows the board at a moment with its difference to now"
+#[tokio::test]
+async fn shows_the_board_at_a_moment_with_its_difference() {
+    let f = hist_fx().await;
+    let h = build_history(&f).await;
+    let board = f
+        .tt()
+        .board(&h.pid, checkpoint_at(&h, "create A"))
+        .await
+        .unwrap();
+    assert_eq!(
+        board
+            .tasks
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect::<Vec<_>>(),
+        ["A"]
+    );
+    let t = &board.tasks[0];
+    assert_eq!((t.id.as_str(), t.status.as_str()), (h.a.as_str(), "todo"));
+    assert_eq!(t.change, Some(TimeTravelChange::Changed));
+    assert_eq!(t.subtask_counts, BTreeMap::from([("todo".to_string(), 3)]));
+    for field in ["title", "description", "notes", "subtasks"] {
+        assert!(t.changed_fields.contains(&field.to_string()), "{field}");
+    }
+    // The two scheduled tasks are titled "S <date>".
+    let mut added: Vec<&str> = board
+        .added
+        .iter()
+        .map(|t| {
+            if t.title.starts_with("S ") {
+                "S"
+            } else {
+                &t.title
+            }
+        })
+        .collect();
+    added.sort();
+    assert_eq!(added, ["B", "C", "D", "E", "J", "Q", "R", "S", "S"]);
+    assert!(board.restore.changes > 0);
+    assert!(board.restore.unrecoverable.is_empty());
 }
 
 // Ported from time-travel.test.ts "leaves sprintId untracked: a sprint move neither changes the reconstruction nor marks
@@ -1943,68 +2296,373 @@ async fn refuses_in_memory_database() {
     assert_eq!(count, 1);
 }
 
-// Ported from time-travel.test.ts "ignores the values of archived and deleted fields (hidden / gone): not shown, not
-// restored" and "reconstructs values changed and set after the moment, restores them ..." (fields made with raw SQL:
-// the fields service is not ported yet)
-#[tokio::test]
-async fn custom_field_values_restore() {
-    let f = fx().await;
+// --- custom field values (Node `describe('custom field values')`; fields through the fields service)
+
+struct FieldsFx {
+    pid: String,
+    sev: CustomField,
+    tags: CustomField,
+    pts: CustomField,
+}
+
+/// A project with a choice, a multi_choice and a number field.
+async fn fields_project(f: &Fx) -> FieldsFx {
     let (_, project) = f.register("f", "fields").await;
     let pid = project.id.clone();
-    f.sql(&format!(
-        "INSERT INTO custom_fields (id, project_id, name, type, options, position, created_at, updated_at) VALUES \
-         ('sev', '{pid}', 'Severity', 'choice', '[{{\"id\":\"o-low\",\"name\":\"low\",\"color\":\"blue\"}},{{\"id\":\"o-high\",\"name\":\"high\",\"color\":\"red\"}}]', 1, 't', 't'), \
-         ('pts', '{pid}', 'Points', 'number', '[]', 2, 't', 't')"
-    ))
-    .await;
-    // Values set by an update: create does not take custom fields on this server yet.
-    let t = id(&f.create(json!({"projectId": pid, "title": "T"})).await);
-    f.up(&t, json!({"fields": {"Severity": "low"}})).await;
+    let fields = f.services.get::<FieldsService>();
+    let sev = fields
+        .create(
+            &pid,
+            de!({"name": "Severity", "type": "choice", "options": [{"name": "low"}, {"name": "mid"}, {"name": "high"}]}),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let tags = fields
+        .create(
+            &pid,
+            de!({"name": "Tags", "type": "multi_choice", "options": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let pts = fields
+        .create(&pid, de!({"name": "Points", "type": "number"}), &ui())
+        .await
+        .unwrap();
+    FieldsFx {
+        pid,
+        sev,
+        tags,
+        pts,
+    }
+}
+
+/// An option id of a field by name.
+fn opt(field: &CustomField, name: &str) -> String {
+    field
+        .options
+        .iter()
+        .find(|o| o.name == name)
+        .unwrap()
+        .id
+        .clone()
+}
+
+/// The options of a field except `name`, as the update input takes them.
+fn options_without(field: &CustomField, name: &str) -> Value {
+    json!(
+        field
+            .options
+            .iter()
+            .filter(|o| o.name != name)
+            .map(|o| json!({"id": o.id, "name": o.name}))
+            .collect::<Vec<_>>()
+    )
+}
+
+impl Fx {
+    async fn field_up(&self, id: &str, v: Value) {
+        self.services
+            .get::<FieldsService>()
+            .update(id, de!(v), &ui())
+            .await
+            .unwrap();
+    }
+
+    /// `(type, payload)` of the project's activity, newest first.
+    async fn project_acts(&self, project_id: &str, limit: i64) -> Vec<(String, Value)> {
+        self.services
+            .get::<ActivityService>()
+            .list_for_project(project_id, limit, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|a| {
+                (
+                    serde_json::to_value(a.activity_type)
+                        .unwrap()
+                        .as_str()
+                        .unwrap()
+                        .to_string(),
+                    Value::Object(a.payload),
+                )
+            })
+            .collect()
+    }
+}
+
+// Ported from time-travel.test.ts "reconstructs values changed and set after the moment, restores them (a required one
+// cleared too), undoably"
+#[tokio::test]
+async fn reconstructs_and_restores_field_values() {
+    let f = fx().await;
+    let fp = fields_project(&f).await;
+    let pid = &fp.pid;
+    let t = id(&f
+        .create(json!({"projectId": pid, "title": "T", "fields": {"Severity": "low", "Tags": ["b", "a"]}}))
+        .await);
     let at = moment().await;
-    let at_state = f.state(&pid).await;
-    f.up(&t, json!({"fields": {"Severity": "high", "Points": 3}}))
-        .await;
+    let at_state = f.state(pid).await;
+    f.up(
+        &t,
+        json!({"fields": {"Severity": "high", "Tags": ["c"], "Points": 3}}),
+    )
+    .await;
+    f.field_up(&fp.pts.id, json!({"required": true})).await;
     tick().await;
-    assert_eq!(
-        f.reconstruct(&pid, &at).await[&t].fields,
-        BTreeMap::from([("sev".to_string(), json!("o-low"))])
-    );
-    assert_eq!(f.reconstruct(&pid, &at).await, at_state);
-    let board = f.tt().board(&pid, &at).await.unwrap();
+
+    let tags_then = vec![opt(&fp.tags, "a"), opt(&fp.tags, "b")];
+    let then = BTreeMap::from([
+        (fp.sev.id.clone(), json!(opt(&fp.sev, "low"))),
+        (fp.tags.id.clone(), json!(tags_then)),
+    ]);
+    assert_eq!(f.reconstruct(pid, &at).await[&t].fields, then);
+    assert_eq!(f.reconstruct(pid, &at).await, at_state);
+    let board = f.tt().board(pid, &at).await.unwrap();
     let item = board.tasks.iter().find(|i| i.id == t).unwrap();
+    assert_eq!(item.change, Some(TimeTravelChange::Changed));
     assert_eq!(item.changed_fields, ["fields"]);
     assert!(item.unknown.is_empty());
     assert_eq!((board.restore.changes, board.restore.tasks), (1, 1));
-    let before_restore = f.state(&pid).await;
+    assert!(board.restore.unrecoverable.is_empty());
+
+    let before_restore = f.state(pid).await;
     let before_at = moment().await;
     f.tt()
-        .restore(&pid, &at, &board.restore.token, RestoreOptions::default())
+        .restore(pid, &at, &board.restore.token, RestoreOptions::default())
         .await
         .unwrap();
-    assert_eq!(f.state(&pid).await[&t].fields, at_state[&t].fields);
+    // The required Points value is cleared (a restore checks no field rules).
+    assert_eq!(f.state(pid).await[&t].fields, then);
     let row = f.restore_update(&t).await;
     assert_eq!(row["changed"], json!(["fields"]));
     assert_eq!(
         row["fields"],
-        json!({"Severity": {"from": "high", "to": "low"}, "Points": {"from": 3, "to": null}})
+        json!({
+            "Severity": {"from": "high", "to": "low"},
+            "Tags": {"from": ["c"], "to": ["a", "b"]},
+            "Points": {"from": 3, "to": null},
+        })
     );
     assert_eq!(
         row["before"],
-        json!({"fields": {"sev": "o-high", "pts": 3}})
+        json!({"fields": {
+            fp.sev.id.clone(): opt(&fp.sev, "high"),
+            fp.tags.id.clone(): [opt(&fp.tags, "c")],
+            fp.pts.id.clone(): 3,
+        }})
     );
+    // A restore is itself undoable: the moment before it comes back.
     tick().await;
-    assert_eq!(f.reconstruct(&pid, &before_at).await, before_restore);
-    assert_eq!(f.tt().board(&pid, &at).await.unwrap().restore.changes, 0);
+    assert_eq!(f.reconstruct(pid, &before_at).await, before_restore);
+    assert_eq!(f.tt().board(pid, &at).await.unwrap().restore.changes, 0);
+}
 
-    // An archived field's values are hidden: not shown, not restored.
+// Ported from time-travel.test.ts "an option removed since: undone in the preview; the restore writes the survivors,
+// keeps the choice, lists `fields`"
+#[tokio::test]
+async fn option_removed_since_is_undone_in_the_preview() {
+    let f = fx().await;
+    let fp = fields_project(&f).await;
+    let pid = &fp.pid;
+    let t = id(&f
+        .create(json!({"projectId": pid, "title": "T", "fields": {"Severity": "mid", "Tags": ["a", "b"]}}))
+        .await);
+    let u = id(&f
+        .create(json!({"projectId": pid, "title": "U", "fields": {"Tags": ["b"]}}))
+        .await);
+    f.tasks().delete(&u, &ui()).await.unwrap();
+    let at = moment().await;
+    let at_state = f.state(pid).await;
+    f.field_up(
+        &fp.sev.id,
+        json!({"options": options_without(&fp.sev, "mid")}),
+    )
+    .await;
+    f.field_up(
+        &fp.tags.id,
+        json!({"options": options_without(&fp.tags, "b")}),
+    )
+    .await;
+    // The removal records the field id and the replaced values of every task that lost one (deleted ones too).
+    let (_, removal) = f
+        .project_acts(pid, 50)
+        .await
+        .into_iter()
+        .find(|(ty, p)| {
+            ty == "field.updated"
+                && p["fieldId"] == json!(fp.tags.id)
+                && p["removedOptions"].is_array()
+        })
+        .unwrap();
+    assert_eq!(removal["removedOptions"], json!(["b"]));
+    assert_eq!(removal["detachedTasks"], json!(1));
+    let both = vec![opt(&fp.tags, "a"), opt(&fp.tags, "b")];
+    assert_eq!(
+        removal["before"]["values"],
+        json!({t.clone(): both, u.clone(): [opt(&fp.tags, "b")]})
+    );
+    f.up(
+        &t,
+        json!({"fields": {"Severity": "high", "Tags": ["c"], "Points": 5}}),
+    )
+    .await;
     tick().await;
-    let at2 = moment().await;
-    f.up(&t, json!({"fields": {"Points": 5}})).await;
-    f.sql("UPDATE custom_fields SET archived_at = 't' WHERE id = 'pts'")
+
+    // The values at the moment name the deleted options.
+    assert_eq!(f.reconstruct(pid, &at).await, at_state);
+    assert_eq!(
+        f.reconstruct(pid, &at).await[&t].fields,
+        BTreeMap::from([
+            (fp.sev.id.clone(), json!(opt(&fp.sev, "mid"))),
+            (fp.tags.id.clone(), json!(both)),
+        ])
+    );
+    let board = f.tt().board(pid, &at).await.unwrap();
+    assert_eq!(
+        board
+            .tasks
+            .iter()
+            .find(|i| i.id == t)
+            .unwrap()
+            .changed_fields,
+        ["fields"]
+    );
+    // U (in the trash then and now) lost its option too: listed like a lost label.
+    let listed = serde_json::to_value(&board.restore.unrecoverable).unwrap();
+    for (task, title) in [(&t, "T"), (&u, "U")] {
+        assert!(
+            listed.as_array().unwrap().contains(
+                &json!({"taskId": task, "subtaskId": null, "title": title, "fields": ["fields"]})
+            ),
+            "{title}: {listed}"
+        );
+    }
+    assert_eq!(board.restore.unrecoverable_total, 2);
+
+    f.tt()
+        .restore(pid, &at, &board.restore.token, RestoreOptions::default())
+        .await
+        .unwrap();
+    // Severity keeps its current value (its option at the moment is gone), Tags gets its surviving option back.
+    assert_eq!(
+        f.state(pid).await[&t].fields,
+        BTreeMap::from([
+            (fp.sev.id.clone(), json!(opt(&fp.sev, "high"))),
+            (fp.tags.id.clone(), json!([opt(&fp.tags, "a")])),
+        ])
+    );
+    let row = f.restore_update(&t).await;
+    assert_eq!(row["changed"], json!(["fields"]));
+    assert_eq!(row["fields"]["Tags"], json!({"from": ["c"], "to": ["a"]}));
+    assert_eq!(row["fields"]["Points"], json!({"from": 5, "to": null}));
+    assert_eq!(
+        row["before"]["fields"],
+        json!({fp.tags.id.clone(): [opt(&fp.tags, "c")], fp.pts.id.clone(): 5})
+    );
+    assert!(row["fields"].get("Severity").is_none());
+    tick().await;
+    let again = f.tt().board(pid, &at).await.unwrap();
+    assert_eq!(again.restore.changes, 0);
+    assert_eq!(
+        again
+            .restore
+            .unrecoverable
+            .iter()
+            .map(|x| x.fields.clone())
+            .collect::<Vec<_>>(),
+        [vec!["fields".to_string()], vec!["fields".to_string()]]
+    );
+    assert!(f.state(pid).await[&u].fields.is_empty());
+}
+
+// Ported from time-travel.test.ts "ignores the values of archived and deleted fields (hidden / gone): not shown, not
+// restored" (incl. the un-archive restore)
+#[tokio::test]
+async fn archived_and_deleted_fields_are_ignored() {
+    let f = fx().await;
+    let fp = fields_project(&f).await;
+    let pid = &fp.pid;
+    let fields = f.services.get::<FieldsService>();
+    let area = fields
+        .create(pid, de!({"name": "Area", "type": "text"}), &ui())
+        .await
+        .unwrap();
+    let (_, last) = f.project_acts(pid, 1).await.remove(0);
+    assert_eq!(last["fieldId"], json!(area.id));
+    assert_eq!(last["name"], json!("Area"));
+    let t = id(&f
+        .create(json!({"projectId": pid, "title": "T", "fields": {"Severity": "low", "Points": 1, "Area": "api"}}))
+        .await);
+    let at = moment().await;
+    f.up(&t, json!({"fields": {"Points": 2, "Area": "web"}}))
         .await;
+    f.field_up(&fp.pts.id, json!({"archived": true})).await;
+    f.field_up(&area.id, json!({"archived": true})).await;
+    fields.delete(&area.id, &ui()).await.unwrap();
+    let (ty, last) = f.project_acts(pid, 1).await.remove(0);
+    assert_eq!(ty, "field.deleted");
+    assert_eq!(last["fieldId"], json!(area.id));
     tick().await;
-    let hidden = f.tt().board(&pid, &at2).await.unwrap();
-    let item = hidden.tasks.iter().find(|i| i.id == t).unwrap();
-    assert!(item.changed_fields.is_empty() && item.change.is_none());
-    assert_eq!(hidden.restore.changes, 0);
+
+    assert_eq!(
+        f.reconstruct(pid, &at).await[&t].fields,
+        BTreeMap::from([(fp.sev.id.clone(), json!(opt(&fp.sev, "low")))])
+    );
+    let board = f.tt().board(pid, &at).await.unwrap();
+    let item = board.tasks.iter().find(|i| i.id == t).unwrap();
+    assert!(item.change.is_none() && item.changed_fields.is_empty() && item.unknown.is_empty());
+    assert_eq!(board.restore.changes, 0);
+    // Back from the archive, the value set after the moment is visible again and restorable.
+    f.field_up(&fp.pts.id, json!({"archived": false})).await;
+    tick().await;
+    let after = f.tt().board(pid, &at).await.unwrap();
+    assert_eq!(
+        after
+            .tasks
+            .iter()
+            .find(|i| i.id == t)
+            .unwrap()
+            .changed_fields,
+        ["fields"]
+    );
+    f.tt()
+        .restore(pid, &at, &after.restore.token, RestoreOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        f.state(pid).await[&t].fields,
+        BTreeMap::from([
+            (fp.sev.id.clone(), json!(opt(&fp.sev, "low"))),
+            (fp.pts.id.clone(), json!(1)),
+        ])
+    );
+}
+
+// Ported from time-travel.test.ts "a field value edited after the preview changes the token (409)"
+#[tokio::test]
+async fn field_value_edit_changes_the_token() {
+    let f = fx().await;
+    let fp = fields_project(&f).await;
+    let pid = &fp.pid;
+    let t = id(&f
+        .create(json!({"projectId": pid, "title": "T", "fields": {"Severity": "low"}}))
+        .await);
+    let at = moment().await;
+    f.up(&t, json!({"fields": {"Severity": "high"}})).await;
+    tick().await;
+    let preview = f.tt().board(pid, &at).await.unwrap();
+    tick().await;
+    // The restore writes Severity back to low either way; the user confirmed overwriting high, not mid.
+    f.up(&t, json!({"fields": {"Severity": "mid"}})).await;
+    let now_board = f.tt().board(pid, &at).await.unwrap();
+    assert_eq!(now_board.restore.changes, preview.restore.changes);
+    assert_ne!(now_board.restore.token, preview.restore.token);
+    let m = conflict(
+        f.tt()
+            .restore(pid, &at, &preview.restore.token, RestoreOptions::default())
+            .await,
+    );
+    assert!(m.contains("changed since the preview"), "{m}");
 }

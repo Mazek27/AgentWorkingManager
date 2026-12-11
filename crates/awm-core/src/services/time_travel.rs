@@ -10,33 +10,34 @@ use super::activity::{ActivityService, RecordActivityInput, RecordActivityOption
 use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::fields::FieldsService;
 use super::links::diff_links;
+use super::messages::{MessagesService, PostOptions};
 use super::note_versions::{NoteTarget, NoteVersionsService, undo_data};
 use super::projects::ProjectsService;
 use super::questions::QuestionsService;
-use super::request_user::current_user;
 use super::task_events::emit_task_changed;
 use super::task_fields::{
     FieldChange, apply_field_changes, decode_field_value, field_diff_payload, same_field_value,
     stored_field_values,
 };
 use super::task_queries::dependent_ids;
-use super::tasks::{agent_of, dod_check_of};
+use super::tasks::{agent_of, dod_on_status_change, dod_summary};
 use crate::errors::AwmError;
-use crate::util::{iso, new_id, now};
+use crate::util::{iso, now};
 use crate::webhooks::js::stringify;
 use awm_db::Tx;
 use awm_db::repo::task_fields::ValueCols;
 use awm_db::repo::time_travel::{self as repo, Bind};
-use awm_db::rows::{CustomFieldsRow, MessagesRow, SubtasksRow, TasksRow};
+use awm_db::rows::{SubtasksRow, TasksRow};
 use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::model_a::{
-    ActivityType, CustomField, DOD_STATUSES, DodCheck, DodItem, FieldType, FieldValue, Links,
-    MESSAGE_RETENTION_MAX_AGE_DAYS, MESSAGE_RETENTION_MAX_PER_PROJECT, Status, TaskLabelRef,
+    ActivityType, CustomField, DOD_STATUSES, DodCheck, FieldType, FieldValue, Links, Status,
+    TaskLabelRef,
 };
 use awm_shared::model_c::{
-    RestoreBoardResult, RestoreLiveTask, TIME_TRAVEL_UNRECOVERABLE_MAX, TimeTravelBoard,
-    TimeTravelRestorePreview,
+    PostMessageInput, RestoreBoardResult, RestoreLiveTask, TIME_TRAVEL_UNRECOVERABLE_MAX,
+    TimeTravelBoard, TimeTravelRestorePreview,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use chrono::{DateTime, Local, Utc};
@@ -52,9 +53,6 @@ pub const REPLAY_MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// Tasks listed in one restore message; the rest are counted.
 const MESSAGE_TASKS_MAX: usize = 10;
 
-/// Activity payloads carry at most this many characters of a message text (`messages.MESSAGE_ACTIVITY_TEXT_MAX`).
-const MESSAGE_ACTIVITY_TEXT_MAX: usize = super::messages::MESSAGE_ACTIVITY_TEXT_MAX;
-
 #[derive(Debug, Clone, Default)]
 pub struct RestoreOptions {
     /// Directory of the pre-restore copy (default `backup_dir(db path)`: `AWM_BACKUP_DIR` or `<db dir>/backups`).
@@ -66,6 +64,7 @@ pub struct TimeTravelService {
     ctx: ServiceContext,
     activity: Arc<ActivityService>,
     agents: Arc<AgentsService>,
+    messages: Arc<MessagesService>,
     note_versions: Arc<NoteVersionsService>,
     projects: Arc<ProjectsService>,
     questions: Arc<QuestionsService>,
@@ -77,6 +76,7 @@ impl Service for TimeTravelService {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
+            messages: svc.get::<MessagesService>(),
             note_versions: svc.get::<NoteVersionsService>(),
             projects: svc.get::<ProjectsService>(),
             questions: svc.get::<QuestionsService>(),
@@ -136,89 +136,6 @@ fn is_dod(status: &str) -> bool {
 
 fn status_of(s: &str) -> Option<Status> {
     serde_json::from_value(Value::String(s.to_string())).ok()
-}
-
-/// STAND-IN (tasks: `dodOnStatusChange` lives in the private `tasks::update` module): the DoD check after a status
-/// change from `cur_status` to `to` with no confirmations (the restore passes `[]`). `None` = unchanged, `Some(None)` =
-/// clear.
-fn dod_on_status_change(
-    cur_status: &str,
-    cur_check: Option<&DodCheck>,
-    to: &str,
-    dod: &[DodItem],
-    ts: &str,
-) -> Result<Option<Option<DodCheck>>, AwmError> {
-    if is_dod(to) {
-        if !dod.is_empty() {
-            return Ok(Some(Some(dod_check_of(dod, &[], ts)?)));
-        }
-        return Ok(cur_check.is_some().then_some(None));
-    }
-    if is_dod(cur_status) && cur_check.is_some() {
-        return Ok(Some(None));
-    }
-    Ok(None)
-}
-
-/// `dodSummary`: `dod {confirmed, total}` of a new DoD check (empty when there is none).
-fn dod_summary(check: Option<&DodCheck>) -> Map<String, Value> {
-    let mut m = Map::new();
-    if let Some(c) = check {
-        let confirmed = c.items.iter().filter(|i| i.confirmed).count();
-        m.insert(
-            "dod".into(),
-            json!({"confirmed": confirmed, "total": c.items.len()}),
-        );
-    }
-    m
-}
-
-/// JS `text.length > max ? text.slice(0, max - 1) + '…' : text` (UTF-16 units).
-fn truncate(text: &str, max: usize) -> String {
-    if text.encode_utf16().count() <= max {
-        return text.to_string();
-    }
-    let mut out = String::new();
-    let mut units = 0;
-    for c in text.chars() {
-        units += c.len_utf16();
-        if units > max - 1 {
-            break;
-        }
-        out.push(c);
-    }
-    out.push('…');
-    out
-}
-
-fn to_field(r: CustomFieldsRow) -> Result<CustomField, AwmError> {
-    Ok(CustomField {
-        field_type: serde_json::from_value(Value::String(r.r#type.clone())).map_err(internal)?,
-        options: serde_json::from_str(&r.options).map_err(internal)?,
-        id: r.id,
-        project_id: r.project_id,
-        name: r.name,
-        on_card: r.on_card,
-        in_list: r.in_list,
-        filterable: r.filterable,
-        required: r.required,
-        position: r.position,
-        archived_at: r.archived_at,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-    })
-}
-
-/// STAND-IN (fields service, not ported yet: `fields.liveOf`): the project's live fields in position order.
-async fn live_fields_of(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Vec<CustomField>, AwmError> {
-    repo::live_fields(conn, project_id)
-        .await?
-        .into_iter()
-        .map(to_field)
-        .collect()
 }
 
 fn task_state(t: TasksRow) -> TaskState {
@@ -344,7 +261,7 @@ async fn states(
     project_id: &str,
     at: &str,
 ) -> Result<States, AwmError> {
-    let live_fields = live_fields_of(conn, project_id).await?;
+    let live_fields = FieldsService::live_of_in(conn, project_id).await?;
     let current = load_board_state(conn, project_id).await?;
     let mut target = current.clone();
     let rows = rows_after(conn, project_id, at).await?;
@@ -768,77 +685,17 @@ impl TimeTravelService {
                     String::new()
                 },
             );
-            self.post_in(tx, project_id, agent_id, &text).await?;
+            let input = PostMessageInput {
+                project_id: project_id.to_string(),
+                text,
+                to_agent_id: Some(agent_id.clone()),
+                agent_id: None,
+            };
+            self.messages
+                .post_in(tx, &input, None, &PostOptions::default())
+                .await?;
         }
         Ok(by_agent.into_iter().map(|(id, _)| id).collect())
-    }
-
-    /// STAND-IN (messages: `post({projectId, toAgentId, text})` without an actor, inside the caller's transaction;
-    /// `MessagesService::post` opens its own): a message from the request's human to `to_agent_id`, the retention
-    /// prune, `message.posted` and `message.changed`.
-    async fn post_in(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        project_id: &str,
-        to_agent_id: &str,
-        text: &str,
-    ) -> Result<(), AwmError> {
-        let recipient = awm_db::repo::agents::get(tx.conn(), to_agent_id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Agent", to_agent_id, None))?;
-        if recipient.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Recipient {} belongs to another project",
-                recipient.id
-            )));
-        }
-        let human = current_user();
-        let row = awm_db::repo::messages::insert(
-            tx.conn(),
-            &MessagesRow {
-                seq: 0,
-                id: new_id(),
-                project_id: project_id.to_string(),
-                from_agent_id: None,
-                from_name: human.as_ref().map(|h| h.name.clone()),
-                to_agent_id: Some(recipient.id.clone()),
-                to_name: Some(recipient.name.clone()),
-                text: text.to_string(),
-                created_at: now(),
-                from_user_id: human.as_ref().map(|h| h.id.clone()),
-            },
-        )
-        .await?;
-        let cutoff_ms =
-            Utc::now().timestamp_millis() - MESSAGE_RETENTION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
-        let cutoff = iso(DateTime::<Utc>::from_timestamp_millis(cutoff_ms).unwrap_or_default());
-        awm_db::repo::messages::delete_older(tx.conn(), project_id, &cutoff).await?;
-        awm_db::repo::messages::delete_beyond_newest(
-            tx.conn(),
-            project_id,
-            MESSAGE_RETENTION_MAX_PER_PROJECT,
-        )
-        .await?;
-        let mut payload = Map::new();
-        payload.insert("messageId".into(), json!(row.id));
-        payload.insert("toAgentId".into(), json!(row.to_agent_id));
-        payload.insert("toName".into(), json!(row.to_name));
-        payload.insert(
-            "text".into(),
-            json!(truncate(&row.text, MESSAGE_ACTIVITY_TEXT_MAX)),
-        );
-        self.activity
-            .record(
-                tx,
-                RecordActivityInput::new(project_id, ActivityType::MessagePosted, payload),
-                RecordActivityOptions::default(),
-            )
-            .await?;
-        tx.emit(ServerEvent::new(
-            ServerEventType::MessageChanged,
-            project_id,
-        ));
-        Ok(())
     }
 
     /// Records one restore row (`via: 'restore'` appended, no event).
@@ -993,7 +850,14 @@ impl TimeTravelService {
                 Some(d) => serde_json::from_str(d).map_err(internal)?,
                 None => None,
             };
-            let dod_check = dod_on_status_change(&cur.status, cur_check.as_ref(), to, &dod, ts)?;
+            let dod_check = dod_on_status_change(
+                status_of(&cur.status).ok_or_else(|| internal("unknown status"))?,
+                cur_check.as_ref(),
+                status_of(to).ok_or_else(|| internal("unknown status"))?,
+                &dod,
+                Some(&[]),
+                ts,
+            )?;
             if let Some(next) = &dod_check {
                 set.push((
                     "dod_check",
