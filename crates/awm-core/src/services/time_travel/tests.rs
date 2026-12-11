@@ -2666,3 +2666,31 @@ async fn field_value_edit_changes_the_token() {
     );
     assert!(m.contains("changed since the preview"), "{m}");
 }
+
+/// Parity check against the Node service on a copy of a real database (never the live one): writes `board()` per
+/// timestamp as `<at>.json` into `AWM_TT_OUT`. Run with `-- --ignored` and AWM_TT_DB / AWM_TT_PROJECT / AWM_TT_ATS
+/// (comma list) / AWM_TT_OUT set.
+#[tokio::test]
+#[ignore]
+async fn board_dump_for_node_parity() {
+    let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} not set"));
+    let (project, out) = (var("AWM_TT_PROJECT"), PathBuf::from(var("AWM_TT_OUT")));
+    let db = Db::<ServerEvent>::open(var("AWM_TT_DB")).await.unwrap();
+    let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
+    let tt = services.get::<TimeTravelService>();
+    std::fs::create_dir_all(&out).unwrap();
+    for at in var("AWM_TT_ATS").split(',') {
+        let b = tt.board(&project, at).await.unwrap();
+        println!(
+            "{at} {} {} {}",
+            b.tasks.len(),
+            b.added.len(),
+            b.restore.changes
+        );
+        std::fs::write(
+            out.join(format!("{at}.json")),
+            serde_json::to_string(&b).unwrap(),
+        )
+        .unwrap();
+    }
+}
