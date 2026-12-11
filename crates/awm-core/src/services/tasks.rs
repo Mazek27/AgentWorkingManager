@@ -90,6 +90,7 @@ pub struct TasksService {
     pub(crate) ctx: ServiceContext,
     pub(crate) activity: Arc<ActivityService>,
     pub(crate) agents: Arc<AgentsService>,
+    pub(crate) counters: Arc<crate::services::counters::CountersService>,
     pub(crate) projects: Arc<ProjectsService>,
 }
 
@@ -99,6 +100,7 @@ impl Service for TasksService {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
+            counters: svc.get::<crate::services::counters::CountersService>(),
             projects: svc.get::<ProjectsService>(),
         }
     }

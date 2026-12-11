@@ -34,6 +34,7 @@ use awm_shared::model_c::{
     AddLinksInput, AddNoteInput, AddedLinks, BulkDeleteTasksInput, BulkTasksResult,
     CLONE_TITLE_PREFIX, CloneTaskInput, CreateTaskFields, LinksResult,
 };
+use awm_shared::model_d::ReservationReleaseReason;
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -247,39 +248,22 @@ impl TasksService {
         Ok(())
     }
 
-    /// STAND-IN (counters): `releaseForTask(task, 'task_deleted', actor)`; the counter floor is only raised for
-    /// `task_done`, which `update` owns.
+    /// `counters.releaseForTask(task, 'task_deleted', actor)`.
     async fn release_counters(
         &self,
         tx: &mut Tx<ServerEvent>,
         task: &TasksRow,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        let rows = sql::active_number_reservations(tx.conn(), &task.id).await?;
-        if rows.is_empty() {
-            return Ok(());
-        }
-        let ts = now();
-        for (id, counter, value, agent_id) in rows {
-            sql::release_number_reservation(tx.conn(), &id, "task_deleted", &ts).await?;
-            let mut i = RecordActivityInput::new(
-                task.project_id.clone(),
-                ActivityType::ReservationReleased,
-                obj(
-                    json!({"counter": counter, "value": value, "reservationId": id, "reason": "task_deleted"}),
-                ),
-            );
-            i.task_id = Some(task.id.clone());
-            i.agent_id = actor.agent_id.clone().or(agent_id);
-            i.created_at = Some(ts.clone());
-            self.activity
-                .record(tx, i, RecordActivityOptions::default())
-                .await?;
-        }
-        tx.emit(ServerEvent::new(
-            ServerEventType::ReservationChanged,
-            &task.project_id,
-        ));
+        self.counters
+            .release_for_task(
+                tx,
+                &task.id,
+                &task.project_id,
+                ReservationReleaseReason::TaskDeleted,
+                actor,
+            )
+            .await?;
         Ok(())
     }
 

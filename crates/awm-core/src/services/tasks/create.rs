@@ -8,13 +8,20 @@ use super::{
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
 use crate::services::context::Actor;
+use crate::services::fields::FieldsService;
+use crate::services::task_fields::{
+    FieldCatalog, FieldChange, apply_field_changes, assert_required_fields, copy_field_values,
+    decode_field_value, named_field_values, resolve_field_input, stored_field_values,
+};
+use crate::services::templates::{TemplatesService, apply_template_params};
 use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::rows::{NoteEntriesRow, SubtasksRow, TaskCriteriaRow, TaskDocumentsRow, TasksRow};
 use awm_shared::helpers::task_key::format_task_key;
 use awm_shared::model_a::{
-    ActivityType, DEFAULT_PRIORITY, Estimate, LINK_LIMITS, Status, SubtaskModel, SubtaskStatus,
+    ActivityType, CustomField, DEFAULT_PRIORITY, Estimate, FieldValue, LINK_LIMITS, Status,
+    SubtaskModel, SubtaskStatus,
 };
 use awm_shared::model_b::{TaskDetail, TaskSummary};
 use awm_shared::model_c::{
@@ -23,7 +30,7 @@ use awm_shared::model_c::{
 };
 use awm_shared::model_d::{IMPORT_MAX_TASKS, ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// `opts.schedule` of `create` (recurring tasks): `run` is `auto` (the scheduler) or `manual` ("run now").
 #[derive(Debug, Clone)]
@@ -211,19 +218,28 @@ impl TasksService {
         position: i64,
         opts: InsertOpts<'_>,
     ) -> Result<(TasksRow, Vec<String>), AwmError> {
-        if opts.cloned_from.is_none() {
-            si::check_create_fields(
-                tx.conn(),
+        // Custom field values (by id / by name); a clone copies the original's rows instead.
+        let all_fields = FieldsService::all_of_in(tx.conn(), &project.id).await?;
+        let live_fields: Vec<CustomField> = all_fields
+            .iter()
+            .filter(|f| f.archived_at.is_none())
+            .cloned()
+            .collect();
+        let resolved_fields = if opts.cloned_from.is_some() {
+            None
+        } else {
+            resolve_field_input(
+                &FieldCatalog(all_fields),
                 &project.id,
                 input.field_values.as_ref(),
                 input.fields.as_ref(),
-                opts.require_fields,
-                opts.required_prefix,
-            )
-            .await?;
+            )?
+        };
+        if opts.require_fields {
+            assert_required_fields(&live_fields, resolved_fields.as_ref(), opts.required_prefix)?;
         }
         let from_template = match &input.template {
-            Some(name) => Some(si::template_for_task(tx.conn(), &project.id, name).await?),
+            Some(name) => Some(TemplatesService::for_task_in(tx.conn(), &project.id, name).await?),
             None => None,
         };
         if input
@@ -237,7 +253,7 @@ impl TasksService {
             ));
         }
         let applied = match &from_template {
-            Some(t) => Some(si::apply_template_params(
+            Some(t) => Some(apply_template_params(
                 &t.template,
                 input.template_params.as_ref(),
             )?),
@@ -384,8 +400,33 @@ impl TasksService {
         for (label_id, _) in &labels {
             repo::insert_task_label(conn, &row.id, label_id, &ts).await?;
         }
-        // STAND-IN (task_fields): no field values are written (check_create_fields refuses them); a clone's
-        // `copyFieldValues` is left to the clone step together with the task_fields port.
+        let mut fields_set = Map::new();
+        let has_values = resolved_fields.as_ref().is_some_and(|r| !r.is_empty());
+        if opts.cloned_from.is_some() || has_values {
+            let conn = tx.conn();
+            if let Some(from) = opts.cloned_from {
+                copy_field_values(conn, from, &row.id, &ts).await?;
+            } else if let Some(r) = &resolved_fields {
+                let changes: Vec<FieldChange> = r
+                    .iter()
+                    .map(|v| FieldChange {
+                        field: v.field.clone(),
+                        from: None,
+                        to: v.value.clone(),
+                    })
+                    .collect();
+                apply_field_changes(conn, &row.id, &changes, &ts).await?;
+            }
+            let stored = stored_field_values(conn, &row.id, None).await?;
+            let by_id: BTreeMap<String, FieldValue> = live_fields
+                .iter()
+                .filter_map(|f| {
+                    let cols = stored.get(&f.id)?;
+                    Some((f.id.clone(), decode_field_value(f.field_type, cols)?))
+                })
+                .collect();
+            fields_set = named_field_values(&live_fields, Some(&by_id));
+        }
 
         let mut steps: Vec<Step> = input.subtasks.iter().flatten().map(spec_of).collect();
         if let Some(a) = &applied {
@@ -457,6 +498,9 @@ impl TasksService {
                 "appType".into(),
                 json!(si::app_type_name(tx.conn(), id).await?),
             );
+        }
+        if !fields_set.is_empty() {
+            p.insert("fields".into(), Value::Object(fields_set));
         }
         if let Some(v) = opts.external_ref.filter(|v| !v.is_empty()) {
             p.insert("externalRef".into(), json!(v));
