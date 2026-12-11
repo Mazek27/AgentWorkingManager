@@ -1331,6 +1331,7 @@ structs! {
         pub subtask_counts: SubtaskCounts,
     }
     pub struct OverviewCounts {
+        #[serde(rename = "needs_input")]
         pub needs_input: u64,
         #[serde(rename = "in_review")]
         pub in_review: u64,
@@ -2020,7 +2021,7 @@ mod tests {
         rt::<TaskIndexCounts>(
             json!({"all":1,"todo":0,"in_progress":1,"in_review":0,"blocked":0,"done":0,"orphaned":0,"needsInput":0,"archived":0}),
         );
-        rt::<OverviewCounts>(json!({"needsInput":1,"in_review":0,"blocked":0,"in_progress":2}));
+        rt::<OverviewCounts>(json!({"needs_input":1,"in_review":0,"blocked":0,"in_progress":2}));
         let ms = json!({"todo":1,"in_progress":2,"in_review":3,"done":4,"blocked":5});
         rt::<StatusMs>(ms.clone());
         rt::<ThroughputWeek>(

@@ -747,7 +747,7 @@ pub(crate) async fn actual_by_task(
 }
 
 /// `actual_of_task` with open intervals running to `now_ms`.
-async fn actual_of_task_at(
+pub async fn actual_of_task_at(
     conn: &mut SqliteConnection,
     t: &TasksRow,
     now_ms: i64,
@@ -775,7 +775,7 @@ pub async fn subtask_actuals(
 }
 
 /// `subtask_actuals` with open intervals running to `now_ms`.
-async fn subtask_actuals_at(
+pub async fn subtask_actuals_at(
     conn: &mut SqliteConnection,
     task_id: &str,
     subs: &[Subtask],
