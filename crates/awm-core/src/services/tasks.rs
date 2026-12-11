@@ -91,6 +91,7 @@ pub struct TasksService {
     pub(crate) activity: Arc<ActivityService>,
     pub(crate) agents: Arc<AgentsService>,
     pub(crate) projects: Arc<ProjectsService>,
+    pub(crate) path_reservations: Arc<super::path_reservations::PathReservationsService>,
 }
 
 impl Service for TasksService {
@@ -100,6 +101,7 @@ impl Service for TasksService {
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
             projects: svc.get::<ProjectsService>(),
+            path_reservations: svc.get(),
         }
     }
 }

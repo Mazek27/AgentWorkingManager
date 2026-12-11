@@ -22,4 +22,7 @@ pub(super) fn eager(svc: &Services) {
 
     svc.get::<super::tasks::TasksService>()
         .install_close_hook(&svc.get::<super::relations::RelationsService>());
+
+    // --- leases (AWM-733): stale-agent hook releases leases and drops waiters
+    svc.get::<super::leases::LeasesService>();
 }
