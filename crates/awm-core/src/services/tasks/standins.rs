@@ -79,52 +79,11 @@ fn not_found_listing(entity: &str, name: &str, names: &[String]) -> AwmError {
     AwmError::NotFound(format!("{entity} not found: {name} ({avail})"))
 }
 
-// --- milestones (STAND-IN, milestones service: mustGetByName / mustGet)
+// --- milestones (the real service: `milestones.mustGetByName` / `mustGet`)
 
-/// `resolveMilestoneId`: `milestone` (a name) wins over `milestone_id`; `Some(None)` clears; `None` = not mentioned.
-pub(crate) async fn resolve_milestone_id(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    milestone: Option<Option<&str>>,
-    milestone_id: Option<Option<&str>>,
-) -> Result<Option<Option<String>>, AwmError> {
-    if let Some(name) = milestone {
-        let Some(name) = name else {
-            return Ok(Some(None));
-        };
-        return match sql::milestone_by_name(conn, project_id, name).await? {
-            Some(m) => Ok(Some(Some(m.id))),
-            None => Err(not_found_listing(
-                "Milestone",
-                name,
-                &sql::milestone_names(conn, project_id).await?,
-            )),
-        };
-    }
-    let Some(Some(id)) = milestone_id else {
-        return Ok(milestone_id.map(|_| None));
-    };
-    let m = sql::milestone_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("Milestone", id, None))?;
-    if m.project_id != project_id {
-        return Err(AwmError::Conflict(format!(
-            "Milestone {} belongs to another project",
-            m.name
-        )));
-    }
-    Ok(Some(Some(m.id)))
-}
-
-pub(crate) async fn milestone_name(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<String, AwmError> {
-    Ok(sql::milestone_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("Milestone", id, None))?
-        .name)
-}
+pub(crate) use crate::services::milestones::{
+    milestone_name_in as milestone_name, resolve_milestone_id_in as resolve_milestone_id,
+};
 
 // --- sprints (read directly by tasks.ts `resolveSprintId`; a sprints-service port may move it there)
 
@@ -192,7 +151,7 @@ pub(crate) async fn sprint_name(conn: &mut SqliteConnection, id: &str) -> Result
         .name)
 }
 
-// --- labels (STAND-IN, labels service: resolveNames / resolveIds)
+// --- labels (delegates to the labels service)
 
 /// `resolveLabels`: `labels` (names) win over `label_ids`; deduplicated `(id, name)`; `None` = not mentioned.
 pub(crate) async fn resolve_labels(
@@ -202,23 +161,8 @@ pub(crate) async fn resolve_labels(
     label_ids: Option<&[String]>,
 ) -> Result<Option<Vec<(String, String)>>, AwmError> {
     if let Some(names) = labels {
-        let mut out: Vec<(String, String)> = Vec::new();
-        for name in names {
-            let Some(l) = sql::label_by_name(conn, project_id, name).await? else {
-                return Err(not_found_listing(
-                    "Label",
-                    name,
-                    &sql::label_names(conn, project_id).await?,
-                ));
-            };
-            // JS Map.set keeps the first insertion position.
-            if let Some(e) = out.iter_mut().find(|(id, _)| *id == l.id) {
-                e.1 = l.name;
-            } else {
-                out.push((l.id, l.name));
-            }
-        }
-        return Ok(Some(out));
+        let found = crate::services::labels::resolve_names_in(conn, project_id, names).await?;
+        return Ok(Some(found.into_iter().map(|l| (l.id, l.name)).collect()));
     }
     match label_ids {
         Some(ids) => Ok(Some(resolve_label_ids(conn, project_id, ids).await?)),
@@ -232,24 +176,11 @@ pub(crate) async fn resolve_label_ids(
     project_id: &str,
     ids: &[String],
 ) -> Result<Vec<(String, String)>, AwmError> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for id in ids.iter().filter(|id| seen.insert(id.as_str())) {
-        let l = sql::label_by_id(conn, id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Label", id, None))?;
-        if l.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Label {} belongs to another project",
-                l.name
-            )));
-        }
-        out.push((l.id, l.name));
-    }
-    Ok(out)
+    let found = crate::services::labels::resolve_ids_in(conn, project_id, ids).await?;
+    Ok(found.into_iter().map(|l| (l.id, l.name)).collect())
 }
 
-// --- app types (STAND-IN, app types service: resolveRef / mustGet)
+// --- app types (delegates to the app types service)
 
 /// `appTypes.resolveRef`: `app_type` (name) wins over `app_type_id`; `Some(None)` clears; `None` = not mentioned.
 pub(crate) async fn resolve_app_type(
@@ -258,41 +189,15 @@ pub(crate) async fn resolve_app_type(
     app_type: Option<Option<&str>>,
     app_type_id: Option<Option<&str>>,
 ) -> Result<Option<Option<String>>, AwmError> {
-    if let Some(name) = app_type {
-        let Some(name) = name else {
-            return Ok(Some(None));
-        };
-        return match sql::app_type_by_name(conn, project_id, name).await? {
-            Some(t) => Ok(Some(Some(t.id))),
-            None => Err(not_found_listing(
-                "App type",
-                name,
-                &sql::app_type_names(conn, project_id).await?,
-            )),
-        };
-    }
-    let Some(Some(id)) = app_type_id else {
-        return Ok(app_type_id.map(|_| None));
-    };
-    let t = sql::app_type_by_id(conn, id)
-        .await?
-        .ok_or_else(|| AwmError::not_found("App type", id, None))?;
-    if t.project_id != project_id {
-        return Err(AwmError::Conflict(format!(
-            "App type {} belongs to another project",
-            t.name
-        )));
-    }
-    Ok(Some(Some(t.id)))
+    crate::services::app_types::resolve_ref_in(conn, project_id, app_type, app_type_id).await
 }
 
 pub(crate) async fn app_type_name(
     conn: &mut SqliteConnection,
     id: &str,
 ) -> Result<String, AwmError> {
-    Ok(sql::app_type_by_id(conn, id)
+    Ok(crate::services::app_types::must_get_in(conn, id)
         .await?
-        .ok_or_else(|| AwmError::not_found("App type", id, None))?
         .name)
 }
 

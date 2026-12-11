@@ -140,10 +140,13 @@ dependencies = [
  "chrono",
  "getrandom 0.3.4",
  "nanoid",
+ "regex",
  "serde_json",
  "sha2",
  "sqlx",
  "tokio",
+ "unicode-normalization",
+ "url",
 ]
 
 [[package]]
@@ -177,6 +180,22 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
+]
+
+[[package]]
+name = "awm-integrations"
+version = "0.1.0"
+dependencies = [
+ "awm-core",
+ "awm-db",
+ "awm-shared",
+ "chrono",
+ "hmac",
+ "reqwest",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "url",
 ]
 
 [[package]]

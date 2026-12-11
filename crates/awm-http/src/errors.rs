@@ -54,6 +54,8 @@ impl IntoResponse for ApiError {
                     // The detail is for the log; the client gets the generic text.
                     awm_core::log::logger("http")
                         .error("unhandled error", json!({ "err": detail }));
+                    res.extensions_mut()
+                        .insert(crate::metrics::UnhandledDetail(detail.clone()));
                 }
                 res
             }
