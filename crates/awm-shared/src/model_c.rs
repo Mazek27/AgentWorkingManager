@@ -138,6 +138,14 @@ fn d_position() -> TaskPageSort {
     TaskPageSort::Builtin(TaskSort::Position)
 }
 
+/// A live groupable custom field value on a task index entry: a choice option id or a boolean.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum GroupableFieldValue {
+    Bool(bool),
+    Text(String),
+}
+
 structs! {
     /// `GET /api/projects/:id/tasks/page`: the task list filters (`filter`) plus paging.
     pub struct TaskPageQuery {
@@ -375,7 +383,7 @@ structs! {
         pub label_ids: Vec<Id>,
         /// Values of live groupable custom fields (choice option id or boolean) by field id.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub fields: Option<BTreeMap<Id, Value>>,
+        pub fields: Option<BTreeMap<Id, GroupableFieldValue>>,
     }
     pub struct TaskIndexCounts {
         pub all: i64,

@@ -1,0 +1,6 @@
+# Differences between a Rust type and its zod schema that are accepted on purpose. One reason line, then the
+# entries it covers (a difference matches an entry when it starts with it).
+# zod models these as a discriminated union (plain field types: no options; choice types: options); Rust keeps one
+# struct and enforces the split in `validate_custom_field` (model_a).
+CustomField: type
+CustomFieldWithCount: type

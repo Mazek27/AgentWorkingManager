@@ -280,6 +280,33 @@ pub enum WebhookEventType {
     TaskPathConflict,
 }
 
+/// What a webhook delivery is about besides activity types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum WebhookExtraEvent {
+    #[serde(rename = "ping")]
+    Ping,
+    #[serde(rename = "project.digest")]
+    ProjectDigest,
+    #[serde(rename = "notification")]
+    Notification,
+}
+/// `event` of an envelope / delivery: a webhook event type or one of the extra events.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum WebhookDeliveryEvent {
+    Type(WebhookEventType),
+    Extra(WebhookExtraEvent),
+}
+
+/// The value of a server config field: a boolean, a number or a string.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum ConfigValue {
+    Bool(bool),
+    Num(f64),
+    Text(String),
+}
+
 /// Struct models: derives + camelCase.
 macro_rules! m {
     ($($item:item)*) => {$(
@@ -477,7 +504,7 @@ m! {
     pub struct WebhookEnvelope {
         /// Always 1.
         pub version: u8,
-        pub event: String,
+        pub event: WebhookDeliveryEvent,
         pub activity_id: Option<String>,
         pub occurred_at: String,
         pub project: IdName,
@@ -493,7 +520,7 @@ m! {
         pub webhook_id: String,
         pub project_id: String,
         pub activity_id: Option<String>,
-        pub event: String,
+        pub event: WebhookDeliveryEvent,
         pub status: DeliveryStatus,
         pub attempts: i64,
         pub next_attempt_at: Option<String>,
@@ -1587,6 +1614,7 @@ m! {
         /// USD cost estimate; null = nothing priced; absent in older servers.
         #[serde(default, deserialize_with = "double_option", skip_serializing_if = "Option::is_none")]
         pub cost_usd: Option<Option<f64>>,
+        #[schemars(with = "BTreeMap<String, u32>")]
         pub status_counts: BTreeMap<Status, u32>,
         pub closed: DigestSection<DigestClosed>,
         pub opened: DigestSection<DigestOpened>,
@@ -2713,8 +2741,7 @@ m! {
         pub key: String,
         pub label: String,
         pub r#type: ConfigFieldType,
-        /// boolean | number | string | null.
-        pub value: Value,
+        pub value: Option<ConfigValue>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub options: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
