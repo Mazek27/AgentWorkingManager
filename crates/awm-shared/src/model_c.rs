@@ -2059,10 +2059,12 @@ mod tests {
             "archived":false,"priority":"p2","labels":[],"deletedLabels":0,"subtaskCounts":{"done":1},"change":"changed",
             "changedFields":["title"],"unknown":[]}),
         );
-        assert!(validate_restore_board_input(&RestoreBoardInput {
-            token: String::new()
-        })
-        .is_err());
+        assert!(
+            validate_restore_board_input(&RestoreBoardInput {
+                token: String::new()
+            })
+            .is_err()
+        );
         let e: ExportQuery = serde_json::from_value(json!({})).unwrap();
         assert_eq!(e.format, ExportFormat::Json);
         let bad = ExportQuery {

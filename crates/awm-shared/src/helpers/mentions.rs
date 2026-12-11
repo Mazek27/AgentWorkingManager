@@ -342,9 +342,11 @@ mod tests {
                 unresolved: vec!["@nobody".into(), "@ghost".into()]
             }
         );
-        assert!(parse_mentions("a lone @ sign", &all())
-            .unresolved
-            .is_empty());
+        assert!(
+            parse_mentions("a lone @ sign", &all())
+                .unresolved
+                .is_empty()
+        );
         let body = (0..15)
             .map(|i| format!("@x{i}"))
             .collect::<Vec<_>>()

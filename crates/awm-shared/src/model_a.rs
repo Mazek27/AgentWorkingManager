@@ -2820,10 +2820,12 @@ mod tests {
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);
-        assert!(serde_json::from_value::<Health>(
-            json!({"name":"x","serverVersion":"1","protocolVersion":1,"status":"ok"})
-        )
-        .is_err());
+        assert!(
+            serde_json::from_value::<Health>(
+                json!({"name":"x","serverVersion":"1","protocolVersion":1,"status":"ok"})
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -2833,9 +2835,11 @@ mod tests {
         let b: Estimate = rt(json!(90));
         assert!(b.validate().is_ok());
         assert!(Estimate::Minutes(0).validate().is_err());
-        assert!(Estimate::Minutes(ESTIMATE_MAX_MINUTES + 1)
-            .validate()
-            .is_err());
+        assert!(
+            Estimate::Minutes(ESTIMATE_MAX_MINUTES + 1)
+                .validate()
+                .is_err()
+        );
         assert_eq!(
             serde_json::to_value(Status::InReview).unwrap(),
             json!("in_review")
@@ -2871,9 +2875,11 @@ mod tests {
             subject: Some("x".repeat(301)),
             ..ok
         };
-        assert!(validate_commit_meta_input(&long)
-            .unwrap_err()
-            .starts_with("Too big"));
+        assert!(
+            validate_commit_meta_input(&long)
+                .unwrap_err()
+                .starts_with("Too big")
+        );
         assert!(validate_pr_url("https://github.com/a/b/pull/1").is_ok());
         assert!(validate_pr_url("ftp://x").is_err());
         assert!(validate_github_repo("owner/repo").is_ok());
@@ -2884,18 +2890,22 @@ mod tests {
     fn dod_and_agent_settings() {
         assert!(validate_dod_texts(&["a".into(), "b".into()]).is_ok());
         assert!(validate_dod_texts(&["a".into(), "A".into()]).is_err());
-        assert!(validate_agent_cleanup_patch(&AgentCleanupPatchInput {
-            idle_minutes: Some(0),
-            ..Default::default()
-        })
-        .is_err());
+        assert!(
+            validate_agent_cleanup_patch(&AgentCleanupPatchInput {
+                idle_minutes: Some(0),
+                ..Default::default()
+            })
+            .is_err()
+        );
         let p: UpdateAutoResumeInput = rt(json!({"delayMin": 5}));
         assert!(validate_update_auto_resume_input(&p).is_ok());
-        assert!(validate_update_auto_resume_input(&UpdateAutoResumeInput {
-            max_attempts: Some(11),
-            ..Default::default()
-        })
-        .is_err());
+        assert!(
+            validate_update_auto_resume_input(&UpdateAutoResumeInput {
+                max_attempts: Some(11),
+                ..Default::default()
+            })
+            .is_err()
+        );
         assert_eq!(DEFAULT_AUTO_RESUME.delay_min, 30);
     }
 
@@ -2958,24 +2968,30 @@ mod tests {
         let e: Effort =
             rt(json!({"seconds": 5, "inputTokens": 1, "measuredAt": "t", "agentId": null}));
         assert!(validate_effort_input(&e.input).is_ok());
-        assert!(validate_effort_input(&EffortInput {
-            seconds: 30 * 24 * 3600 + 1,
-            ..e.input
-        })
-        .is_err());
+        assert!(
+            validate_effort_input(&EffortInput {
+                seconds: 30 * 24 * 3600 + 1,
+                ..e.input
+            })
+            .is_err()
+        );
     }
 
     #[test]
     fn criteria_inputs() {
         assert!(validate_add_criteria_input(&AddCriteriaInput { texts: vec![] }).is_err());
-        assert!(validate_add_criteria_input(&AddCriteriaInput {
-            texts: vec!["ok".into()]
-        })
-        .is_ok());
-        assert!(validate_add_criteria_input(&AddCriteriaInput {
-            texts: vec!["x".repeat(501)]
-        })
-        .is_err());
+        assert!(
+            validate_add_criteria_input(&AddCriteriaInput {
+                texts: vec!["ok".into()]
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_add_criteria_input(&AddCriteriaInput {
+                texts: vec!["x".repeat(501)]
+            })
+            .is_err()
+        );
         assert!(validate_update_criterion_input(&UpdateCriterionInput::default()).is_err());
         let m: MoveCriterionInput = rt(json!({"beforeId": null}));
         assert_eq!(m.before_id, Some(None));
@@ -2984,11 +3000,13 @@ mod tests {
     #[test]
     fn labels_fields_views() {
         assert!(validate_new_label_name("None").is_err());
-        assert!(validate_create_label_input(&CreateLabelInput {
-            name: "bug".into(),
-            color: Some(LabelColor::Red)
-        })
-        .is_ok());
+        assert!(
+            validate_create_label_input(&CreateLabelInput {
+                name: "bug".into(),
+                color: Some(LabelColor::Red)
+            })
+            .is_ok()
+        );
         let f: CreateFieldInput =
             rt(json!({"name":"Kind","type":"choice","options":[{"name":"a"},{"name":"A"}]}));
         assert_eq!(
@@ -3070,11 +3088,13 @@ mod tests {
             base_version: None,
         };
         assert!(validate_set_project_notes_input(&n).is_err());
-        assert!(validate_set_project_notes_input(&SetProjectNotesInput {
-            text: "ok".into(),
-            mode: None,
-            base_version: Some(-1)
-        })
-        .is_err());
+        assert!(
+            validate_set_project_notes_input(&SetProjectNotesInput {
+                text: "ok".into(),
+                mode: None,
+                base_version: Some(-1)
+            })
+            .is_err()
+        );
     }
 }

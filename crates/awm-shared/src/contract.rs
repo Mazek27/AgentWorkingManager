@@ -25,7 +25,13 @@ fn deref<'a>(v: &'a Value, root: &'a Value, depth: usize) -> &'a Value {
 }
 
 /// Property names and enum values reachable from `v` (through $ref, allOf, oneOf, anyOf), without recursing into properties.
-fn collect(v: &Value, root: &Value, props: &mut BTreeSet<String>, enums: &mut BTreeSet<String>, depth: usize) {
+fn collect(
+    v: &Value,
+    root: &Value,
+    props: &mut BTreeSet<String>,
+    enums: &mut BTreeSet<String>,
+    depth: usize,
+) {
     let v = deref(v, root, 0);
     if depth > 8 {
         return;
@@ -91,15 +97,26 @@ mod tests {
         let found = drift();
         if std::env::var_os("AWM_UPDATE_DRIFT").is_some() {
             let path = concat!(env!("CARGO_MANIFEST_DIR"), "/contract/known-drift.txt");
-            std::fs::write(path, found.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+            std::fs::write(
+                path,
+                found.iter().map(|l| format!("{l}\n")).collect::<String>(),
+            )
+            .unwrap();
             return;
         }
         let known: BTreeSet<&str> = KNOWN.lines().filter(|l| !l.is_empty()).collect();
-        let fresh: Vec<_> = found.iter().filter(|l| !known.contains(l.as_str())).collect();
+        let fresh: Vec<_> = found
+            .iter()
+            .filter(|l| !known.contains(l.as_str()))
+            .collect();
         assert!(
             fresh.is_empty(),
             "Rust types drifted from the zod contract (fix the type, or accept with AWM_UPDATE_DRIFT=1):\n{}",
-            fresh.iter().map(|l| l.as_str()).collect::<Vec<_>>().join("\n")
+            fresh
+                .iter()
+                .map(|l| l.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
         );
     }
 

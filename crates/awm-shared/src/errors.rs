@@ -4,7 +4,7 @@
 //! CLI: `z.prettifyError` lines. `prettify_error` is a port of zod 4.6.7 `z.prettifyError` / `toDotPath`.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// One path segment of an issue: an object key or an array index.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

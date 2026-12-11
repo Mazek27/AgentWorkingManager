@@ -2526,9 +2526,11 @@ mod tests {
         );
         v.headers = None;
         v.events.clear();
-        assert!(validate_create_webhook(&v)
-            .unwrap_err()
-            .starts_with("Pick at least one event"));
+        assert!(
+            validate_create_webhook(&v)
+                .unwrap_err()
+                .starts_with("Pick at least one event")
+        );
         v.personal = Some(true);
         assert!(validate_create_webhook(&v).is_ok());
         v.url = "ftp://x".into();
@@ -2589,9 +2591,11 @@ mod tests {
             name: "Bad Name".into(),
             ..v.clone()
         };
-        assert!(validate_acquire_lease(&bad)
-            .unwrap_err()
-            .starts_with("Invalid string"));
+        assert!(
+            validate_acquire_lease(&bad)
+                .unwrap_err()
+                .starts_with("Invalid string")
+        );
         let bad = AcquireLeaseInput {
             ttl_seconds: Some(5),
             ..v
@@ -2609,10 +2613,12 @@ mod tests {
         );
         assert_eq!(counter_preset("migration"), Some((CounterKind::Int, 4)));
         assert!(validate_reserve_paths(&ReservePathsInput { paths: vec![] }).is_err());
-        assert!(validate_reserve_paths(&ReservePathsInput {
-            paths: vec!["src/**".into()]
-        })
-        .is_ok());
+        assert!(
+            validate_reserve_paths(&ReservePathsInput {
+                paths: vec!["src/**".into()]
+            })
+            .is_ok()
+        );
     }
 
     #[test]
@@ -2660,11 +2666,13 @@ mod tests {
         );
         let c: CreateUserInput = serde_json::from_value(json!({"name": "x"})).unwrap();
         assert_eq!(c.role, UserRole::Member);
-        assert!(validate_create_user(&CreateUserInput {
-            email: Some("nope".into()),
-            ..c
-        })
-        .is_err());
+        assert!(
+            validate_create_user(&CreateUserInput {
+                email: Some("nope".into()),
+                ..c
+            })
+            .is_err()
+        );
         let u: UpdateUserInput = serde_json::from_value(json!({})).unwrap();
         assert_eq!(validate_update_user(&u).unwrap_err(), "nothing to update");
         let u: UpdateUserInput = serde_json::from_value(json!({"email": null})).unwrap();
@@ -2691,11 +2699,13 @@ mod tests {
         assert!(validate_mail_deliveries_query(&MailDeliveriesQuery { limit: 201, ..q }).is_err());
         let s: SearchQuery = serde_json::from_value(json!({"q": "hi"})).unwrap();
         assert_eq!((s.limit, s.mode), (20, SearchMode::Fts));
-        assert!(validate_search_query(&SearchQuery {
-            q: "  ".into(),
-            ..s
-        })
-        .is_err());
+        assert!(
+            validate_search_query(&SearchQuery {
+                q: "  ".into(),
+                ..s
+            })
+            .is_err()
+        );
         rt::<SearchKind>(json!("project_notes"));
     }
 
@@ -2743,10 +2753,10 @@ mod tests {
 
     #[test]
     fn server_settings_strict() {
-        assert!(serde_json::from_value::<ServerSettingsPatch>(
-            json!({"staleAfterMin": 5, "other": 1})
-        )
-        .is_err());
+        assert!(
+            serde_json::from_value::<ServerSettingsPatch>(json!({"staleAfterMin": 5, "other": 1}))
+                .is_err()
+        );
         let p: ServerSettingsPatch =
             serde_json::from_value(json!({"staleAfterMin": 20000})).unwrap();
         assert_eq!(

@@ -989,14 +989,13 @@ pub fn notification_from_activity(
         status: to,
         direct_user_ids: None,
     };
-    if row.type_ == "question.asked" {
-        if let Some(id) = payload
+    if row.type_ == "question.asked"
+        && let Some(id) = payload
             .get("toUserId")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
-        {
-            draft.direct_user_ids = Some(vec![id.to_string()]);
-        }
+    {
+        draft.direct_user_ids = Some(vec![id.to_string()]);
     }
     if row.type_ == "comment.mentioned" {
         let ids: Vec<String> = payload
@@ -1198,11 +1197,13 @@ mod tests {
         assert_eq!(d.direct_user_ids, Some(vec!["u2".to_string()]));
         // A row that does not notify.
         assert!(notification_from_activity(&row("task.created", json!({})), &lookup()).is_none());
-        assert!(notification_from_activity(
-            &row("task.status_changed", json!({"to": "todo"})),
-            &lookup()
-        )
-        .is_some());
+        assert!(
+            notification_from_activity(
+                &row("task.status_changed", json!({"to": "todo"})),
+                &lookup()
+            )
+            .is_some()
+        );
         assert!(
             notification_from_activity(&row("agent.registered", json!({})), &lookup()).is_none()
         );

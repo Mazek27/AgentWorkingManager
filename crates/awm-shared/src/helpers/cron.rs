@@ -9,8 +9,8 @@
 //! it returns the IANA name in its proper case, `UTC` aliases excepted), and the tz data version is jiff's.
 
 use super::{is_js_space, js_trim};
-use jiff::tz::{Offset, TimeZone};
 use jiff::Timestamp;
+use jiff::tz::{Offset, TimeZone};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -466,11 +466,7 @@ impl Matcher {
 
     fn day_ok(&self, c: &Civil) -> bool {
         let (dom, dow) = (self.dom_ok[c.d as usize], self.dow_ok[c.dow]);
-        if self.either {
-            dom || dow
-        } else {
-            dom && dow
-        }
+        if self.either { dom || dow } else { dom && dow }
     }
 }
 
@@ -684,8 +680,14 @@ mod tests {
 
     #[test]
     fn parse_errors_match_the_ts_messages() {
-        assert_eq!(err(""), "Invalid cron \"\": expected 5 fields (minute hour day-of-month month day-of-week), got 0");
-        assert_eq!(err("* * * *"), "Invalid cron \"* * * *\": expected 5 fields (minute hour day-of-month month day-of-week), got 4");
+        assert_eq!(
+            err(""),
+            "Invalid cron \"\": expected 5 fields (minute hour day-of-month month day-of-week), got 0"
+        );
+        assert_eq!(
+            err("* * * *"),
+            "Invalid cron \"* * * *\": expected 5 fields (minute hour day-of-month month day-of-week), got 4"
+        );
         assert_eq!(
             err("60 * * * *"),
             "Invalid cron \"60 * * * *\": minute value 60 is out of range 0-59"
@@ -781,9 +783,11 @@ mod tests {
             cron_problem_at("0 0 * * *", ms("2026-01-01T00:00:00Z")),
             None
         );
-        assert!(cron_problem_at("nope", 0)
-            .unwrap()
-            .starts_with("Invalid cron \"nope\""));
+        assert!(
+            cron_problem_at("nope", 0)
+                .unwrap()
+                .starts_with("Invalid cron \"nope\"")
+        );
         assert!(cron_problem("*/5 * * * *").is_none());
     }
 
@@ -792,8 +796,10 @@ mod tests {
     /// day-field combinations and zones with half-hour offsets.
     #[test]
     fn matches_the_typescript_on_generated_cases() {
-        let cases: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../packages/shared/src/cron.cases.json")).unwrap();
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../packages/shared/src/cron.cases.json"
+        ))
+        .unwrap();
         let (runs_cases, error_cases) = (
             cases["runs"].as_array().unwrap(),
             cases["errors"].as_array().unwrap(),

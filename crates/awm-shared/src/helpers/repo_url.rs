@@ -1,7 +1,7 @@
 //! Port of `repoUrl.ts`: canonical form of a git remote URL (CONTRACT "Projects"). The TS, the plugin copy and this
 //! file all run the case table `packages/shared/src/repoUrl.cases.json`.
 
-use super::{is_js_space, js_trim, JS_DOT, JS_SPACE_CLASS};
+use super::{JS_DOT, JS_SPACE_CLASS, is_js_space, js_trim};
 use fancy_regex::Regex;
 use regex::Regex as PlainRegex;
 use std::sync::LazyLock;

@@ -1,6 +1,6 @@
 //! Model price helpers of `index.ts`: `DEFAULT_MODEL_PRICES`, `normalizeModelId`, `priceForModel`, `effortCostUsd`.
 
-use super::{js_trim, JS_SPACE_CLASS};
+use super::{JS_SPACE_CLASS, js_trim};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

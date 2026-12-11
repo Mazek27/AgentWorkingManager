@@ -147,11 +147,7 @@ fn chk_date(s: &str) -> V {
         }
         _ => return bad(),
     };
-    if d < 1 || d > dim {
-        bad()
-    } else {
-        Ok(())
-    }
+    if d < 1 || d > dim { bad() } else { Ok(()) }
 }
 fn chk_date_o(s: &Option<String>) -> V {
     s.as_deref().map_or(Ok(()), chk_date)
@@ -3324,16 +3320,20 @@ mod tests {
         assert_eq!(c.mentions[0].kind, MentionKind::User);
         let q: ListCommentsQuery = serde_json::from_value(json!({})).unwrap();
         assert_eq!(q.limit, 50);
-        assert!(validate_list_comments_query(&ListCommentsQuery {
-            before_id: None,
-            limit: 201
-        })
-        .is_err());
-        assert!(validate_add_comment_input(&AddCommentInput {
-            body: "  ".into(),
-            parent_comment_id: None
-        })
-        .is_err());
+        assert!(
+            validate_list_comments_query(&ListCommentsQuery {
+                before_id: None,
+                limit: 201
+            })
+            .is_err()
+        );
+        assert!(
+            validate_add_comment_input(&AddCommentInput {
+                body: "  ".into(),
+                parent_comment_id: None
+            })
+            .is_err()
+        );
         assert!(validate_document_name("notes.MD").is_ok());
         assert!(validate_document_name("a/b.md").is_err());
         let big = AttachDocumentInput {
@@ -3349,9 +3349,11 @@ mod tests {
             content: "x".repeat(DOCUMENT_MCP_MAX_CHARS + 1),
             ..big
         };
-        assert!(validate_attach_document_mcp_input(&mcp)
-            .unwrap_err()
-            .starts_with("content over 20000 chars"));
+        assert!(
+            validate_attach_document_mcp_input(&mcp)
+                .unwrap_err()
+                .starts_with("content over 20000 chars")
+        );
         let g: GetDocumentMcpInput = serde_json::from_value(json!({"documentId":"d"})).unwrap();
         assert_eq!((g.offset, g.max_chars), (0, 60_000));
     }
@@ -3446,9 +3448,11 @@ mod tests {
         );
         let dod: UpdateProjectInput =
             serde_json::from_value(json!({"definitionOfDone":["A","a"]})).unwrap();
-        assert!(validate_update_project_input(&dod)
-            .unwrap_err()
-            .contains("unique"));
+        assert!(
+            validate_update_project_input(&dod)
+                .unwrap_err()
+                .contains("unique")
+        );
         let r: RegisterAgentInput = serde_json::from_value(
             json!({"name":"a","project":"p","role":null,"protocolVersion":1001}),
         )
@@ -3515,10 +3519,12 @@ mod tests {
                     "sections":[{"id":"path_conflicts","title":"t","items":[{"label":"l","count":1}]}]}
         }));
         assert!(validate_tips_report(&r).is_ok());
-        assert!(validate_tips_report(&TipsReport {
-            day: "2026/01/01".into(),
-            ..r
-        })
-        .is_err());
+        assert!(
+            validate_tips_report(&TipsReport {
+                day: "2026/01/01".into(),
+                ..r
+            })
+            .is_err()
+        );
     }
 }
