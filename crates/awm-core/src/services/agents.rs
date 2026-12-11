@@ -886,7 +886,7 @@ impl AgentsService {
                 };
                 repo::insert(tx.conn(), &row).await?;
                 // A brand-new agent starts with a read cursor: only the last `inboxBacklogMinutes` of messages are unread.
-                repo::seed_read_cursor(
+                awm_db::repo::message_queries::seed_read_cursor(
                     tx.conn(),
                     &id,
                     &project.id,

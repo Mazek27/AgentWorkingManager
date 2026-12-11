@@ -98,6 +98,10 @@ pub struct TasksService {
     pub(crate) projects: Arc<ProjectsService>,
     /// The model price table of `effort.costUsd` (the budget service's, `BudgetConfig::prices`).
     pub(crate) prices: awm_shared::helpers::model_prices::ModelPrices,
+    pub(crate) questions: Arc<super::questions::QuestionsService>,
+    pub(crate) comments: Arc<super::comments::CommentsService>,
+    pub(crate) documents: Arc<super::documents::DocumentsService>,
+    pub(crate) path_reservations: Arc<super::path_reservations::PathReservationsService>,
 }
 
 impl Service for TasksService {
@@ -112,6 +116,10 @@ impl Service for TasksService {
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
             projects: svc.get::<ProjectsService>(),
+            questions: svc.get::<super::questions::QuestionsService>(),
+            comments: svc.get::<super::comments::CommentsService>(),
+            documents: svc.get::<super::documents::DocumentsService>(),
+            path_reservations: svc.get(),
         }
     }
 }

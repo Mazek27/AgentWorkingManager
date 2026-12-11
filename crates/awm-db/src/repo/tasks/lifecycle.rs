@@ -96,24 +96,6 @@ pub async fn release_number_reservation(
     .map(|_| ())
 }
 
-// --- path reservations (STAND-IN, path_reservations service: `clearForTask`)
-
-/// Deletes the task's path reservations and returns their patterns (insertion order).
-pub async fn clear_path_reservations(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (rowid is the insertion order `DELETE .. RETURNING` gives in Node)
-    let patterns: Vec<String> = sqlx::query_scalar(
-        "SELECT pattern FROM task_path_reservations WHERE task_id = ? ORDER BY rowid",
-    )
-    .bind(task_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    sqlx::query("DELETE FROM task_path_reservations WHERE task_id = ?")
-        .bind(task_id)
-        .execute(conn)
-        .await?;
-    Ok(patterns)
-}
-
 // --- archive
 
 /// `(id, project_id)` of up to `limit` done, unarchived, live tasks not touched since `cutoff`, oldest first.

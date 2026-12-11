@@ -1,0 +1,1069 @@
+{
+  "taskLine": [
+    {
+      "name": "plain",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "AWM-12    AbCdEfGh  todo           1/3  -  Port the CLI"
+    },
+    {
+      "name": "no key",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "AbCdEfGh  todo           1/3  -  Port the CLI"
+    },
+    {
+      "name": "agent padded",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": {
+          "id": "agentid00001",
+          "name": "claude-1",
+          "projectId": "proj00000001",
+          "sessionLabel": null,
+          "role": null,
+          "description": null,
+          "registeredAt": "2026-01-02T03:04:05.000Z",
+          "lastSeenAt": "2026-01-02T03:04:05.000Z",
+          "staleAt": null,
+          "removedAt": null,
+          "pausedAt": null,
+          "pauseReason": null,
+          "pausedBy": null,
+          "stopRequestedAt": null,
+          "stopReason": null,
+          "parentAgentId": null
+        }
+      },
+      "columns": 100,
+      "agentWidth": 12,
+      "expected": "AWM-12    AbCdEfGh  todo           1/3  @claude-1     Port the CLI"
+    },
+    {
+      "name": "all flags",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "in_progress",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": false,
+        "orphaned": true,
+        "openQuestions": 2,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "AWM-12    AbCdEfGh  in_progress    1/3  -  [orphaned] [waiting] [question] Port the CLI"
+    },
+    {
+      "name": "long title cut",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "AWM-12    AbCdEfGh  todo           1/3  -  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+    },
+    {
+      "name": "narrow floor",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 10,
+      "agentWidth": 0,
+      "expected": "AWM-12    AbCdEfGh  todo           1/3  -  yyyyyyyyyyyyyyyyy..."
+    },
+    {
+      "name": "multiline title",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "  spaced \n\t out   title ",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "AWM-12    AbCdEfGh  todo           1/3  -  spaced out title"
+    },
+    {
+      "name": "long key",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "LONGPROJ-1234",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null
+      },
+      "columns": 100,
+      "agentWidth": 0,
+      "expected": "LONGPROJ-1234  AbCdEfGh  todo           1/3  -  Port the CLI"
+    }
+  ],
+  "statusLine": [
+    {
+      "name": "idle",
+      "projectName": "AWM",
+      "taskCounts": {
+        "total": 0,
+        "todo": 0,
+        "in_progress": 0,
+        "done": 4,
+        "blocked": 0,
+        "in_review": 0
+      },
+      "expected": "awm AWM: idle"
+    },
+    {
+      "name": "mixed",
+      "projectName": "AWM",
+      "taskCounts": {
+        "total": 0,
+        "todo": 5,
+        "in_progress": 2,
+        "done": 0,
+        "blocked": 1,
+        "in_review": 1
+      },
+      "expected": "awm AWM: 2 doing, 1 in review, 5 todo, 1 blocked"
+    },
+    {
+      "name": "todo only",
+      "projectName": "AWM",
+      "taskCounts": {
+        "total": 0,
+        "todo": 3,
+        "in_progress": 0,
+        "done": 0,
+        "blocked": 0,
+        "in_review": 0
+      },
+      "expected": "awm AWM: 3 todo"
+    }
+  ],
+  "detail": [
+    {
+      "name": "minimal",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null,
+        "notes": null,
+        "summary": null,
+        "handoffFeedback": null,
+        "files": [],
+        "commits": [],
+        "prs": [],
+        "prSources": [],
+        "prStatuses": [],
+        "commitMeta": [],
+        "subtasks": [],
+        "criteria": [],
+        "activity": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "relations": [],
+        "questions": [],
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "comments": [],
+        "commentsTotal": 0,
+        "documents": [],
+        "effort": null,
+        "actualSource": null,
+        "subtaskActualMinutes": {},
+        "ancestors": [],
+        "children": []
+      },
+      "expected": "AWM-12  AbCdEfGh1234  todo  Port the CLI\nassignee: -\nsubtasks: 1/3 done\n"
+    },
+    {
+      "name": "full",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": "\n  Do the thing.\nSecond line.  \n",
+        "status": "in_progress",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": "2026-01-02T03:04:05.000Z",
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": true,
+        "openQuestions": 1,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": {
+          "id": "agentid00001",
+          "name": "claude-1",
+          "projectId": "proj00000001",
+          "sessionLabel": null,
+          "role": null,
+          "description": null,
+          "registeredAt": "2026-01-02T03:04:05.000Z",
+          "lastSeenAt": "2026-01-02T03:04:05.000Z",
+          "staleAt": null,
+          "removedAt": null,
+          "pausedAt": null,
+          "pauseReason": null,
+          "pausedBy": null,
+          "stopRequestedAt": null,
+          "stopReason": null,
+          "parentAgentId": null
+        },
+        "notes": "  Some notes\nline two \n",
+        "summary": {
+          "changed": "Changed things",
+          "files": [],
+          "remaining": "More to do",
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "2026-01-02T03:04:05.000Z"
+        },
+        "handoffFeedback": null,
+        "files": [],
+        "commits": [],
+        "prs": [],
+        "prSources": [],
+        "prStatuses": [],
+        "commitMeta": [],
+        "subtasks": [
+          {
+            "id": "sub000000001",
+            "taskId": "AbCdEfGh1234",
+            "title": "Todo step",
+            "status": "todo",
+            "notes": null,
+            "position": 1,
+            "createdAt": "2026-01-02T03:04:05.000Z",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "files": [],
+            "commits": [],
+            "deletedAt": null,
+            "effort": null,
+            "estimate": null,
+            "model": null
+          },
+          {
+            "id": "sub000000002",
+            "taskId": "AbCdEfGh1234",
+            "title": "Doing step",
+            "status": "in_progress",
+            "notes": null,
+            "position": 1,
+            "createdAt": "2026-01-02T03:04:05.000Z",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "files": [],
+            "commits": [],
+            "deletedAt": null,
+            "effort": null,
+            "estimate": null,
+            "model": null
+          },
+          {
+            "id": "sub000000003",
+            "taskId": "AbCdEfGh1234",
+            "title": "Done step",
+            "status": "done",
+            "notes": null,
+            "position": 1,
+            "createdAt": "2026-01-02T03:04:05.000Z",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "files": [],
+            "commits": [],
+            "deletedAt": null,
+            "effort": null,
+            "estimate": null,
+            "model": null
+          },
+          {
+            "id": "sub000000004",
+            "taskId": "AbCdEfGh1234",
+            "title": "Blocked step",
+            "status": "blocked",
+            "notes": null,
+            "position": 1,
+            "createdAt": "2026-01-02T03:04:05.000Z",
+            "updatedAt": "2026-01-02T03:04:05.000Z",
+            "files": [],
+            "commits": [],
+            "deletedAt": null,
+            "effort": null,
+            "estimate": null,
+            "model": null
+          }
+        ],
+        "criteria": [],
+        "activity": [],
+        "blockedByTasks": [
+          {
+            "id": "blocker00001",
+            "key": "AWM-3",
+            "title": "First   blocker",
+            "status": "done"
+          },
+          {
+            "id": "blocker00002xx",
+            "title": "No key",
+            "status": "todo"
+          }
+        ],
+        "blocks": [],
+        "relations": [],
+        "questions": [],
+        "noteEntries": [
+          {
+            "id": "note00000001",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "a\n b",
+            "agentId": "agentid00001",
+            "agentName": "claude-1",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000002",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "human note",
+            "agentId": null,
+            "agentName": null,
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          }
+        ],
+        "noteEntriesTotal": 2,
+        "comments": [],
+        "commentsTotal": 0,
+        "documents": [],
+        "effort": null,
+        "actualSource": null,
+        "subtaskActualMinutes": {},
+        "ancestors": [],
+        "children": []
+      },
+      "expected": "AWM-12  AbCdEfGh1234  in_progress  Port the CLI\nassignee: claude-1 (orphaned)\nsubtasks: 1/3 done\narchived: 2026-01-02T03:04:05.000Z\nblocked by: AWM-3 (done) First blocker; blocker0 (todo) No key\nopen questions: 1\n\nDo the thing.\nSecond line.\n\nSubtasks:\n  [ ] sub000000001  Todo step\n  [~] sub000000002  Doing step\n  [x] sub000000003  Done step\n  [!] sub000000004  Blocked step\n\nNotes:\nSome notes\nline two\n\nNote entries:\n  [2026-01-02T03:04:05.000Z] claude-1: a b\n  [2026-01-02T03:04:05.000Z] human: human note\n\nHandoff: Changed things\nRemaining: More to do\n"
+    },
+    {
+      "name": "many note entries",
+      "task": {
+        "id": "AbCdEfGh1234",
+        "projectId": "proj00000001",
+        "number": 12,
+        "title": "Port the CLI",
+        "description": null,
+        "status": "todo",
+        "assignedAgentId": null,
+        "position": 1,
+        "createdAt": "2026-01-02T03:04:05.000Z",
+        "updatedAt": "2026-01-02T03:04:05.000Z",
+        "dodCheck": null,
+        "archivedAt": null,
+        "externalRef": null,
+        "deletedAt": null,
+        "milestoneId": null,
+        "priority": "p2",
+        "estimate": null,
+        "gateCheck": null,
+        "parentId": null,
+        "dueDate": null,
+        "sprintId": null,
+        "key": "AWM-12",
+        "hasNotes": false,
+        "hasHandoff": false,
+        "subtaskCounts": {
+          "total": 3,
+          "todo": 1,
+          "in_progress": 1,
+          "done": 1,
+          "blocked": 0
+        },
+        "subtaskModels": {
+          "opus": 0,
+          "sonnet": 0,
+          "haiku": 0,
+          "none": 3
+        },
+        "blockedBy": [],
+        "isReady": true,
+        "orphaned": false,
+        "openQuestions": 0,
+        "prCount": 0,
+        "prState": null,
+        "prChecks": null,
+        "labels": [],
+        "actualMinutes": null,
+        "criteriaCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "childCounts": {
+          "total": 0,
+          "done": 0
+        },
+        "assignedAgent": null,
+        "notes": null,
+        "summary": {
+          "changed": "Only changed",
+          "files": [],
+          "remaining": "",
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "2026-01-02T03:04:05.000Z"
+        },
+        "handoffFeedback": null,
+        "files": [],
+        "commits": [],
+        "prs": [],
+        "prSources": [],
+        "prStatuses": [],
+        "commitMeta": [],
+        "subtasks": [],
+        "criteria": [],
+        "activity": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "relations": [],
+        "questions": [],
+        "noteEntries": [
+          {
+            "id": "note00000001",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 1",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000002",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 2",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000003",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 3",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000004",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 4",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000005",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 5",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000006",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 6",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          },
+          {
+            "id": "note00000007",
+            "taskId": "AbCdEfGh1234",
+            "subtaskId": null,
+            "body": "entry 7",
+            "agentId": "agentid00001",
+            "agentName": "a",
+            "userId": null,
+            "userName": null,
+            "createdAt": "2026-01-02T03:04:05.000Z"
+          }
+        ],
+        "noteEntriesTotal": 9,
+        "comments": [],
+        "commentsTotal": 0,
+        "documents": [],
+        "effort": null,
+        "actualSource": null,
+        "subtaskActualMinutes": {},
+        "ancestors": [],
+        "children": []
+      },
+      "expected": "AWM-12  AbCdEfGh1234  todo  Port the CLI\nassignee: -\nsubtasks: 1/3 done\n\nNote entries (newest 5 of 9):\n  [2026-01-02T03:04:05.000Z] a: entry 3\n  [2026-01-02T03:04:05.000Z] a: entry 4\n  [2026-01-02T03:04:05.000Z] a: entry 5\n  [2026-01-02T03:04:05.000Z] a: entry 6\n  [2026-01-02T03:04:05.000Z] a: entry 7\n\nHandoff: Only changed\n"
+    }
+  ],
+  "truncate": [
+    {
+      "text": "short",
+      "max": 10,
+      "expected": "short"
+    },
+    {
+      "text": "exactly ten",
+      "max": 11,
+      "expected": "exactly ten"
+    },
+    {
+      "text": "this is longer than ten",
+      "max": 10,
+      "expected": "this is..."
+    },
+    {
+      "text": "abcdef",
+      "max": 3,
+      "expected": "abc"
+    },
+    {
+      "text": "abcdef",
+      "max": 0,
+      "expected": ""
+    },
+    {
+      "text": "abcdef",
+      "max": 4,
+      "expected": "a..."
+    }
+  ]
+}

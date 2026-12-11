@@ -593,7 +593,7 @@ fn d50() -> u32 {
 }
 
 /// Problem with a custom header name, or `None` when it is allowed (same text as `webhookHeaderNameError`).
-fn header_name_error(name: &str) -> Option<String> {
+pub fn header_name_error(name: &str) -> Option<String> {
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9-]{1,64}$").unwrap());
     if !RE.is_match(name) {
         return Some("Header names: 1-64 letters, digits or dashes".into());

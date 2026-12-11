@@ -249,26 +249,15 @@ impl TasksService {
         Ok(())
     }
 
-    /// STAND-IN (path_reservations): `clearForTask(task, 'task_deleted', actor)`.
+    /// `clearForTask(task, 'task_deleted', actor)`.
     async fn clear_path_reservations(
         &self,
         tx: &mut Tx<ServerEvent>,
         task: &TasksRow,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        let patterns = sql::clear_path_reservations(tx.conn(), &task.id).await?;
-        if patterns.is_empty() {
-            return Ok(());
-        }
-        let mut i = RecordActivityInput::new(
-            task.project_id.clone(),
-            ActivityType::TaskPathsReleased,
-            obj(json!({"patterns": patterns, "reason": "task_deleted"})),
-        );
-        i.task_id = Some(task.id.clone());
-        i.agent_id = actor.agent_id.clone();
-        self.activity
-            .record(tx, i, RecordActivityOptions::default())
+        self.path_reservations
+            .clear_for_task(tx, &task.id, &task.project_id, "task_deleted", actor)
             .await
             .map(|_| ())
     }
