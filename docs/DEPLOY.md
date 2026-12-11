@@ -22,11 +22,10 @@ docker compose up -d --build
 
 - Data: named volume `awm-data` mounted at `/data` (`AWM_DB_PATH=/data/awm.db`, WAL mode).
 - Auth: the container binds `0.0.0.0`, which would normally require an API token from every client;
-  both the compose file and the k8s Deployment set `AWM_AUTH=off` because this is a local tool
-  (anyone who can reach port 4000 has full access; GitHub-issue routes then answer 503 unless
-  `AWM_GITHUB_REMOTE=1`). Compose therefore publishes the port on `127.0.0.1` only, and on Docker
-  Desktop the k8s `LoadBalancer` Service is reachable only from the host. Remove the variable to get a
-  generated token (`#token=` in the logs) before exposing the port to a network.
+  the compose file sets `AWM_AUTH=off` because this is a local tool (anyone who can reach port 4000
+  has full access; GitHub-issue routes then answer 503 unless `AWM_GITHUB_REMOTE=1`) and therefore
+  publishes the port on `127.0.0.1` only. Remove the variable to get a generated token (`#token=` in
+  the logs) before exposing the port to a network. The k8s manifests keep auth on (see Kubernetes).
 - Logs: `docker logs -f awm`; add `-e AWM_LOG=1` for per-request logging.
 - Migrate only: `docker run --rm -v awm-data:/data awm:local migrate`.
 - Backup: `docker run --rm -v awm-data:/data -v "$PWD":/out awm:local sh -c 'cp /data/awm.db* /out/'`
@@ -44,19 +43,26 @@ docker build -t awm:local .
 kubectl apply -f k8s/persistent   # once: namespace + PVC with the database (pnpm k8s:init)
 kubectl apply -k k8s/             # Deployment + Service
 kubectl -n awm rollout status deploy/awm
-kubectl -n awm get svc awm      # EXTERNAL-IP localhost, PORT 4000
+kubectl -n awm port-forward svc/awm 4000:4000   # not needed under Skaffold, which forwards 4000 itself
 ```
 
-Open http://localhost:4000. Docker Desktop maps `type: LoadBalancer` services to `localhost`, so the
-port stays 4000 and the Host allowlist is satisfied. On clusters without a LoadBalancer
-(kind, minikube, k3d) use `kubectl -n awm port-forward svc/awm 4000:4000` instead — **not** a
-NodePort, which would change the port.
+The Service is `ClusterIP`: the board is not exposed outside the cluster, and API auth is on (the
+pod binds `0.0.0.0`, so the server generates a token on the first start into `/data/token` on the
+PVC, `AWM_HOME=/data`; it survives restarts). Get the login link, then open it (port 4000 stays, so
+the Host allowlist is satisfied; do not use a NodePort):
+
+```bash
+kubectl -n awm exec deploy/awm -- cat /data/token   # the token; browser: http://localhost:4000/#token=<token>
+```
+
+Remote clients set `AWM_TOKEN` to it (see README "Security notes"). To expose the board beyond the
+cluster, add your own Ingress with TLS and `AWM_ALLOWED_HOSTS`; never publish it without the token.
 
 Manifests: `k8s/persistent/` holds the namespace `awm` and the PVC `awm-data` (1Gi, RWO, default
 StorageClass) with the SQLite database; it is applied on its own and never deleted by Skaffold.
 `k8s/` (kustomize) holds the replaceable part: Deployment with `replicas: 1` + `strategy: Recreate`
 (one SQLite writer), probes against `/api/health` with an explicit `Host: localhost:4000` header, and
-the `LoadBalancer` Service on 4000. Deleting the database on purpose: `kubectl delete -f k8s/persistent`.
+the `ClusterIP` Service on 4000. Deleting the database on purpose: `kubectl delete -f k8s/persistent`.
 
 Update after a code change (manual):
 
@@ -85,8 +91,8 @@ pnpm k8s:delete     # = skaffold delete (Deployment + Service only)
 ```
 
 Every change triggers a full `docker build` (TypeScript must be compiled; layer cache keeps it to
-seconds for source-only changes, longer when `pnpm-lock.yaml` changes). If the LoadBalancer already
-exposes 4000, use `skaffold dev -p no-forward` to avoid a port clash. Images are tagged by content
+seconds for source-only changes, longer when `pnpm-lock.yaml` changes). If something else already
+forwards 4000, use `skaffold dev -p no-forward` to avoid a port clash. Images are tagged by content
 hash, so a rollout happens only when the build output actually changed.
 
 Remove: `kubectl delete -k k8s/` (add `kubectl -n awm delete pvc awm-data` to drop the data).

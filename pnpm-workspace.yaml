@@ -9,3 +9,7 @@ allowBuilds:
 onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
+
+# dev-only drizzle-kit dependency pins esbuild 0.18 (Dependabot, fixed in 0.25)
+overrides:
+  "@esbuild-kit/core-utils>esbuild": "^0.25.12"
