@@ -47,8 +47,6 @@ describe('DeviceConnectPage', () => {
     expect(validRd('/relative')).toBe(false);
     expect(validRd('https://u:p@cam.home/')).toBe(false);
     expect(validRd(null)).toBe(false);
-    expect(connectTarget('https://cam.home/a?b=1')).toBe(
-      '/devices/connect?rd=https%3A%2F%2Fcam.home%2Fa%3Fb%3D1',
-    );
+    expect(connectTarget('https://cam.home/a?b=1')).toBe('/devices/connect?rd=https%3A%2F%2Fcam.home%2Fa%3Fb%3D1');
   });
 });
