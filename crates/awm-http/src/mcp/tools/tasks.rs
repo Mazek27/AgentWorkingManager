@@ -1,8 +1,910 @@
-//! MCP tools of the `tasks` group (AWM-750): list_tasks, get_task, create_task, create_tasks, update_task, claim_task, release_task, restore_task, clone_task, link_tasks, unlink_tasks.
-//! A tool ticket fills this file only (docs/plans/rust-mcp-tools.md); the tools are already listed by `tools/list`.
+//! MCP tools of the `tasks` group (AWM-750): list_tasks, get_task, create_task, create_tasks, update_task, claim_task,
+//! release_task, restore_task, clone_task, link_tasks, unlink_tasks. The Node specification is `tools.ts`.
+//!
+//! Also the helpers the other groups of this ticket (subtasks, criteria, links, notes, checks) share.
+//!
+//! STAND-IN (fields service, not ported): `named_fields` is always empty and the `fields` filter of `list_tasks` is
+//! refused. STAND-IN (search service): `related` of `create_task` / `create_tasks` / `claim_task` view=full is left out.
+//! STAND-IN (GitHub client, AWM-760): no `branchWarning` on `update_task`.
 
-use crate::mcp::registry::ToolFn;
+use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
+use crate::mcp::results::{
+    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
+    trim,
+};
+use crate::mcp::wrapper::{fail, missing_arg_message};
+use awm_core::errors::AwmError;
+use awm_core::services::access::{AccessKind, AccessService};
+use awm_core::services::agents::AgentsService;
+use awm_core::services::app_types::AppTypesService;
+use awm_core::services::context::Actor;
+use awm_core::services::labels::LabelsService;
+use awm_core::services::milestones::MilestonesService;
+use awm_core::services::model_warning::{model_warning, unmodelled};
+use awm_core::services::projects::ProjectsService;
+use awm_core::services::relations::RelationsService;
+use awm_core::services::sprints::SprintsService;
+use awm_core::services::subtasks::SubtasksService;
+use awm_core::services::tasks::CreateOpts;
+use awm_core::services::tasks::GetTaskOptions;
+use awm_core::services::tasks::{TasksService, is_dod_status};
+use awm_shared::model_a::{Status, validate_commit_sha, validate_file_path, validate_pr_url};
+use awm_shared::model_b::{
+    ClaimTaskInput, LinkTasksInput, ListTasksInput, NoneOrIds, NoneTag, ReleaseTaskInput,
+    RestoreTaskInput, UnlinkTasksInput, validate_link_tasks_input, validate_list_tasks_input,
+    validate_release_task_input, validate_summary_mcp_input, validate_unlink_tasks_input,
+};
+use awm_shared::model_c::{
+    CloneTaskInput, CreateTaskInput, CreateTasksInput, TaskPageQuery, UpdateTaskInput,
+    validate_clone_task_input, validate_create_task_input, validate_create_tasks_input,
+    validate_update_task_input,
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+/// Max ids of one `taskIds` call (CONTRACT "Bulk edits over MCP").
+const MCP_BULK_TASK_IDS_MAX: usize = 50;
+
+const HANDOFF_HINT: &str =
+    "Task done without a handoff. Call update_task with summary {changed, files, remaining}.";
+const REVIEW_HANDOFF_HINT: &str = "Task in review without a handoff. Call update_task with summary {changed, files, remaining}; the reviewer reads it.";
 
 pub fn tools() -> Vec<(&'static str, ToolFn)> {
-    Vec::new()
+    vec![
+        ("list_tasks", tool(list_tasks)),
+        ("get_task", tool(get_task)),
+        ("create_task", tool(create_task)),
+        ("create_tasks", tool(create_tasks)),
+        ("update_task", tool(update_task)),
+        ("claim_task", tool(claim_task)),
+        ("release_task", tool(release_task)),
+        ("restore_task", tool(restore_task)),
+        ("clone_task", tool(clone_task)),
+        ("link_tasks", tool(link_tasks)),
+        ("unlink_tasks", tool(unlink_tasks)),
+    ]
 }
+
+// --- helpers shared with the other groups of AWM-750
+
+/// `actorOf`: MCP calls always act as an agent (`via: 'mcp'`), with or without an agentId.
+pub(super) fn actor(c: &ToolCtx) -> Actor {
+    Actor {
+        agent_id: c.agent_id.clone(),
+        via_mcp: true,
+        replayed: false,
+    }
+}
+
+/// `touch(agentId)`: the heartbeat of the tools that call it explicitly in Node.
+pub(super) async fn touch(c: &ToolCtx) -> Result<(), ToolError> {
+    if let Some(id) = &c.agent_id {
+        c.services.get::<AgentsService>().touch(id).await?;
+    }
+    Ok(())
+}
+
+/// A serialisable value as a JSON object (key order = field order). A task detail's `subtaskActualMinutes` is keyed in
+/// subtask order, as Node builds it (the Rust map is sorted by id).
+pub fn obj<T: Serialize>(v: &T) -> Obj {
+    let mut o = match serde_json::to_value(v) {
+        Ok(Value::Object(o)) => o,
+        _ => return Obj::new(),
+    };
+    if let (Some(Value::Object(m)), Some(Value::Array(subs))) =
+        (o.get("subtaskActualMinutes"), o.get("subtasks"))
+    {
+        let mut sorted = Obj::new();
+        for s in subs {
+            if let Some(id) = s.get("id").and_then(Value::as_str)
+                && let Some(x) = m.get(id)
+            {
+                sorted.insert(id.to_owned(), x.clone());
+            }
+        }
+        for (k, x) in m {
+            sorted.entry(k.clone()).or_insert_with(|| x.clone());
+        }
+        o.insert("subtaskActualMinutes".into(), Value::Object(sorted));
+    }
+    o
+}
+
+pub(super) fn invalid(msg: String) -> ToolError {
+    ToolError::Invalid(msg)
+}
+
+/// What a zod size message says is wrong: the kind of value and the bound it broke.
+enum Bound {
+    StrMin(usize),
+    StrMax(usize),
+    ArrMin(usize),
+    ArrMax(usize),
+}
+
+fn bound_of(msg: &str) -> Option<Bound> {
+    let n = |after: &str| -> Option<usize> {
+        let rest = msg.split(after).nth(1)?;
+        rest.split(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse()
+            .ok()
+    };
+    if msg.starts_with("Too small: expected string to have >=") {
+        n(">=").map(Bound::StrMin)
+    } else if msg.starts_with("Too big: expected string to have <=") {
+        n("<=").map(Bound::StrMax)
+    } else if msg.starts_with("Too small: expected array to have >=") {
+        n(">=").map(Bound::ArrMin)
+    } else if msg.starts_with("Too big: expected array to have <=") {
+        n("<=").map(Bound::ArrMax)
+    } else {
+        None
+    }
+}
+
+fn breaks(v: &Value, b: &Bound) -> bool {
+    match (v, b) {
+        (Value::String(s), Bound::StrMin(n)) => js_len(s) < *n || js_len(s.trim()) < *n,
+        (Value::String(s), Bound::StrMax(n)) => js_len(s) > *n,
+        (Value::Array(a), Bound::ArrMin(n)) => a.len() < *n,
+        (Value::Array(a), Bound::ArrMax(n)) => a.len() > *n,
+        _ => false,
+    }
+}
+
+/// The deepest offender first: a too-short title inside `tasks[0]`, not the array itself.
+fn locate_in(v: &Value, path: &str, b: &Bound) -> Option<String> {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                let p = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
+                if let Some(found) = locate_in(x, &p, b) {
+                    return Some(found);
+                }
+            }
+        }
+        Value::Array(a) => {
+            for (i, x) in a.iter().enumerate() {
+                if let Some(found) = locate_in(x, &format!("{path}[{i}]"), b) {
+                    return Some(found);
+                }
+            }
+        }
+        _ => {}
+    }
+    (!path.is_empty() && breaks(v, b)).then(|| path.to_owned())
+}
+
+/// The element checks of the link lists (zod `FilePath` / `CommitSha` / `PrUrl`), which the shared array validators
+/// leave out: the first bad entry fails with ` at <list>[i]`.
+pub(super) fn check_links(
+    files: Option<&[String]>,
+    commits: Option<&[String]>,
+    prs: Option<&[String]>,
+) -> Result<(), ToolError> {
+    type Check = fn(&str) -> Result<(), String>;
+    let lists: [(&str, Option<&[String]>, Check); 3] = [
+        ("files", files, validate_file_path),
+        ("commits", commits, validate_commit_sha),
+        ("prs", prs, validate_pr_url),
+    ];
+    for (name, list, check) in lists {
+        for (i, v) in list.unwrap_or_default().iter().enumerate() {
+            check(v).map_err(|m| ToolError::Invalid(format!("{m} at {name}[{i}]")))?;
+        }
+    }
+    Ok(())
+}
+
+/// The ` at <field>` zod appends to a validation message: the shared validators give the message only, so the first
+/// argument that breaks the bound the message names is the field.
+pub(super) fn at(a: &Args) -> impl Fn(String) -> ToolError + '_ {
+    move |msg| {
+        let located = bound_of(&msg).and_then(|b| a.iter().find_map(|(k, v)| locate_in(v, k, &b)));
+        ToolError::Invalid(match located {
+            Some(p) => format!("{msg} at {p}"),
+            None => msg,
+        })
+    }
+}
+
+/// `trimTask`: STAND-IN (fields service): the named custom field values are not read yet.
+pub(super) fn trim_task(detail: &Obj) -> Obj {
+    trim(detail, Obj::new())
+}
+
+/// The project's Definition of Done as the result shaping wants it.
+async fn dod_of(c: &ToolCtx, project_id: &str) -> Result<Value, ToolError> {
+    let p = c
+        .services
+        .get::<ProjectsService>()
+        .must_get(project_id)
+        .await?;
+    Ok(json!(p.definition_of_done))
+}
+
+/// `taskResult(detail, definitionOfDone, liveFields)` of a task detail.
+pub(super) async fn full_result(c: &ToolCtx, detail: &Obj) -> Result<Obj, ToolError> {
+    let project_id = detail
+        .get("projectId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    Ok(task_result(
+        detail,
+        dod_of(c, project_id).await?,
+        Obj::new(),
+    ))
+}
+
+async fn assert_task_visible(c: &ToolCtx, id: &str) -> Result<(), AwmError> {
+    let mut conn = c.services.ctx().db.pool().acquire().await?;
+    c.services
+        .get::<AccessService>()
+        .assert_resource(&mut conn, AccessKind::Task, id, None)
+        .await
+}
+
+/// `bulkTaskIds` (update_task / release_task): the resolved, access-checked ids of `taskIds`, or None for a
+/// single-task call. Exactly one of taskId / taskIds.
+async fn bulk_task_ids(
+    c: &ToolCtx,
+    tool_name: &str,
+    task_id: Option<&str>,
+    task_ids: Option<&[String]>,
+) -> Result<Option<Vec<String>>, ToolError> {
+    let Some(refs) = task_ids else {
+        if task_id.is_none() {
+            return Err(AwmError::InvalidInput(missing_arg_message(tool_name, "taskId")).into());
+        }
+        return Ok(None);
+    };
+    if task_id.is_some() {
+        return Err(AwmError::InvalidInput(format!(
+            "{tool_name}: pass taskId or taskIds, not both"
+        ))
+        .into());
+    }
+    if refs.is_empty() || refs.len() > MCP_BULK_TASK_IDS_MAX {
+        return Err(invalid(format!(
+            "taskIds must hold 1..={MCP_BULK_TASK_IDS_MAX} ids at taskIds"
+        )));
+    }
+    let tasks = c.services.get::<TasksService>();
+    let mut out = Vec::with_capacity(refs.len());
+    for r in refs {
+        let id = tasks.resolve_ref(r).await?;
+        assert_task_visible(c, &id).await?;
+        out.push(id);
+    }
+    Ok(Some(out))
+}
+
+/// Targets of link_tasks / unlink_tasks take task keys too and pass the same access check as `taskId`.
+async fn relation_target_ids(c: &ToolCtx, targets: &[String]) -> Result<Vec<String>, ToolError> {
+    let tasks = c.services.get::<TasksService>();
+    let mut out = Vec::with_capacity(targets.len());
+    for t in targets {
+        let id = tasks.resolve_ref(t).await?;
+        assert_task_visible(c, &id).await?;
+        out.push(id);
+    }
+    Ok(out)
+}
+
+/// A required string argument (the wrapper's schema check already refused a missing one).
+pub(super) fn str_arg(a: &Args, k: &str) -> Result<String, AwmError> {
+    a.get(k)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| AwmError::InvalidInput(format!("missing {k}")))
+}
+
+fn task_id_of(a: &Args) -> Option<String> {
+    a.get("taskId").and_then(Value::as_str).map(str::to_owned)
+}
+
+fn require_task_id(a: &Args, tool_name: &str) -> Result<String, ToolError> {
+    task_id_of(a)
+        .ok_or_else(|| AwmError::InvalidInput(missing_arg_message(tool_name, "taskId")).into())
+}
+
+fn str_of<'a>(o: &'a Obj, k: &str) -> &'a str {
+    o.get(k).and_then(Value::as_str).unwrap_or_default()
+}
+
+// --- warnings of update_task
+
+/// `dodWarning`: unconfirmed Definition-of-Done items of a done / in-review task (never blocks).
+fn dod_warning(detail: &Obj) -> Option<String> {
+    let items = detail.get("dodCheck")?.get("items")?.as_array()?;
+    let missing: Vec<&str> = items
+        .iter()
+        .filter(|i| i.get("confirmed") != Some(&Value::Bool(true)))
+        .filter_map(|i| i.get("text").and_then(Value::as_str))
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{}/{} DoD items unconfirmed: {}. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.",
+        missing.len(),
+        items.len(),
+        missing.join("; ")
+    ))
+}
+
+fn clip_criterion(t: &str) -> String {
+    if js_len(t) > 80 {
+        format!("{}…", js_cut(t, 79))
+    } else {
+        t.to_owned()
+    }
+}
+
+/// `criteriaWarning`: unticked acceptance criteria of a done / in-review task (never blocks).
+fn criteria_warning(detail: &Obj) -> Option<String> {
+    let all = detail.get("criteria")?.as_array()?;
+    let open: Vec<&str> = all
+        .iter()
+        .filter(|c| c.get("done") != Some(&Value::Bool(true)))
+        .filter_map(|c| c.get("text").and_then(Value::as_str))
+        .collect();
+    if open.is_empty() {
+        return None;
+    }
+    let listed: Vec<String> = open.iter().take(5).map(|t| clip_criterion(t)).collect();
+    let more = if open.len() > 5 {
+        format!("; +{} more", open.len() - 5)
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{}/{} acceptance criteria not ticked: {}{more}. Verify them and tick them with update_criterion, or explain in add_note.",
+        open.len(),
+        all.len(),
+        listed.join("; ")
+    ))
+}
+
+/// `childrenWarning`: children still open when an epic is finished.
+fn children_warning(open: &[Obj]) -> Option<String> {
+    if open.is_empty() {
+        return None;
+    }
+    let shown: Vec<String> = open
+        .iter()
+        .take(5)
+        .map(|c| {
+            format!(
+                "#{} '{}' ({})",
+                str_of(c, "id"),
+                str_of(c, "title"),
+                str_of(c, "status")
+            )
+        })
+        .collect();
+    let more = if open.len() > shown.len() {
+        format!(", +{} more", open.len() - shown.len())
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{} child task(s) still open: {}{more}; the epic is done anyway.",
+        open.len(),
+        shown.join(", ")
+    ))
+}
+
+// --- list_tasks / get_task
+
+async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
+    let i: ListTasksInput = input(&a)?;
+    validate_list_tasks_input(&i).map_err(at(&a))?;
+    touch(&c).await?;
+    if i.fields.is_some() {
+        // STAND-IN (fields service): `fields.filterClausesByName` needs the custom fields service.
+        return Err(AwmError::InvalidInput(
+            "The Rust server has not ported the custom field filter of list_tasks yet.".into(),
+        )
+        .into());
+    }
+    let s = &c.services;
+    let none_of = |v: &str| v.eq_ignore_ascii_case("none");
+    let milestone = match &i.milestone {
+        None => None,
+        Some(m) if none_of(m) => Some("none".to_owned()),
+        Some(m) => Some(
+            s.get::<MilestonesService>()
+                .must_get_by_name(&i.project_id, m)
+                .await?
+                .id,
+        ),
+    };
+    let sprint = match &i.sprint {
+        None => None,
+        Some(v) if none_of(v) => Some("none".to_owned()),
+        Some(v) if v.eq_ignore_ascii_case("active") => Some("active".to_owned()),
+        Some(v) => Some(
+            s.get::<SprintsService>()
+                .must_get_by_name(&i.project_id, v)
+                .await?
+                .id,
+        ),
+    };
+    let label = match &i.label {
+        None => None,
+        Some(l) if none_of(l) => Some(NoneOrIds::None(NoneTag::None)),
+        Some(l) => Some(NoneOrIds::Ids(vec![
+            s.get::<LabelsService>()
+                .must_get_by_name(&i.project_id, l)
+                .await?
+                .id,
+        ])),
+    };
+    let app_type = match &i.app_type {
+        None => None,
+        Some(t) if none_of(t) => Some(NoneOrIds::None(NoneTag::None)),
+        Some(t) => Some(NoneOrIds::Ids(vec![
+            s.get::<AppTypesService>()
+                .must_get_by_name(&i.project_id, t)
+                .await?
+                .id,
+        ])),
+    };
+    // Done tasks are most of a long-lived board and agents rarely need them (CONTRACT "Task list items").
+    let with_done = [i.include_done, i.include_archived, i.deleted].contains(&Some(true));
+    let status = match i.status {
+        Some(st) => Some(vec![st]),
+        None if with_done => None,
+        None => Some(vec![
+            Status::Todo,
+            Status::InProgress,
+            Status::InReview,
+            Status::Blocked,
+        ]),
+    };
+    let mut filter = awm_shared::model_b::TaskFilter {
+        status,
+        priority: i.priority.map(|p| vec![p]),
+        include_archived: i.include_archived,
+        deleted: i.deleted,
+        milestone,
+        sprint,
+        label,
+        app_type,
+        role: i.role,
+        due: i.due,
+        ..Default::default()
+    };
+    filter.parent = i.parent_id.as_ref().map(|p| {
+        if none_of(p) {
+            "none".to_owned()
+        } else {
+            p.clone()
+        }
+    });
+    let query = TaskPageQuery {
+        filter,
+        limit: i.limit,
+        cursor: i.cursor.clone(),
+        orphaned: None,
+        needs_input: None,
+        sort: awm_shared::model_a::TaskPageSort::Builtin(awm_shared::model_a::TaskSort::Position),
+        view: None,
+    };
+    let tasks = s.get::<TasksService>();
+    let page = tasks.page(&i.project_id, &query).await?;
+    let rows: Vec<Obj> = match &page.items {
+        awm_core::services::task_queries::TaskListItems::Full(v) => v.iter().map(obj).collect(),
+        _ => Vec::new(),
+    };
+    let items: Vec<Value> = if i.compact {
+        let milestone_names: HashMap<String, String> = s
+            .get::<MilestonesService>()
+            .list(&i.project_id)
+            .await?
+            .iter()
+            .map(obj)
+            .map(|m| (str_of(&m, "id").to_owned(), str_of(&m, "name").to_owned()))
+            .collect();
+        let mut keys: HashMap<String, String> = HashMap::new();
+        if rows.iter().any(|t| {
+            t.get("blockedBy")
+                .and_then(Value::as_array)
+                .is_some_and(|b| !b.is_empty())
+        }) {
+            for t in tasks
+                .index(&i.project_id, true)
+                .await?
+                .tasks
+                .iter()
+                .map(obj)
+            {
+                if let Some(k) = t.get("key").and_then(Value::as_str) {
+                    keys.insert(str_of(&t, "id").to_owned(), k.to_owned());
+                }
+            }
+        }
+        rows.iter()
+            .map(|t| {
+                Value::Object(compact_list_item(
+                    t,
+                    |id| keys.get(id).cloned().unwrap_or_else(|| id.to_owned()),
+                    |id| {
+                        milestone_names
+                            .get(id)
+                            .cloned()
+                            .unwrap_or_else(|| id.to_owned())
+                    },
+                ))
+            })
+            .collect()
+    } else {
+        rows.iter().map(|t| Value::Object(list_item(t))).collect()
+    };
+    let truncated = page.next_cursor.is_some();
+    let shown = items.len() as i64;
+    let mut out = Obj::new();
+    out.insert("tasks".into(), Value::Array(items));
+    out.insert("total".into(), json!(page.total));
+    out.insert("nextCursor".into(), json!(page.next_cursor));
+    out.insert("truncated".into(), json!(truncated));
+    if truncated {
+        let more = if i.cursor.is_some() {
+            "More".to_owned()
+        } else {
+            format!("{} more", page.total - shown)
+        };
+        out.insert(
+            "hint".into(),
+            json!(format!(
+                "{more} matches: pass cursor=nextCursor, or filter by status, milestone, label or parentId."
+            )),
+        );
+    }
+    Ok(Value::Object(out))
+}
+
+async fn get_task(c: ToolCtx, a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "get_task")?;
+    let full = a.get("view").and_then(Value::as_str) == Some("full");
+    touch(&c).await?;
+    let tasks = c.services.get::<TasksService>();
+    let detail = obj(&tasks.must_get(&task_id, GetTaskOptions::default()).await?);
+    let overlaps = tasks
+        .overlap_warnings(&task_id, str_of(&detail, "projectId"))
+        .await?;
+    let dod = dod_of(&c, str_of(&detail, "projectId")).await?;
+    let mut out = if full {
+        task_result(&detail, dod, Obj::new())
+    } else {
+        brief_task_result(&detail, dod, Obj::new())
+    };
+    if !overlaps.is_empty() {
+        out.insert("warnings".into(), json!(overlaps));
+    }
+    Ok(Value::Object(out))
+}
+
+// --- create
+
+/// The MCP shape has no `appTypeId` (the UI's id stays off MCP): it is dropped like zod drops an unknown key.
+fn without_app_type_id(a: &Args) -> Args {
+    let mut a = a.clone();
+    a.remove("appTypeId");
+    a
+}
+
+async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
+    let i: CreateTaskInput = input(&without_app_type_id(&a))?;
+    validate_create_task_input(&i).map_err(at(&a))?;
+    let warning = model_warning(&unmodelled(i.task.subtasks.as_deref()));
+    let detail = c
+        .services
+        .get::<TasksService>()
+        .create(i, &actor(&c), CreateOpts::default())
+        .await?;
+    // STAND-IN (search service): no `related`.
+    let mut out = trim_task(&obj(&detail));
+    if let Some(w) = warning {
+        out.insert("modelWarning".into(), json!(w));
+    }
+    Ok(Value::Object(out))
+}
+
+async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    a.remove("appTypeId");
+    if let Some(Value::Array(items)) = a.get_mut("tasks") {
+        for t in items.iter_mut().filter_map(Value::as_object_mut) {
+            t.remove("appTypeId");
+        }
+    }
+    let i: CreateTasksInput = input(&a)?;
+    validate_create_tasks_input(&i).map_err(at(&a))?;
+    let warning = model_warning(
+        &i.tasks
+            .iter()
+            .flat_map(|t| unmodelled(t.task.subtasks.as_deref()))
+            .collect::<Vec<_>>(),
+    );
+    let result = c
+        .services
+        .get::<TasksService>()
+        .create_many(i, &actor(&c), None)
+        .await?;
+    let mut out = obj(&result);
+    out.shift_remove("modelWarning");
+    if let Some(w) = warning {
+        out.insert("modelWarning".into(), json!(w));
+    }
+    Ok(Value::Object(out))
+}
+
+// --- update
+
+async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_id = task_id_of(&a);
+    let task_ids: Option<Vec<String>> = match a.remove("taskIds") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?),
+    };
+    a.remove("taskId");
+    a.remove("appTypeId");
+    let unassign = a.remove("unassign") == Some(Value::Bool(true));
+    // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
+    let word =
+        matches!(a.get("assignedAgentId"), Some(Value::String(s)) if s == "null" || s.is_empty());
+    if unassign || word {
+        a.insert("assignedAgentId".into(), Value::Null);
+    }
+    let i: UpdateTaskInput = input(&a)?;
+    validate_update_task_input(&i).map_err(at(&a))?;
+    check_links(i.files.as_deref(), i.commits.as_deref(), i.prs.as_deref())?;
+    if let Some(Some(s)) = &i.summary {
+        validate_summary_mcp_input(s).map_err(|m| invalid(format!("{m} at summary")))?;
+    }
+    let ids = bulk_task_ids(&c, "update_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let tasks = c.services.get::<TasksService>();
+    let actor = actor(&c);
+    if let Some(ids) = ids {
+        // One change on many tasks, one transaction (CONTRACT "Bulk edits over MCP"): lean per-task results.
+        let results = tasks
+            .update_many_with_handoff_overflow(&ids, i, &actor)
+            .await?;
+        let results: Vec<Value> = results
+            .iter()
+            .map(|(d, _)| {
+                let mut r = Obj::new();
+                r.insert("taskId".into(), json!(d.task.id));
+                if let Some(k) = &d.task.key {
+                    r.insert("key".into(), json!(k));
+                }
+                r.insert("status".into(), json!(d.task.status));
+                Value::Object(r)
+            })
+            .collect();
+        return Ok(json!({"ok": true, "results": results}));
+    }
+    let task_id = task_id.unwrap_or_default();
+    let status = i.status;
+    let has_summary_input = i.summary.is_some();
+    let has_dod_input = i.dod_confirmed.is_some();
+    let (updated, overflow) = tasks
+        .update_with_handoff_overflow(&task_id, i, &actor)
+        .await?;
+    let raw = obj(&updated);
+    let detail = trim_task(&raw);
+    // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
+    let finishing = status.is_some_and(is_dod_status);
+    let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
+    let finished = is_dod_status(updated.task.status);
+    let warning = if finished && (finishing || has_dod_input) {
+        dod_warning(&raw)
+    } else {
+        None
+    };
+    let c_warning = if finishing && finished {
+        criteria_warning(&raw)
+    } else {
+        None
+    };
+    let open = if finished && finishing {
+        let open: Vec<Obj> = tasks
+            .open_children(&task_id)
+            .await?
+            .iter()
+            .map(obj)
+            .collect();
+        children_warning(&open)
+    } else {
+        None
+    };
+    // STAND-IN (GitHub client): no `branchWarning`.
+    let mut out = Obj::new();
+    out.insert("ok".into(), json!(true));
+    out.insert("task".into(), Value::Object(brief_task(&detail)));
+    if let Some(o) = overflow {
+        out.insert("summaryOverflow".into(), json!(o));
+    }
+    if let Some(w) = open {
+        out.insert("childrenWarning".into(), json!(w));
+    }
+    if missing {
+        let hint = if status == Some(Status::InReview) {
+            REVIEW_HANDOFF_HINT
+        } else {
+            HANDOFF_HINT
+        };
+        out.insert("hint".into(), json!(hint));
+    }
+    if let Some(w) = warning {
+        out.insert("dodWarning".into(), json!(w));
+    }
+    if let Some(w) = c_warning {
+        out.insert("criteriaWarning".into(), json!(w));
+    }
+    Ok(Value::Object(out))
+}
+
+// --- claim / release
+
+async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "claim_task")?;
+    let full = a.get("view").and_then(Value::as_str) == Some("full");
+    let i: ClaimTaskInput = input(&a)?;
+    let tasks = c.services.get::<TasksService>();
+    let outcome = match tasks.claim_with_warnings(&task_id, &i.agent_id).await {
+        Ok(o) => o,
+        Err(AwmError::Conflict(m)) if m.starts_with("Task is held by ") => {
+            let next = tasks.next_ready(&i.agent_id, &task_id, 3).await?;
+            let next: Vec<Value> = next
+                .iter()
+                .map(|r| json!({"id": r.id, "key": r.key, "title": r.title}))
+                .collect();
+            let line = if next.is_empty() {
+                "No other ready task".to_owned()
+            } else {
+                format!(
+                    "Ready instead: {}",
+                    next.iter()
+                        .map(|r| format!(
+                            "{} \"{}\"",
+                            r["key"].as_str().or(r["id"].as_str()).unwrap_or_default(),
+                            r["title"].as_str().unwrap_or_default()
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            let mut r = fail(format!("{m}. {line}"));
+            r.structured_content = Some(json!({"error": m, "nextReady": next}));
+            return Err(ToolError::Result(Box::new(r)));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let detail = trim_task(&obj(&outcome.task));
+    // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
+    let warning = tasks.wip_warning(&i.agent_id).await?;
+    let dependency = tasks.dependency_handoffs(&task_id, None).await?;
+    let mut out = if full { detail } else { brief_task(&detail) };
+    out.insert("dependencyHandoffs".into(), json!(dependency));
+    if let Some(w) = warning {
+        out.insert("wipWarning".into(), json!(w));
+    }
+    if !outcome.warnings.is_empty() {
+        out.insert("warnings".into(), json!(outcome.warnings));
+    }
+    // STAND-IN (search service): no `related` for view=full.
+    Ok(Value::Object(out))
+}
+
+async fn release_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_id = task_id_of(&a);
+    let task_ids: Option<Vec<String>> = match a.remove("taskIds") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?),
+    };
+    let i: ReleaseTaskInput = input(&a)?;
+    validate_release_task_input(&i).map_err(at(&a))?;
+    let ids = bulk_task_ids(&c, "release_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let tasks = c.services.get::<TasksService>();
+    let outcome = |o: &awm_core::services::tasks::ReleaseOutcome| json!({"taskId": o.task_id, "status": o.status});
+    if let Some(ids) = ids {
+        let r = tasks
+            .release_many(&ids, &i.agent_id, i.note.as_deref())
+            .await?;
+        let results: Vec<Value> = r.iter().map(outcome).collect();
+        return Ok(json!({"ok": true, "results": results}));
+    }
+    let r = tasks
+        .release(&task_id.unwrap_or_default(), &i.agent_id, i.note.as_deref())
+        .await?;
+    Ok(outcome(&r))
+}
+
+// --- restore / clone
+
+async fn restore_task(c: ToolCtx, a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "restore_task")?;
+    let i: RestoreTaskInput = input(&a)?;
+    let actor = actor(&c);
+    let tasks = c.services.get::<TasksService>();
+    let detail = if let Some(sub_id) = i.subtask_id {
+        let subtasks = c.services.get::<SubtasksService>();
+        match subtasks.get(&sub_id).await? {
+            Some(s) if s.task_id == task_id => {}
+            _ => return Err(AwmError::not_found("Subtask", &sub_id, None).into()),
+        }
+        subtasks.restore(&sub_id, &actor).await?;
+        tasks.must_get(&task_id, GetTaskOptions::default()).await?
+    } else {
+        tasks.restore(&task_id, &actor).await?
+    };
+    Ok(Value::Object(full_result(&c, &obj(&detail)).await?))
+}
+
+async fn clone_task(c: ToolCtx, a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "clone_task")?;
+    let i: CloneTaskInput = input(&a)?;
+    validate_clone_task_input(&i).map_err(at(&a))?;
+    let detail = c
+        .services
+        .get::<TasksService>()
+        .clone_task(&task_id, &i, &actor(&c))
+        .await?;
+    Ok(Value::Object(full_result(&c, &obj(&detail)).await?))
+}
+
+// --- relations
+
+async fn link_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "link_tasks")?;
+    if let Some(Value::Array(t)) = a.get("targets") {
+        let refs: Vec<String> = t
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let ids = relation_target_ids(&c, &refs).await?;
+        a.insert("targets".into(), json!(ids));
+    }
+    let i: LinkTasksInput = input(&a)?;
+    validate_link_tasks_input(&i).map_err(at(&a))?;
+    let r = c
+        .services
+        .get::<RelationsService>()
+        .link(&task_id, i, &actor(&c))
+        .await?;
+    Ok(json!(r))
+}
+
+async fn unlink_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_id = require_task_id(&a, "unlink_tasks")?;
+    if let Some(Value::Array(t)) = a.get("targets") {
+        let refs: Vec<String> = t
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let ids = relation_target_ids(&c, &refs).await?;
+        a.insert("targets".into(), json!(ids));
+    }
+    let i: UnlinkTasksInput = input(&a)?;
+    validate_unlink_tasks_input(&i).map_err(at(&a))?;
+    let r = c
+        .services
+        .get::<RelationsService>()
+        .unlink(&task_id, i, &actor(&c))
+        .await?;
+    Ok(json!(r))
+}
+
+#[cfg(test)]
+#[path = "tasks_tests.rs"]
+mod tests;
