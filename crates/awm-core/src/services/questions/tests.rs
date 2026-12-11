@@ -1,0 +1,984 @@
+//! Ported from `services.test.ts` ("questions"), `users.test.ts` ("attribution to the request user", the question
+//! part) and `http/questions-across.test.ts` (the service part of `GET /api/questions`). Vitest fake timers become
+//! short real durations. Steps that need an unported service (subtasks.delete, projects.list / register counts) use
+//! raw SQL or are left out (named in the case).
+
+use super::*;
+use crate::events::EventBus;
+use crate::services::agents::RegisterOptions;
+use crate::services::request_user::{RequestUser, run_as_user};
+use crate::services::tasks::{CreateOpts, GetTaskOptions, TasksService};
+use crate::services::users::UsersService;
+use awm_db::Db;
+use awm_shared::model_a::Status;
+use awm_shared::model_d::UserRole;
+use std::future::pending;
+use std::sync::Mutex;
+
+struct Fx {
+    ctx: ServiceContext,
+    svc: Arc<QuestionsService>,
+    services: Arc<Services>,
+    events: Arc<Mutex<Vec<ServerEvent>>>,
+    project_id: String,
+    task_id: String,
+    subtask_id: String,
+    actor: Actor,
+}
+
+async fn fx() -> Fx {
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let ctx = ServiceContext::new(db, EventBus::new());
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let e = events.clone();
+    ctx.subscribe(move |ev| e.lock().unwrap().push(ev.clone()));
+    let services = Services::new(ctx.clone()).start();
+    let reg = services
+        .get::<AgentsService>()
+        .register(
+            serde_json::from_value(json!({"name": "alice", "project": "demo"})).unwrap(),
+            RegisterOptions::default(),
+        )
+        .await
+        .unwrap();
+    let mut f = Fx {
+        svc: services.get::<QuestionsService>(),
+        services,
+        ctx,
+        events,
+        project_id: reg.project.id.clone(),
+        task_id: String::new(),
+        subtask_id: String::new(),
+        actor: Actor::agent(reg.agent.id.clone()),
+    };
+    let t = f
+        .create(json!({"title": "T", "subtasks": ["s1"], "agentId": reg.agent.id, "status": "in_progress"}))
+        .await;
+    f.task_id = t["id"].as_str().unwrap().into();
+    f.subtask_id = t["subtasks"][0]["id"].as_str().unwrap().into();
+    f.clear();
+    f
+}
+
+fn ui() -> Actor {
+    Actor::default()
+}
+
+fn ask_input(v: Value) -> AskHumanInput {
+    serde_json::from_value(v).unwrap()
+}
+
+fn ans(a: &str) -> AnswerQuestionInput {
+    serde_json::from_value(json!({ "answer": a })).unwrap()
+}
+
+fn msg(r: Result<impl std::fmt::Debug, AwmError>) -> AwmError {
+    r.unwrap_err()
+}
+
+impl Fx {
+    fn tasks(&self) -> Arc<TasksService> {
+        self.services.get::<TasksService>()
+    }
+
+    async fn create(&self, mut v: Value) -> Value {
+        v["projectId"] = json!(self.project_id);
+        let d = self
+            .tasks()
+            .create(
+                serde_json::from_value(v).unwrap(),
+                &ui(),
+                CreateOpts::default(),
+            )
+            .await
+            .unwrap();
+        serde_json::to_value(d).unwrap()
+    }
+
+    async fn detail(&self, id: &str) -> Value {
+        let d = self
+            .tasks()
+            .must_get(id, GetTaskOptions::default())
+            .await
+            .unwrap();
+        serde_json::to_value(d).unwrap()
+    }
+
+    async fn ask(&self, v: Value) -> Question {
+        self.svc
+            .ask(&self.task_id, ask_input(v), &self.actor)
+            .await
+            .unwrap()
+    }
+
+    async fn activity(&self) -> Vec<Activity> {
+        self.services
+            .get::<ActivityService>()
+            .list_for_task(&self.task_id, 50, None)
+            .await
+            .unwrap()
+    }
+
+    fn clear(&self) {
+        self.events.lock().unwrap().clear();
+    }
+
+    fn has(&self, e: &ServerEvent) -> bool {
+        self.events.lock().unwrap().contains(e)
+    }
+
+    fn changed(&self, qid: &str) -> ServerEvent {
+        changed_event(&self.project_id, &self.task_id, qid)
+    }
+
+    async fn sql(&self, q: &str) {
+        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+            .execute(self.ctx.db.pool())
+            .await
+            .unwrap();
+    }
+
+    async fn wait(&self, id: &str, ms: u64) -> Result<WaitResult, AwmError> {
+        self.svc
+            .wait_for_answer(
+                id,
+                Duration::from_millis(ms),
+                pending(),
+                WAIT_FOR_ANSWER_POLL,
+            )
+            .await
+    }
+}
+
+use awm_shared::model_a::Activity;
+
+// Ported from services.test.ts "ask creates an open question, records question.asked, emits question.changed + task.changed"
+#[tokio::test]
+async fn ask_creates_an_open_question() {
+    let f = fx().await;
+    let q = f
+        .ask(json!({"question": "Which DB?", "options": ["sqlite", "pg"], "subtaskId": f.subtask_id}))
+        .await;
+    assert_eq!(q.project_id, f.project_id);
+    assert_eq!(q.task_id, f.task_id);
+    assert_eq!(q.subtask_id.as_deref(), Some(f.subtask_id.as_str()));
+    assert_eq!(q.asked_by_agent_id, f.actor.agent_id);
+    assert_eq!(q.asked_by_name.as_deref(), Some("alice"));
+    assert_eq!(q.question, "Which DB?");
+    assert_eq!(q.options, Some(vec!["sqlite".into(), "pg".into()]));
+    assert_eq!(q.status, QuestionStatus::Open);
+    assert_eq!(
+        (
+            q.answer.clone(),
+            q.answered_by_agent_id.clone(),
+            q.answered_at.clone()
+        ),
+        (None, None, None)
+    );
+    assert!(f.has(&f.changed(&q.id)));
+    let mut tc = ServerEvent::new(ServerEventType::TaskChanged, f.project_id.clone());
+    tc.task_id = Some(f.task_id.clone());
+    tc.status = Some(Status::InProgress);
+    assert!(f.has(&tc));
+    assert_eq!(f.detail(&f.task_id).await["status"], "in_progress");
+    let a = &f.activity().await[0];
+    assert_eq!(a.activity_type, ActivityType::QuestionAsked);
+    assert_eq!(a.agent_id, f.actor.agent_id);
+    assert_eq!(a.subtask_id.as_deref(), Some(f.subtask_id.as_str()));
+    // Key order is the Node payload's.
+    assert_eq!(
+        serde_json::to_string(&a.payload).unwrap(),
+        serde_json::to_string(
+            &json!({"questionId": q.id, "question": "Which DB?", "options": ["sqlite", "pg"]})
+        )
+        .unwrap()
+    );
+}
+
+// Ported from services.test.ts "ask stores the optional kind (null when omitted) and puts it in the question.asked payload"
+#[tokio::test]
+async fn ask_stores_the_optional_kind() {
+    let f = fx().await;
+    let with_kind = f
+        .ask(json!({"question": "Ship it?", "kind": "approval"}))
+        .await;
+    assert_eq!(with_kind.kind, Some(QuestionKind::Approval));
+    let plain = f.ask(json!({"question": "Plain?"})).await;
+    assert_eq!(plain.kind, None);
+    let list = f.svc.list_for_task(&f.task_id).await.unwrap();
+    assert_eq!(
+        list.iter().find(|q| q.id == with_kind.id).unwrap().kind,
+        Some(QuestionKind::Approval)
+    );
+    assert_eq!(list.iter().find(|q| q.id == plain.id).unwrap().kind, None);
+    let acts = f.activity().await;
+    let payload = |id: &str| {
+        acts.iter()
+            .find(|a| a.payload.get("questionId") == Some(&json!(id)))
+            .unwrap()
+            .payload
+            .clone()
+    };
+    assert_eq!(payload(&with_kind.id)["kind"], "approval");
+    assert!(!payload(&plain.id).contains_key("kind"));
+}
+
+// Ported from services.test.ts "ask validates task, subtask ownership, done task (409) and the open-question cap"
+#[tokio::test]
+async fn ask_validates() {
+    let f = fx().await;
+    let r = f
+        .svc
+        .ask("nope", ask_input(json!({"question": "q"})), &f.actor)
+        .await;
+    assert!(matches!(msg(r), AwmError::NotFound(_)));
+    let other = f.create(json!({"title": "O", "subtasks": ["x"]})).await;
+    let r = f
+        .svc
+        .ask(
+            &f.task_id,
+            ask_input(json!({"question": "q", "subtaskId": other["subtasks"][0]["id"]})),
+            &f.actor,
+        )
+        .await;
+    assert!(msg(r).to_string().contains("Subtask not found"));
+    let done = f.create(json!({"title": "D", "status": "done"})).await;
+    let r = f
+        .svc
+        .ask(
+            done["id"].as_str().unwrap(),
+            ask_input(json!({"question": "q"})),
+            &f.actor,
+        )
+        .await;
+    assert_eq!(msg(r), AwmError::Conflict("Task is done".into()));
+    for i in 0..5 {
+        f.ask(json!({"question": format!("q{i}")})).await;
+    }
+    let r = f
+        .svc
+        .ask(
+            &f.task_id,
+            ask_input(json!({"question": "one too many"})),
+            &f.actor,
+        )
+        .await;
+    assert_eq!(
+        msg(r),
+        AwmError::Conflict(
+            "Task already has 5 open questions; wait for answers or cancel one".into()
+        )
+    );
+}
+
+// Ported from services.test.ts "answer stores answer/answeredAt/answeredBy (null for UI) and rejects a second answer"
+#[tokio::test]
+async fn answer_stores_and_rejects_a_second_answer() {
+    let f = fx().await;
+    let q = f.ask(json!({"question": "Go?"})).await;
+    f.clear();
+    let a = f.svc.answer(&q.id, ans("yes"), &ui()).await.unwrap();
+    assert_eq!(a.status, QuestionStatus::Answered);
+    assert_eq!(a.answer.as_deref(), Some("yes"));
+    assert_eq!(a.answered_by_agent_id, None);
+    assert!(a.answered_at.is_some());
+    assert!(f.has(&f.changed(&q.id)));
+    let act = &f.activity().await[0];
+    assert_eq!(act.activity_type, ActivityType::QuestionAnswered);
+    assert_eq!(act.agent_id, None);
+    assert_eq!(
+        serde_json::to_string(&act.payload).unwrap(),
+        serde_json::to_string(&json!({"questionId": q.id, "answer": "yes"})).unwrap()
+    );
+    let r = f.svc.answer(&q.id, ans("again"), &ui()).await;
+    assert_eq!(
+        msg(r),
+        AwmError::Conflict("Question already answered".into())
+    );
+    let q2 = f.ask(json!({"question": "Other?"})).await;
+    let a2 = f
+        .svc
+        .answer(&q2.id, ans("by agent"), &f.actor)
+        .await
+        .unwrap();
+    assert_eq!(a2.answered_by_agent_id, f.actor.agent_id);
+    assert!(matches!(
+        msg(f.svc.answer("nope", ans("x"), &ui()).await),
+        AwmError::NotFound(_)
+    ));
+}
+
+// Ported from services.test.ts "cancel with a reason stores it on the question and in the activity payload"
+#[tokio::test]
+async fn cancel_with_a_reason() {
+    let f = fx().await;
+    let text = "use X; decided by the user in the main chat";
+    let q = f.ask(json!({"question": "Go?"})).await;
+    let c = f
+        .svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, Some(text))
+        .await
+        .unwrap();
+    assert_eq!(c.cancel_reason.as_deref(), Some(text));
+    assert_eq!(
+        f.svc.list_for_task(&f.task_id).await.unwrap()[0]
+            .cancel_reason
+            .as_deref(),
+        Some(text)
+    );
+    let act = &f.activity().await[0];
+    assert_eq!(act.activity_type, ActivityType::QuestionCancelled);
+    assert_eq!(
+        serde_json::to_string(&act.payload).unwrap(),
+        serde_json::to_string(
+            &json!({"questionId": q.id, "reason": "cancelled", "cancelReason": text})
+        )
+        .unwrap()
+    );
+    let p = f.ask(json!({"question": "No?"})).await;
+    let plain = f
+        .svc
+        .cancel(&p.id, &f.actor, CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    assert_eq!(plain.cancel_reason, None);
+}
+
+// Ported from services.test.ts "cancel marks cancelled; cancel after answer -> ConflictError"
+#[tokio::test]
+async fn cancel_marks_cancelled() {
+    let f = fx().await;
+    let q = f.ask(json!({"question": "Go?"})).await;
+    let c = f
+        .svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        (c.status, c.answer.clone()),
+        (QuestionStatus::Cancelled, None)
+    );
+    assert!(c.answered_at.is_some());
+    let act = &f.activity().await[0];
+    assert_eq!(act.activity_type, ActivityType::QuestionCancelled);
+    assert_eq!(act.payload["reason"], "cancelled");
+    assert!(!act.payload.contains_key("cancelReason"));
+    let q2 = f.ask(json!({"question": "Again?"})).await;
+    f.svc.answer(&q2.id, ans("ok"), &ui()).await.unwrap();
+    let r = f
+        .svc
+        .cancel(&q2.id, &ui(), CancelReason::Cancelled, None)
+        .await;
+    assert_eq!(
+        msg(r),
+        AwmError::Conflict("Question already answered".into())
+    );
+}
+
+// Ported from services.test.ts "openQuestions appears in tasks.list, tasks.get, projects.list and register
+// claimableTasks" (tasks.get and the question lists; the list / projects / register counts belong to those services).
+#[tokio::test]
+async fn open_questions_count_and_lists() {
+    let f = fx().await;
+    let q = f.ask(json!({"question": "a"})).await;
+    f.ask(json!({"question": "b"})).await;
+    f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap();
+    assert_eq!(f.detail(&f.task_id).await["openQuestions"], 1);
+    let texts = |v: Vec<Question>| v.into_iter().map(|q| q.question).collect::<Vec<_>>();
+    assert_eq!(
+        texts(f.svc.list_for_task(&f.task_id).await.unwrap()),
+        ["b", "a"]
+    );
+    assert_eq!(
+        texts(
+            f.svc
+                .list_for_project(&f.project_id, Some(QuestionStatus::Open))
+                .await
+                .unwrap()
+        ),
+        ["b"]
+    );
+    assert_eq!(
+        texts(f.svc.list_for_project(&f.project_id, None).await.unwrap()),
+        ["b", "a"]
+    );
+    assert!(matches!(
+        msg(f.svc.list_for_project("nope", None).await),
+        AwmError::NotFound(_)
+    ));
+}
+
+// Ported from services.test.ts "setting the task to done cancels open questions with reason task_done in one
+// transaction" (goes through the tasks stand-in; `cancel_open_for_task` itself is covered below).
+#[tokio::test]
+async fn task_done_cancels_open_questions() {
+    let f = fx().await;
+    let q1 = f.ask(json!({"question": "a"})).await;
+    let q2 = f.ask(json!({"question": "b"})).await;
+    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    f.clear();
+    let done = f
+        .tasks()
+        .update(
+            &f.task_id,
+            serde_json::from_value(json!({"status": "done"})).unwrap(),
+            &f.actor,
+        )
+        .await
+        .unwrap();
+    assert_eq!(done.task.open_questions, 0);
+    assert_eq!(
+        f.svc.get(&q1.id).await.unwrap().unwrap().status,
+        QuestionStatus::Answered
+    );
+    assert_eq!(
+        f.svc.get(&q2.id).await.unwrap().unwrap().status,
+        QuestionStatus::Cancelled
+    );
+    let acts = f.activity().await;
+    let c = acts
+        .iter()
+        .find(|a| a.activity_type == ActivityType::QuestionCancelled)
+        .unwrap();
+    assert_eq!(c.payload["questionId"], json!(q2.id));
+    assert_eq!(c.payload["reason"], "task_done");
+    assert!(f.has(&f.changed(&q2.id)));
+    // Re-opening keeps cancelled questions cancelled.
+    f.tasks()
+        .update(
+            &f.task_id,
+            serde_json::from_value(json!({"status": "in_progress"})).unwrap(),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        f.svc.get(&q2.id).await.unwrap().unwrap().status,
+        QuestionStatus::Cancelled
+    );
+}
+
+// The public replacement of the tasks stand-in `cancel_open_questions`: same rows, payload and events.
+#[tokio::test]
+async fn cancel_open_for_task_in_the_callers_transaction() {
+    let f = fx().await;
+    let q1 = f
+        .ask(json!({"question": "a", "subtaskId": f.subtask_id}))
+        .await;
+    let q2 = f.ask(json!({"question": "b"})).await;
+    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    let q3 = f.ask(json!({"question": "c"})).await;
+    f.clear();
+    let (svc, tid, actor) = (f.svc.clone(), f.task_id.clone(), f.actor.clone());
+    f.ctx
+        .mutate(|tx| {
+            Box::pin(async move {
+                svc.cancel_open_for_task(tx, &tid, &actor, CancelReason::TaskDone)
+                    .await
+            })
+        })
+        .await
+        .unwrap();
+    for q in [&q2, &q3] {
+        assert_eq!(
+            f.svc.get(&q.id).await.unwrap().unwrap().status,
+            QuestionStatus::Cancelled
+        );
+        assert!(f.has(&f.changed(&q.id)));
+    }
+    let acts = f.activity().await;
+    let cancelled: Vec<_> = acts
+        .iter()
+        .filter(|a| a.activity_type == ActivityType::QuestionCancelled)
+        .map(|a| serde_json::to_string(&a.payload).unwrap())
+        .collect();
+    // Newest question first, so its row is the older one.
+    assert_eq!(
+        cancelled,
+        [
+            serde_json::to_string(&json!({"questionId": q2.id, "reason": "task_done"})).unwrap(),
+            serde_json::to_string(&json!({"questionId": q3.id, "reason": "task_done"})).unwrap(),
+        ]
+    );
+}
+
+// Ported from services.test.ts "deleting the task keeps its questions (hidden) and emits question.changed for open ones"
+#[tokio::test]
+async fn deleting_the_task_hides_its_questions() {
+    let f = fx().await;
+    let q = f.ask(json!({"question": "a"})).await;
+    f.clear();
+    f.tasks().delete(&f.task_id, &ui()).await.unwrap();
+    assert_eq!(
+        f.svc.get(&q.id).await.unwrap().unwrap().status,
+        QuestionStatus::Open
+    );
+    assert!(f.has(&f.changed(&q.id)));
+    assert!(
+        f.svc
+            .list_for_project(&f.project_id, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let deleted = format!(
+        "Task not found: {} (deleted; restore_task to undo)",
+        f.task_id
+    );
+    assert_eq!(
+        msg(f.svc.answer(&q.id, ans("x"), &ui()).await),
+        AwmError::NotFound(deleted.clone())
+    );
+    assert_eq!(
+        msg(f
+            .svc
+            .cancel(&q.id, &ui(), CancelReason::Cancelled, None)
+            .await),
+        AwmError::NotFound(deleted.clone())
+    );
+    let r = f
+        .svc
+        .ask(&f.task_id, ask_input(json!({"question": "b"})), &f.actor)
+        .await;
+    assert_eq!(msg(r), AwmError::NotFound(deleted));
+    f.tasks().restore(&f.task_id, &ui()).await.unwrap();
+    let ids: Vec<_> = f
+        .svc
+        .list_for_project(&f.project_id, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|q| q.id)
+        .collect();
+    assert_eq!(ids, [q.id.as_str()]);
+    assert_eq!(
+        f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap().status,
+        QuestionStatus::Answered
+    );
+}
+
+// The public replacement of the tasks stand-in `emit_open_questions`.
+#[tokio::test]
+async fn emit_open_for_task_queues_question_changed_for_open_ones() {
+    let f = fx().await;
+    let q1 = f.ask(json!({"question": "a"})).await;
+    let q2 = f.ask(json!({"question": "b"})).await;
+    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    f.clear();
+    let (svc, tid, pid) = (f.svc.clone(), f.task_id.clone(), f.project_id.clone());
+    f.ctx
+        .mutate(|tx| Box::pin(async move { svc.emit_open_for_task(tx, &tid, &pid).await }))
+        .await
+        .unwrap();
+    assert_eq!(*f.events.lock().unwrap(), [f.changed(&q2.id)]);
+}
+
+// Ported from services.test.ts "a trashed subtask keeps the question link; asking about it fails" (the subtask is
+// trashed with raw SQL until the subtasks service is ported).
+#[tokio::test]
+async fn a_trashed_subtask_keeps_the_link() {
+    let f = fx().await;
+    let q = f
+        .ask(json!({"question": "a", "subtaskId": f.subtask_id}))
+        .await;
+    f.sql(&format!(
+        "UPDATE subtasks SET deleted_at = 'x' WHERE id = '{}'",
+        f.subtask_id
+    ))
+    .await;
+    let got = f.svc.get(&q.id).await.unwrap().unwrap();
+    assert_eq!(
+        (got.status, got.subtask_id.as_deref()),
+        (QuestionStatus::Open, Some(f.subtask_id.as_str()))
+    );
+    let r = f
+        .svc
+        .ask(
+            &f.task_id,
+            ask_input(json!({"question": "b", "subtaskId": f.subtask_id})),
+            &f.actor,
+        )
+        .await;
+    assert_eq!(
+        msg(r),
+        AwmError::NotFound(format!(
+            "Subtask not found: {} (deleted; restore_task with subtaskId to undo)",
+            f.subtask_id
+        ))
+    );
+}
+
+// Ported from services.test.ts "waitForAnswer resolves immediately for answered/cancelled questions and polls with timeout 0"
+#[tokio::test]
+async fn wait_resolves_immediately() {
+    let f = fx().await;
+    let q = f.ask(json!({"question": "a"})).await;
+    let r = f.wait(&q.id, 0).await.unwrap();
+    assert!(r.timed_out);
+    assert_eq!(r.question.status, QuestionStatus::Open);
+    f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap();
+    let r = f.wait(&q.id, 60_000).await.unwrap();
+    assert!(!r.timed_out);
+    assert_eq!(r.question.answer.as_deref(), Some("x"));
+    let q2 = f.ask(json!({"question": "b"})).await;
+    f.svc
+        .cancel(&q2.id, &ui(), CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.wait(&q2.id, 60_000).await.unwrap().question.status,
+        QuestionStatus::Cancelled
+    );
+    assert!(matches!(
+        f.wait("nope", 1000).await,
+        Err(AwmError::NotFound(_))
+    ));
+}
+
+// Ported from services.test.ts "waitForAnswer resolves on answer, times out with timedOut=true and unsubscribes"
+#[tokio::test]
+async fn wait_resolves_on_answer_times_out_and_unsubscribes() {
+    let f = fx().await;
+    let baseline = f.ctx.bus.listener_count();
+    let q = f.ask(json!({"question": "a"})).await;
+    let (svc, id) = (f.svc.clone(), q.id.clone());
+    let pending_wait = tokio::spawn(async move {
+        svc.wait_for_answer(
+            &id,
+            Duration::from_secs(10),
+            pending(),
+            WAIT_FOR_ANSWER_POLL,
+        )
+        .await
+    });
+    while f.ctx.bus.listener_count() == baseline {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(f.ctx.bus.listener_count(), baseline + 1);
+    f.svc.answer(&q.id, ans("go"), &ui()).await.unwrap();
+    let r = pending_wait.await.unwrap().unwrap();
+    assert!(!r.timed_out);
+    assert_eq!(r.question.answer.as_deref(), Some("go"));
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+
+    let q2 = f.ask(json!({"question": "b"})).await;
+    let (svc, id) = (f.svc.clone(), q2.id.clone());
+    let slow = tokio::spawn(async move {
+        svc.wait_for_answer(
+            &id,
+            Duration::from_millis(300),
+            pending(),
+            WAIT_FOR_ANSWER_POLL,
+        )
+        .await
+    });
+    // Events for other questions do not resolve the wait.
+    let c = f.ask(json!({"question": "c"})).await;
+    f.svc
+        .cancel(&c.id, &ui(), CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    let r = slow.await.unwrap().unwrap();
+    assert!(r.timed_out);
+    assert_eq!(
+        (r.question.id.as_str(), r.question.status),
+        (q2.id.as_str(), QuestionStatus::Open)
+    );
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let (svc, id) = (f.svc.clone(), q2.id.clone());
+    let aborted = tokio::spawn(async move {
+        let abort = async {
+            let _ = rx.await;
+        };
+        svc.wait_for_answer(&id, Duration::from_secs(60), abort, WAIT_FOR_ANSWER_POLL)
+            .await
+    });
+    tx.send(()).unwrap();
+    assert!(aborted.await.unwrap().unwrap().timed_out);
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+}
+
+// Ported from services.test.ts "waitForAnswer polls the row, so an answer written by another process (no bus event) wakes it"
+#[tokio::test]
+async fn wait_polls_the_row() {
+    let f = fx().await;
+    let baseline = f.ctx.bus.listener_count();
+    let q = f.ask(json!({"question": "a"})).await;
+    let (svc, id) = (f.svc.clone(), q.id.clone());
+    let pending_wait = tokio::spawn(async move {
+        svc.wait_for_answer(
+            &id,
+            Duration::from_secs(60),
+            pending(),
+            Duration::from_millis(50),
+        )
+        .await
+    });
+    // The other blue/green instance answers on the shared DB file: no event on this process's bus.
+    f.sql(&format!(
+        "UPDATE questions SET status = 'answered', answer = 'go' WHERE id = '{}'",
+        q.id
+    ))
+    .await;
+    let r = tokio::time::timeout(Duration::from_secs(5), pending_wait)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!r.timed_out);
+    assert_eq!(r.question.answer.as_deref(), Some("go"));
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+}
+
+// Ported from services.test.ts "waitForAnswer rejects with NotFoundError when the task is deleted while waiting"
+#[tokio::test]
+async fn wait_rejects_when_the_task_is_deleted() {
+    let f = fx().await;
+    let baseline = f.ctx.bus.listener_count();
+    let q = f.ask(json!({"question": "a"})).await;
+    let (svc, id) = (f.svc.clone(), q.id.clone());
+    let pending_wait = tokio::spawn(async move {
+        svc.wait_for_answer(
+            &id,
+            Duration::from_secs(10),
+            pending(),
+            WAIT_FOR_ANSWER_POLL,
+        )
+        .await
+    });
+    while f.ctx.bus.listener_count() == baseline {
+        tokio::task::yield_now().await;
+    }
+    f.tasks().delete(&f.task_id, &ui()).await.unwrap();
+    let err = pending_wait.await.unwrap().unwrap_err();
+    assert_eq!(
+        err,
+        AwmError::NotFound(format!(
+            "Task not found: {} (deleted; restore_task to undo)",
+            f.task_id
+        ))
+    );
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+}
+
+// Ported from services.test.ts "waitForAnswer wakes with cancelled when the task is set to done"
+#[tokio::test]
+async fn wait_wakes_when_the_task_is_done() {
+    let f = fx().await;
+    let baseline = f.ctx.bus.listener_count();
+    let q = f.ask(json!({"question": "a"})).await;
+    let (svc, id) = (f.svc.clone(), q.id.clone());
+    let pending_wait = tokio::spawn(async move {
+        svc.wait_for_answer(
+            &id,
+            Duration::from_secs(10),
+            pending(),
+            WAIT_FOR_ANSWER_POLL,
+        )
+        .await
+    });
+    while f.ctx.bus.listener_count() == baseline {
+        tokio::task::yield_now().await;
+    }
+    f.tasks()
+        .update(
+            &f.task_id,
+            serde_json::from_value(json!({"status": "done"})).unwrap(),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let r = pending_wait.await.unwrap().unwrap();
+    assert!(!r.timed_out);
+    assert_eq!(r.question.status, QuestionStatus::Cancelled);
+}
+
+// Ported from users.test.ts "activity, note entries, messages and answers of a human carry the user; agent writes do
+// not" (the question part).
+#[tokio::test]
+async fn to_user_and_the_answering_user() {
+    let f = fx().await;
+    let user = f
+        .services
+        .get::<UsersService>()
+        .create(serde_json::from_value(json!({"name": "Ola"})).unwrap())
+        .await
+        .unwrap()
+        .user;
+    let q = f.ask(json!({"question": "Which?", "toUser": "ola"})).await;
+    assert_eq!(q.to_user_id.as_deref(), Some(user.id.as_str()));
+    assert_eq!(q.to_user_name.as_deref(), Some("Ola"));
+    assert_eq!(q.answered_by_user_id, None);
+    let acts = f.activity().await;
+    assert_eq!(
+        serde_json::to_string(&acts[0].payload).unwrap(),
+        serde_json::to_string(&json!({
+            "questionId": q.id, "question": "Which?", "options": null, "toUserId": user.id, "toUserName": "Ola"
+        }))
+        .unwrap()
+    );
+    let r = f
+        .svc
+        .ask(
+            &f.task_id,
+            ask_input(json!({"question": "x", "toUser": "nobody"})),
+            &f.actor,
+        )
+        .await;
+    assert!(msg(r).to_string().contains("active users: Ola"));
+    let ola = RequestUser {
+        id: user.id.clone(),
+        name: "Ola".into(),
+        role: UserRole::Member,
+        project_scope: None,
+    };
+    let answered = run_as_user(Some(ola), f.svc.answer(&q.id, ans("A"), &ui()))
+        .await
+        .unwrap();
+    assert_eq!(answered.answered_by_agent_id, None);
+    assert_eq!(
+        answered.answered_by_user_id.as_deref(),
+        Some(user.id.as_str())
+    );
+    assert_eq!(answered.answered_by_user_name.as_deref(), Some("Ola"));
+    let row = f.activity().await;
+    let a = row
+        .iter()
+        .find(|a| a.activity_type == ActivityType::QuestionAnswered)
+        .unwrap();
+    assert_eq!(a.user_name.as_deref(), Some("Ola"));
+}
+
+// Ported from questions-across.test.ts "lists questions of all projects with projectName, filtered by status, newest
+// first, bounded by limit" and "leaves out questions of deleted tasks" (the service part).
+#[tokio::test]
+async fn list_across_projects() {
+    let f = fx().await;
+    let projects = f.services.get::<ProjectsService>();
+    let mk = |name: &str| serde_json::from_value(json!({ "name": name })).unwrap();
+    let a = projects.create(mk("alpha"), &ui()).await.unwrap();
+    let b = projects.create(mk("beta"), &ui()).await.unwrap();
+    let task = |pid: &str, title: &str| {
+        let (tasks, pid, title) = (f.tasks(), pid.to_string(), title.to_string());
+        async move {
+            let v = json!({"projectId": pid, "title": title});
+            tasks
+                .create(
+                    serde_json::from_value(v).unwrap(),
+                    &ui(),
+                    CreateOpts::default(),
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let ta = task(&a.id, "ta").await;
+    let tb = task(&b.id, "tb").await;
+    let ask = |tid: String, text: &str| {
+        let (svc, input) = (f.svc.clone(), ask_input(json!({ "question": text })));
+        async move { svc.ask(&tid, input, &ui()).await.unwrap() }
+    };
+    let q1 = ask(ta.task.id.clone(), "one").await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let q2 = ask(tb.task.id.clone(), "two").await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let q3 = ask(tb.task.id.clone(), "three").await;
+    f.svc.answer(&q3.id, ans("yes"), &ui()).await.unwrap();
+
+    let all = VisibleProjects::All;
+    let open = f
+        .svc
+        .list_across(QuestionStatus::Open, 100, &all)
+        .await
+        .unwrap();
+    let ids =
+        |v: &[QuestionWithProject]| v.iter().map(|q| q.question.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&open), [q2.id.clone(), q1.id.clone()]);
+    assert_eq!(
+        open.iter()
+            .map(|q| q.project_name.as_str())
+            .collect::<Vec<_>>(),
+        ["beta", "alpha"]
+    );
+    assert_eq!(
+        open.iter()
+            .map(|q| q.task_title.as_str())
+            .collect::<Vec<_>>(),
+        ["tb", "ta"]
+    );
+    assert_eq!(open[0].task_key, tb.task.key);
+    assert_eq!(open[1].task_key, ta.task.key);
+    let answered = f
+        .svc
+        .list_across(QuestionStatus::Answered, 100, &all)
+        .await
+        .unwrap();
+    assert_eq!(ids(&answered), [q3.id.as_str()]);
+    let limited = f
+        .svc
+        .list_across(QuestionStatus::Open, 1, &all)
+        .await
+        .unwrap();
+    assert_eq!(ids(&limited), [q2.id.as_str()]);
+    let only_a = VisibleProjects::Some([a.id.clone()].into_iter().collect());
+    assert_eq!(
+        ids(&f
+            .svc
+            .list_across(QuestionStatus::Open, 100, &only_a)
+            .await
+            .unwrap()),
+        [q1.id.as_str()]
+    );
+    let none = VisibleProjects::Some(Default::default());
+    assert!(
+        f.svc
+            .list_across(QuestionStatus::Open, 100, &none)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    f.tasks().delete(&tb.task.id, &ui()).await.unwrap();
+    assert_eq!(
+        ids(&f
+            .svc
+            .list_across(QuestionStatus::Open, 100, &all)
+            .await
+            .unwrap()),
+        [q1.id.as_str()]
+    );
+}
+
+// `listAnsweredBy`: oldest answer first, `since` exclusive, deleted tasks left out.
+#[tokio::test]
+async fn list_answered_by() {
+    let f = fx().await;
+    let agent = f.actor.agent_id.clone().unwrap();
+    let q1 = f.ask(json!({"question": "a"})).await;
+    let q2 = f.ask(json!({"question": "b"})).await;
+    f.ask(json!({"question": "c"})).await;
+    let a2 = f.svc.answer(&q2.id, ans("x"), &ui()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    f.svc.answer(&q1.id, ans("y"), &ui()).await.unwrap();
+    let ids = |v: Vec<Question>| v.into_iter().map(|q| q.id).collect::<Vec<_>>();
+    assert_eq!(
+        ids(f.svc.list_answered_by(&agent, None).await.unwrap()),
+        [q2.id.clone(), q1.id.clone()]
+    );
+    let since = a2.answered_at.unwrap();
+    assert_eq!(
+        ids(f.svc.list_answered_by(&agent, Some(&since)).await.unwrap()),
+        [q1.id.as_str()]
+    );
+    f.tasks().delete(&f.task_id, &ui()).await.unwrap();
+    assert!(
+        f.svc
+            .list_answered_by(&agent, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

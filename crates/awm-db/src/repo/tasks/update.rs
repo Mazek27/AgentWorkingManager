@@ -257,19 +257,6 @@ pub async fn set_counter_floor(
     .map(|_| ())
 }
 
-// --- path reservations (STAND-IN, path-reservations.ts clearForTask)
-
-/// Deletes the task's path reservations; returns their patterns.
-pub async fn delete_path_reservations(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<String>> {
-    sqlx::query_scalar("DELETE FROM task_path_reservations WHERE task_id = ? RETURNING pattern")
-        .bind(task_id)
-        .fetch_all(conn)
-        .await
-}
-
 // --- comments (STAND-IN, comments.ts add)
 
 pub async fn insert_comment(conn: &mut SqliteConnection, r: &TaskCommentsRow) -> R<()> {

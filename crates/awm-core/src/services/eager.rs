@@ -21,8 +21,14 @@ pub(super) fn eager(svc: &Services) {
 
     // --- tasks (AWM-727): claimable tasks / recent handoffs of `register` (`AgentsService::set_register_tail`)
     svc.get::<super::tasks::TasksService>()
-        .install_register_tail();
+        .install_register_tail(
+            &svc.get::<super::messages::MessagesService>(),
+            &svc.get::<super::decisions::DecisionsService>(),
+        );
 
     svc.get::<super::tasks::TasksService>()
         .install_close_hook(&svc.get::<super::relations::RelationsService>());
+
+    // --- leases (AWM-733): stale-agent hook releases leases and drops waiters
+    svc.get::<super::leases::LeasesService>();
 }
