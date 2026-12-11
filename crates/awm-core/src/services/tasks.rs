@@ -34,13 +34,14 @@ macro_rules! to_json {
     };
 }
 
+mod claim;
 mod create;
+mod lifecycle;
 mod read;
 mod standins;
-mod claim;
-mod lifecycle;
 mod update;
 
+pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
 pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
@@ -100,6 +101,25 @@ impl Service for TasksService {
             agents: svc.get::<AgentsService>(),
             projects: svc.get::<ProjectsService>(),
         }
+    }
+}
+
+impl TasksService {
+    /// Registers how `link` with `close: true` sets a task to done (`tasks.update(id, {status: 'done'}, actor)`
+    /// inside the link transaction); called from `services::eager`.
+    pub fn install_close_hook(&self, relations: &super::relations::RelationsService) {
+        let this = self.clone();
+        relations.set_close_hook(Arc::new(move |tx, id, actor| {
+            let this = this.clone();
+            Box::pin(async move {
+                let input: awm_shared::model_c::UpdateTaskInput =
+                    serde_json::from_value(json!({"status": "done"}))
+                        .map_err(|e| AwmError::Internal(e.to_string()))?;
+                this.update_overflow_in(tx, id, input, actor)
+                    .await
+                    .map(|_| ())
+            })
+        }));
     }
 }
 

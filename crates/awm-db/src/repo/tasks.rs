@@ -4,9 +4,9 @@
 use crate::rows::{SubtasksRow, TaskCriteriaRow, TasksRow};
 use sqlx::SqliteConnection;
 
-pub mod standins;
 pub mod claim;
 pub mod lifecycle;
+pub mod standins;
 pub mod update;
 
 type R<T> = Result<T, sqlx::Error>;

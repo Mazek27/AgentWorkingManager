@@ -15,4 +15,11 @@ pub(super) fn eager(svc: &Services) {
 
     // --- watchers (AWM-727): auto-watch hook on `activity.on_recorded`
     svc.get::<super::watchers::WatchersService>();
+
+    // --- tasks (AWM-727): claimable tasks / recent handoffs of `register` (`AgentsService::set_register_tail`)
+    svc.get::<super::tasks::TasksService>()
+        .install_register_tail();
+
+    svc.get::<super::tasks::TasksService>()
+        .install_close_hook(&svc.get::<super::relations::RelationsService>());
 }
