@@ -1,8 +1,27 @@
 //! MCP tools of the `numbers` group (AWM-751): reserve_number.
-//! A tool ticket fills this file only (docs/plans/rust-mcp-tools.md); the tools are already listed by `tools/list`.
 
-use crate::mcp::registry::ToolFn;
+use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
+use awm_core::services::context::Actor;
+use awm_core::services::counters::CountersService;
+use awm_shared::model_d::ReserveNumberInput;
+use serde_json::json;
 
 pub fn tools() -> Vec<(&'static str, ToolFn)> {
-    Vec::new()
+    vec![("reserve_number", tool(reserve_number))]
+}
+
+async fn reserve_number(c: ToolCtx, mut a: Args) -> ToolResult {
+    a.remove("agentId");
+    let i: ReserveNumberInput = input(&a)?;
+    let actor = Actor {
+        agent_id: c.agent_id.clone(),
+        via_mcp: true,
+        replayed: false,
+    };
+    let r = c
+        .services
+        .get::<CountersService>()
+        .reserve(&actor, i)
+        .await?;
+    Ok(json!(r))
 }
