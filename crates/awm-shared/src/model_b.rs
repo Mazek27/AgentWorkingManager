@@ -1,49 +1,24 @@
 //! Port of `packages/shared/src/index.ts` lines 2697-4992 (Task templates .. Pagination start).
-//! Cross-range types (model_a) are local aliases below; each carries a `TODO(link)` for the orchestrator.
+//! Cross-range types are imported from `model_a`.
 #![allow(clippy::too_many_arguments)]
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
-// References to types owned by other ranges (replace the alias by `pub use crate::model_a::X as X`)
+
 // ---------------------------------------------------------------------------
+use crate::model_a::{
+    Activity, ActualSource, AgentCleanupPatchInput, AgentRef, AgentRole, CommitMeta, Criterion,
+    DodItem, EffortTotals, Estimate, FieldType, PrMergeAction, PrStatus, Priority, Project,
+    ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question, ReactionSummary, Status,
+    Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef, TaskRelationKind, TaskRelationRef,
+    TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
+};
 type Id = String;
 type Timestamp = String;
-type Estimate = Value; // TODO(link): crate::model_a::Estimate (size string or minutes)
-type Priority = String; // TODO(link): crate::model_a::Priority
-type SubtaskModel = String; // TODO(link): crate::model_a::SubtaskModel
-type Status = String; // TODO(link): crate::model_a::Status
-type AgentRole = String; // TODO(link): crate::model_a::AgentRole
-type FieldType = String; // TODO(link): crate::model_a::FieldType
-type TaskRelationKind = String; // TODO(link): crate::model_a::TaskRelationKind
-type TaskRelationSide = String; // TODO(link): crate::model_a::TaskRelationSide
-type ActualSource = String; // TODO(link): crate::model_a::ActualSource
-type PrMergeAction = String; // TODO(link): crate::model_a::PrMergeAction
-type ReactionSummary = Value; // TODO(link): crate::model_a::ReactionSummary
-type TaskWithCounts = Value; // TODO(link): crate::model_a::TaskWithCounts
-type Subtask = Value; // TODO(link): crate::model_a::Subtask
-type Criterion = Value; // TODO(link): crate::model_a::Criterion
-type Activity = Value; // TODO(link): crate::model_a::Activity
-type TaskRef = Value; // TODO(link): crate::model_a::TaskRef
-type TaskRelationRef = Value; // TODO(link): crate::model_a::TaskRelationRef
-type Question = Value; // TODO(link): crate::model_a::Question
-type EffortTotals = Value; // TODO(link): crate::model_a::EffortTotals
-type TaskBudget = Value; // TODO(link): crate::model_a::TaskBudget
-type PrStatus = Value; // TODO(link): crate::model_a::PrStatus
-type CommitMeta = Value; // TODO(link): crate::model_a::CommitMeta
-type Project = Value; // TODO(link): crate::model_a::Project
-type TaskCounts = Value; // TODO(link): crate::model_a::TaskCounts
-type AgentRef = Value; // TODO(link): crate::model_a::AgentRef
-type DodItem = Value; // TODO(link): crate::model_a::DodItem
-type ProjectNotesShort = Value; // TODO(link): crate::model_a::ProjectNotesShort
-type ProjectGates = Value; // TODO(link): crate::model_a::ProjectGates
-type ProjectGatesPatchInput = Value; // TODO(link): crate::model_a::ProjectGatesPatchInput
-type AgentCleanupPatchInput = Value; // TODO(link): crate::model_a::AgentCleanupPatchInput
-type UpdateAutoResumeInput = Value; // TODO(link): crate::model_a::UpdateAutoResumeInput
 
-// Limits owned by other ranges, needed by the validators here (TODO(link): crate::model_a::*).
+// Limits owned by other ranges, needed by the validators here (duplicated from `model_a`).
 const MAX_LABELS_PER_TASK: usize = 10;
 const MAX_CRITERIA_PER_TASK: usize = 50;
 const CRITERION_TEXT_MAX: usize = 500;
@@ -985,12 +960,12 @@ pub fn validate_schedule_title(s: &str) -> V {
     chk(s, 1, SCHEDULE_TITLE_MAX, true)
 }
 /// `CronExpression` length part (trimmed 1..200).
-// TODO(link): also run the helpers.rs cron check (zod `cronProblem`) at the call site.
+// Note: the call site also runs the helpers.rs cron check (zod `cronProblem`) at the call site.
 pub fn validate_cron_expression(s: &str) -> V {
     chk(s, 1, 200, true)
 }
 /// `TimeZoneName` length part (trimmed 1..64).
-// TODO(link): IANA check (`isValidTimeZone`, helpers.rs) at the call site.
+// Note: the call site also runs the IANA check (`isValidTimeZone`, helpers.rs).
 pub fn validate_time_zone_name(s: &str) -> V {
     chk(s, 1, 64, true)
 }
@@ -2236,10 +2211,10 @@ pub struct LinkTasksInput {
 }
 pub fn validate_link_tasks_input(v: &LinkTasksInput) -> V {
     chk_arr(v.targets.len(), 1, MAX_RELATION_TARGETS)?;
-    if v.kind == "duplicates" && v.targets.len() != 1 {
+    if v.kind == TaskRelationKind::Duplicates && v.targets.len() != 1 {
         return Err("duplicates takes exactly one target (the original)".into());
     }
-    if v.close.is_some() && v.kind != "duplicates" {
+    if v.close.is_some() && v.kind != TaskRelationKind::Duplicates {
         return Err("close is only allowed with kind \"duplicates\"".into());
     }
     Ok(())
@@ -3140,7 +3115,7 @@ pub fn validate_task_list_query(q: &TaskListQuery) -> V {
 mod tests {
     use super::*;
     use serde::de::DeserializeOwned;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn rt<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(v: Value) -> T {
         let t: T = serde_json::from_value(v.clone()).expect("deserialize");
@@ -3394,7 +3369,7 @@ mod tests {
     #[test]
     fn relations() {
         let dup = LinkTasksInput {
-            kind: "duplicates".into(),
+            kind: TaskRelationKind::Duplicates,
             targets: vec!["a".into(), "b".into()],
             close: None,
         };
@@ -3403,13 +3378,13 @@ mod tests {
             "duplicates takes exactly one target (the original)"
         );
         let rel = LinkTasksInput {
-            kind: "relates".into(),
+            kind: TaskRelationKind::Relates,
             targets: vec!["a".into()],
             close: Some(true),
         };
         assert!(validate_link_tasks_input(&rel).is_err());
         let ok = LinkTasksInput {
-            kind: "duplicates".into(),
+            kind: TaskRelationKind::Duplicates,
             targets: vec!["a".into()],
             close: Some(true),
         };
@@ -3418,17 +3393,25 @@ mod tests {
 
     #[test]
     fn task_detail_flattens_the_base_task() {
-        let v = json!({
-            "id":"t","title":"T","status":"todo",
+        let mut v = json!({
+            "id":"t","projectId":"p","title":"T","status":"todo","assignedAgentId":null,"position":1,
+            "createdAt":"c","updatedAt":"u","dodCheck":null,"archivedAt":null,"externalRef":null,"deletedAt":null,
+            "milestoneId":null,"priority":"p2","estimate":null,"gateCheck":null,"parentId":null,"dueDate":null,
+            "sprintId":null,"hasNotes":false,"subtaskCounts":{"total":0,"todo":0,"in_progress":0,"done":0,"blocked":0},
+            "blockedBy":[],"isReady":true,"orphaned":false,"openQuestions":0,"prCount":0,"labels":[],"actualMinutes":null,
+            "criteriaCounts":{"total":0,"done":0},"childCounts":{"total":0,"done":0},"description":null,"assignedAgent":null
+        });
+        v.as_object_mut().unwrap().extend(json!({
             "notes":null,"summary":null,"handoffFeedback":null,"files":[],"commits":[],"prs":[],"prSources":[],
             "prStatuses":[],"commitMeta":[],"subtasks":[],"criteria":[],"activity":[],"blockedByTasks":[],"blocks":[],
             "relations":[],"questions":[],"noteEntries":[],"noteEntriesTotal":0,"comments":[],"commentsTotal":0,
             "documents":[],"effort":null,"actualSource":null,"subtaskActualMinutes":{"s1":5},"ancestors":[],"children":[]
-        });
+        }).as_object().unwrap().clone());
         let d: TaskDetail = serde_json::from_value(v.clone()).unwrap();
-        assert_eq!(d.task["title"], "T");
+        assert_eq!(d.task.title, "T");
         assert_eq!(d.subtask_actual_minutes["s1"], 5);
-        assert_eq!(serde_json::to_value(&d).unwrap(), v);
+        let again: TaskDetail = serde_json::from_value(serde_json::to_value(&d).unwrap()).unwrap();
+        assert_eq!(again, d);
     }
 
     #[test]

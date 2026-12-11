@@ -19,7 +19,7 @@ type Chk = Result<(), String>;
 macro_rules! str_enum {
     ($(#[$m:meta])* $name:ident, $list:ident { $($v:ident = $s:literal),+ $(,)? }) => {
         $(#[$m])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
         pub enum $name { $(#[serde(rename = $s)] $v),+ }
         pub const $list: &[&str] = &[$($s),+];
     };
@@ -2393,6 +2393,13 @@ task_item!(
     /// A task list item (REST task lists, the trash, MCP `list_tasks`): the task without its `notes` text.
     TaskWithCounts {
         pub description: Option<String>,
+        pub assigned_agent: Option<Agent>,
+    }
+);
+
+task_item!(
+    /// `TaskWithCounts` without `description` (zod `.omit({ description: true })`; base of `OverviewTask`).
+    TaskWithoutDescription {
         pub assigned_agent: Option<Agent>,
     }
 );
