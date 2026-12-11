@@ -1,0 +1,887 @@
+[
+  {
+    "body": {
+      "name": "ws-types"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "WT",
+      "name": "ws-types",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "types task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "WT-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "types task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "WT-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": {},
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "types task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "ws-agent",
+      "project": "ws-types"
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:8>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [
+        {
+          "actualMinutes": null,
+          "appType": null,
+          "appTypeId": null,
+          "archivedAt": null,
+          "assignedAgent": null,
+          "assignedAgentId": null,
+          "blockedBy": [],
+          "budgetUsd": null,
+          "childCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "createdAt": "<ts>",
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "deletedAt": null,
+          "description": null,
+          "dodCheck": null,
+          "dueDate": null,
+          "estimate": null,
+          "externalRef": null,
+          "fields": {},
+          "gateCheck": null,
+          "hasHandoff": false,
+          "hasNotes": false,
+          "id": "<id:6>",
+          "isReady": true,
+          "key": "WT-1",
+          "labels": [],
+          "milestoneId": null,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "parentId": null,
+          "position": 1,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p2",
+          "projectId": "<id:4>",
+          "sprintId": null,
+          "status": "todo",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "total": 0
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 0,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "title": "types task",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "ws-types",
+      "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 52,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "record": "agent.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "agent.changed"
+    }
+  },
+  {
+    "body": {
+      "titles": [
+        "sub"
+      ]
+    },
+    "req": "POST /api/tasks/<id:6>/subtasks",
+    "res": [
+      {
+        "commits": [],
+        "createdAt": "<ts>",
+        "deletedAt": null,
+        "effort": null,
+        "estimate": null,
+        "files": [],
+        "id": "<id:9>",
+        "model": null,
+        "notes": null,
+        "position": 1,
+        "status": "todo",
+        "taskId": "<id:6>",
+        "title": "sub",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 201
+  },
+  {
+    "record": "subtask.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "subtaskId": "<id:9>",
+      "taskId": "<id:6>",
+      "type": "subtask.changed"
+    }
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "text": "hello board"
+    },
+    "req": "POST /api/messages",
+    "res": {
+      "createdAt": "<ts>",
+      "fromAgentId": null,
+      "fromName": "admin",
+      "fromUserId": "<id:7>",
+      "id": "<id:10>",
+      "projectId": "<id:4>",
+      "text": "hello board",
+      "toAgentId": null,
+      "toName": null
+    },
+    "status": 201
+  },
+  {
+    "record": "message.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "message.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "tpl",
+      "subtasks": [
+        {
+          "title": "step"
+        }
+      ],
+      "title": "Template title"
+    },
+    "req": "POST /api/projects/<id:4>/templates",
+    "res": {
+      "appType": null,
+      "createdAt": "<ts>",
+      "criteria": [],
+      "description": null,
+      "estimate": null,
+      "id": "<id:11>",
+      "labels": [],
+      "name": "tpl",
+      "params": [],
+      "priority": null,
+      "projectId": "<id:4>",
+      "steps": [
+        {
+          "estimate": null,
+          "model": null,
+          "title": "step"
+        }
+      ],
+      "subtasks": [
+        "step"
+      ],
+      "taskDescription": null,
+      "updatedAt": "<ts>",
+      "verification": []
+    },
+    "status": 201
+  },
+  {
+    "record": "template.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "template.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "m1"
+    },
+    "req": "POST /api/projects/<id:4>/milestones",
+    "res": {
+      "appTypeId": null,
+      "createdAt": "<ts>",
+      "description": null,
+      "dueDate": null,
+      "id": "<id:12>",
+      "name": "m1",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "milestone.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "milestone.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "lbl"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:13>",
+      "name": "lbl",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "label.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "label.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "app"
+    },
+    "req": "POST /api/projects/<id:4>/app-types",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:14>",
+      "name": "app",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "app_type.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "app_type.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "fld",
+      "type": "text"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:15>",
+      "inList": false,
+      "name": "fld",
+      "onCard": false,
+      "options": [],
+      "position": 1,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "text",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "field.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "field.changed"
+    }
+  },
+  {
+    "body": {
+      "name": "v1",
+      "query": {},
+      "tab": "board"
+    },
+    "req": "POST /api/projects/<id:4>/views",
+    "res": {
+      "createdAt": "<ts>",
+      "id": "<id:16>",
+      "isDefault": false,
+      "name": "v1",
+      "projectId": "<id:4>",
+      "query": {},
+      "tab": "board",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "view.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "view.changed"
+    }
+  },
+  {
+    "body": {
+      "events": [
+        "task.created"
+      ],
+      "name": "hook",
+      "url": "http://127.0.0.1:9/x"
+    },
+    "req": "POST /api/projects/<id:4>/webhooks",
+    "res": {
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "disabledReason": null,
+      "enabled": true,
+      "events": [
+        "task.created"
+      ],
+      "format": "json",
+      "hasSecret": false,
+      "headerNames": [],
+      "id": "<id:17>",
+      "lastDelivery": null,
+      "name": "hook",
+      "projectId": "<id:4>",
+      "toStatuses": null,
+      "updatedAt": "<ts>",
+      "urlDisplay": "http://127.0.0.1:9/…",
+      "urlHost": "127.0.0.1:9",
+      "userId": null,
+      "userName": null
+    },
+    "status": 201
+  },
+  {
+    "record": "webhook.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "webhook.changed",
+      "webhookId": "<id:17>"
+    }
+  },
+  {
+    "body": {
+      "cron": "0 0 * * *",
+      "name": "sch",
+      "title": "recurring"
+    },
+    "req": "POST /api/projects/<id:4>/schedules",
+    "res": {
+      "consecutiveFailures": 0,
+      "createdAt": "<ts>",
+      "cron": "0 0 * * *",
+      "description": null,
+      "enabled": true,
+      "id": "<id:18>",
+      "labels": [],
+      "lastError": null,
+      "lastFailedAt": null,
+      "lastRunAt": null,
+      "lastTaskId": null,
+      "milestone": null,
+      "milestoneId": null,
+      "name": "sch",
+      "nextRunAt": "<ts>",
+      "projectId": "<id:4>",
+      "template": null,
+      "templateId": null,
+      "timezone": "UTC",
+      "title": "recurring",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "record": "schedule.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "schedule.changed"
+    }
+  },
+  {
+    "body": {
+      "decision": "because",
+      "title": "dec"
+    },
+    "req": "POST /api/projects/<id:4>/decisions",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "consequences": null,
+      "context": null,
+      "createdAt": "<ts>",
+      "decidedAt": null,
+      "decision": "because",
+      "id": "<id:19>",
+      "number": 1,
+      "projectId": "<id:4>",
+      "status": "proposed",
+      "supersededById": null,
+      "supersededByNumber": null,
+      "supersedesId": null,
+      "supersedesNumber": null,
+      "taskId": null,
+      "taskTitle": null,
+      "title": "dec",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>",
+      "userName": "admin",
+      "votes": {
+        "against": 0,
+        "for": 0,
+        "mine": null
+      }
+    },
+    "status": 201
+  },
+  {
+    "record": "decision.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "decision.changed"
+    }
+  },
+  {
+    "req": "PUT /api/tasks/<id:6>/watch",
+    "res": {
+      "count": 1,
+      "watchers": [
+        {
+          "createdAt": "<ts>",
+          "source": "manual",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "watching": true
+    },
+    "status": 200
+  },
+  {
+    "record": "watchers.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "taskId": "<id:6>",
+      "type": "watchers.changed"
+    }
+  },
+  {
+    "body": {
+      "body": "a comment"
+    },
+    "req": "POST /api/tasks/<id:6>/comments",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "body": "a comment",
+      "createdAt": "<ts>",
+      "deletedAt": null,
+      "editedAt": null,
+      "id": "<id:20>",
+      "mentions": [],
+      "parentCommentId": null,
+      "reactions": [],
+      "taskId": "<id:6>",
+      "userId": "<id:7>",
+      "userName": "admin"
+    },
+    "status": 201
+  },
+  {
+    "record": "comment.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "taskId": "<id:6>",
+      "type": "comment.changed"
+    }
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/leases/deploy/acquire",
+    "res": {
+      "acquired": true,
+      "position": null,
+      "state": {
+        "holder": {
+          "acquiredAt": "<ts>",
+          "agent": {
+            "id": "<id:8>",
+            "name": "ws-agent",
+            "staleAt": null
+          },
+          "agentId": "<id:8>",
+          "expiresAt": "<ts>",
+          "note": null,
+          "renewedAt": "<ts>",
+          "taskId": null,
+          "taskKey": null,
+          "ttlSeconds": 1800
+        },
+        "name": "deploy",
+        "projectId": "<id:4>",
+        "queue": []
+      }
+    },
+    "status": 200
+  },
+  {
+    "record": "lease.changed",
+    "value": {
+      "name": "deploy",
+      "projectId": "<id:4>",
+      "type": "lease.changed"
+    }
+  },
+  {
+    "body": {
+      "floor": "1",
+      "taskId": "<id:6>"
+    },
+    "req": "POST /api/projects/<id:4>/counters/migration/reserve",
+    "res": {
+      "counter": {
+        "current": "0002",
+        "floor": "0001",
+        "kind": "int",
+        "name": "migration",
+        "next": "0003",
+        "reservations": [
+          {
+            "agent": {
+              "id": "<id:8>",
+              "name": "ws-agent",
+              "staleAt": null
+            },
+            "counter": "migration",
+            "createdAt": "<ts>",
+            "id": "<id:21>",
+            "note": null,
+            "projectId": "<id:4>",
+            "releaseReason": null,
+            "releasedAt": null,
+            "status": "active",
+            "taskId": "<id:6>",
+            "taskKey": "WT-1",
+            "userId": null,
+            "value": "0002"
+          }
+        ],
+        "width": 4
+      },
+      "reservation": {
+        "agent": {
+          "id": "<id:8>",
+          "name": "ws-agent",
+          "staleAt": null
+        },
+        "counter": "migration",
+        "createdAt": "<ts>",
+        "id": "<id:21>",
+        "note": null,
+        "projectId": "<id:4>",
+        "releaseReason": null,
+        "releasedAt": null,
+        "status": "active",
+        "taskId": "<id:6>",
+        "taskKey": "WT-1",
+        "userId": null,
+        "value": "0002"
+      },
+      "reused": false,
+      "superseded": null,
+      "values": [
+        "0002"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "record": "reservation.changed",
+    "value": {
+      "projectId": "<id:4>",
+      "type": "reservation.changed"
+    }
+  },
+  {
+    "record": "types seen",
+    "value": [
+      "subtask.changed",
+      "message.changed",
+      "template.changed",
+      "milestone.changed",
+      "label.changed",
+      "app_type.changed",
+      "field.changed",
+      "view.changed",
+      "webhook.changed",
+      "schedule.changed",
+      "decision.changed",
+      "watchers.changed",
+      "comment.changed",
+      "lease.changed",
+      "reservation.changed"
+    ]
+  }
+]

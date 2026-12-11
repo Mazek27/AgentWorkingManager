@@ -1,0 +1,514 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PSP2",
+      "name": "Parity Schedules Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"schedules\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "schedules": []
+      }
+    },
+    "tool": "list_schedules"
+  },
+  {
+    "args": {
+      "name": "routine",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"routine\",\"color\":\"gray\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "gray",
+        "created": true,
+        "name": "routine"
+      }
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "cron": "0 9 * * 1",
+      "description": "Look back",
+      "labels": [
+        "routine"
+      ],
+      "name": "weekly",
+      "projectId": "<id:2>",
+      "timezone": "UTC",
+      "title": "Weekly review"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"timezone\":\"UTC\",\"title\":\"Weekly review\",\"description\":\"Look back\",\"template\":null,\"milestone\":null,\"labels\":[\"routine\"],\"enabled\":true,\"nextRunAt\":\"<ts>\",\"lastRunAt\":null,\"lastTaskId\":null,\"consecutiveFailures\":0,\"lastError\":null,\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "consecutiveFailures": 0,
+        "created": true,
+        "cron": "0 9 * * 1",
+        "description": "Look back",
+        "enabled": true,
+        "labels": [
+          "routine"
+        ],
+        "lastError": null,
+        "lastRunAt": null,
+        "lastTaskId": null,
+        "milestone": null,
+        "name": "weekly",
+        "nextRunAt": "<volatile>",
+        "template": null,
+        "timezone": "UTC",
+        "title": "Weekly review"
+      }
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "enabled": false,
+      "name": "weekly"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"timezone\":\"UTC\",\"title\":\"Weekly review\",\"description\":\"Look back\",\"template\":null,\"milestone\":null,\"labels\":[\"routine\"],\"enabled\":false,\"nextRunAt\":null,\"lastRunAt\":null,\"lastTaskId\":null,\"consecutiveFailures\":0,\"lastError\":null,\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "consecutiveFailures": 0,
+        "created": false,
+        "cron": "0 9 * * 1",
+        "description": "Look back",
+        "enabled": false,
+        "labels": [
+          "routine"
+        ],
+        "lastError": null,
+        "lastRunAt": null,
+        "lastTaskId": null,
+        "milestone": null,
+        "name": "weekly",
+        "nextRunAt": null,
+        "template": null,
+        "timezone": "UTC",
+        "title": "Weekly review"
+      }
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "description": null,
+      "milestone": null,
+      "name": "weekly",
+      "projectId": "<id:2>",
+      "template": null
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"timezone\":\"UTC\",\"title\":\"Weekly review\",\"description\":null,\"template\":null,\"milestone\":null,\"labels\":[\"routine\"],\"enabled\":false,\"nextRunAt\":null,\"lastRunAt\":null,\"lastTaskId\":null,\"consecutiveFailures\":0,\"lastError\":null,\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "consecutiveFailures": 0,
+        "created": false,
+        "cron": "0 9 * * 1",
+        "description": null,
+        "enabled": false,
+        "labels": [
+          "routine"
+        ],
+        "lastError": null,
+        "lastRunAt": null,
+        "lastTaskId": null,
+        "milestone": null,
+        "name": "weekly",
+        "nextRunAt": null,
+        "template": null,
+        "timezone": "UTC",
+        "title": "Weekly review"
+      }
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "new-without-cron",
+      "projectId": "<id:2>",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Schedule not found: new-without-cron; creating it needs cron and title",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "cron": "not a cron",
+      "name": "bad-cron",
+      "projectId": "<id:2>",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_schedule: Invalid cron \"not a cron\": expected 5 fields (minute hour day-of-month month day-of-week), got 3 at cron",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "cron": "0 9 * * 1",
+      "name": "bad-tz",
+      "projectId": "<id:2>",
+      "timezone": "Mars/Base",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_schedule: Unknown time zone (use an IANA name such as UTC or Europe/Warsaw) at timezone",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "cron": "0 9 * * 1",
+      "name": "bad-template",
+      "projectId": "<id:2>",
+      "template": "nope",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Template not found: nope (none defined)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_schedule: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "cron": "0 9 * * 1",
+      "name": "x",
+      "projectId": "doesnotexist1",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"schedules\":[{\"name\":\"weekly\",\"cron\":\"0 9 * * 1\",\"timezone\":\"UTC\",\"title\":\"Weekly review\",\"description\":null,\"template\":null,\"milestone\":null,\"labels\":[\"routine\"],\"enabled\":false,\"nextRunAt\":null,\"lastRunAt\":null,\"lastTaskId\":null,\"consecutiveFailures\":0,\"lastError\":null}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "schedules": [
+          {
+            "consecutiveFailures": 0,
+            "cron": "0 9 * * 1",
+            "description": null,
+            "enabled": false,
+            "labels": [
+              "routine"
+            ],
+            "lastError": null,
+            "lastRunAt": null,
+            "lastTaskId": null,
+            "milestone": null,
+            "name": "weekly",
+            "nextRunAt": null,
+            "template": null,
+            "timezone": "UTC",
+            "title": "Weekly review"
+          }
+        ]
+      }
+    },
+    "tool": "list_schedules"
+  },
+  {
+    "record": "run_schedule",
+    "value": {
+      "isError": false,
+      "structuredContent": {
+        "lastRunAt": "<volatile>",
+        "name": "weekly",
+        "nextRunAt": null,
+        "taskId": "<id:6>",
+        "title": "Weekly review <today>"
+      }
+    }
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "nosuchschedule",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Schedule not found: nosuchschedule (available: weekly)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "run_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: run_schedule: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "run_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "weekly",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"deleted\":\"weekly\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "deleted": "weekly"
+      }
+    },
+    "tool": "delete_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "weekly",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Schedule not found: weekly (none defined)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_schedule"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: delete_schedule: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_schedule"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_schedules"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"schedules\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "schedules": []
+      }
+    },
+    "tool": "list_schedules"
+  }
+]

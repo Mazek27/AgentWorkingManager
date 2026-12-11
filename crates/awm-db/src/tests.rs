@@ -26,7 +26,7 @@ async fn count(db: &Db<E>) -> i64 {
 }
 
 #[tokio::test]
-async fn pragmas_and_vec_on_a_file() {
+async fn pragmas_on_a_file() {
     let dir = std::env::temp_dir().join(format!("awm-db-{}", std::process::id()));
     let db = Db::<E>::open(dir.join("sub/awm.db")).await.unwrap();
     let jm: String = sqlx::query_scalar("pragma journal_mode")
@@ -45,11 +45,6 @@ async fn pragmas_and_vec_on_a_file() {
             .unwrap();
         assert_eq!(got, want, "{p}");
     }
-    let v: String = sqlx::query_scalar("select vec_version()")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
-    assert!(v.starts_with('v'));
     let _ = std::fs::remove_dir_all(dir);
 }
 

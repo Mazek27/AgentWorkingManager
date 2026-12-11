@@ -1,0 +1,757 @@
+[
+  {
+    "body": {
+      "name": "rb-docs"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RD",
+      "name": "rb-docs",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "subtasks": [
+        "st"
+      ],
+      "title": "Documented"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "status": "todo",
+            "title": "st"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:6>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "RD-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Documented"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RD-1",
+      "labels": [],
+      "milestoneId": null,
+      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): st. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:6>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "st",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Documented",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/tasks/<id:7>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "status": "todo",
+            "title": "st"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": "<id:6>",
+          "taskId": "<id:7>",
+          "type": "subtask.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "RD-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 1,
+            "title": "Documented"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RD-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 1,
+        "total": 1
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 1,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [
+        {
+          "commits": [],
+          "createdAt": "<ts>",
+          "deletedAt": null,
+          "effort": null,
+          "estimate": null,
+          "files": [],
+          "id": "<id:6>",
+          "model": null,
+          "notes": null,
+          "position": 1,
+          "status": "todo",
+          "taskId": "<id:7>",
+          "title": "st",
+          "updatedAt": "<ts>"
+        }
+      ],
+      "summary": null,
+      "title": "Documented",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "# Plan\n\nv1",
+      "name": "plan.md"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "name": "plan.md",
+      "size": 10,
+      "subtaskId": null,
+      "taskId": "<id:7>",
+      "unchanged": false,
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 1
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "content": "# Plan\n\nv1",
+      "name": "plan.md"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "name": "plan.md",
+      "size": 10,
+      "subtaskId": null,
+      "taskId": "<id:7>",
+      "unchanged": true,
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 1
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "content": "# Plan\n\nv2",
+      "name": "plan.md"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "name": "plan.md",
+      "size": 10,
+      "subtaskId": null,
+      "taskId": "<id:7>",
+      "unchanged": false,
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 2
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "content": "step doc",
+      "name": "step.md",
+      "subtaskId": "<id:6>"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "createdAt": "<ts>",
+      "id": "<id:11>",
+      "name": "step.md",
+      "size": 8,
+      "subtaskId": "<id:6>",
+      "taskId": "<id:7>",
+      "unchanged": false,
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 1
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "content": "x",
+      "name": "bad/name"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_format",
+          "format": "regex",
+          "message": "name must be a file name ending in .md (no path, no control characters)",
+          "origin": "string",
+          "path": [
+            "name"
+          ],
+          "pattern": "/^[^/\\\\:*?\"<>|\\x00-\\x1f\\x7f]+\\.md$/i"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "",
+      "name": "empty.md"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "content"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "content": "x",
+      "name": "x.md",
+      "subtaskId": "unknownsub1"
+    },
+    "req": "POST /api/tasks/<id:7>/documents",
+    "res": {
+      "error": "Subtask not found: unknownsub1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "content": "x",
+      "name": "x.md"
+    },
+    "req": "POST /api/tasks/doesnotexist1/documents",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/documents",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "plan.md",
+        "size": 10,
+        "subtaskId": null,
+        "taskId": "<id:7>",
+        "updatedAt": "<ts>",
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 2
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "name": "step.md",
+        "size": 8,
+        "subtaskId": "<id:6>",
+        "taskId": "<id:7>",
+        "updatedAt": "<ts>",
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 1
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/documents?subtaskId=<id:6>",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "id": "<id:11>",
+        "name": "step.md",
+        "size": 8,
+        "subtaskId": "<id:6>",
+        "taskId": "<id:7>",
+        "updatedAt": "<ts>",
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 1
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/doesnotexist1/documents",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/documents/<id:10>",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "content": "# Plan\n\nv2",
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "name": "plan.md",
+      "size": 10,
+      "subtaskId": null,
+      "taskId": "<id:7>",
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/documents/<id:10>?version=1",
+    "res": {
+      "agentId": null,
+      "agentName": null,
+      "content": "# Plan\n\nv1",
+      "createdAt": "<ts>",
+      "id": "<id:10>",
+      "name": "plan.md",
+      "size": 10,
+      "subtaskId": null,
+      "taskId": "<id:7>",
+      "updatedAt": "<ts>",
+      "userId": "<id:8>",
+      "userName": "admin",
+      "version": 1
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/documents/<id:10>?version=99",
+    "res": {
+      "error": "Document version not found: <id:10> v99"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/documents/<id:10>?version=zero",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "number",
+          "message": "Invalid input: expected number, received NaN",
+          "path": [
+            "version"
+          ],
+          "received": "NaN"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/documents/<id:10>?raw=1",
+    "res": "# Plan\n\nv2",
+    "status": 200
+  },
+  {
+    "record": "raw headers",
+    "value": {
+      "disposition": "attachment; filename=\"plan.md\"; filename*=UTF-8''plan.md",
+      "type": "text/markdown; charset=utf-8"
+    }
+  },
+  {
+    "req": "GET /api/documents/doesnotexist1",
+    "res": {
+      "error": "Document not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/documents/<id:10>/versions",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "size": 10,
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 2
+      },
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "size": 10,
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 1
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/documents/doesnotexist1/versions",
+    "res": {
+      "error": "Document not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/documents/<id:11>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/documents/<id:11>",
+    "res": {
+      "error": "Document not found: <id:11>"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/documents/doesnotexist1",
+    "res": {
+      "error": "Document not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/tasks/<id:7>/documents",
+    "res": [
+      {
+        "agentId": null,
+        "agentName": null,
+        "createdAt": "<ts>",
+        "id": "<id:10>",
+        "name": "plan.md",
+        "size": 10,
+        "subtaskId": null,
+        "taskId": "<id:7>",
+        "updatedAt": "<ts>",
+        "userId": "<id:8>",
+        "userName": "admin",
+        "version": 2
+      }
+    ],
+    "status": 200
+  }
+]

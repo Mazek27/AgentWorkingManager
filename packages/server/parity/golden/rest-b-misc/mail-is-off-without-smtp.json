@@ -1,0 +1,85 @@
+[
+  {
+    "req": "GET /api/mail",
+    "res": {
+      "enabled": false,
+      "failedLast24h": 0,
+      "from": null,
+      "host": null,
+      "pending": 0,
+      "port": null,
+      "secure": false
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/mail/deliveries",
+    "res": {
+      "deliveries": [],
+      "nextBefore": null
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/mail/deliveries?status=failed&limit=5",
+    "res": {
+      "deliveries": [],
+      "nextBefore": null
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/mail/deliveries?status=bogus",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"pending\"|\"sent\"|\"failed\"",
+          "path": [
+            "status"
+          ],
+          "values": [
+            "pending",
+            "sent",
+            "failed"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/mail/deliveries?limit=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "limit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "POST /api/mail/deliveries/doesnotexist1/retry",
+    "res": {
+      "error": "Mail delivery not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/me/email/test",
+    "res": {
+      "error": "Email is not configured (set AWM_SMTP_URL)"
+    },
+    "status": 503
+  }
+]

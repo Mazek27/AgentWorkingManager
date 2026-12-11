@@ -1,0 +1,1434 @@
+[
+  {
+    "body": {
+      "name": "Access Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "AP",
+      "name": "Access Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:5>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Access Owner",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:6>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Access Member",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:7>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Access Outsider",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:8>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Access Viewer",
+        "role": "viewer"
+      }
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:4>/access",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/access",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "visibility": "secret"
+    },
+    "req": "PATCH /api/projects/<id:4>/access",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"open\"|\"restricted\"",
+          "path": [
+            "visibility"
+          ],
+          "values": [
+            "open",
+            "restricted"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "role": "owner"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:5>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "PUT /api/projects/<id:4>/members/<id:6>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:6>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": "owner"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:8>",
+    "res": {
+      "error": "A viewer cannot own a project (viewers are read-only)"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:8>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "role": "boss"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:6>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"owner\"|\"member\"",
+          "path": [
+            "role"
+          ],
+          "values": [
+            "owner",
+            "member"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "PUT /api/projects/<id:4>/members/nosuchuser0",
+    "res": {
+      "error": "User not found: nosuchuser0"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "PUT /api/projects/nosuchproject/members/<id:6>",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "visibility": "restricted"
+    },
+    "req": "PATCH /api/projects/<id:4>/access",
+    "res": {
+      "error": "Forbidden: only a project owner or an admin can manage access"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "PUT /api/projects/<id:4>/members/<id:7>",
+    "res": {
+      "error": "Forbidden: only a project owner or an admin can manage access"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "visibility": "restricted"
+    },
+    "req": "PATCH /api/projects/<id:4>/access",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "restricted"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/access",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:5>",
+          "userName": "Access Owner",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "restricted"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "error": "Project not found: <id:4>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/access",
+    "res": {
+      "error": "Project not found: <id:4>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>/counts",
+    "res": {
+      "error": "Project not found: <id:4>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "AP",
+      "name": "Access Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "restricted",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects",
+    "res": [
+      {
+        "agentCleanup": {
+          "enabled": false,
+          "idleMinutes": 10,
+          "onTaskDone": true
+        },
+        "archivedCount": 0,
+        "autoResume": {
+          "delayMin": 30,
+          "enabled": true,
+          "maxAttempts": 2
+        },
+        "budgetUsd": null,
+        "createdAt": "<ts>",
+        "definitionOfDone": [
+          {
+            "id": "<id:10>",
+            "text": "Reviewed"
+          },
+          {
+            "id": "<id:11>",
+            "text": "Deployed"
+          },
+          {
+            "id": "<id:12>",
+            "text": "Documented"
+          }
+        ],
+        "description": null,
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": "make",
+          "commandTimeoutSec": 600,
+          "enabled": true,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "block",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "githubRepo": null,
+        "id": "<id:13>",
+        "key": "ALP",
+        "memberCount": 1,
+        "name": "Alpha Renamed",
+        "openQuestions": 0,
+        "orphanedCount": 0,
+        "prKeyMatch": true,
+        "prMergeAction": "none",
+        "repoUrl": null,
+        "requireCriteria": true,
+        "reviewRequired": true,
+        "rootPath": "/srv/alpha",
+        "rootPaths": [
+          "/srv/alpha-b"
+        ],
+        "taskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "in_review": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "toolTrace": false,
+        "updatedAt": "<ts>",
+        "visibility": "open",
+        "wipLimit": 2
+      },
+      {
+        "agentCleanup": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "onTaskDone": true
+        },
+        "archivedCount": 0,
+        "autoResume": {
+          "delayMin": 30,
+          "enabled": false,
+          "maxAttempts": 2
+        },
+        "budgetUsd": null,
+        "createdAt": "<ts>",
+        "definitionOfDone": [
+          {
+            "id": "<id:14>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:15>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:16>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "githubRepo": null,
+        "id": "<id:17>",
+        "key": "DKP",
+        "memberCount": 1,
+        "name": "Derived Key Project",
+        "openQuestions": 0,
+        "orphanedCount": 0,
+        "prKeyMatch": true,
+        "prMergeAction": "none",
+        "repoUrl": null,
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "rootPath": null,
+        "rootPaths": [],
+        "taskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "in_review": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "toolTrace": false,
+        "updatedAt": "<ts>",
+        "visibility": "open",
+        "wipLimit": 0
+      },
+      {
+        "agentCleanup": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "onTaskDone": true
+        },
+        "archivedCount": 0,
+        "autoResume": {
+          "delayMin": 30,
+          "enabled": false,
+          "maxAttempts": 2
+        },
+        "budgetUsd": null,
+        "createdAt": "<ts>",
+        "definitionOfDone": [
+          {
+            "id": "<id:18>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:19>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:20>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "githubRepo": null,
+        "id": "<id:21>",
+        "key": "NP",
+        "memberCount": 1,
+        "name": "Notes Project",
+        "openQuestions": 0,
+        "orphanedCount": 0,
+        "prKeyMatch": true,
+        "prMergeAction": "none",
+        "repoUrl": null,
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "rootPath": null,
+        "rootPaths": [],
+        "taskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "in_review": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "toolTrace": false,
+        "updatedAt": "<ts>",
+        "visibility": "open",
+        "wipLimit": 0
+      }
+    ],
+    "status": 200
+  },
+  {
+    "record": "projects the outsider sees",
+    "value": [
+      "Alpha Renamed",
+      "Derived Key Project",
+      "Notes Project"
+    ]
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "AP",
+      "name": "Access Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "restricted",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "description": "nope"
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "error": "Forbidden: viewers have read-only access"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "name": "Viewer Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "error": "Forbidden: viewers have read-only access"
+    },
+    "status": 403
+  },
+  {
+    "req": "GET /api/auth/me",
+    "res": {
+      "authRequired": true,
+      "canInvite": true,
+      "canManageUsers": true,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:9>",
+        "isBootstrap": true,
+        "lastSeenAt": "<ts>",
+        "name": "admin",
+        "role": "admin"
+      }
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/members/<id:5>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:6>",
+          "userName": "Access Member",
+          "userRole": "member"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "restricted"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/members/<id:9>",
+    "res": {
+      "error": "A restricted project needs at least one owner"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/members/<id:6>",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "restricted"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/members/<id:6>",
+    "res": {
+      "error": "Project member not found: <id:6>"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/projects/<id:4>/members/nosuchuser0",
+    "res": {
+      "error": "Project member not found: nosuchuser0"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "error": "Project not found: <id:4>"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "visibility": "open"
+    },
+    "req": "PATCH /api/projects/<id:4>/access",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "AP",
+      "name": "Access Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/access",
+    "res": {
+      "canManage": true,
+      "members": [
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "owner",
+          "updatedAt": "<ts>",
+          "userId": "<id:9>",
+          "userName": "admin",
+          "userRole": "admin"
+        },
+        {
+          "active": true,
+          "createdAt": "<ts>",
+          "projectId": "<id:4>",
+          "role": "member",
+          "updatedAt": "<ts>",
+          "userId": "<id:8>",
+          "userName": "Access Viewer",
+          "userRole": "viewer"
+        }
+      ],
+      "myRole": "owner",
+      "projectId": "<id:4>",
+      "visibility": "open"
+    },
+    "status": 200
+  },
+  {
+    "db": {
+      "project_members": [
+        {
+          "created_at": "<ts>",
+          "project_id": "<id:13>",
+          "role": "owner",
+          "updated_at": "<ts>",
+          "user_id": "<id:9>"
+        },
+        {
+          "created_at": "<ts>",
+          "project_id": "<id:17>",
+          "role": "owner",
+          "updated_at": "<ts>",
+          "user_id": "<id:9>"
+        },
+        {
+          "created_at": "<ts>",
+          "project_id": "<id:21>",
+          "role": "owner",
+          "updated_at": "<ts>",
+          "user_id": "<id:9>"
+        },
+        {
+          "created_at": "<ts>",
+          "project_id": "<id:4>",
+          "role": "owner",
+          "updated_at": "<ts>",
+          "user_id": "<id:9>"
+        },
+        {
+          "created_at": "<ts>",
+          "project_id": "<id:4>",
+          "role": "member",
+          "updated_at": "<ts>",
+          "user_id": "<id:8>"
+        }
+      ],
+      "projects": [
+        {
+          "agent_cleanup": "{\"enabled\":false,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":true,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:10>\",\"text\":\"Reviewed\"},{\"id\":\"<id:11>\",\"text\":\"Deployed\"},{\"id\":\"<id:12>\",\"text\":\"Documented\"}]",
+          "description": null,
+          "gates": "{\"enabled\":true,\"mode\":\"block\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":\"make\",\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:13>",
+          "key": "ALP",
+          "name": "Alpha Renamed",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 1,
+          "review_required": 1,
+          "root_path": "/srv/alpha",
+          "root_paths": "[\"/srv/alpha-b\"]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 2
+        },
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:14>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:15>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:16>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:17>",
+          "key": "DKP",
+          "name": "Derived Key Project",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": null,
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        },
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:18>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:19>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:20>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:21>",
+          "key": "NP",
+          "name": "Notes Project",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": null,
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        },
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:4>",
+          "key": "AP",
+          "name": "Access Project",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": null,
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        }
+      ]
+    }
+  }
+]

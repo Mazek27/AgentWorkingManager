@@ -1,0 +1,549 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PLP",
+      "name": "Parity Labels Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"labels\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "labels": []
+      }
+    },
+    "tool": "list_labels"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "red",
+      "name": "bug",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"bug\",\"color\":\"red\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "red",
+        "created": true,
+        "name": "bug"
+      }
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "blue",
+      "name": "bug"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"bug\",\"color\":\"blue\",\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "blue",
+        "created": false,
+        "name": "bug"
+      }
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "name": "chore",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"chore\",\"color\":\"gray\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "gray",
+        "created": true,
+        "name": "chore"
+      }
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "plaid",
+      "name": "bad",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_label: Invalid option: expected one of \"gray\"|\"red\"|\"orange\"|\"amber\"|\"yellow\"|\"lime\"|\"green\"|\"teal\"|\"cyan\"|\"blue\"|\"violet\"|\"pink\" at color",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_label: Too small: expected string to have >=1 characters at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_label: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "name": "x",
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "labels": [
+        "bug"
+      ],
+      "title": "Labelled"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Labelled\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[{\"id\":\"<id:8>\",\"name\":\"bug\",\"color\":\"blue\"}],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Labelled\",\"key\":\"PLP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"labels\":[\"bug\"]},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "key": "PLP-1",
+              "labels": [
+                "bug"
+              ],
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Labelled"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PLP-1",
+        "labels": [
+          {
+            "color": "blue",
+            "id": "<id:8>",
+            "name": "bug"
+          }
+        ],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Labelled",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "labels": [
+        "newlabel"
+      ],
+      "title": "Unknown label"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Label not found: newlabel (available: bug, chore)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "label": "bug",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"Labelled\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PLP-1\",\"assignee\":\"agent-a\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PLP-1",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Labelled"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"labels\":[{\"name\":\"bug\",\"color\":\"blue\",\"taskCount\":1},{\"name\":\"chore\",\"color\":\"gray\",\"taskCount\":0}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "labels": [
+          {
+            "color": "blue",
+            "name": "bug",
+            "taskCount": 1
+          },
+          {
+            "color": "gray",
+            "name": "chore",
+            "taskCount": 0
+          }
+        ]
+      }
+    },
+    "tool": "list_labels"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "chore",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"deleted\":\"chore\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "deleted": "chore"
+      }
+    },
+    "tool": "delete_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "chore",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Label not found: chore (available: bug)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_label"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: delete_label: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_label"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_labels"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"labels\":[{\"name\":\"bug\",\"color\":\"blue\",\"taskCount\":1}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "labels": [
+          {
+            "color": "blue",
+            "name": "bug",
+            "taskCount": 1
+          }
+        ]
+      }
+    },
+    "tool": "list_labels"
+  },
+  {
+    "db": {
+      "labels": [
+        {
+          "color": "blue",
+          "created_at": "<ts>",
+          "id": "<id:8>",
+          "name": "bug",
+          "project_id": "<id:2>",
+          "updated_at": "<ts>"
+        }
+      ],
+      "task_labels": [
+        {
+          "created_at": "<ts>",
+          "label_id": "<id:8>",
+          "task_id": "<id:7>"
+        }
+      ]
+    }
+  }
+]

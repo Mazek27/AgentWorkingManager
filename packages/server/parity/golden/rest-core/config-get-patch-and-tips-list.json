@@ -1,0 +1,457 @@
+[
+  {
+    "req": "GET /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 15
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 14
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "staleAfterMin": 30
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 30
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 14
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "archiveAfterDays": 7,
+      "staleAfterMin": 0
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 0
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 7
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "PATCH /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 0
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 7
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "staleAfterMin": -1
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=0",
+          "minimum": 0,
+          "origin": "number",
+          "path": [
+            "staleAfterMin"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "staleAfterMin": 1.5
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "int",
+          "format": "safeint",
+          "message": "Invalid input: expected int, received number",
+          "path": [
+            "staleAfterMin"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "nonsense": 1
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "details": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "nonsense"
+          ],
+          "message": "Unrecognized key: \"nonsense\"",
+          "path": []
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 0
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 7
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "archiveAfterDays": 14,
+      "staleAfterMin": 15
+    },
+    "req": "PATCH /api/config",
+    "res": {
+      "fields": [
+        {
+          "description": "An agent silent for longer is stale and its tasks become claimable; 0 disables.",
+          "key": "staleAfterMin",
+          "label": "Agent stale after (minutes)",
+          "max": 10080,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 15
+        },
+        {
+          "description": "Done tasks untouched for this long are archived hourly; 0 disables.",
+          "key": "archiveAfterDays",
+          "label": "Auto-archive done tasks after (days)",
+          "max": 3650,
+          "min": 0,
+          "restartRequired": false,
+          "type": "number",
+          "value": 14
+        }
+      ],
+      "service": "awm"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tips",
+    "res": {
+      "reports": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tips?days=7",
+    "res": {
+      "reports": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tips?days=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "days"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/tips?days=91",
+    "res": {
+      "details": [
+        {
+          "code": "too_big",
+          "inclusive": true,
+          "maximum": 90,
+          "message": "Too big: expected number to be <=90",
+          "origin": "number",
+          "path": [
+            "days"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/tips?days=abc",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "number",
+          "message": "Invalid input: expected number, received NaN",
+          "path": [
+            "days"
+          ],
+          "received": "NaN"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Tips Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "TP",
+      "name": "Tips Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/tips",
+    "res": {
+      "reports": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/tips?days=0",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "days"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/tips",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:5>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Tips Viewer",
+        "role": "viewer"
+      }
+    }
+  },
+  {
+    "req": "GET /api/tips",
+    "res": {
+      "reports": []
+    },
+    "status": 200
+  }
+]

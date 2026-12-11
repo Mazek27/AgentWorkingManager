@@ -1,0 +1,2999 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PLP",
+      "name": "Parity Lifecycle Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PLP",
+      "name": "Parity Lifecycle Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "subtasks": [
+        "One"
+      ],
+      "title": "Lifecycle task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:9>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"One\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:9>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Lifecycle task\",\"key\":\"PLP-1\",\"subtaskCount\":1,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:7>",
+            "payload": {
+              "status": "todo",
+              "title": "One"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:9>",
+            "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:10>",
+            "payload": {
+              "key": "PLP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 1,
+              "title": "Lifecycle task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:9>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:9>",
+        "isReady": true,
+        "key": "PLP-1",
+        "labels": [],
+        "milestoneId": null,
+        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:8>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:9>",
+            "title": "One",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Lifecycle task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "title": "Second"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"title\":\"Second\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PLP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:13>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second\",\"key\":\"PLP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "key": "PLP-2",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Second"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:12>",
+            "type": "task.created",
+            "userId": "<id:13>",
+            "userName": "admin"
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:12>",
+        "isReady": true,
+        "key": "PLP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Second",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "blockedBy": [
+        "<id:12>"
+      ],
+      "projectId": "<id:2>",
+      "title": "Third"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Third\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":3,\"key\":\"PLP-3\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[\"<id:12>\"],\"isReady\":false,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:13>\",\"userName\":\"admin\",\"type\":\"task.dependencies_changed\",\"payload\":{\"added\":[\"<id:12>\"],\"removed\":[]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:13>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Third\",\"key\":\"PLP-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[{\"id\":\"<id:12>\",\"key\":\"PLP-2\",\"title\":\"Second\",\"status\":\"todo\"}],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "payload": {
+              "added": [
+                "<id:12>"
+              ],
+              "removed": []
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:15>",
+            "type": "task.dependencies_changed",
+            "userId": "<id:13>",
+            "userName": "admin"
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:16>",
+            "payload": {
+              "key": "PLP-3",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Third"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:15>",
+            "type": "task.created",
+            "userId": "<id:13>",
+            "userName": "admin"
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [
+          "<id:12>"
+        ],
+        "blockedByTasks": [
+          {
+            "id": "<id:12>",
+            "key": "PLP-2",
+            "status": "todo",
+            "title": "Second"
+          }
+        ],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:15>",
+        "isReady": false,
+        "key": "PLP-3",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 3,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 3,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Third",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"dependencyHandoffs\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "actualMinutes": 0,
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "dependencyHandoffs": [],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:9>",
+        "isReady": true,
+        "key": "PLP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:8>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:9>",
+            "title": "One",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": null,
+        "title": "Lifecycle task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task is held by agent-a (last seen <ts>). Ready instead: PLP-2 \"Second\"",
+          "type": "text"
+        }
+      ],
+      "isError": true,
+      "structuredContent": {
+        "error": "Task is held by agent-a (last seen <ts>)",
+        "nextReady": [
+          {
+            "id": "<id:12>",
+            "key": "PLP-2",
+            "title": "Second"
+          }
+        ]
+      }
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task #<id:15> is waiting on: #<id:12> 'Second' (todo); finish those first or pick a task with isReady: true",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "taskId": "<id:12>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: claim_task: missing required argument \"agentId\". Example: {\"taskId\":\"AWM-12\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:12>",
+      "view": "full"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"title\":\"Second\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:6>\",\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PLP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"type\":\"task.claimed\",\"payload\":{\"previousAgentId\":null,\"stale\":false},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:13>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second\",\"key\":\"PLP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:15>\",\"key\":\"PLP-3\",\"title\":\"Third\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{},\"dependencyHandoffs\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "createdAt": "<ts>",
+            "id": "<id:17>",
+            "payload": {
+              "from": "todo",
+              "to": "in_progress"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:12>",
+            "type": "task.status_changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "createdAt": "<ts>",
+            "id": "<id:18>",
+            "payload": {
+              "previousAgentId": null,
+              "stale": false
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:12>",
+            "type": "task.claimed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "payload": {
+              "key": "PLP-2",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Second"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:12>",
+            "type": "task.created",
+            "userId": "<id:13>",
+            "userName": "admin"
+          }
+        ],
+        "actualMinutes": 0,
+        "actualSource": "activity",
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-b",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:6>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [
+          {
+            "id": "<id:15>",
+            "key": "PLP-3",
+            "status": "todo",
+            "title": "Third"
+          }
+        ],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "dependencyHandoffs": [],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:12>",
+        "isReady": true,
+        "key": "PLP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Second",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "notes": "replaced notes",
+      "taskId": "<id:9>",
+      "title": "Lifecycle task (renamed)"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p2",
+          "projectId": "<id:2>",
+          "prs": [],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "dueDate": "2031-02-03",
+      "estimate": "XL",
+      "priority": "p0",
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commits": [
+        "abcdef1"
+      ],
+      "files": [
+        "a.ts"
+      ],
+      "prs": [
+        "https://github.com/o/r/pull/1"
+      ],
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "blockedBy": [
+        "<id:12>"
+      ],
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[\"<id:12>\"],\"isReady\":false,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[{\"id\":\"<id:12>\",\"key\":\"PLP-2\",\"title\":\"Second\",\"status\":\"in_progress\"}],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [
+            "<id:12>"
+          ],
+          "blockedByTasks": [
+            {
+              "id": "<id:12>",
+              "key": "PLP-2",
+              "status": "in_progress",
+              "title": "Second"
+            }
+          ],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": false,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "blockedBy": [],
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "blocked",
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"blocked\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "blocked",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "in_progress",
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": null,
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": false,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "in_progress",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": null,
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "done",
+      "summary": {
+        "changed": "Did the thing",
+        "files": [
+          "a.ts"
+        ],
+        "remaining": ""
+      },
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":true,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":{\"changed\":\"Did the thing\",\"files\":[\"a.ts\"],\"remaining\":\"\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0},\"dodWarning\":\"3/3 DoD items unconfirmed: Merged to the default branch via PR; Typecheck and tests green on the merged main; No commits left on an unpushed branch. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "dodWarning": "3/3 DoD items unconfirmed: Merged to the default branch via PR; Typecheck and tests green on the merged main; No commits left on an unpushed branch. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.",
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": {
+            "checkedAt": "<ts>",
+            "items": [
+              {
+                "confirmed": false,
+                "id": "<id:3>",
+                "text": "Merged to the default branch via PR"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:4>",
+                "text": "Typecheck and tests green on the merged main"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:5>",
+                "text": "No commits left on an unpushed branch"
+              }
+            ]
+          },
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": true,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "done",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "changed": "Did the thing",
+            "createdAt": "<ts>",
+            "files": [
+              "a.ts"
+            ],
+            "remaining": "",
+            "userId": null,
+            "userName": null
+          },
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "archived": true,
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"archivedAt\":\"<ts>\",\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":true,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":{\"changed\":\"Did the thing\",\"files\":[\"a.ts\"],\"remaining\":\"\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "archivedAt": "<ts>",
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": {
+            "checkedAt": "<ts>",
+            "items": [
+              {
+                "confirmed": false,
+                "id": "<id:3>",
+                "text": "Merged to the default branch via PR"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:4>",
+                "text": "Typecheck and tests green on the merged main"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:5>",
+                "text": "No commits left on an unpushed branch"
+              }
+            ]
+          },
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": true,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "done",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "changed": "Did the thing",
+            "createdAt": "<ts>",
+            "files": [
+              "a.ts"
+            ],
+            "remaining": "",
+            "userId": null,
+            "userName": null
+          },
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "archived": false,
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":true,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":{\"changed\":\"Did the thing\",\"files\":[\"a.ts\"],\"remaining\":\"\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "task": {
+          "actualMinutes": 0,
+          "assignedAgent": {
+            "id": "<id:1>",
+            "name": "agent-a"
+          },
+          "assignedAgentId": "<id:1>",
+          "autoResumeAttempts": 0,
+          "blockedBy": [],
+          "blockedByTasks": [],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": {
+            "checkedAt": "<ts>",
+            "items": [
+              {
+                "confirmed": false,
+                "id": "<id:3>",
+                "text": "Merged to the default branch via PR"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:4>",
+                "text": "Typecheck and tests green on the merged main"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:5>",
+                "text": "No commits left on an unpushed branch"
+              }
+            ]
+          },
+          "dueDate": "2031-02-03",
+          "estimate": "XL",
+          "hasHandoff": true,
+          "hasNotes": true,
+          "id": "<id:9>",
+          "isReady": true,
+          "key": "PLP-1",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 1,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 1,
+          "prState": null,
+          "priority": "p0",
+          "projectId": "<id:2>",
+          "prs": [
+            "https://github.com/o/r/pull/1"
+          ],
+          "questions": [],
+          "relations": [],
+          "status": "done",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "total": 1
+          },
+          "subtaskModels": {
+            "haiku": 0,
+            "none": 1,
+            "opus": 0,
+            "sonnet": 0
+          },
+          "subtasks": [
+            {
+              "commits": [],
+              "createdAt": "<ts>",
+              "files": [],
+              "id": "<id:8>",
+              "notes": null,
+              "position": 1,
+              "status": "todo",
+              "taskId": "<id:9>",
+              "title": "One",
+              "updatedAt": "<ts>"
+            }
+          ],
+          "summary": {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "changed": "Did the thing",
+            "createdAt": "<ts>",
+            "files": [
+              "a.ts"
+            ],
+            "remaining": "",
+            "userId": null,
+            "userName": null
+          },
+          "title": "Lifecycle task (renamed)",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "note": "back to the pool",
+      "taskId": "<id:12>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"taskId\":\"<id:12>\",\"status\":\"todo\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "status": "todo",
+        "taskId": "<id:12>"
+      }
+    },
+    "tool": "release_task"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "title": "Fourth"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"title\":\"Fourth\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":4,\"key\":\"PLP-4\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:20>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:13>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Fourth\",\"key\":\"PLP-4\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": null,
+            "agentName": null,
+            "createdAt": "<ts>",
+            "id": "<id:19>",
+            "payload": {
+              "key": "PLP-4",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Fourth"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:20>",
+            "type": "task.created",
+            "userId": "<id:13>",
+            "userName": "admin"
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:20>",
+        "isReady": true,
+        "key": "PLP-4",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 4,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 4,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Fourth",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:12>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"title\":\"Second\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:6>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PLP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:15>\",\"key\":\"PLP-3\",\"title\":\"Third\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:21>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"body\":\"back to the pool\",\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":1,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"dependencyHandoffs\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "actualMinutes": 0,
+        "assignedAgent": {
+          "id": "<id:6>",
+          "name": "agent-b"
+        },
+        "assignedAgentId": "<id:6>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [
+          {
+            "id": "<id:15>",
+            "key": "PLP-3",
+            "status": "todo",
+            "title": "Third"
+          }
+        ],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "dependencyHandoffs": [],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:12>",
+        "isReady": true,
+        "key": "PLP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "body": "back to the pool",
+            "createdAt": "<ts>",
+            "id": "<id:21>",
+            "subtaskId": null,
+            "taskId": "<id:12>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "noteEntriesTotal": 1,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Second",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:20>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"title\":\"Fourth\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:6>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":4,\"key\":\"PLP-4\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"dependencyHandoffs\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "actualMinutes": 0,
+        "assignedAgent": {
+          "id": "<id:6>",
+          "name": "agent-b"
+        },
+        "assignedAgentId": "<id:6>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "dependencyHandoffs": [],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:20>",
+        "isReady": true,
+        "key": "PLP-4",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 4,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "in_progress",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Fourth",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "claim_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskIds": [
+        "<id:12>",
+        "<id:20>"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"results\":[{\"taskId\":\"<id:12>\",\"status\":\"todo\"},{\"taskId\":\"<id:20>\",\"status\":\"todo\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "results": [
+          {
+            "status": "todo",
+            "taskId": "<id:12>"
+          },
+          {
+            "status": "todo",
+            "taskId": "<id:20>"
+          }
+        ]
+      }
+    },
+    "tool": "release_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskIds": [
+        "<id:12>",
+        "<id:15>"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "<id:12>: Task is not assigned to you",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "priority": "p3",
+      "taskIds": [
+        "<id:12>",
+        "<id:15>"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"results\":[{\"taskId\":\"<id:12>\",\"key\":\"PLP-2\",\"status\":\"todo\"},{\"taskId\":\"<id:15>\",\"key\":\"PLP-3\",\"status\":\"todo\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "ok": true,
+        "results": [
+          {
+            "key": "PLP-2",
+            "status": "todo",
+            "taskId": "<id:12>"
+          },
+          {
+            "key": "PLP-3",
+            "status": "todo",
+            "taskId": "<id:15>"
+          }
+        ]
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "priority": "p2",
+      "taskIds": [
+        "<id:12>",
+        "doesnotexist1"
+      ]
+    },
+    "res": {
+      "content": [
+        {
+          "text": "doesnotexist1: Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "no task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "update_task: missing required argument \"taskId\". Example: {\"taskId\":\"AWM-12\",\"status\":\"in_progress\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1",
+      "title": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "bogus",
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_task: Invalid option: expected one of \"todo\"|\"in_progress\"|\"in_review\"|\"done\"|\"blocked\" at status",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "status": "done",
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"ok\":true,\"task\":{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Third\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"milestoneId\":null,\"priority\":\"p3\",\"number\":3,\"key\":\"PLP-3\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[\"<id:12>\"],\"isReady\":false,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[{\"id\":\"<id:12>\",\"key\":\"PLP-2\",\"title\":\"Second\",\"status\":\"todo\"}],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0},\"hint\":\"Task done without a handoff. Call update_task with summary {changed, files, remaining}.\",\"dodWarning\":\"3/3 DoD items unconfirmed: Merged to the default branch via PR; Typecheck and tests green on the merged main; No commits left on an unpushed branch. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "dodWarning": "3/3 DoD items unconfirmed: Merged to the default branch via PR; Typecheck and tests green on the merged main; No commits left on an unpushed branch. Verify them and call update_task with dodConfirmed (all verified ids), or explain in add_note.",
+        "hint": "Task done without a handoff. Call update_task with summary {changed, files, remaining}.",
+        "ok": true,
+        "task": {
+          "assignedAgent": null,
+          "assignedAgentId": null,
+          "autoResumeAttempts": 0,
+          "blockedBy": [
+            "<id:12>"
+          ],
+          "blockedByTasks": [
+            {
+              "id": "<id:12>",
+              "key": "PLP-2",
+              "status": "todo",
+              "title": "Second"
+            }
+          ],
+          "blocks": [],
+          "commentsTotal": 0,
+          "createdAt": "<ts>",
+          "criteria": [],
+          "criteriaCounts": {
+            "done": 0,
+            "total": 0
+          },
+          "description": null,
+          "documents": [],
+          "dodCheck": {
+            "checkedAt": "<ts>",
+            "items": [
+              {
+                "confirmed": false,
+                "id": "<id:3>",
+                "text": "Merged to the default branch via PR"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:4>",
+                "text": "Typecheck and tests green on the merged main"
+              },
+              {
+                "confirmed": false,
+                "id": "<id:5>",
+                "text": "No commits left on an unpushed branch"
+              }
+            ]
+          },
+          "hasHandoff": false,
+          "hasNotes": false,
+          "id": "<id:15>",
+          "isReady": false,
+          "key": "PLP-3",
+          "labels": [],
+          "milestoneId": null,
+          "noteEntries": [],
+          "noteEntriesTotal": 0,
+          "number": 3,
+          "openQuestions": 0,
+          "orphaned": false,
+          "prChecks": null,
+          "prCount": 0,
+          "prState": null,
+          "priority": "p3",
+          "projectId": "<id:2>",
+          "prs": [],
+          "questions": [],
+          "relations": [],
+          "status": "done",
+          "subtaskCounts": {
+            "blocked": 0,
+            "done": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "total": 0
+          },
+          "subtasks": [],
+          "summary": null,
+          "title": "Third",
+          "updatedAt": "<ts>"
+        }
+      }
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "blockedBy": [
+        "<id:15>"
+      ],
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task #<id:15> cannot depend on itself",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "priority": "urgent",
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_task: Invalid option: expected one of \"p0\"|\"p1\"|\"p2\"|\"p3\" at priority",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "release_task: missing required argument \"taskId\". Example: {\"taskId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_task"
+  },
+  {
+    "args": {
+      "taskId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task (renamed)\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"milestoneId\":null,\"priority\":\"p0\",\"estimate\":\"XL\",\"number\":1,\"dueDate\":\"2031-02-03\",\"key\":\"PLP-1\",\"hasNotes\":true,\"hasHandoff\":true,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":{\"changed\":\"Did the thing\",\"files\":[\"a.ts\"],\"remaining\":\"\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},\"prs\":[\"https://github.com/o/r/pull/1\"],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:9>\",\"title\":\"One\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "actualMinutes": 0,
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": {
+          "checkedAt": "<ts>",
+          "items": [
+            {
+              "confirmed": false,
+              "id": "<id:3>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:4>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:5>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ]
+        },
+        "dueDate": "2031-02-03",
+        "estimate": "XL",
+        "hasHandoff": true,
+        "hasNotes": true,
+        "id": "<id:9>",
+        "isReady": true,
+        "key": "PLP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 1,
+        "prState": null,
+        "priority": "p0",
+        "projectId": "<id:2>",
+        "prs": [
+          "https://github.com/o/r/pull/1"
+        ],
+        "questions": [],
+        "relations": [],
+        "status": "done",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 1,
+          "total": 1
+        },
+        "subtaskModels": {
+          "haiku": 0,
+          "none": 1,
+          "opus": 0,
+          "sonnet": 0
+        },
+        "subtasks": [
+          {
+            "commits": [],
+            "createdAt": "<ts>",
+            "files": [],
+            "id": "<id:8>",
+            "notes": null,
+            "position": 1,
+            "status": "todo",
+            "taskId": "<id:9>",
+            "title": "One",
+            "updatedAt": "<ts>"
+          }
+        ],
+        "summary": {
+          "agentId": "<id:1>",
+          "agentName": "agent-a",
+          "changed": "Did the thing",
+          "createdAt": "<ts>",
+          "files": [
+            "a.ts"
+          ],
+          "remaining": "",
+          "userId": null,
+          "userName": null
+        },
+        "title": "Lifecycle task (renamed)",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "args": {
+      "taskId": "<id:15>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Third\",\"description\":null,\"status\":\"done\",\"assignedAgentId\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]},\"milestoneId\":null,\"priority\":\"p3\",\"number\":3,\"key\":\"PLP-3\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[\"<id:12>\"],\"isReady\":false,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[{\"id\":\"<id:12>\",\"key\":\"PLP-2\",\"title\":\"Second\",\"status\":\"todo\"}],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": null,
+        "assignedAgentId": null,
+        "autoResumeAttempts": 0,
+        "blockedBy": [
+          "<id:12>"
+        ],
+        "blockedByTasks": [
+          {
+            "id": "<id:12>",
+            "key": "PLP-2",
+            "status": "todo",
+            "title": "Second"
+          }
+        ],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": {
+          "checkedAt": "<ts>",
+          "items": [
+            {
+              "confirmed": false,
+              "id": "<id:3>",
+              "text": "Merged to the default branch via PR"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:4>",
+              "text": "Typecheck and tests green on the merged main"
+            },
+            {
+              "confirmed": false,
+              "id": "<id:5>",
+              "text": "No commits left on an unpushed branch"
+            }
+          ]
+        },
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:15>",
+        "isReady": false,
+        "key": "PLP-3",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "number": 3,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p3",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "done",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Third",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  },
+  {
+    "db": {
+      "tasks": [
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": "<id:22>",
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": "with a plan",
+          "dod_check": null,
+          "due_date": "2030-01-15",
+          "estimate": "\"L\"",
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:23>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 1,
+          "parent_id": null,
+          "position": 1,
+          "priority": "p1",
+          "project_id": "<id:24>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "First task",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": null,
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:25>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 2,
+          "parent_id": null,
+          "position": 2,
+          "priority": "p3",
+          "project_id": "<id:24>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "blocked",
+          "summary": null,
+          "title": "Second task",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": "<id:22>",
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:26>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 3,
+          "parent_id": null,
+          "position": 3,
+          "priority": "p2",
+          "project_id": "<id:24>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "Third task",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": "<id:1>",
+          "budget_usd": null,
+          "commits": "[\"abcdef1\"]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": "{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "due_date": "2031-02-03",
+          "estimate": "\"XL\"",
+          "external_ref": null,
+          "files": "[\"a.ts\"]",
+          "gate_check": null,
+          "id": "<id:9>",
+          "milestone_id": null,
+          "notes": "replaced notes",
+          "number": 1,
+          "parent_id": null,
+          "position": 1,
+          "priority": "p0",
+          "project_id": "<id:2>",
+          "prs": "[\"https://github.com/o/r/pull/1\"]",
+          "sprint_id": null,
+          "status": "done",
+          "summary": "{\"changed\":\"Did the thing\",\"files\":[\"a.ts\"],\"remaining\":\"\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}",
+          "title": "Lifecycle task (renamed)",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": null,
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:12>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 2,
+          "parent_id": null,
+          "position": 2,
+          "priority": "p3",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "Second",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": null,
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": "{\"checkedAt\":\"<ts>\",\"items\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:15>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 3,
+          "parent_id": null,
+          "position": 3,
+          "priority": "p3",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "done",
+          "summary": null,
+          "title": "Third",
+          "updated_at": "<ts>"
+        },
+        {
+          "app_type_id": null,
+          "archived_at": null,
+          "assigned_agent_id": null,
+          "budget_usd": null,
+          "commits": "[]",
+          "created_at": "<ts>",
+          "deleted_at": null,
+          "description": null,
+          "dod_check": null,
+          "due_date": null,
+          "estimate": null,
+          "external_ref": null,
+          "files": "[]",
+          "gate_check": null,
+          "id": "<id:20>",
+          "milestone_id": null,
+          "notes": null,
+          "number": 4,
+          "parent_id": null,
+          "position": 4,
+          "priority": "p2",
+          "project_id": "<id:2>",
+          "prs": "[]",
+          "sprint_id": null,
+          "status": "todo",
+          "summary": null,
+          "title": "Fourth",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

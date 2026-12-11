@@ -1,0 +1,39 @@
+[
+  {
+    "req": "GET /mcp",
+    "res": {
+      "error": {
+        "code": -32000,
+        "message": "Method not allowed (stateless server: use POST)."
+      },
+      "id": null,
+      "jsonrpc": "2.0"
+    },
+    "status": 405
+  },
+  {
+    "req": "DELETE /mcp",
+    "res": {
+      "error": {
+        "code": -32000,
+        "message": "Method not allowed (stateless server: use POST)."
+      },
+      "id": null,
+      "jsonrpc": "2.0"
+    },
+    "status": 405
+  },
+  {
+    "body": {},
+    "req": "PUT /mcp",
+    "res": {
+      "error": {
+        "code": -32000,
+        "message": "Method not allowed (stateless server: use POST)."
+      },
+      "id": null,
+      "jsonrpc": "2.0"
+    },
+    "status": 405
+  }
+]

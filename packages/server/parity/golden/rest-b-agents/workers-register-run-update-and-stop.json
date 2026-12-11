@@ -1,0 +1,1359 @@
+[
+  {
+    "body": {
+      "name": "rb-workers"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RW",
+      "name": "rb-workers",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "worker-ok"
+    },
+    "req": "POST /api/projects/<id:4>/labels",
+    "res": {
+      "color": "gray",
+      "createdAt": "<ts>",
+      "id": "<id:5>",
+      "name": "worker-ok",
+      "projectId": "<id:4>",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "host": "testhost",
+      "label": "worker-ok",
+      "project": "rb-workers",
+      "protocolVersion": 52,
+      "slot": 1,
+      "version": "1.0.0"
+    },
+    "req": "POST /api/workers/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:6>",
+      "agentName": "worker-testhost-1",
+      "agentSecret": "<secret>",
+      "credential": "<secret>",
+      "labelId": "<id:5>",
+      "projectId": "<id:4>",
+      "reviewRequired": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "host": "testhost",
+      "project": "rb-workers",
+      "slot": 1,
+      "version": "1.0.1"
+    },
+    "req": "POST /api/workers/register",
+    "res": {
+      "agentId": "<id:6>",
+      "agentName": "worker-testhost-1",
+      "credential": "<secret>",
+      "labelId": null,
+      "projectId": "<id:4>",
+      "reviewRequired": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "host": "h",
+      "project": "unknownproject",
+      "slot": 1,
+      "version": "1"
+    },
+    "req": "POST /api/workers/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:7>",
+      "agentName": "worker-h-1",
+      "agentSecret": "<secret>",
+      "credential": "<secret>",
+      "labelId": null,
+      "projectId": "<id:8>",
+      "reviewRequired": false
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "host": "h",
+      "project": "rb-workers",
+      "slot": 0,
+      "version": "1"
+    },
+    "req": "POST /api/workers/register",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=1",
+          "minimum": 1,
+          "origin": "number",
+          "path": [
+            "slot"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "host": "h",
+      "label": "nolabel",
+      "project": "rb-workers",
+      "slot": 1,
+      "version": "1"
+    },
+    "req": "POST /api/workers/register",
+    "res": {
+      "error": "Label not found: nolabel (available: worker-ok)"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/workers",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:7>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-h-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:8>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "h",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:8>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1"
+      },
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-testhost-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "testhost",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:4>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1.0.1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/workers?projectId=<id:4>",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-testhost-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "testhost",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:4>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1.0.1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/workers?projectId=unknownproject",
+    "res": {
+      "error": "Project not found: unknownproject"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/workers?includeStopped=true",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:7>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-h-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:8>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "h",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:8>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1"
+      },
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-testhost-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "testhost",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:4>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1.0.1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/workers?includeStopped=maybe",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "expected": "stringbool",
+          "message": "Invalid option: expected one of \"true\"|\"1\"|\"yes\"|\"on\"|\"y\"|\"enabled\"|\"false\"|\"0\"|\"no\"|\"off\"|\"n\"|\"disabled\"",
+          "path": [
+            "includeStopped"
+          ],
+          "values": [
+            "true",
+            "1",
+            "yes",
+            "on",
+            "y",
+            "enabled",
+            "false",
+            "0",
+            "no",
+            "off",
+            "n",
+            "disabled"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Worker task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "RW-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Worker task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:10>",
+      "isReady": true,
+      "key": "RW-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Worker task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Unassigned task"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "RW-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Unassigned task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "RW-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Unassigned task",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "error": "Task <id:10> is not assigned to worker <id:6>; claim it first"
+    },
+    "status": 409
+  },
+  {
+    "req": "POST /api/tasks/<id:10>/claim",
+    "res": {
+      "activity": [
+        {
+          "agentId": "<id:6>",
+          "agentName": "worker-testhost-1",
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.status_changed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:6>",
+          "agentName": "worker-testhost-1",
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "payload": {
+            "previousAgentId": null,
+            "stale": false
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.claimed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "RW-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Worker task"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": {
+        "description": null,
+        "id": "<id:6>",
+        "lastSeenAt": "<ts>",
+        "name": "worker-testhost-1",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:4>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": "implementer",
+        "sessionLabel": null,
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      },
+      "assignedAgentId": "<id:6>",
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:10>",
+      "isReady": true,
+      "key": "RW-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Worker task",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "branch": "feat/x",
+      "taskId": "<id:10>",
+      "worktree": "/tmp/wt"
+    },
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "error": "Worker routes require x-awm-agent-id to be the worker agent (<id:6>)"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "branch": "feat/x",
+      "taskId": "<id:10>",
+      "worktree": "/tmp/wt"
+    },
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "agentId": "<id:6>",
+      "attempt": 1,
+      "branch": "feat/x",
+      "error": null,
+      "escalated": false,
+      "exitCode": null,
+      "finishedAt": null,
+      "id": "<id:16>",
+      "lastOutputAt": null,
+      "outcome": null,
+      "phase": "claim",
+      "phaseAt": "<ts>",
+      "prUrl": null,
+      "projectId": "<id:4>",
+      "sessionId": null,
+      "startedAt": "<volatile>",
+      "taskId": "<id:10>",
+      "worktree": "/tmp/wt"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "taskId": "<id:10>"
+    },
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "error": "Worker <id:6> already has an open run: <id:16>"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "taskId": "unknowntask1"
+    },
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "error": "Task not found: unknowntask1"
+    },
+    "status": 404
+  },
+  {
+    "body": {},
+    "req": "POST /api/workers/<id:6>/runs",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "taskId"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "taskId": "<id:13>"
+    },
+    "req": "POST /api/workers/doesnotexist1/runs",
+    "res": {
+      "error": "Worker not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/workers",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:7>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-h-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:8>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "h",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:8>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1"
+      },
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-testhost-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": {
+          "agentId": "<id:6>",
+          "attempt": 1,
+          "branch": "feat/x",
+          "error": null,
+          "escalated": false,
+          "exitCode": null,
+          "finishedAt": null,
+          "id": "<id:16>",
+          "lastOutputAt": null,
+          "outcome": null,
+          "phase": "claim",
+          "phaseAt": "<ts>",
+          "prUrl": null,
+          "projectId": "<id:4>",
+          "sessionId": null,
+          "startedAt": "<volatile>",
+          "taskId": "<id:10>",
+          "taskKey": "RW-1",
+          "taskTitle": "Worker task",
+          "worktree": "/tmp/wt"
+        },
+        "host": "testhost",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:4>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1.0.1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:10>/worker-runs",
+    "res": [
+      {
+        "agentId": "<id:6>",
+        "attempt": 1,
+        "branch": "feat/x",
+        "error": null,
+        "escalated": false,
+        "exitCode": null,
+        "finishedAt": null,
+        "id": "<id:16>",
+        "lastOutputAt": null,
+        "outcome": null,
+        "phase": "claim",
+        "phaseAt": "<ts>",
+        "prUrl": null,
+        "projectId": "<id:4>",
+        "sessionId": null,
+        "startedAt": "<volatile>",
+        "taskId": "<id:10>",
+        "worktree": "/tmp/wt"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "phase": "agent",
+      "sessionId": "sess-1"
+    },
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "agentId": "<id:6>",
+      "attempt": 1,
+      "branch": "feat/x",
+      "error": null,
+      "escalated": false,
+      "exitCode": null,
+      "finishedAt": null,
+      "id": "<id:16>",
+      "lastOutputAt": null,
+      "outcome": null,
+      "phase": "agent",
+      "phaseAt": "<ts>",
+      "prUrl": null,
+      "projectId": "<id:4>",
+      "sessionId": "sess-1",
+      "startedAt": "<volatile>",
+      "taskId": "<id:10>",
+      "worktree": "/tmp/wt"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "phase": "bogus"
+    },
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"claim\"|\"worktree\"|\"agent\"|\"gates\"|\"push\"|\"pr\"|\"review\"|\"waiting\"|\"paused\"",
+          "path": [
+            "phase"
+          ],
+          "values": [
+            "claim",
+            "worktree",
+            "agent",
+            "gates",
+            "push",
+            "pr",
+            "review",
+            "waiting",
+            "paused"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {},
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "At least one field is required",
+          "path": []
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "phase": "pr"
+    },
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "error": "Only the run's worker agent may update worker run <id:16> (send x-awm-agent-id)"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "phase": "pr"
+    },
+    "req": "PATCH /api/worker-runs/doesnotexist1",
+    "res": {
+      "error": "Worker run not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "exitCode": 0,
+      "outcome": "in_review",
+      "prUrl": "https://github.com/o/r/pull/9"
+    },
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "agentId": "<id:6>",
+      "attempt": 1,
+      "branch": "feat/x",
+      "error": null,
+      "escalated": false,
+      "exitCode": 0,
+      "finishedAt": "<ts>",
+      "id": "<id:16>",
+      "lastOutputAt": null,
+      "outcome": "in_review",
+      "phase": "agent",
+      "phaseAt": "<ts>",
+      "prUrl": "https://github.com/o/r/pull/9",
+      "projectId": "<id:4>",
+      "sessionId": "sess-1",
+      "startedAt": "<volatile>",
+      "taskId": "<id:10>",
+      "worktree": "/tmp/wt"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "phase": "agent"
+    },
+    "req": "PATCH /api/worker-runs/<id:16>",
+    "res": {
+      "error": "Worker run <id:16> is finished (in_review)"
+    },
+    "status": 409
+  },
+  {
+    "req": "GET /api/tasks/<id:10>/worker-runs",
+    "res": [
+      {
+        "agentId": "<id:6>",
+        "attempt": 1,
+        "branch": "feat/x",
+        "error": null,
+        "escalated": false,
+        "exitCode": 0,
+        "finishedAt": "<ts>",
+        "id": "<id:16>",
+        "lastOutputAt": null,
+        "outcome": "in_review",
+        "phase": "agent",
+        "phaseAt": "<ts>",
+        "prUrl": "https://github.com/o/r/pull/9",
+        "projectId": "<id:4>",
+        "sessionId": "sess-1",
+        "startedAt": "<volatile>",
+        "taskId": "<id:10>",
+        "worktree": "/tmp/wt"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "reason": "shutdown"
+    },
+    "req": "POST /api/workers/<id:6>/stopped",
+    "res": {
+      "error": "Worker routes require x-awm-agent-id to be the worker agent (<id:6>)"
+    },
+    "status": 409
+  },
+  {
+    "body": {},
+    "req": "POST /api/workers/<id:6>/stopped",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "reason"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "reason": "shutdown"
+    },
+    "req": "POST /api/workers/<id:6>/stopped",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {
+      "reason": "x"
+    },
+    "req": "POST /api/workers/doesnotexist1/stopped",
+    "res": {
+      "error": "Worker not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/workers",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:7>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-h-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:8>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "h",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:8>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/workers?includeStopped=true",
+    "res": [
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:7>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-h-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:8>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "h",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:8>",
+        "recentRuns": [],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": null,
+        "version": "1"
+      },
+      {
+        "agent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "worker-testhost-1",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:4>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": "implementer",
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "config": {},
+        "currentRun": null,
+        "host": "testhost",
+        "labelId": null,
+        "labelName": null,
+        "pid": null,
+        "projectId": "<id:4>",
+        "recentRuns": [
+          {
+            "agentId": "<id:6>",
+            "attempt": 1,
+            "branch": "feat/x",
+            "error": null,
+            "escalated": false,
+            "exitCode": 0,
+            "finishedAt": "<ts>",
+            "id": "<id:16>",
+            "lastOutputAt": null,
+            "outcome": "in_review",
+            "phase": "agent",
+            "phaseAt": "<ts>",
+            "prUrl": "https://github.com/o/r/pull/9",
+            "projectId": "<id:4>",
+            "sessionId": "sess-1",
+            "startedAt": "<volatile>",
+            "taskId": "<id:10>",
+            "taskKey": "RW-1",
+            "taskTitle": "Worker task",
+            "worktree": "/tmp/wt"
+          }
+        ],
+        "slot": 1,
+        "startedAt": "<volatile>",
+        "stoppedAt": "<ts>",
+        "version": "1.0.1"
+      }
+    ],
+    "status": 200
+  }
+]

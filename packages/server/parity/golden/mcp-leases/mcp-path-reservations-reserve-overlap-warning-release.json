@@ -1,0 +1,815 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PPP",
+      "name": "Parity Paths Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PPP",
+      "name": "Parity Paths Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "Paths one"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Paths one\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PPP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Paths one\",\"key\":\"PPP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:7>",
+            "payload": {
+              "key": "PPP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Paths one"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PPP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Paths one",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "title": "Paths two"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"title\":\"Paths two\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:6>\",\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PPP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:10>\",\"subtaskId\":null,\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Paths two\",\"key\":\"PPP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PPP-1\",\"taskId\":\"<id:8>\",\"taskTitle\":\"Paths one\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Paths Project\",\"title\":\"**Paths** one\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "createdAt": "<ts>",
+            "id": "<id:9>",
+            "payload": {
+              "key": "PPP-2",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Paths two"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:10>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:6>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-b",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:6>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:10>",
+        "isReady": true,
+        "key": "PPP-2",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 2,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 2,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "related": [
+          {
+            "date": "<ts>",
+            "kind": "task",
+            "projectName": "Parity Paths Project",
+            "snippet": "",
+            "taskId": "<id:8>",
+            "taskKey": "PPP-1",
+            "taskStatus": "todo",
+            "taskTitle": "Paths one",
+            "title": "**Paths** one"
+          }
+        ],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Paths two",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "paths": [
+        "src/a.ts",
+        "src/lib/**"
+      ],
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"reservations\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"taskKey\":\"PPP-1\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:1>\",\"pattern\":\"src/a.ts\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"taskId\":\"<id:8>\",\"taskKey\":\"PPP-1\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:1>\",\"pattern\":\"src/lib/**\",\"createdAt\":\"<ts>\"}],\"warnings\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "reservations": [
+          {
+            "agentId": "<id:1>",
+            "createdAt": "<ts>",
+            "id": "<id:11>",
+            "pattern": "src/a.ts",
+            "projectId": "<id:2>",
+            "taskId": "<id:8>",
+            "taskKey": "PPP-1"
+          },
+          {
+            "agentId": "<id:1>",
+            "createdAt": "<ts>",
+            "id": "<id:12>",
+            "pattern": "src/lib/**",
+            "projectId": "<id:2>",
+            "taskId": "<id:8>",
+            "taskKey": "PPP-1"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "paths": [
+        "src/lib/x.ts",
+        "docs/**"
+      ],
+      "taskId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"reservations\":[{\"id\":\"<id:13>\",\"taskId\":\"<id:10>\",\"taskKey\":\"PPP-2\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:6>\",\"pattern\":\"docs/**\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:14>\",\"taskId\":\"<id:10>\",\"taskKey\":\"PPP-2\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:6>\",\"pattern\":\"src/lib/x.ts\",\"createdAt\":\"<ts>\"}],\"warnings\":[{\"pattern\":\"src/lib/x.ts\",\"otherTaskId\":\"<id:8>\",\"otherTaskKey\":\"PPP-1\",\"otherPattern\":\"src/lib/**\",\"message\":\"path src/lib/x.ts reserved by PPP-1 (src/lib/**)\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "reservations": [
+          {
+            "agentId": "<id:6>",
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "pattern": "docs/**",
+            "projectId": "<id:2>",
+            "taskId": "<id:10>",
+            "taskKey": "PPP-2"
+          },
+          {
+            "agentId": "<id:6>",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "pattern": "src/lib/x.ts",
+            "projectId": "<id:2>",
+            "taskId": "<id:10>",
+            "taskKey": "PPP-2"
+          }
+        ],
+        "warnings": [
+          {
+            "message": "path src/lib/x.ts reserved by PPP-1 (src/lib/**)",
+            "otherPattern": "src/lib/**",
+            "otherTaskId": "<id:8>",
+            "otherTaskKey": "PPP-1",
+            "pattern": "src/lib/x.ts"
+          }
+        ]
+      }
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "paths": [
+        "docs/**"
+      ],
+      "taskId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"reservations\":[{\"id\":\"<id:13>\",\"taskId\":\"<id:10>\",\"taskKey\":\"PPP-2\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:6>\",\"pattern\":\"docs/**\",\"createdAt\":\"<ts>\"},{\"id\":\"<id:14>\",\"taskId\":\"<id:10>\",\"taskKey\":\"PPP-2\",\"projectId\":\"<id:2>\",\"agentId\":\"<id:6>\",\"pattern\":\"src/lib/x.ts\",\"createdAt\":\"<ts>\"}],\"warnings\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "reservations": [
+          {
+            "agentId": "<id:6>",
+            "createdAt": "<ts>",
+            "id": "<id:13>",
+            "pattern": "docs/**",
+            "projectId": "<id:2>",
+            "taskId": "<id:10>",
+            "taskKey": "PPP-2"
+          },
+          {
+            "agentId": "<id:6>",
+            "createdAt": "<ts>",
+            "id": "<id:14>",
+            "pattern": "src/lib/x.ts",
+            "projectId": "<id:2>",
+            "taskId": "<id:10>",
+            "taskKey": "PPP-2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: reserve_paths: missing required argument \"paths\". Example: {\"paths\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "paths": "src/a.ts",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool reserve_paths: Invalid input: expected array, received string at paths",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "paths": [
+        "x"
+      ],
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "paths": [
+        "x"
+      ],
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: reserve_paths: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "reserve_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "paths": [
+        "src/a.ts"
+      ],
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":1}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "released": 1
+      }
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "paths": [
+        "not/reserved.ts"
+      ],
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":0}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "released": 0
+      }
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "taskId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":2}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "released": 2
+      }
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: release_paths: missing required argument \"taskId\". Example: {\"taskId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: release_paths: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_paths"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Paths one\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PPP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:15>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"body\":\"warn: path src/lib/** overlaps src/lib/x.ts reserved by PPP-2\",\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":1,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "assignedAgent": {
+          "id": "<id:1>",
+          "name": "agent-a"
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "commentsTotal": 0,
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "definitionOfDone": [
+          {
+            "id": "<id:3>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:4>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:5>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PPP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "body": "warn: path src/lib/** overlaps src/lib/x.ts reserved by PPP-2",
+            "createdAt": "<ts>",
+            "id": "<id:15>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "noteEntriesTotal": 1,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "prChecks": null,
+        "prCount": 0,
+        "prState": null,
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Paths one",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "get_task"
+  }
+]

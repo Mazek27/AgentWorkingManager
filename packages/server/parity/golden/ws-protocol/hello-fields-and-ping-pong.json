@@ -1,0 +1,124 @@
+[
+  {
+    "record": "hello",
+    "value": {
+      "features": {
+        "reads": true
+      },
+      "instanceId": "<volatile>",
+      "seq": "<volatile>",
+      "serverVersion": "<volatile>",
+      "type": "hello",
+      "v": 1
+    }
+  },
+  {
+    "record": "pong 1",
+    "value": {
+      "type": "pong"
+    }
+  },
+  {
+    "record": "pong 2",
+    "value": {
+      "type": "pong"
+    }
+  },
+  {
+    "body": {
+      "name": "ws-proto-quiet"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:2>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:3>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:4>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:5>",
+      "key": "WPQ",
+      "name": "ws-proto-quiet",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "record": "events before subscribe",
+    "value": 0
+  },
+  {
+    "record": "replayed on first subscribe",
+    "value": [
+      {
+        "projectId": "<id:5>",
+        "type": "activity.added"
+      },
+      {
+        "projectId": "<id:5>",
+        "type": "project.changed"
+      }
+    ]
+  }
+]

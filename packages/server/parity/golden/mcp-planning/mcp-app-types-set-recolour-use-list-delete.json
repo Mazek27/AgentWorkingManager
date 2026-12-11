@@ -1,0 +1,524 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PATP",
+      "name": "Parity AppTypes Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"appTypes\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "appTypes": []
+      }
+    },
+    "tool": "list_app_types"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "teal",
+      "name": "web",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"web\",\"color\":\"teal\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "teal",
+        "created": true,
+        "name": "web"
+      }
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "pink",
+      "name": "web"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"web\",\"color\":\"pink\",\"created\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "pink",
+        "created": false,
+        "name": "web"
+      }
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "name": "cli",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"name\":\"cli\",\"color\":\"gray\",\"created\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "color": "gray",
+        "created": true,
+        "name": "cli"
+      }
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "color": "plaid",
+      "name": "x",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_app_type: Invalid option: expected one of \"gray\"|\"red\"|\"orange\"|\"amber\"|\"yellow\"|\"lime\"|\"green\"|\"teal\"|\"cyan\"|\"blue\"|\"violet\"|\"pink\" at color",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_app_type: Too small: expected string to have >=1 characters at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_app_type: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "name": "x",
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "appType": "web",
+      "title": "Typed task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Typed task\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"appTypeId\":\"<id:8>\",\"key\":\"PATP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"appType\":{\"id\":\"<id:8>\",\"name\":\"web\",\"color\":\"pink\",\"inheritedFrom\":null},\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Typed task\",\"key\":\"PATP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"appType\":\"web\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:6>",
+            "payload": {
+              "appType": "web",
+              "key": "PATP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Typed task"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:7>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "appType": {
+          "color": "pink",
+          "id": "<id:8>",
+          "inheritedFrom": null,
+          "name": "web"
+        },
+        "appTypeId": "<id:8>",
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:7>",
+        "isReady": true,
+        "key": "PATP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Typed task",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "appType": "web",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"Typed task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PATP-1\",\"assignee\":\"agent-a\",\"appType\":\"web\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "appType": "web",
+            "assignee": "agent-a",
+            "id": "<id:7>",
+            "isReady": true,
+            "key": "PATP-1",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Typed task"
+          }
+        ],
+        "total": 1,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"appTypes\":[{\"name\":\"cli\",\"color\":\"gray\",\"taskCount\":0,\"milestoneCount\":0},{\"name\":\"web\",\"color\":\"pink\",\"taskCount\":1,\"milestoneCount\":0}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "appTypes": [
+          {
+            "color": "gray",
+            "milestoneCount": 0,
+            "name": "cli",
+            "taskCount": 0
+          },
+          {
+            "color": "pink",
+            "milestoneCount": 0,
+            "name": "web",
+            "taskCount": 1
+          }
+        ]
+      }
+    },
+    "tool": "list_app_types"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "cli",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"deleted\":\"cli\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "deleted": "cli"
+      }
+    },
+    "tool": "delete_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "cli",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "App type not found: cli (available: web)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_app_type"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: delete_app_type: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_app_type"
+  },
+  {
+    "args": {
+      "projectId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Project not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_app_types"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"appTypes\":[{\"name\":\"web\",\"color\":\"pink\",\"taskCount\":1,\"milestoneCount\":0}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "appTypes": [
+          {
+            "color": "pink",
+            "milestoneCount": 0,
+            "name": "web",
+            "taskCount": 1
+          }
+        ]
+      }
+    },
+    "tool": "list_app_types"
+  },
+  {
+    "db": {
+      "app_types": [
+        {
+          "color": "pink",
+          "created_at": "<ts>",
+          "id": "<id:8>",
+          "name": "web",
+          "project_id": "<id:2>",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

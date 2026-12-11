@@ -7,11 +7,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-libsqlite3-sys.workspace = true
-sqlite-vec.workspace = true
+awm-core.workspace = true
+awm-shared.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+unicode-normalization.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
 
-# Not `workspace = true`: registering sqlite-vec needs one unsafe call (src/lib.rs `register_vec`).
-[lints.rust]
-unsafe_code = "deny"
+[lints]
+workspace = true

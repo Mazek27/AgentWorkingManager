@@ -1,0 +1,855 @@
+[
+  {
+    "body": {
+      "name": "Fields Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "FP",
+      "name": "Fields Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects/<id:4>/fields",
+    "res": [],
+    "status": 200
+  },
+  {
+    "body": {},
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_union",
+          "discriminator": "type",
+          "errors": [],
+          "message": "Invalid discriminator value. Expected 'text' | 'number' | 'date' | 'boolean' | 'choice' | 'multi_choice'",
+          "note": "No matching discriminator",
+          "options": [
+            "text",
+            "number",
+            "date",
+            "boolean",
+            "choice",
+            "multi_choice"
+          ],
+          "path": [
+            "type"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Bad choice",
+      "type": "choice"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "array",
+          "message": "Invalid input: expected array, received undefined",
+          "path": [
+            "options"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Bad text",
+      "options": [
+        {
+          "name": "x"
+        }
+      ],
+      "type": "text"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "details": [
+        {
+          "code": "too_big",
+          "inclusive": true,
+          "maximum": 0,
+          "message": "Too big: expected array to have <=0 items",
+          "origin": "array",
+          "path": [
+            "options"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "Customer",
+      "required": true,
+      "type": "text"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:5>",
+      "inList": false,
+      "name": "Customer",
+      "onCard": false,
+      "options": [],
+      "position": 1,
+      "projectId": "<id:4>",
+      "required": true,
+      "type": "text",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "filterable": true,
+      "name": "Severity",
+      "options": [
+        {
+          "name": "low"
+        },
+        {
+          "color": "red",
+          "name": "high"
+        }
+      ],
+      "type": "choice"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": true,
+      "id": "<id:6>",
+      "inList": false,
+      "name": "Severity",
+      "onCard": false,
+      "options": [
+        {
+          "color": "gray",
+          "id": "<id:7>",
+          "name": "low"
+        },
+        {
+          "color": "red",
+          "id": "<id:8>",
+          "name": "high"
+        }
+      ],
+      "position": 2,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "choice",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "A number",
+      "type": "number"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:9>",
+      "inList": false,
+      "name": "A number",
+      "onCard": false,
+      "options": [],
+      "position": 3,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "number",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "A date",
+      "type": "date"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:10>",
+      "inList": false,
+      "name": "A date",
+      "onCard": false,
+      "options": [],
+      "position": 4,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "date",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "A boolean",
+      "type": "boolean"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:11>",
+      "inList": false,
+      "name": "A boolean",
+      "onCard": false,
+      "options": [],
+      "position": 5,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "boolean",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "multi",
+      "options": [
+        {
+          "name": "a"
+        },
+        {
+          "name": "A"
+        }
+      ],
+      "type": "multi_choice"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "option names must be unique (any case)",
+          "path": [
+            "options"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "customer",
+      "type": "text"
+    },
+    "req": "POST /api/projects/<id:4>/fields",
+    "res": {
+      "error": "Field name already exists: customer"
+    },
+    "status": 409
+  },
+  {
+    "req": "GET /api/projects/<id:4>/fields",
+    "res": [
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:5>",
+        "inList": false,
+        "name": "Customer",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 1,
+        "projectId": "<id:4>",
+        "required": true,
+        "taskCount": 0,
+        "type": "text",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": true,
+        "id": "<id:6>",
+        "inList": false,
+        "name": "Severity",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [
+          {
+            "color": "gray",
+            "id": "<id:7>",
+            "name": "low"
+          },
+          {
+            "color": "red",
+            "id": "<id:8>",
+            "name": "high"
+          }
+        ],
+        "position": 2,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "choice",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:9>",
+        "inList": false,
+        "name": "A number",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 3,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "number",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:10>",
+        "inList": false,
+        "name": "A date",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 4,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "date",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:11>",
+        "inList": false,
+        "name": "A boolean",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 5,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "boolean",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "Client",
+      "position": 3
+    },
+    "req": "PATCH /api/fields/<id:5>",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:5>",
+      "inList": false,
+      "name": "Client",
+      "onCard": false,
+      "options": [],
+      "position": 3,
+      "projectId": "<id:4>",
+      "required": true,
+      "type": "text",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "type": "number"
+    },
+    "req": "PATCH /api/fields/<id:5>",
+    "res": {
+      "details": [
+        {
+          "code": "unrecognized_keys",
+          "keys": [
+            "type"
+          ],
+          "message": "Unrecognized key: \"type\"",
+          "path": []
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "options": [
+        {
+          "id": "<id:7>",
+          "name": "minor"
+        },
+        {
+          "name": "critical"
+        }
+      ]
+    },
+    "req": "PATCH /api/fields/<id:6>",
+    "res": {
+      "archivedAt": null,
+      "createdAt": "<ts>",
+      "filterable": true,
+      "id": "<id:6>",
+      "inList": false,
+      "name": "Severity",
+      "onCard": false,
+      "options": [
+        {
+          "color": "gray",
+          "id": "<id:7>",
+          "name": "minor"
+        },
+        {
+          "color": "red",
+          "id": "<id:12>",
+          "name": "critical"
+        }
+      ],
+      "position": 1,
+      "projectId": "<id:4>",
+      "required": false,
+      "type": "choice",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "options": [
+        {
+          "name": "x"
+        }
+      ]
+    },
+    "req": "PATCH /api/fields/<id:5>",
+    "res": {
+      "error": "Field Client is text; it has no options"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "archived": true
+    },
+    "req": "PATCH /api/fields/<id:5>",
+    "res": {
+      "archivedAt": "<ts>",
+      "createdAt": "<ts>",
+      "filterable": false,
+      "id": "<id:5>",
+      "inList": false,
+      "name": "Client",
+      "onCard": false,
+      "options": [],
+      "position": 3,
+      "projectId": "<id:4>",
+      "required": true,
+      "type": "text",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/fields",
+    "res": [
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": true,
+        "id": "<id:6>",
+        "inList": false,
+        "name": "Severity",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [
+          {
+            "color": "gray",
+            "id": "<id:7>",
+            "name": "minor"
+          },
+          {
+            "color": "red",
+            "id": "<id:12>",
+            "name": "critical"
+          }
+        ],
+        "position": 1,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "choice",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:9>",
+        "inList": false,
+        "name": "A number",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 2,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "number",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:10>",
+        "inList": false,
+        "name": "A date",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 4,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "date",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:11>",
+        "inList": false,
+        "name": "A boolean",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 5,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "boolean",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/fields?includeArchived=true",
+    "res": [
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": true,
+        "id": "<id:6>",
+        "inList": false,
+        "name": "Severity",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [
+          {
+            "color": "gray",
+            "id": "<id:7>",
+            "name": "minor"
+          },
+          {
+            "color": "red",
+            "id": "<id:12>",
+            "name": "critical"
+          }
+        ],
+        "position": 1,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "choice",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:9>",
+        "inList": false,
+        "name": "A number",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 2,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "number",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": "<ts>",
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:5>",
+        "inList": false,
+        "name": "Client",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 3,
+        "projectId": "<id:4>",
+        "required": true,
+        "taskCount": 0,
+        "type": "text",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:10>",
+        "inList": false,
+        "name": "A date",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 4,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "date",
+        "updatedAt": "<ts>"
+      },
+      {
+        "archivedAt": null,
+        "createdAt": "<ts>",
+        "filterable": false,
+        "id": "<id:11>",
+        "inList": false,
+        "name": "A boolean",
+        "onCard": false,
+        "optionCounts": {},
+        "options": [],
+        "position": 5,
+        "projectId": "<id:4>",
+        "required": false,
+        "taskCount": 0,
+        "type": "boolean",
+        "updatedAt": "<ts>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/fields/nosuchfield",
+    "res": {
+      "error": "Field not found: nosuchfield"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/fields/<id:5>",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/fields/<id:5>",
+    "res": {
+      "error": "Field not found: <id:5>"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/projects/nosuchproject/fields",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "name": "x",
+      "type": "text"
+    },
+    "req": "POST /api/projects/nosuchproject/fields",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "custom_fields": [
+        {
+          "archived_at": null,
+          "created_at": "<ts>",
+          "filterable": 1,
+          "id": "<id:6>",
+          "in_list": 0,
+          "name": "Severity",
+          "on_card": 0,
+          "options": "[{\"id\":\"<id:7>\",\"name\":\"minor\",\"color\":\"gray\"},{\"id\":\"<id:12>\",\"name\":\"critical\",\"color\":\"red\"}]",
+          "position": 1,
+          "project_id": "<id:4>",
+          "required": 0,
+          "type": "choice",
+          "updated_at": "<ts>"
+        },
+        {
+          "archived_at": null,
+          "created_at": "<ts>",
+          "filterable": 0,
+          "id": "<id:9>",
+          "in_list": 0,
+          "name": "A number",
+          "on_card": 0,
+          "options": "[]",
+          "position": 2,
+          "project_id": "<id:4>",
+          "required": 0,
+          "type": "number",
+          "updated_at": "<ts>"
+        },
+        {
+          "archived_at": null,
+          "created_at": "<ts>",
+          "filterable": 0,
+          "id": "<id:10>",
+          "in_list": 0,
+          "name": "A date",
+          "on_card": 0,
+          "options": "[]",
+          "position": 3,
+          "project_id": "<id:4>",
+          "required": 0,
+          "type": "date",
+          "updated_at": "<ts>"
+        },
+        {
+          "archived_at": null,
+          "created_at": "<ts>",
+          "filterable": 0,
+          "id": "<id:11>",
+          "in_list": 0,
+          "name": "A boolean",
+          "on_card": 0,
+          "options": "[]",
+          "position": 4,
+          "project_id": "<id:4>",
+          "required": 0,
+          "type": "boolean",
+          "updated_at": "<ts>"
+        }
+      ]
+    }
+  }
+]

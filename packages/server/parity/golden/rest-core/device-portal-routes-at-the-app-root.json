@@ -1,0 +1,37 @@
+[
+  {
+    "record": "GET /devices/connect?rd=bad",
+    "value": {
+      "cacheControl": "no-store",
+      "status": 400
+    }
+  },
+  {
+    "record": "GET /devices/connect?rd=foreign",
+    "value": {
+      "cacheControl": "no-store",
+      "status": 400
+    }
+  },
+  {
+    "record": "GET /__awm/callback (no host)",
+    "value": {
+      "cacheControl": "no-store",
+      "status": 400
+    }
+  },
+  {
+    "record": "GET /__awm/callback (bad code)",
+    "value": {
+      "cacheControl": "no-store",
+      "status": 400
+    }
+  },
+  {
+    "record": "GET /__awm/other",
+    "value": {
+      "cacheControl": null,
+      "status": 404
+    }
+  }
+]

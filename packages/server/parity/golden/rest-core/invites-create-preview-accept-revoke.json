@@ -1,0 +1,641 @@
+[
+  {
+    "body": {
+      "name": "Invite Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "IP",
+      "name": "Invite Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "role": "god"
+    },
+    "req": "POST /api/invites",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"admin\"|\"member\"|\"viewer\"",
+          "path": [
+            "role"
+          ],
+          "values": [
+            "admin",
+            "member",
+            "viewer"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "projectIds": [
+        "nosuchproject"
+      ],
+      "role": "member"
+    },
+    "req": "POST /api/invites",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "projectIds": [
+        "<id:4>"
+      ],
+      "role": "member"
+    },
+    "req": "POST /api/invites",
+    "res": {
+      "emailed": false,
+      "invite": {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": null,
+        "expiresAt": "<ts>",
+        "id": "<id:6>",
+        "projectIds": [
+          "<id:4>"
+        ],
+        "projects": [
+          {
+            "id": "<id:4>",
+            "name": "Invite Project"
+          }
+        ],
+        "revokedAt": null,
+        "role": "member",
+        "status": "pending",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      },
+      "linkPath": "<volatile>",
+      "token": "<secret>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "email": "invitee@example.com",
+      "role": "viewer"
+    },
+    "req": "POST /api/invites",
+    "res": {
+      "emailed": false,
+      "invite": {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "id": "<id:7>",
+        "projectIds": [],
+        "projects": [],
+        "revokedAt": null,
+        "role": "viewer",
+        "status": "pending",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      },
+      "linkPath": "<volatile>",
+      "token": "<secret>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/invites",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "id": "<id:7>",
+        "projectIds": [],
+        "projects": [],
+        "revokedAt": null,
+        "role": "viewer",
+        "status": "pending",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      },
+      {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": null,
+        "expiresAt": "<ts>",
+        "id": "<id:6>",
+        "projectIds": [
+          "<id:4>"
+        ],
+        "projects": [
+          {
+            "id": "<id:4>",
+            "name": "Invite Project"
+          }
+        ],
+        "revokedAt": null,
+        "role": "member",
+        "status": "pending",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      }
+    ],
+    "status": 200
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:8>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Invite Member",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "req": "GET /api/invites",
+    "res": {
+      "error": "Forbidden: only an admin or a project owner can invite"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "role": "member"
+    },
+    "req": "POST /api/invites",
+    "res": {
+      "error": "Forbidden: only an admin or a project owner can invite"
+    },
+    "status": 403
+  },
+  {
+    "record": "GET /api/invites/:token",
+    "value": {
+      "body": {
+        "email": null,
+        "expiresAt": "<ts>",
+        "invitedBy": "admin",
+        "projects": [
+          {
+            "name": "Invite Project"
+          }
+        ],
+        "role": "member",
+        "status": "pending"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "GET /api/invites/:token (unknown)",
+    "value": {
+      "body": {
+        "error": "Invite not found: unknown or replaced link"
+      },
+      "status": 404
+    }
+  },
+  {
+    "record": "POST /api/invites/:token/accept (bad body)",
+    "value": {
+      "body": {
+        "details": [
+          {
+            "code": "invalid_type",
+            "expected": "string",
+            "message": "Invalid input: expected string, received undefined",
+            "path": [
+              "name"
+            ]
+          }
+        ],
+        "error": "Validation failed"
+      },
+      "status": 400
+    }
+  },
+  {
+    "record": "POST /api/invites/:token/accept",
+    "value": {
+      "body": {
+        "loginPath": "<volatile>",
+        "token": "<secret>",
+        "user": {
+          "createdAt": "<ts>",
+          "deactivatedAt": null,
+          "email": null,
+          "id": "<id:9>",
+          "isBootstrap": false,
+          "lastSeenAt": null,
+          "name": "Invitee",
+          "role": "member"
+        }
+      },
+      "status": 201
+    }
+  },
+  {
+    "record": "POST /api/invites/:token/accept (used)",
+    "value": {
+      "body": {
+        "error": "This invite was already used"
+      },
+      "status": 409
+    }
+  },
+  {
+    "record": "GET /api/invites/:token (used)",
+    "value": {
+      "body": {
+        "email": null,
+        "expiresAt": "<ts>",
+        "invitedBy": "admin",
+        "projects": [
+          {
+            "name": "Invite Project"
+          }
+        ],
+        "role": "member",
+        "status": "accepted"
+      },
+      "status": 200
+    }
+  },
+  {
+    "record": "POST /api/invites/:token/accept (unknown)",
+    "value": {
+      "body": {
+        "error": "Invite not found: unknown or replaced link"
+      },
+      "status": 404
+    }
+  },
+  {
+    "req": "POST /api/invites/<id:7>/resend",
+    "res": {
+      "emailed": false,
+      "invite": {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "id": "<id:7>",
+        "projectIds": [],
+        "projects": [],
+        "revokedAt": null,
+        "role": "viewer",
+        "status": "pending",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      },
+      "linkPath": "<volatile>",
+      "token": "<secret>"
+    },
+    "status": 200
+  },
+  {
+    "record": "GET /api/invites/:token (replaced by resend)",
+    "value": {
+      "body": {
+        "error": "Invite not found: unknown or replaced link"
+      },
+      "status": 404
+    }
+  },
+  {
+    "record": "GET /api/invites/:token (resent)",
+    "value": {
+      "body": {
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "invitedBy": "admin",
+        "projects": [],
+        "role": "viewer",
+        "status": "pending"
+      },
+      "status": 200
+    }
+  },
+  {
+    "req": "POST /api/invites/nosuchinvite/resend",
+    "res": {
+      "error": "Invite not found: nosuchinvite"
+    },
+    "status": 404
+  },
+  {
+    "req": "POST /api/invites/<id:6>/resend",
+    "res": {
+      "error": "This invite was already used"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/invites/<id:7>",
+    "res": {
+      "createdAt": "<ts>",
+      "createdBy": {
+        "id": "<id:5>",
+        "name": "admin"
+      },
+      "email": "invitee@example.com",
+      "expiresAt": "<ts>",
+      "id": "<id:7>",
+      "projectIds": [],
+      "projects": [],
+      "revokedAt": "<ts>",
+      "role": "viewer",
+      "status": "revoked",
+      "usedAt": null,
+      "usedByName": null,
+      "usedByUserId": null
+    },
+    "status": 200
+  },
+  {
+    "record": "GET /api/invites/:token (revoked)",
+    "value": {
+      "body": {
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "invitedBy": "admin",
+        "projects": [],
+        "role": "viewer",
+        "status": "revoked"
+      },
+      "status": 200
+    }
+  },
+  {
+    "req": "DELETE /api/invites/nosuchinvite",
+    "res": {
+      "error": "Invite not found: nosuchinvite"
+    },
+    "status": 404
+  },
+  {
+    "req": "GET /api/invites",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": "invitee@example.com",
+        "expiresAt": "<ts>",
+        "id": "<id:7>",
+        "projectIds": [],
+        "projects": [],
+        "revokedAt": "<ts>",
+        "role": "viewer",
+        "status": "revoked",
+        "usedAt": null,
+        "usedByName": null,
+        "usedByUserId": null
+      },
+      {
+        "createdAt": "<ts>",
+        "createdBy": {
+          "id": "<id:5>",
+          "name": "admin"
+        },
+        "email": null,
+        "expiresAt": "<ts>",
+        "id": "<id:6>",
+        "projectIds": [
+          "<id:4>"
+        ],
+        "projects": [
+          {
+            "id": "<id:4>",
+            "name": "Invite Project"
+          }
+        ],
+        "revokedAt": null,
+        "role": "member",
+        "status": "accepted",
+        "usedAt": "<ts>",
+        "usedByName": "Invitee",
+        "usedByUserId": "<id:9>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "db": {
+      "invites": [
+        {
+          "created_at": "<ts>",
+          "created_by": "<id:5>",
+          "email": null,
+          "expires_at": "<ts>",
+          "id": "<id:6>",
+          "project_ids": "[\"<id:4>\"]",
+          "revoked_at": null,
+          "role": "member",
+          "token_hash": "<secret>",
+          "used_at": "<ts>",
+          "used_by_user_id": "<id:9>"
+        },
+        {
+          "created_at": "<ts>",
+          "created_by": "<id:5>",
+          "email": "invitee@example.com",
+          "expires_at": "<ts>",
+          "id": "<id:7>",
+          "project_ids": "[]",
+          "revoked_at": "<ts>",
+          "role": "viewer",
+          "token_hash": "<secret>",
+          "used_at": null,
+          "used_by_user_id": null
+        }
+      ],
+      "users": [
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:5>",
+          "is_bootstrap": 1,
+          "last_seen_at": "<ts>",
+          "name": "admin",
+          "role": "admin",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:10>",
+          "is_bootstrap": 0,
+          "last_seen_at": "<ts>",
+          "name": "Auth Viewer",
+          "role": "viewer",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:11>",
+          "is_bootstrap": 0,
+          "last_seen_at": "<ts>",
+          "name": "Annie",
+          "role": "admin",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:12>",
+          "is_bootstrap": 0,
+          "last_seen_at": "<ts>",
+          "name": "Vic",
+          "role": "viewer",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:13>",
+          "is_bootstrap": 0,
+          "last_seen_at": null,
+          "name": "Renamed Default",
+          "role": "member",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:8>",
+          "is_bootstrap": 0,
+          "last_seen_at": "<ts>",
+          "name": "Invite Member",
+          "role": "member",
+          "token_hash": "<secret>"
+        },
+        {
+          "created_at": "<ts>",
+          "deactivated_at": null,
+          "email": null,
+          "id": "<id:9>",
+          "is_bootstrap": 0,
+          "last_seen_at": null,
+          "name": "Invitee",
+          "role": "member",
+          "token_hash": "<secret>"
+        }
+      ]
+    }
+  }
+]

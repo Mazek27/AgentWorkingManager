@@ -1,0 +1,1166 @@
+[
+  {
+    "body": {
+      "name": "rb-relations"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RR",
+      "name": "rb-relations",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-relations-other"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "RRO",
+      "name": "rb-relations-other",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "A"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "key": "RR-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "A"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:10>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:10>",
+      "isReady": true,
+      "key": "RR-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "A",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "B"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "key": "RR-2",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "B"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:13>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:13>",
+      "isReady": true,
+      "key": "RR-2",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 2,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 2,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "B",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "C"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "RR-3",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "C"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "RR-3",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 3,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 3,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "C",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:8>",
+      "title": "Foreign"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:16>",
+          "payload": {
+            "key": "RRO-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Foreign"
+          },
+          "projectId": "<id:8>",
+          "subtaskId": null,
+          "taskId": "<id:17>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:17>",
+      "isReady": true,
+      "key": "RRO-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:8>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Foreign",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "<id:13>",
+        "<id:15>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "added": 2,
+      "closed": false,
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "key": "RR-2",
+          "relation": "relates",
+          "status": "todo",
+          "title": "B"
+        },
+        {
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "key": "RR-3",
+          "relation": "relates",
+          "status": "todo",
+          "title": "C"
+        }
+      ],
+      "removed": 0,
+      "taskId": "<id:10>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "<id:13>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "added": 0,
+      "closed": false,
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "key": "RR-2",
+          "relation": "relates",
+          "status": "todo",
+          "title": "B"
+        },
+        {
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "key": "RR-3",
+          "relation": "relates",
+          "status": "todo",
+          "title": "C"
+        }
+      ],
+      "removed": 0,
+      "taskId": "<id:10>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "<id:10>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "error": "Task #<id:10> cannot be related to itself"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "<id:17>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "error": "Task #<id:17> belongs to another project"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "unknowntask1"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "error": "Task not found: unknowntask1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": []
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected array to have >=1 items",
+          "minimum": 1,
+          "origin": "array",
+          "path": [
+            "targets"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "kind": "duplicates",
+      "targets": [
+        "<id:13>",
+        "<id:15>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "duplicates takes exactly one target (the original)",
+          "path": [
+            "targets"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "close": true,
+      "kind": "relates",
+      "targets": [
+        "<id:13>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "details": [
+        {
+          "code": "custom",
+          "message": "close is only allowed with kind \"duplicates\"",
+          "path": [
+            "close"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "kind": "friends",
+      "targets": [
+        "<id:13>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:10>/relations",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"relates\"|\"duplicates\"",
+          "path": [
+            "kind"
+          ],
+          "values": [
+            "relates",
+            "duplicates"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "close": true,
+      "kind": "duplicates",
+      "targets": [
+        "<id:13>"
+      ]
+    },
+    "req": "POST /api/tasks/<id:15>/relations",
+    "res": {
+      "added": 1,
+      "closed": true,
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "key": "RR-1",
+          "relation": "relates",
+          "status": "todo",
+          "title": "A"
+        },
+        {
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "key": "RR-2",
+          "relation": "duplicates",
+          "status": "todo",
+          "title": "B"
+        }
+      ],
+      "removed": 0,
+      "taskId": "<id:15>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:15>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:18>",
+          "payload": {
+            "dod": {
+              "confirmed": 0,
+              "total": 3
+            },
+            "from": "todo",
+            "to": "done"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.status_changed",
+          "userId": "<id:11>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:19>",
+          "payload": {
+            "added": [
+              {
+                "relation": "duplicates",
+                "taskId": "<id:13>",
+                "title": "B"
+              }
+            ],
+            "removed": []
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.relations_changed",
+          "userId": "<id:11>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:20>",
+          "payload": {
+            "added": [
+              {
+                "relation": "relates",
+                "taskId": "<id:10>",
+                "title": "A"
+              }
+            ],
+            "mirror": true,
+            "removed": []
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.relations_changed",
+          "userId": "<id:11>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:14>",
+          "payload": {
+            "key": "RR-3",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "C"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:15>",
+          "type": "task.created",
+          "userId": "<id:11>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": {
+        "checkedAt": "<ts>",
+        "items": [
+          {
+            "confirmed": false,
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "confirmed": false,
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ]
+      },
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:15>",
+      "isReady": true,
+      "key": "RR-3",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 3,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 3,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "key": "RR-1",
+          "relation": "relates",
+          "status": "todo",
+          "title": "A"
+        },
+        {
+          "createdAt": "<ts>",
+          "id": "<id:13>",
+          "key": "RR-2",
+          "relation": "duplicates",
+          "status": "todo",
+          "title": "B"
+        }
+      ],
+      "sprintId": null,
+      "status": "done",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "C",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>/relations",
+    "res": [
+      {
+        "createdAt": "<ts>",
+        "kind": "relates",
+        "relatedTaskId": "<id:13>",
+        "taskId": "<id:10>"
+      },
+      {
+        "createdAt": "<ts>",
+        "kind": "relates",
+        "relatedTaskId": "<id:15>",
+        "taskId": "<id:10>"
+      },
+      {
+        "createdAt": "<ts>",
+        "kind": "duplicates",
+        "relatedTaskId": "<id:13>",
+        "taskId": "<id:15>"
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/<id:10>/relations/<id:13>",
+    "res": {
+      "added": 0,
+      "closed": false,
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "key": "RR-3",
+          "relation": "relates",
+          "status": "done",
+          "title": "C"
+        }
+      ],
+      "removed": 1,
+      "taskId": "<id:10>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/<id:10>/relations/<id:13>",
+    "res": {
+      "added": 0,
+      "closed": false,
+      "relations": [
+        {
+          "createdAt": "<ts>",
+          "id": "<id:15>",
+          "key": "RR-3",
+          "relation": "relates",
+          "status": "done",
+          "title": "C"
+        }
+      ],
+      "removed": 0,
+      "taskId": "<id:10>"
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/doesnotexist1/relations/x",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "kind": "relates",
+      "targets": [
+        "<id:10>"
+      ]
+    },
+    "req": "POST /api/tasks/doesnotexist1/relations",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  }
+]

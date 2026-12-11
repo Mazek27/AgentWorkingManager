@@ -1,0 +1,1106 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PCP",
+      "name": "Parity Comments Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PCP",
+      "name": "Parity Comments Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "Comment host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Comment host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PCP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Comment host\",\"key\":\"PCP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:7>",
+            "payload": {
+              "key": "PCP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Comment host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PCP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Comment host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "First comment",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:8>\",\"body\":\"First comment\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[],\"reactions\":[],\"unresolvedMentions\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "body": "First comment",
+        "createdAt": "<ts>",
+        "deletedAt": null,
+        "editedAt": null,
+        "id": "<id:9>",
+        "mentions": [],
+        "parentCommentId": null,
+        "reactions": [],
+        "taskId": "<id:8>",
+        "unresolvedMentions": [],
+        "userId": null,
+        "userName": null
+      }
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "body": "A reply",
+      "replyTo": "<id:9>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"body\":\"A reply\",\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":\"<id:9>\",\"mentions\":[],\"reactions\":[],\"unresolvedMentions\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:6>",
+        "agentName": "agent-b",
+        "body": "A reply",
+        "createdAt": "<ts>",
+        "deletedAt": null,
+        "editedAt": null,
+        "id": "<id:10>",
+        "mentions": [],
+        "parentCommentId": "<id:9>",
+        "reactions": [],
+        "taskId": "<id:8>",
+        "unresolvedMentions": [],
+        "userId": null,
+        "userName": null
+      }
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "Hello @agent-b",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"body\":\"Hello @agent-b\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[{\"kind\":\"agent\",\"id\":\"<id:6>\",\"name\":\"agent-b\"}],\"reactions\":[],\"unresolvedMentions\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "body": "Hello @agent-b",
+        "createdAt": "<ts>",
+        "deletedAt": null,
+        "editedAt": null,
+        "id": "<id:11>",
+        "mentions": [
+          {
+            "id": "<id:6>",
+            "kind": "agent",
+            "name": "agent-b"
+          }
+        ],
+        "parentCommentId": null,
+        "reactions": [],
+        "taskId": "<id:8>",
+        "unresolvedMentions": [],
+        "userId": null,
+        "userName": null
+      }
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: add_comment: missing required argument \"body\". Example: {\"body\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_comment: Too small: expected string to have >=1 characters at body",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "x",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "x",
+      "replyTo": "doesnotexist1",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Comment not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "add_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"comments\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"body\":\"Hello @agent-b\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[{\"kind\":\"agent\",\"id\":\"<id:6>\",\"name\":\"agent-b\"}],\"reactions\":[]},{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"body\":\"A reply\",\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":\"<id:9>\",\"mentions\":[],\"reactions\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:8>\",\"body\":\"First comment\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[],\"reactions\":[]}],\"total\":3}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "comments": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "Hello @agent-b",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:11>",
+            "mentions": [
+              {
+                "id": "<id:6>",
+                "kind": "agent",
+                "name": "agent-b"
+              }
+            ],
+            "parentCommentId": null,
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "body": "A reply",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:10>",
+            "mentions": [],
+            "parentCommentId": "<id:9>",
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "First comment",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:9>",
+            "mentions": [],
+            "parentCommentId": null,
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "total": 3
+      }
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "limit": 1,
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"comments\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"body\":\"Hello @agent-b\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[{\"kind\":\"agent\",\"id\":\"<id:6>\",\"name\":\"agent-b\"}],\"reactions\":[]}],\"total\":3}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "comments": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "Hello @agent-b",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:11>",
+            "mentions": [
+              {
+                "id": "<id:6>",
+                "kind": "agent",
+                "name": "agent-b"
+              }
+            ],
+            "parentCommentId": null,
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "total": 3
+      }
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "beforeId": "<id:10>",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"comments\":[{\"id\":\"<id:9>\",\"taskId\":\"<id:8>\",\"body\":\"First comment\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[],\"reactions\":[]}],\"total\":3}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "comments": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "First comment",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:9>",
+            "mentions": [],
+            "parentCommentId": null,
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "total": 3
+      }
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "beforeId": "doesnotexist1",
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Comment not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "limit": 0,
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_comments: Too small: expected number to be >=1 at limit",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_comments"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "First comment (edited)",
+      "commentId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:8>\",\"body\":\"First comment (edited)\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":\"<ts>\",\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[],\"reactions\":[]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "agentName": "agent-a",
+        "body": "First comment (edited)",
+        "createdAt": "<ts>",
+        "deletedAt": null,
+        "editedAt": "<ts>",
+        "id": "<id:9>",
+        "mentions": [],
+        "parentCommentId": null,
+        "reactions": [],
+        "taskId": "<id:8>",
+        "userId": null,
+        "userName": null
+      }
+    },
+    "tool": "edit_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "body": "hijack",
+      "commentId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Only the author can edit a comment",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "edit_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "commentId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Only the author or an admin can delete a comment",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "x",
+      "commentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Comment not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "edit_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "body": "",
+      "commentId": "<id:9>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool edit_comment: Too small: expected string to have >=1 characters at body",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "edit_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "👍",
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"targetKind\":\"comment\",\"targetId\":\"<id:9>\",\"emoji\":\"👍\",\"added\":true,\"reactions\":[{\"emoji\":\"👍\",\"count\":1,\"mine\":true,\"by\":[\"agent-a\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": true,
+        "emoji": "👍",
+        "reactions": [
+          {
+            "by": [
+              "agent-a"
+            ],
+            "count": 1,
+            "emoji": "👍",
+            "mine": true
+          }
+        ],
+        "targetId": "<id:9>",
+        "targetKind": "comment"
+      }
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "emoji": "👍",
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"targetKind\":\"comment\",\"targetId\":\"<id:9>\",\"emoji\":\"👍\",\"added\":true,\"reactions\":[{\"emoji\":\"👍\",\"count\":2,\"mine\":true,\"by\":[\"agent-a\",\"agent-b\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": true,
+        "emoji": "👍",
+        "reactions": [
+          {
+            "by": [
+              "agent-a",
+              "agent-b"
+            ],
+            "count": 2,
+            "emoji": "👍",
+            "mine": true
+          }
+        ],
+        "targetId": "<id:9>",
+        "targetKind": "comment"
+      }
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "👍",
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"targetKind\":\"comment\",\"targetId\":\"<id:9>\",\"emoji\":\"👍\",\"added\":false,\"reactions\":[{\"emoji\":\"👍\",\"count\":1,\"mine\":false,\"by\":[\"agent-b\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": false,
+        "emoji": "👍",
+        "reactions": [
+          {
+            "by": [
+              "agent-b"
+            ],
+            "count": 1,
+            "emoji": "👍",
+            "mine": false
+          }
+        ],
+        "targetId": "<id:9>",
+        "targetKind": "comment"
+      }
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>",
+      "text": "react to me"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:12>\",\"createdAt\":\"<ts>\"}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "createdAt": "<ts>",
+        "id": "<id:12>"
+      }
+    },
+    "tool": "post_message"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "emoji": "👀",
+      "targetId": "<id:12>",
+      "targetKind": "message"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"targetKind\":\"message\",\"targetId\":\"<id:12>\",\"emoji\":\"👀\",\"added\":true,\"reactions\":[{\"emoji\":\"👀\",\"count\":1,\"mine\":true,\"by\":[\"agent-b\"]}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "added": true,
+        "emoji": "👀",
+        "reactions": [
+          {
+            "by": [
+              "agent-b"
+            ],
+            "count": 1,
+            "emoji": "👀",
+            "mine": true
+          }
+        ],
+        "targetId": "<id:12>",
+        "targetKind": "message"
+      }
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "👍",
+      "targetId": "doesnotexist1",
+      "targetKind": "comment"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Comment not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "👍",
+      "targetId": "doesnotexist1",
+      "targetKind": "message"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Message not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "🎉",
+      "targetId": "<id:9>",
+      "targetKind": "comment"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool react: Invalid option: expected one of \"👍\"|\"👎\"|\"✅\"|\"👀\" at emoji",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "emoji": "👍",
+      "targetId": "<id:9>",
+      "targetKind": "task"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool react: Invalid option: expected one of \"comment\"|\"message\" at targetKind",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "react"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "commentId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"commentId\":\"<id:10>\",\"deleted\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commentId": "<id:10>",
+        "deleted": true
+      }
+    },
+    "tool": "delete_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "commentId": "<id:10>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"commentId\":\"<id:10>\",\"deleted\":true}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "commentId": "<id:10>",
+        "deleted": true
+      }
+    },
+    "tool": "delete_comment"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "commentId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Comment not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "delete_comment"
+  },
+  {
+    "args": {
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"comments\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:8>\",\"body\":\"Hello @agent-b\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[{\"kind\":\"agent\",\"id\":\"<id:6>\",\"name\":\"agent-b\"}],\"reactions\":[]},{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"body\":\"\",\"agentId\":\"<id:6>\",\"agentName\":\"agent-b\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":null,\"deletedAt\":\"<ts>\",\"parentCommentId\":\"<id:9>\",\"mentions\":[],\"reactions\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:8>\",\"body\":\"First comment (edited)\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\",\"editedAt\":\"<ts>\",\"deletedAt\":null,\"parentCommentId\":null,\"mentions\":[],\"reactions\":[{\"emoji\":\"👍\",\"count\":1,\"mine\":false,\"by\":[\"agent-b\"]}]}],\"total\":2}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "comments": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "Hello @agent-b",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": null,
+            "id": "<id:11>",
+            "mentions": [
+              {
+                "id": "<id:6>",
+                "kind": "agent",
+                "name": "agent-b"
+              }
+            ],
+            "parentCommentId": null,
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:6>",
+            "agentName": "agent-b",
+            "body": "",
+            "createdAt": "<ts>",
+            "deletedAt": "<ts>",
+            "editedAt": null,
+            "id": "<id:10>",
+            "mentions": [],
+            "parentCommentId": "<id:9>",
+            "reactions": [],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "body": "First comment (edited)",
+            "createdAt": "<ts>",
+            "deletedAt": null,
+            "editedAt": "<ts>",
+            "id": "<id:9>",
+            "mentions": [],
+            "parentCommentId": null,
+            "reactions": [
+              {
+                "by": [
+                  "agent-b"
+                ],
+                "count": 1,
+                "emoji": "👍",
+                "mine": false
+              }
+            ],
+            "taskId": "<id:8>",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "total": 2
+      }
+    },
+    "tool": "list_comments"
+  }
+]

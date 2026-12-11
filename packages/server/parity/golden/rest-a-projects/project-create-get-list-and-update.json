@@ -1,0 +1,1651 @@
+[
+  {
+    "body": {},
+    "req": "POST /api/projects",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_type",
+          "expected": "string",
+          "message": "Invalid input: expected string, received undefined",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": ""
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "key": "lower case!",
+      "name": "Bad Key"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_format",
+          "format": "regex",
+          "message": "Project key must be 2-10 letters/digits starting with a letter",
+          "origin": "string",
+          "path": [
+            "key"
+          ],
+          "pattern": "/^[A-Z][A-Z0-9]{1,9}$/"
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "description": "first",
+      "key": "ALPHA",
+      "name": "Alpha Core",
+      "repoUrl": "https://github.com/example/alpha.git",
+      "rootPath": "/srv/alpha"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": "first",
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Core",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "key": "ALPHA",
+      "name": "Alpha Again"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "error": "Project key already exists: ALPHA"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "name": "Derived Key Project"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:5>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:6>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:7>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:8>",
+      "key": "DKP",
+      "name": "Derived Key Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/projects",
+    "res": [
+      {
+        "agentCleanup": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "onTaskDone": true
+        },
+        "archivedCount": 0,
+        "autoResume": {
+          "delayMin": 30,
+          "enabled": false,
+          "maxAttempts": 2
+        },
+        "budgetUsd": null,
+        "createdAt": "<ts>",
+        "definitionOfDone": [
+          {
+            "id": "<id:1>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:2>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:3>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": "first",
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "githubRepo": null,
+        "id": "<id:4>",
+        "key": "ALPHA",
+        "memberCount": 1,
+        "name": "Alpha Core",
+        "openQuestions": 0,
+        "orphanedCount": 0,
+        "prKeyMatch": true,
+        "prMergeAction": "none",
+        "repoUrl": "https://github.com/example/alpha",
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "rootPath": "/srv/alpha",
+        "rootPaths": [],
+        "taskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "in_review": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "toolTrace": false,
+        "updatedAt": "<ts>",
+        "visibility": "open",
+        "wipLimit": 0
+      },
+      {
+        "agentCleanup": {
+          "enabled": true,
+          "idleMinutes": 10,
+          "onTaskDone": true
+        },
+        "archivedCount": 0,
+        "autoResume": {
+          "delayMin": 30,
+          "enabled": false,
+          "maxAttempts": 2
+        },
+        "budgetUsd": null,
+        "createdAt": "<ts>",
+        "definitionOfDone": [
+          {
+            "id": "<id:5>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:6>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:7>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "description": null,
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "githubRepo": null,
+        "id": "<id:8>",
+        "key": "DKP",
+        "memberCount": 1,
+        "name": "Derived Key Project",
+        "openQuestions": 0,
+        "orphanedCount": 0,
+        "prKeyMatch": true,
+        "prMergeAction": "none",
+        "repoUrl": null,
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "rootPath": null,
+        "rootPaths": [],
+        "taskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "in_review": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "toolTrace": false,
+        "updatedAt": "<ts>",
+        "visibility": "open",
+        "wipLimit": 0
+      }
+    ],
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": "first",
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Core",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/nosuchproject",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "description": null,
+      "name": "Alpha Renamed"
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "definitionOfDone": [
+        "Reviewed",
+        "Deployed"
+      ]
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "definitionOfDone": [
+        "Reviewed",
+        "Deployed",
+        "Documented"
+      ]
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "wipLimit": 2
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "githubRepo": null,
+      "repoUrl": null,
+      "rootPaths": [
+        "/srv/alpha-b",
+        "/srv/alpha"
+      ]
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "agentCleanup": {
+        "enabled": false
+      },
+      "autoResume": {
+        "enabled": true
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": false,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": true,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "gates": {
+        "enabled": true,
+        "mode": "block"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": false,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": true,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": true,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "block",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "key": "ALP"
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": false,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": true,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": true,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "block",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALP",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "key": "ALP"
+    },
+    "req": "PATCH /api/projects/<id:8>",
+    "res": {
+      "error": "Project key already exists: ALP"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "name": ""
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected string to have >=1 characters",
+          "minimum": 1,
+          "origin": "string",
+          "path": [
+            "name"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "wipLimit": -1
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "details": [
+        {
+          "code": "too_small",
+          "inclusive": true,
+          "message": "Too small: expected number to be >=0",
+          "minimum": 0,
+          "origin": "number",
+          "path": [
+            "wipLimit"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "name": "x"
+    },
+    "req": "PATCH /api/projects/nosuchproject",
+    "res": {
+      "error": "Project not found: nosuchproject"
+    },
+    "status": 404
+  },
+  {
+    "record": "POST /api/users (setup)",
+    "value": {
+      "status": 201,
+      "user": {
+        "createdAt": "<ts>",
+        "deactivatedAt": null,
+        "email": null,
+        "id": "<id:12>",
+        "isBootstrap": false,
+        "lastSeenAt": null,
+        "name": "Gate Member",
+        "role": "member"
+      }
+    }
+  },
+  {
+    "body": {
+      "gates": {
+        "buildCommand": "make"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "error": "Forbidden: only an admin can change gate commands"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "gates": {
+        "buildCommand": "make"
+      }
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": false,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": true,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": "make",
+        "commandTimeoutSec": 600,
+        "enabled": true,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "block",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALP",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": false,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": true,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "text": "Deployed"
+        },
+        {
+          "id": "<id:11>",
+          "text": "Documented"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": "make",
+        "commandTimeoutSec": 600,
+        "enabled": true,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "block",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALP",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": true,
+      "reviewRequired": true,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [
+        "/srv/alpha-b"
+      ],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 2
+    },
+    "status": 200
+  },
+  {
+    "db": {
+      "activity": [
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:13>",
+          "payload": "{\"name\":\"Alpha Core\"}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.created",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:15>",
+          "payload": "{\"userId\":\"<id:14>\",\"userName\":\"admin\",\"role\":\"owner\"}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.member_added",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:16>",
+          "payload": "{\"name\":\"Derived Key Project\"}",
+          "project_id": "<id:8>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.created",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:17>",
+          "payload": "{\"userId\":\"<id:14>\",\"userName\":\"admin\",\"role\":\"owner\"}",
+          "project_id": "<id:8>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.member_added",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:18>",
+          "payload": "{\"changed\":[\"name\",\"description\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:19>",
+          "payload": "{\"changed\":[\"definitionOfDone\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:20>",
+          "payload": "{\"changed\":[\"definitionOfDone\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:21>",
+          "payload": "{\"changed\":[\"wipLimit\",\"reviewRequired\",\"requireCriteria\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:22>",
+          "payload": "{\"changed\":[\"rootPaths\",\"repoUrl\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:23>",
+          "payload": "{\"changed\":[\"agentCleanup\",\"autoResume\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:24>",
+          "payload": "{\"changed\":[\"gates\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:25>",
+          "payload": "{\"changed\":[\"key\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:26>",
+          "payload": "{\"changed\":[\"gates\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        }
+      ],
+      "projects": [
+        {
+          "agent_cleanup": "{\"enabled\":false,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":true,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:9>\",\"text\":\"Reviewed\"},{\"id\":\"<id:10>\",\"text\":\"Deployed\"},{\"id\":\"<id:11>\",\"text\":\"Documented\"}]",
+          "description": null,
+          "gates": "{\"enabled\":true,\"mode\":\"block\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":\"make\",\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:4>",
+          "key": "ALP",
+          "name": "Alpha Renamed",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 1,
+          "review_required": 1,
+          "root_path": "/srv/alpha",
+          "root_paths": "[\"/srv/alpha-b\"]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 2
+        },
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:5>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:6>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:7>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:8>",
+          "key": "DKP",
+          "name": "Derived Key Project",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": null,
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": null,
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        }
+      ]
+    }
+  }
+]

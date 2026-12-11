@@ -1,0 +1,515 @@
+[
+  {
+    "body": {
+      "name": "rb-feedback"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RF",
+      "name": "rb-feedback",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Handed off"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "RF-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Handed off"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RF-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Handed off",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "GET /api/tasks/<id:6>/handoff-feedback",
+    "res": null,
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "up"
+    },
+    "req": "PUT /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "error": "Task has no handoff to rate"
+    },
+    "status": 409
+  },
+  {
+    "body": {
+      "summary": {
+        "changed": "c",
+        "files": [],
+        "remaining": "r"
+      }
+    },
+    "req": "PATCH /api/tasks/<id:6>",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:8>",
+          "payload": {
+            "changed": "c",
+            "files": [],
+            "remaining": "r"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.handoff",
+          "userId": "<id:7>",
+          "userName": "admin"
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:5>",
+          "payload": {
+            "key": "RF-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Handed off"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:6>",
+          "type": "task.created",
+          "userId": "<id:7>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": true,
+      "hasNotes": false,
+      "id": "<id:6>",
+      "isReady": true,
+      "key": "RF-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": {
+        "agentId": null,
+        "agentName": null,
+        "changed": "c",
+        "createdAt": "<ts>",
+        "files": [],
+        "remaining": "r",
+        "userId": "<id:7>",
+        "userName": "admin"
+      },
+      "title": "Handed off",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:6>/handoff-feedback",
+    "res": null,
+    "status": 200
+  },
+  {
+    "body": {
+      "comment": "missing tests",
+      "kind": "down",
+      "reason": "unclear"
+    },
+    "req": "PUT /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "comment": "missing tests",
+      "createdAt": "<ts>",
+      "handoffCreatedAt": "<ts>",
+      "kind": "down",
+      "reason": "unclear",
+      "taskId": "<id:6>",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "up"
+    },
+    "req": "PUT /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "comment": null,
+      "createdAt": "<ts>",
+      "handoffCreatedAt": "<ts>",
+      "kind": "up",
+      "reason": null,
+      "taskId": "<id:6>",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "sideways"
+    },
+    "req": "PUT /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"up\"|\"down\"",
+          "path": [
+            "kind"
+          ],
+          "values": [
+            "up",
+            "down"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "kind": "down",
+      "reason": "bogus"
+    },
+    "req": "PUT /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"unclear\"|\"missing_files\"|\"too_long\"|\"other\"",
+          "path": [
+            "reason"
+          ],
+          "values": [
+            "unclear",
+            "missing_files",
+            "too_long",
+            "other"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "req": "GET /api/tasks/<id:6>/handoff-feedback",
+    "res": {
+      "comment": null,
+      "createdAt": "<ts>",
+      "handoffCreatedAt": "<ts>",
+      "kind": "up",
+      "reason": null,
+      "taskId": "<id:6>",
+      "updatedAt": "<ts>",
+      "userId": "<id:7>"
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:6>/handoffs",
+    "res": {
+      "events": [],
+      "handoffs": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "changed": "c",
+          "createdAt": "<ts>",
+          "files": [],
+          "id": "<id:8>",
+          "remaining": "r",
+          "userName": "admin"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "req": "DELETE /api/tasks/<id:6>/handoff-feedback",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/tasks/<id:6>/handoff-feedback",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "GET /api/tasks/doesnotexist1/handoff-feedback",
+    "res": null,
+    "status": 200
+  },
+  {
+    "body": {
+      "kind": "up"
+    },
+    "req": "PUT /api/tasks/doesnotexist1/handoff-feedback",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "req": "DELETE /api/tasks/doesnotexist1/handoff-feedback",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  }
+]

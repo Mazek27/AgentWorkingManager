@@ -1,0 +1,578 @@
+[
+  {
+    "record": "register_agent",
+    "value": {
+      "isError": false,
+      "structuredContent": {
+        "agentCredential": "<secret>",
+        "agentId": "<id:1>",
+        "agentSecret": "<secret>",
+        "claimableTasks": [],
+        "credential": "<secret>",
+        "decisions": null,
+        "definitionOfDone": [
+          {
+            "id": "<id:2>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:3>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:4>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "labels": [],
+        "liveAgents": [],
+        "milestones": [],
+        "otherOpenCount": 0,
+        "parentAgentId": null,
+        "pauseReason": null,
+        "paused": false,
+        "projectId": "<id:5>",
+        "projectName": "Parity Agents Project",
+        "projectNotes": null,
+        "protocolVersion": 52,
+        "recentHandoffs": [],
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "role": "implementer",
+        "stopReason": null,
+        "stopRequested": false,
+        "templates": [],
+        "toolTrace": false,
+        "unreadMessages": 0,
+        "users": [
+          "admin"
+        ]
+      }
+    }
+  },
+  {
+    "record": "register_agent again",
+    "value": {
+      "isError": false,
+      "structuredContent": {
+        "agentId": "<id:1>",
+        "claimableTasks": [],
+        "credential": "<secret>",
+        "decisions": null,
+        "definitionOfDone": [
+          {
+            "id": "<id:2>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:3>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:4>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "labels": [],
+        "liveAgents": [],
+        "milestones": [],
+        "otherOpenCount": 0,
+        "parentAgentId": null,
+        "pauseReason": null,
+        "paused": false,
+        "projectId": "<id:5>",
+        "projectName": "Parity Agents Project",
+        "projectNotes": null,
+        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+        "protocolVersion": 52,
+        "recentHandoffs": [],
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "role": "implementer",
+        "stopReason": null,
+        "stopRequested": false,
+        "templates": [],
+        "toolTrace": false,
+        "unreadMessages": 0,
+        "users": [
+          "admin"
+        ]
+      }
+    }
+  },
+  {
+    "record": "register_agent second",
+    "value": {
+      "structuredContent": {
+        "agentCredential": "<secret>",
+        "agentId": "<id:6>",
+        "agentSecret": "<secret>",
+        "claimableTasks": [],
+        "credential": "<secret>",
+        "decisions": null,
+        "definitionOfDone": [
+          {
+            "id": "<id:2>",
+            "text": "Merged to the default branch via PR"
+          },
+          {
+            "id": "<id:3>",
+            "text": "Typecheck and tests green on the merged main"
+          },
+          {
+            "id": "<id:4>",
+            "text": "No commits left on an unpushed branch"
+          }
+        ],
+        "gates": {
+          "baseBranch": null,
+          "buildCommand": null,
+          "commandTimeoutSec": 600,
+          "enabled": false,
+          "ignorePaths": [
+            "**/pnpm-lock.yaml",
+            "**/package-lock.json",
+            "**/yarn.lock"
+          ],
+          "maxFiles": null,
+          "maxLines": null,
+          "mode": "warn",
+          "protectedPaths": [],
+          "requireTestChange": false,
+          "steps": [
+            "push",
+            "pr-create",
+            "pr-merge"
+          ],
+          "testCommand": null,
+          "testPathPatterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/test/**",
+            "**/tests/**",
+            "**/__tests__/**"
+          ]
+        },
+        "labels": [],
+        "liveAgents": [
+          {
+            "id": "<id:1>",
+            "name": "reg-agent"
+          }
+        ],
+        "milestones": [],
+        "otherOpenCount": 0,
+        "parentAgentId": null,
+        "pauseReason": null,
+        "paused": false,
+        "projectId": "<id:5>",
+        "projectName": "Parity Agents Project",
+        "projectNotes": null,
+        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+        "protocolVersion": 52,
+        "recentHandoffs": [],
+        "requireCriteria": false,
+        "reviewRequired": false,
+        "role": null,
+        "stopReason": null,
+        "stopRequested": false,
+        "templates": [],
+        "toolTrace": false,
+        "unreadMessages": 0,
+        "users": [
+          "admin"
+        ]
+      }
+    }
+  },
+  {
+    "args": {},
+    "res": {
+      "content": [
+        {
+          "text": "{\"projects\":[{\"id\":\"<id:5>\",\"name\":\"Parity Agents Project\",\"key\":\"PAP\",\"rootPath\":\"/tmp/parity-agents\",\"rootPaths\":[],\"repoUrl\":\"https://github.com/example/parity-agents\",\"githubRepo\":null,\"description\":null,\"definitionOfDone\":[{\"id\":\"<id:2>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:3>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:4>\",\"text\":\"No commits left on an unpushed branch\"}],\"agentCleanup\":{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true},\"autoResume\":{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2},\"wipLimit\":0,\"reviewRequired\":false,\"requireCriteria\":false,\"gates\":{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600},\"visibility\":\"open\",\"prMergeAction\":\"none\",\"prKeyMatch\":true,\"toolTrace\":false,\"budgetUsd\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"memberCount\":1,\"taskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0,\"in_review\":0},\"archivedCount\":0,\"openQuestions\":0,\"orphanedCount\":0}]}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "projects": [
+          {
+            "agentCleanup": {
+              "enabled": true,
+              "idleMinutes": 10,
+              "onTaskDone": true
+            },
+            "archivedCount": 0,
+            "autoResume": {
+              "delayMin": 30,
+              "enabled": false,
+              "maxAttempts": 2
+            },
+            "budgetUsd": null,
+            "createdAt": "<ts>",
+            "definitionOfDone": [
+              {
+                "id": "<id:2>",
+                "text": "Merged to the default branch via PR"
+              },
+              {
+                "id": "<id:3>",
+                "text": "Typecheck and tests green on the merged main"
+              },
+              {
+                "id": "<id:4>",
+                "text": "No commits left on an unpushed branch"
+              }
+            ],
+            "description": null,
+            "gates": {
+              "baseBranch": null,
+              "buildCommand": null,
+              "commandTimeoutSec": 600,
+              "enabled": false,
+              "ignorePaths": [
+                "**/pnpm-lock.yaml",
+                "**/package-lock.json",
+                "**/yarn.lock"
+              ],
+              "maxFiles": null,
+              "maxLines": null,
+              "mode": "warn",
+              "protectedPaths": [],
+              "requireTestChange": false,
+              "steps": [
+                "push",
+                "pr-create",
+                "pr-merge"
+              ],
+              "testCommand": null,
+              "testPathPatterns": [
+                "**/*.test.*",
+                "**/*.spec.*",
+                "**/test/**",
+                "**/tests/**",
+                "**/__tests__/**"
+              ]
+            },
+            "githubRepo": null,
+            "id": "<id:5>",
+            "key": "PAP",
+            "memberCount": 1,
+            "name": "Parity Agents Project",
+            "openQuestions": 0,
+            "orphanedCount": 0,
+            "prKeyMatch": true,
+            "prMergeAction": "none",
+            "repoUrl": "https://github.com/example/parity-agents",
+            "requireCriteria": false,
+            "reviewRequired": false,
+            "rootPath": "/tmp/parity-agents",
+            "rootPaths": [],
+            "taskCounts": {
+              "blocked": 0,
+              "done": 0,
+              "in_progress": 0,
+              "in_review": 0,
+              "todo": 0,
+              "total": 0
+            },
+            "toolTrace": false,
+            "updatedAt": "<ts>",
+            "visibility": "open",
+            "wipLimit": 0
+          }
+        ]
+      }
+    },
+    "tool": "list_projects"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": "Runs the parity suite."
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:1>\",\"name\":\"reg-agent\",\"projectId\":\"<id:5>\",\"sessionLabel\":\"parity\",\"role\":\"implementer\",\"description\":\"Runs the parity suite.\",\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "description": "Runs the parity suite.",
+        "id": "<id:1>",
+        "lastSeenAt": "<ts>",
+        "name": "reg-agent",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:5>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": "implementer",
+        "sessionLabel": "parity",
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      }
+    },
+    "tool": "set_agent_description"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": ""
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_agent_description: Too small: expected string to have >=1 characters at description",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_agent_description"
+  },
+  {
+    "args": {
+      "agentId": "doesnotexist1",
+      "description": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Agent not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_agent_description"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: set_agent_description: missing required argument \"description\". Example: {\"description\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_agent_description"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool set_agent_description: Too big: expected string to have <=140 characters at description",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "set_agent_description"
+  },
+  {
+    "args": {
+      "project": "Parity Agents Project"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: register_agent: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "register_agent"
+  },
+  {
+    "args": {
+      "name": "x"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: register_agent: missing required argument \"project\". Example: {\"project\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "register_agent"
+  },
+  {
+    "args": {
+      "name": "",
+      "project": "p"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool register_agent: Too small: expected string to have >=1 characters at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "register_agent"
+  },
+  {
+    "args": {
+      "name": "bad-role",
+      "project": "Parity Agents Project",
+      "role": "wizard"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool register_agent: Invalid option: expected one of \"planner\"|\"implementer\"|\"reviewer\"|\"other\" at role",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "register_agent"
+  },
+  {
+    "db": {
+      "agents": [
+        {
+          "description": "Runs the parity suite.",
+          "id": "<id:1>",
+          "last_seen_at": "<ts>",
+          "name": "reg-agent",
+          "parent_agent_id": null,
+          "pause_reason": null,
+          "paused_at": null,
+          "paused_by": null,
+          "project_id": "<id:5>",
+          "registered_at": "<ts>",
+          "removed_at": null,
+          "role": "implementer",
+          "secret_hash": "<secret>",
+          "session_label": "parity",
+          "stale_at": null,
+          "stop_reason": null,
+          "stop_requested_at": null
+        },
+        {
+          "description": null,
+          "id": "<id:6>",
+          "last_seen_at": "<ts>",
+          "name": "reg-agent-2",
+          "parent_agent_id": null,
+          "pause_reason": null,
+          "paused_at": null,
+          "paused_by": null,
+          "project_id": "<id:5>",
+          "registered_at": "<ts>",
+          "removed_at": null,
+          "role": null,
+          "secret_hash": "<secret>",
+          "session_label": null,
+          "stale_at": null,
+          "stop_reason": null,
+          "stop_requested_at": null
+        }
+      ],
+      "projects": [
+        {
+          "agent_cleanup": "{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true}",
+          "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
+          "budget_usd": null,
+          "created_at": "<ts>",
+          "definition_of_done": "[{\"id\":\"<id:2>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:3>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:4>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "description": null,
+          "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
+          "github_repo": null,
+          "id": "<id:5>",
+          "key": "PAP",
+          "name": "Parity Agents Project",
+          "next_task_number": 1,
+          "pr_key_match": 1,
+          "pr_merge_action": "none",
+          "pr_sync_etag": null,
+          "repo_url": "https://github.com/example/parity-agents",
+          "require_criteria": 0,
+          "review_required": 0,
+          "root_path": "/tmp/parity-agents",
+          "root_paths": "[]",
+          "tool_trace": 0,
+          "updated_at": "<ts>",
+          "visibility": "open",
+          "wip_limit": 0
+        }
+      ]
+    }
+  }
+]

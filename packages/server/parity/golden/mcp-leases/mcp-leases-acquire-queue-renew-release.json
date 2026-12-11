@@ -1,0 +1,893 @@
+[
+  {
+    "record": "registered agent-a",
+    "value": {
+      "agentId": "<id:1>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PLP",
+      "name": "Parity Leases Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "record": "registered agent-b",
+    "value": {
+      "agentId": "<id:6>",
+      "projectId": "<id:2>"
+    }
+  },
+  {
+    "req": "GET /api/projects/<id:2>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:3>",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:4>",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:5>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:2>",
+      "key": "PLP",
+      "name": "Parity Leases Project",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "title": "Lease host"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Lease host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Lease host\",\"key\":\"PLP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "activity": [
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:7>",
+            "payload": {
+              "key": "PLP-1",
+              "priority": "p2",
+              "status": "todo",
+              "subtaskCount": 0,
+              "title": "Lease host"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:8>",
+            "type": "task.created",
+            "userId": null,
+            "userName": null
+          }
+        ],
+        "archivedAt": null,
+        "assignedAgent": {
+          "description": null,
+          "id": "<id:1>",
+          "lastSeenAt": "<ts>",
+          "name": "agent-a",
+          "parentAgentId": null,
+          "pauseReason": null,
+          "pausedAt": null,
+          "pausedBy": null,
+          "projectId": "<id:2>",
+          "registeredAt": "<ts>",
+          "removedAt": null,
+          "role": null,
+          "sessionLabel": null,
+          "staleAt": null,
+          "stopReason": null,
+          "stopRequestedAt": null
+        },
+        "assignedAgentId": "<id:1>",
+        "autoResumeAttempts": 0,
+        "blockedBy": [],
+        "blockedByTasks": [],
+        "blocks": [],
+        "comments": [],
+        "commentsTotal": 0,
+        "commitMeta": [],
+        "commits": [],
+        "createdAt": "<ts>",
+        "criteria": [],
+        "criteriaCounts": {
+          "done": 0,
+          "total": 0
+        },
+        "description": null,
+        "documents": [],
+        "dodCheck": null,
+        "externalRef": null,
+        "files": [],
+        "handoffFeedback": null,
+        "hasHandoff": false,
+        "hasNotes": false,
+        "id": "<id:8>",
+        "isReady": true,
+        "key": "PLP-1",
+        "labels": [],
+        "milestoneId": null,
+        "noteEntries": [],
+        "noteEntriesTotal": 0,
+        "notes": null,
+        "number": 1,
+        "openQuestions": 0,
+        "orphaned": false,
+        "position": 1,
+        "prChecks": null,
+        "prCount": 0,
+        "prSources": [],
+        "prState": null,
+        "prStatuses": [],
+        "priority": "p2",
+        "projectId": "<id:2>",
+        "prs": [],
+        "questions": [],
+        "relations": [],
+        "status": "todo",
+        "subtaskActualMinutes": {},
+        "subtaskCounts": {
+          "blocked": 0,
+          "done": 0,
+          "in_progress": 0,
+          "todo": 0,
+          "total": 0
+        },
+        "subtasks": [],
+        "summary": null,
+        "title": "Lease host",
+        "updatedAt": "<ts>"
+      }
+    },
+    "tool": "create_task"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "merge-deploy",
+      "note": "merging",
+      "taskId": "<id:8>",
+      "ttlSeconds": 600
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "acquired": true,
+        "position": null,
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:1>",
+              "name": "agent-a",
+              "staleAt": null
+            },
+            "agentId": "<id:1>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:8>",
+            "taskKey": "PLP-1",
+            "ttlSeconds": 600
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "acquired": true,
+        "position": null,
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:1>",
+              "name": "agent-a",
+              "staleAt": null
+            },
+            "agentId": "<id:1>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:8>",
+            "taskKey": "PLP-1",
+            "ttlSeconds": 600
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "acquired": false,
+        "position": null,
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:1>",
+              "name": "agent-a",
+              "staleAt": null
+            },
+            "agentId": "<id:1>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:8>",
+            "taskKey": "PLP-1",
+            "ttlSeconds": 600
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy",
+      "timeoutSec": 1,
+      "wait": true
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]},\"position\":1}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "acquired": false,
+        "position": 1,
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:1>",
+              "name": "agent-a",
+              "staleAt": null
+            },
+            "agentId": "<id:1>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:8>",
+            "taskKey": "PLP-1",
+            "ttlSeconds": 600
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": [
+            {
+              "agent": {
+                "id": "<id:6>",
+                "name": "agent-b",
+                "staleAt": null
+              },
+              "agentId": "<id:6>",
+              "enqueuedAt": "<ts>",
+              "note": null,
+              "position": 1,
+              "seenAt": "<ts>",
+              "taskId": null,
+              "taskKey": null
+            }
+          ]
+        }
+      }
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "merge-deploy",
+      "ttlSeconds": 900
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":900,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:1>",
+              "name": "agent-a",
+              "staleAt": null
+            },
+            "agentId": "<id:1>",
+            "expiresAt": "<ts>",
+            "note": "merging",
+            "renewedAt": "<ts>",
+            "taskId": "<id:8>",
+            "taskKey": "PLP-1",
+            "ttlSeconds": 900
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": [
+            {
+              "agent": {
+                "id": "<id:6>",
+                "name": "agent-b",
+                "staleAt": null
+              },
+              "agentId": "<id:6>",
+              "enqueuedAt": "<ts>",
+              "note": null,
+              "position": 1,
+              "seenAt": "<ts>",
+              "taskId": null,
+              "taskKey": null
+            }
+          ]
+        }
+      }
+    },
+    "tool": "renew_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Lease \"merge-deploy\": not the holder",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "renew_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "never-taken"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Lease \"never-taken\": not the holder",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "renew_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":true,\"left\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":null,\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "left": false,
+        "released": true,
+        "state": {
+          "holder": null,
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": [
+            {
+              "agent": {
+                "id": "<id:6>",
+                "name": "agent-b",
+                "staleAt": null
+              },
+              "agentId": "<id:6>",
+              "enqueuedAt": "<ts>",
+              "note": null,
+              "position": 1,
+              "seenAt": "<ts>",
+              "taskId": null,
+              "taskKey": null
+            }
+          ]
+        }
+      }
+    },
+    "tool": "release_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"ttlSeconds\":1800,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "acquired": true,
+        "position": null,
+        "state": {
+          "holder": {
+            "acquiredAt": "<ts>",
+            "agent": {
+              "id": "<id:6>",
+              "name": "agent-b",
+              "staleAt": null
+            },
+            "agentId": "<id:6>",
+            "expiresAt": "<ts>",
+            "note": null,
+            "renewedAt": "<ts>",
+            "taskId": null,
+            "taskKey": null,
+            "ttlSeconds": 1800
+          },
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":true,\"left\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":null,\"queue\":[]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "left": false,
+        "released": true,
+        "state": {
+          "holder": null,
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "release_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:6>",
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":false,\"left\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":null,\"queue\":[]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "left": false,
+        "released": false,
+        "state": {
+          "holder": null,
+          "name": "merge-deploy",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "release_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "never-taken"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"released\":false,\"left\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"never-taken\",\"holder\":null,\"queue\":[]}}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "left": false,
+        "released": false,
+        "state": {
+          "holder": null,
+          "name": "never-taken",
+          "projectId": "<id:2>",
+          "queue": []
+        }
+      }
+    },
+    "tool": "release_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Bad Name"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool acquire_lease: Invalid string: must match pattern /^[a-z0-9][a-z0-9._-]{0,63}$/ at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "ok-name",
+      "ttlSeconds": 5
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool acquire_lease: Too small: expected number to be >=10 at ttlSeconds",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "ok-name",
+      "ttlSeconds": 99999
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool acquire_lease: Too big: expected number to be <=7200 at ttlSeconds",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "ok-name",
+      "timeoutSec": 500
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool acquire_lease: Too big: expected number to be <=120 at timeoutSec",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "ok-name",
+      "taskId": "doesnotexist1"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Task not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "name": "ok-name"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: acquire_lease: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: acquire_lease: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "doesnotexist1",
+      "name": "ok-name"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "Agent not found: doesnotexist1",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "acquire_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "merge-deploy",
+      "ttlSeconds": 5
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool renew_lease: Too small: expected number to be >=10 at ttlSeconds",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "renew_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: renew_lease: missing required argument \"name\". Example: {\"name\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "renew_lease"
+  },
+  {
+    "args": {
+      "name": "merge-deploy"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: release_lease: missing required argument \"agentId\". Example: {\"agentId\":\"...\",\"agentId\":\"...\"}",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_lease"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "name": "Bad Name"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool release_lease: Invalid string: must match pattern /^[a-z0-9][a-z0-9._-]{0,63}$/ at name",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "release_lease"
+  }
+]

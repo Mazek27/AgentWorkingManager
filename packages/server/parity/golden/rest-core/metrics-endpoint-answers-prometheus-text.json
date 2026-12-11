@@ -1,0 +1,17 @@
+[
+  {
+    "record": "metrics",
+    "value": {
+      "contentType": "text/plain",
+      "hasRequestHistogram": true,
+      "hasTypeLines": true,
+      "status": 200
+    }
+  },
+  {
+    "record": "metrics without a token",
+    "value": {
+      "status": 401
+    }
+  }
+]
