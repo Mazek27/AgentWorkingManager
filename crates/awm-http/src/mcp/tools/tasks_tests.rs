@@ -1,0 +1,368 @@
+//! The tools of AWM-750 end to end through the call wrapper (`wrapper::call_tool`) over an in-memory database. Ported
+//! from the task / subtask / criteria / note cases of `mcp.test.ts` that the parity scenarios cannot reach
+//! (`restore_task` of a trashed task needs a REST delete, `related` needs search).
+
+use crate::mcp::McpCaller;
+use crate::mcp::registry::registry;
+use crate::mcp::wrapper::call_tool;
+use awm_core::events::EventBus;
+use awm_core::services::Services;
+use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::subtasks::SubtasksService;
+use awm_db::Db;
+use awm_shared::model_d::ServerEvent;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+async fn services() -> Arc<Services> {
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    Services::new(ServiceContext::new(db, EventBus::new())).start()
+}
+
+struct Out {
+    error: bool,
+    data: Value,
+    text: String,
+}
+
+async fn call(s: &Arc<Services>, name: &str, args: Value) -> Out {
+    let r = call_tool(
+        s.clone(),
+        McpCaller::default(),
+        registry().get(name).cloned(),
+        name,
+        args.as_object().cloned(),
+        CancellationToken::new(),
+    )
+    .await;
+    let text = r
+        .content
+        .iter()
+        .filter_map(|c| c.as_text().map(|t| t.text.clone()))
+        .next()
+        .unwrap_or_default();
+    Out {
+        error: r.is_error == Some(true),
+        data: r
+            .structured_content
+            .or_else(|| serde_json::from_str(&text).ok())
+            .unwrap_or(Value::Null),
+        text,
+    }
+}
+
+async fn ok(s: &Arc<Services>, name: &str, args: Value) -> Value {
+    let o = call(s, name, args).await;
+    assert!(!o.error, "{name} failed: {}", o.text);
+    o.data
+}
+
+/// A registered agent, its project and a board with three tasks.
+async fn board(s: &Arc<Services>) -> (String, String, Vec<String>) {
+    let reg = ok(
+        s,
+        "register_agent",
+        json!({"name": "a", "project": "Tools Project"}),
+    )
+    .await;
+    let agent = reg["agentCredential"]
+        .as_str()
+        .or(reg["agentId"].as_str())
+        .unwrap()
+        .to_owned();
+    let project = reg["projectId"].as_str().unwrap().to_owned();
+    let made = ok(
+        s,
+        "create_tasks",
+        json!({"agentId": agent, "tasks": [
+            {"key": "one", "title": "One", "subtasks": ["Step"]},
+            {"key": "two", "title": "Two", "blockedBy": ["one"]},
+            {"title": "Three"},
+        ]}),
+    )
+    .await;
+    let ids = made["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_owned())
+        .collect();
+    (agent, project, ids)
+}
+
+#[tokio::test]
+async fn relations_clone_and_subtask_restore() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let (a, b) = (&ids[0], &ids[2]);
+    let linked = ok(
+        &s,
+        "link_tasks",
+        json!({"taskId": a, "kind": "relates", "targets": [b], "agentId": agent}),
+    )
+    .await;
+    assert_eq!(linked["added"], 1);
+    let unlinked = ok(
+        &s,
+        "unlink_tasks",
+        json!({"taskId": a, "targets": [b], "agentId": agent}),
+    )
+    .await;
+    assert_eq!(unlinked["removed"], 1);
+    let copy = ok(&s, "clone_task", json!({"taskId": a, "agentId": agent})).await;
+    assert_eq!(copy["title"], "Copy: One");
+    assert_eq!(copy["status"], "todo");
+    // A trashed subtask comes back with its task's result.
+    let sub = ok(&s, "get_task", json!({"taskId": a})).await["subtasks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.get::<SubtasksService>()
+        .delete(&sub, &Actor::default())
+        .await
+        .unwrap();
+    let restored = ok(
+        &s,
+        "restore_task",
+        json!({"taskId": a, "subtaskId": sub, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(restored["subtasks"][0]["id"], sub);
+    assert!(call(&s, "restore_task", json!({"taskId": a})).await.error);
+}
+
+#[tokio::test]
+async fn bulk_update_and_release_name_the_task_or_fail_all_or_nothing() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let r = ok(
+        &s,
+        "update_task",
+        json!({"taskIds": [ids[0], ids[2]], "priority": "p1", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["results"].as_array().unwrap().len(), 2);
+    let bad = call(
+        &s,
+        "update_task",
+        json!({"taskIds": [ids[0], "doesnotexist1"], "priority": "p3", "agentId": agent}),
+    )
+    .await;
+    assert!(bad.error);
+    // Nothing of the failed batch was written.
+    assert_eq!(
+        ok(&s, "get_task", json!({"taskId": ids[0]})).await["priority"],
+        "p1"
+    );
+    let both = call(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "taskIds": [ids[2]], "agentId": agent}),
+    )
+    .await;
+    assert!(both.text.contains("pass taskId or taskIds, not both"));
+    let none = call(&s, "update_task", json!({"agentId": agent})).await;
+    assert!(none.text.contains("missing required argument \"taskId\""));
+    let released = ok(
+        &s,
+        "release_task",
+        json!({"taskIds": [ids[2]], "agentId": agent}),
+    )
+    .await;
+    assert_eq!(released["ok"], true);
+}
+
+#[tokio::test]
+async fn finishing_without_a_handoff_hints_and_warns() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    ok(
+        &s,
+        "add_criteria",
+        json!({"taskId": ids[2], "texts": ["It works"], "agentId": agent}),
+    )
+    .await;
+    ok(
+        &s,
+        "claim_task",
+        json!({"taskId": ids[2], "agentId": agent}),
+    )
+    .await;
+    let r = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[2], "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(
+        r["hint"],
+        "Task done without a handoff. Call update_task with summary {changed, files, remaining}."
+    );
+    assert!(
+        r["criteriaWarning"]
+            .as_str()
+            .unwrap()
+            .starts_with("1/1 acceptance criteria not ticked: It works.")
+    );
+}
+
+#[tokio::test]
+async fn claiming_a_held_task_answers_with_the_ready_ones() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    ok(
+        &s,
+        "claim_task",
+        json!({"taskId": ids[2], "agentId": agent}),
+    )
+    .await;
+    let other = ok(
+        &s,
+        "register_agent",
+        json!({"name": "b", "project": "Tools Project"}),
+    )
+    .await["agentId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let held = call(
+        &s,
+        "claim_task",
+        json!({"taskId": ids[2], "agentId": other}),
+    )
+    .await;
+    assert!(held.error);
+    assert!(held.text.starts_with("Task is held by "), "{}", held.text);
+    assert!(held.data["nextReady"].is_array());
+    let _ = project;
+}
+
+#[tokio::test]
+async fn list_tasks_pages_and_filters_by_name() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let page = ok(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "limit": 1, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["truncated"], true);
+    assert_eq!(page["tasks"][0]["id"], ids[0]);
+    assert_eq!(
+        page["hint"],
+        "2 more matches: pass cursor=nextCursor, or filter by status, milestone, label or parentId."
+    );
+    let next = ok(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "limit": 1, "cursor": page["nextCursor"]}),
+    )
+    .await;
+    assert_eq!(next["tasks"][0]["id"], ids[1]);
+    assert!(next["tasks"][0]["blockedBy"][0].is_string());
+    assert!(
+        call(
+            &s,
+            "list_tasks",
+            json!({"projectId": project, "milestone": "nope"})
+        )
+        .await
+        .error
+    );
+}
+
+#[tokio::test]
+async fn links_notes_criteria_checks_and_project_notes() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let t = &ids[2];
+    let empty = call(
+        &s,
+        "add_links",
+        json!({"taskId": t, "agentId": agent, "files": []}),
+    )
+    .await;
+    assert!(
+        empty
+            .text
+            .starts_with("add_links: provide files, commits or prs (at least one non-empty list).")
+    );
+    let bad = call(
+        &s,
+        "add_links",
+        json!({"taskId": t, "agentId": agent, "commits": ["zzz"]}),
+    )
+    .await;
+    assert!(bad.text.ends_with("at commits[0]"), "{}", bad.text);
+    let linked = ok(
+        &s,
+        "add_links",
+        json!({"taskId": t, "agentId": agent, "commits": ["abc1234"], "files": ["src/x.ts"]}),
+    )
+    .await;
+    assert_eq!(linked["added"], json!({"files": 1, "commits": 1}));
+    let note = ok(
+        &s,
+        "add_note",
+        json!({"taskId": t, "agentId": agent, "note": "blocked on X"}),
+    )
+    .await;
+    assert_eq!(note["ok"], true);
+    // update_criterion with a position moves the criterion; the ack counts the open ones.
+    let made = ok(
+        &s,
+        "add_criteria",
+        json!({"taskId": t, "agentId": agent, "texts": ["A", "B", "C"]}),
+    )
+    .await;
+    let c = made["criteria"][2]["id"].as_str().unwrap();
+    let ack = ok(
+        &s,
+        "update_criterion",
+        json!({"criterionId": c, "position": 1, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(ack["criteriaOpen"], 3);
+    let first = ok(&s, "get_task", json!({"taskId": t})).await["criteria"][0]["id"].clone();
+    assert_eq!(first, c);
+    assert_eq!(
+        ok(
+            &s,
+            "remove_criterion",
+            json!({"criterionId": c, "agentId": agent})
+        )
+        .await["removed"],
+        c
+    );
+    let check = ok(
+        &s,
+        "report_check",
+        json!({"taskId": t, "agentId": agent, "kind": "test", "status": "passed", "command": "pnpm test"}),
+    )
+    .await;
+    assert_eq!(check["ok"], true);
+    // Project notes: append, then read; an oversize text names its field.
+    let set = ok(
+        &s,
+        "set_project_notes",
+        json!({"projectId": project, "text": "Rule 1", "mode": "append", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(set["version"], 1);
+    assert_eq!(
+        ok(&s, "get_project_notes", json!({"projectId": project})).await["notes"],
+        "Rule 1"
+    );
+    let big = call(
+        &s,
+        "set_project_notes",
+        json!({"projectId": project, "text": "x".repeat(10001)}),
+    )
+    .await;
+    assert!(big.text.ends_with("characters at text"), "{}", big.text);
+}

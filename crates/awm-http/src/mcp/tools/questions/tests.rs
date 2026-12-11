@@ -1,0 +1,364 @@
+//! Tool-level tests of the AWM-751 groups: questions, leases, reservations, numbers, comments, decisions, documents.
+//! Driven through the real registry and call wrapper, like `mcp.test.ts`.
+
+use crate::mcp::McpCaller;
+use crate::mcp::registry::registry;
+use crate::mcp::wrapper::call_tool;
+use awm_core::services::Services;
+use awm_core::services::agents::{AgentsService, RegisterOptions};
+use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::tasks::{CreateOpts, TasksService};
+use awm_db::Db;
+use awm_shared::model_b::RegisterAgentInput;
+use awm_shared::model_d::ServerEvent;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
+
+struct Fx {
+    s: Arc<Services>,
+    agent: String,
+    project: String,
+    task: String,
+}
+
+async fn fx() -> Fx {
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let s = Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start();
+    let input: RegisterAgentInput =
+        serde_json::from_value(json!({"name": "a", "project": "p"})).unwrap();
+    let a = s
+        .get::<AgentsService>()
+        .register(input, RegisterOptions::default())
+        .await
+        .unwrap()
+        .agent;
+    let t = s
+        .get::<TasksService>()
+        .create(
+            serde_json::from_value(json!({"title": "T", "projectId": a.project_id, "status": "in_progress", "agentId": a.id}))
+                .unwrap(),
+            &Actor::default(),
+            CreateOpts::default(),
+        )
+        .await
+        .unwrap();
+    Fx {
+        agent: a.id,
+        project: a.project_id,
+        task: t.task.id,
+        s,
+    }
+}
+
+async fn call_with(
+    s: &Arc<Services>,
+    name: &str,
+    args: Value,
+    cancel: CancellationToken,
+) -> (bool, Value) {
+    let r = call_tool(
+        s.clone(),
+        McpCaller::default(),
+        registry().get(name).cloned(),
+        name,
+        args.as_object().cloned(),
+        cancel,
+    )
+    .await;
+    (
+        r.is_error == Some(true),
+        r.structured_content.unwrap_or(Value::Null),
+    )
+}
+
+impl Fx {
+    async fn call(&self, name: &str, mut args: Value) -> (bool, Value) {
+        args["agentId"] = json!(self.agent);
+        call_with(&self.s, name, args, CancellationToken::new()).await
+    }
+}
+
+#[tokio::test]
+async fn question_ask_wait_cancel() {
+    let f = fx().await;
+    let (err, q) = f
+        .call("ask_human", json!({"taskId": f.task, "question": "which?"}))
+        .await;
+    assert!(!err, "{q}");
+    assert_eq!(q["status"], "open");
+    let qid = q["questionId"].as_str().unwrap();
+
+    // timeout 0: the open question comes back at once, timedOut
+    let (_, w) = f
+        .call(
+            "wait_for_answer",
+            json!({"questionId": qid, "timeoutSec": 0}),
+        )
+        .await;
+    assert_eq!(
+        (w["status"].as_str(), w["timedOut"].as_bool()),
+        (Some("open"), Some(true))
+    );
+
+    // a short wait times out with the normal result
+    let t = Instant::now();
+    let (_, w) = f
+        .call(
+            "wait_for_answer",
+            json!({"questionId": qid, "timeoutSec": 1}),
+        )
+        .await;
+    assert_eq!(w["timedOut"], true);
+    assert!(t.elapsed() >= Duration::from_millis(900));
+
+    let (err, c) = f
+        .call(
+            "cancel_question",
+            json!({"questionId": qid, "reason": " moot "}),
+        )
+        .await;
+    assert!(!err, "{c}");
+    assert_eq!(c["status"], "cancelled");
+    let (_, w) = f
+        .call(
+            "wait_for_answer",
+            json!({"questionId": qid, "timeoutSec": 5}),
+        )
+        .await;
+    assert_eq!(
+        (w["status"].as_str(), w["timedOut"].as_bool()),
+        (Some("cancelled"), Some(false))
+    );
+}
+
+#[tokio::test]
+async fn cancelling_the_call_ends_a_running_wait_promptly() {
+    let f = fx().await;
+    let (_, q) = f
+        .call("ask_human", json!({"taskId": f.task, "question": "which?"}))
+        .await;
+    let qid = q["questionId"].as_str().unwrap().to_owned();
+    let cancel = CancellationToken::new();
+    let (s, agent, c2) = (f.s.clone(), f.agent.clone(), cancel.clone());
+    let h = tokio::spawn(async move {
+        call_with(
+            &s,
+            "wait_for_answer",
+            json!({"questionId": qid, "timeoutSec": 50, "agentId": agent}),
+            c2,
+        )
+        .await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let t = Instant::now();
+    cancel.cancel();
+    let (err, w) = tokio::time::timeout(Duration::from_secs(5), h)
+        .await
+        .expect("wait ended")
+        .unwrap();
+    assert!(!err, "{w}");
+    assert_eq!(w["timedOut"], true);
+    assert!(t.elapsed() < Duration::from_secs(3));
+}
+
+#[tokio::test]
+async fn ask_human_rejects_a_bad_question() {
+    let f = fx().await;
+    let (err, _) = f
+        .call("ask_human", json!({"taskId": f.task, "question": ""}))
+        .await;
+    assert!(err);
+}
+
+#[tokio::test]
+async fn lease_acquire_queue_timeout_renew_release() {
+    let f = fx().await;
+    let (err, a) = f
+        .call(
+            "acquire_lease",
+            json!({"name": "merge-deploy", "taskId": f.task}),
+        )
+        .await;
+    assert!(!err, "{a}");
+    assert_eq!(a["acquired"], true);
+
+    // a second agent waits: long poll ends with the normal not-acquired result at its timeout
+    let input: RegisterAgentInput =
+        serde_json::from_value(json!({"name": "b", "project": "p"})).unwrap();
+    let b =
+        f.s.get::<AgentsService>()
+            .register(input, RegisterOptions::default())
+            .await
+            .unwrap()
+            .agent;
+    let t = Instant::now();
+    let (err, w) = call_with(
+        &f.s,
+        "acquire_lease",
+        json!({"name": "merge-deploy", "wait": true, "timeoutSec": 1, "agentId": b.id}),
+        CancellationToken::new(),
+    )
+    .await;
+    assert!(!err, "{w}");
+    assert_eq!(
+        (w["acquired"].as_bool(), w["position"].as_u64()),
+        (Some(false), Some(1))
+    );
+    assert!(t.elapsed() >= Duration::from_millis(900));
+
+    // the same wait ends at once when the call is cancelled (shutdown / client gone)
+    let cancel = CancellationToken::new();
+    let (s, bid, c2) = (f.s.clone(), b.id.clone(), cancel.clone());
+    let h = tokio::spawn(async move {
+        call_with(
+            &s,
+            "acquire_lease",
+            json!({"name": "merge-deploy", "wait": true, "timeoutSec": 50, "agentId": bid}),
+            c2,
+        )
+        .await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    cancel.cancel();
+    let (err, w) = tokio::time::timeout(Duration::from_secs(5), h)
+        .await
+        .expect("long poll ended")
+        .unwrap();
+    assert!(!err && w["acquired"] == false, "{w}");
+
+    let (err, r) = f
+        .call(
+            "renew_lease",
+            json!({"name": "merge-deploy", "ttlSeconds": 600}),
+        )
+        .await;
+    assert!(!err, "{r}");
+    let (_, r) = f
+        .call("release_lease", json!({"name": "merge-deploy"}))
+        .await;
+    assert_eq!(r["released"], true);
+    let (_, r) = f
+        .call("release_lease", json!({"name": "merge-deploy"}))
+        .await;
+    assert_eq!(r["released"], false);
+}
+
+#[tokio::test]
+async fn paths_and_numbers() {
+    let f = fx().await;
+    let (err, r) = f
+        .call(
+            "reserve_paths",
+            json!({"taskId": f.task, "paths": ["src/a.rs", "docs/"]}),
+        )
+        .await;
+    assert!(!err, "{r}");
+    assert_eq!(r["reservations"].as_array().unwrap().len(), 2);
+    let (_, r) = f
+        .call(
+            "release_paths",
+            json!({"taskId": f.task, "paths": ["src/a.rs"]}),
+        )
+        .await;
+    assert_eq!(r, json!({"released": 1}));
+
+    let (err, n) = f
+        .call(
+            "reserve_number",
+            json!({"counter": "migration", "taskId": f.task, "floor": "0072"}),
+        )
+        .await;
+    assert!(!err, "{n}");
+    assert_eq!(n["values"], json!(["0073"]));
+    let id = n["reservation"]["id"].as_str().unwrap().to_owned();
+    let (_, l) = f.call("list_reservations", json!({})).await;
+    assert_eq!(
+        l["counters"][0]["reservations"].as_array().unwrap().len(),
+        1
+    );
+    let (err, r) = f
+        .call("release_reservation", json!({"reservationId": id}))
+        .await;
+    assert!(!err, "{r}");
+    let (err, _) = f
+        .call("release_reservation", json!({"reservationId": "nope"}))
+        .await;
+    assert!(err);
+}
+
+#[tokio::test]
+async fn comments_decisions_documents() {
+    let f = fx().await;
+    let (err, c) = f
+        .call(
+            "add_comment",
+            json!({"taskId": f.task, "body": "hi @nobody"}),
+        )
+        .await;
+    assert!(!err, "{c}");
+    assert_eq!(c["unresolvedMentions"], json!(["@nobody"]));
+    let cid = c["id"].as_str().unwrap().to_owned();
+    let (err, e) = f
+        .call("edit_comment", json!({"commentId": cid, "body": "edited"}))
+        .await;
+    assert!(!err, "{e}");
+    let (_, l) = f.call("list_comments", json!({"taskId": f.task})).await;
+    assert_eq!(l["total"], 1);
+    let (_, d) = f.call("delete_comment", json!({"commentId": cid})).await;
+    assert_eq!(d, json!({"commentId": cid, "deleted": true}));
+
+    let (err, p) = f
+        .call(
+            "propose_decision",
+            json!({"projectId": f.project, "title": "Use X", "decision": "We use X"}),
+        )
+        .await;
+    assert!(!err, "{p}");
+    assert_eq!(p["status"], "proposed");
+    let n = p["number"].clone();
+    let (_, v) = f
+        .call(
+            "vote_decision",
+            json!({"projectId": f.project, "number": n, "vote": "for"}),
+        )
+        .await;
+    assert_eq!(v["votes"]["for"], 1);
+    let (_, v) = f
+        .call(
+            "vote_decision",
+            json!({"projectId": f.project, "number": n, "vote": "none"}),
+        )
+        .await;
+    assert_eq!(v["votes"]["for"], 0);
+    let (_, l) = f
+        .call("list_decisions", json!({"projectId": f.project}))
+        .await;
+    assert_eq!(l["decisions"][0]["title"], "Use X");
+
+    let body = "a😀b".repeat(3);
+    let (err, doc) = f
+        .call(
+            "attach_document",
+            json!({"taskId": f.task, "name": "plan.md", "content": body}),
+        )
+        .await;
+    assert!(!err, "{doc}");
+    let did = doc["id"].as_str().unwrap().to_owned();
+    let (_, l) = f.call("list_documents", json!({"taskId": f.task})).await;
+    assert_eq!(l["documents"].as_array().unwrap().len(), 1);
+    // 4 UTF-16 units per "a😀b" (1+2+1): a window of 2 would split the pair after "a": it keeps the pair whole
+    let (err, g) = f
+        .call("get_document", json!({"documentId": did, "maxChars": 2}))
+        .await;
+    assert!(!err, "{g}");
+    assert_eq!(g["content"], "a");
+    assert_eq!(g["totalChars"], 12);
+    assert_eq!(g["nextOffset"], 1);
+    let (err, _) = f
+        .call("get_document", json!({"documentId": did, "offset": 12}))
+        .await;
+    assert!(err);
+}

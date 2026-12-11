@@ -26,15 +26,26 @@ use awm_core::leader::{LeaderLeaseOptions, process_holder_id, start_leader_lease
 use awm_core::log::logger;
 use awm_core::net::is_loopback_host;
 use awm_core::services::Services;
+use awm_core::services::agents::AgentsConfig;
+use awm_core::services::commit_meta::MemoryRatePause;
 use awm_core::services::context::ServiceContext;
+use awm_core::services::mail::MailServiceConfig;
+use awm_core::services::server_settings::ServerSettingsDefaults;
 use awm_core::services::users::UsersService;
+use awm_core::services::webhooks::{WebhooksConfig, WebhooksService, WebhooksSettings};
+use awm_core::webhooks::ssrf::WebhookPolicy;
 use awm_db::Db;
 use awm_http::client_ip::{load_proxy_config, proxy_log_lines, read_route_table};
 use awm_http::limits::limits_log_line;
 use awm_http::static_files::default_static_dir;
 use awm_http::{AppOptions, AppState, router};
+use awm_integrations::dispatcher::{DispatcherOptions, WebhookDispatcher};
+use awm_integrations::github::{GithubClient, GithubClientOptions};
+use awm_jobs::backup::resolve_backup_config;
+use awm_jobs::sweepers::{maintenance_interval_ms, message_retention_days};
+use awm_jobs::{Jobs, JobsConfig, JobsDeps, system_clock};
 use awm_shared::model_d::ServerEvent;
-use boot::{Lifecycle, agent_auth_log_line, auth_log_lines, start_leader_loops, stop_leader_loops};
+use boot::{Lifecycle, agent_auth_log_line, auth_log_lines, github_enabled};
 use cli::{Command, ServeArgs};
 use client::CliContext;
 use serde_json::json;
@@ -42,8 +53,8 @@ use std::io::{IsTerminal, Read, Write};
 use std::net::SocketAddr;
 use std::net::TcpStream;
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 fn bind_host(host: &str) -> &str {
@@ -123,12 +134,8 @@ struct Boot {
 
 /// Validates the environment (an invalid value stops the start before the database is opened), opens and migrates the
 /// database, attaches the event outbox, builds the services and the app state.
-async fn build_state(
-    cfg: &Config,
-    token: Option<String>,
-    no_auth: bool,
-    origin: &str,
-) -> Result<Boot, String> {
+async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boot, String> {
+    let (token, no_auth) = (args.token.clone(), args.no_auth);
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let auth = resolve_auth(ResolveAuthOptions {
         token: token.as_deref(),
@@ -168,7 +175,32 @@ async fn build_state(
     let bus = EventBus::new();
     let outbox = event_relay_enabled(env("AWM_EVENT_RELAY").as_deref())
         .then(|| attach_outbox(&bus, &db, origin));
-    let services = Services::new(ServiceContext::new(db.clone(), bus.clone())).start();
+    // `--stale-after` / `--archive-after-days` are the defaults of the stored board settings (CONTRACT "Server config").
+    let mut defaults = ServerSettingsDefaults::default();
+    let mut agents = AgentsConfig::default();
+    if let Some(ms) = args.stale_after {
+        defaults.stale_after_ms = ms;
+        agents = AgentsConfig::with_stale_after_ms(ms as i64);
+    }
+    if let Some(days) = args.archive_after_days {
+        defaults.archive_after_days = days;
+    }
+    let services = Services::new(ServiceContext::new(db.clone(), bus.clone()))
+        .with_config(defaults)
+        .with_config(agents)
+        .with_config(MailServiceConfig {
+            enabled: cfg.email_enabled,
+            ..MailServiceConfig::default()
+        })
+        .with_config(WebhooksConfig {
+            settings: WebhooksSettings {
+                allow_private: cfg.webhook_allow_private,
+                self_port: None,
+                public_url: cfg.public_url.clone(),
+            },
+            ..WebhooksConfig::default()
+        })
+        .start();
     if let Some(t) = &auth.token {
         services
             .get::<UsersService>()
@@ -231,13 +263,12 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         eprintln!("{e}");
         return ExitCode::FAILURE;
     }
-    let (token, no_auth) = (args.token.clone(), args.no_auth);
     for w in &cfg.warnings {
         log.warn(w, json!({}));
     }
     // Origin of this process's outbox rows; the relay poller skips rows with this origin.
     let origin = process_holder_id();
-    let boot = match build_state(&cfg, token, no_auth, &origin).await {
+    let boot = match build_state(&cfg, &args, &origin).await {
         Ok(b) => b,
         Err(e) => {
             log.error("cannot start", json!({"err": e}));
@@ -280,9 +311,59 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         })
     };
 
+    // The leader-only loops (sweepers, schedulers, backups, the webhook dispatcher). The listener is bound, so the
+    // port is known: the dispatcher's SSRF policy blocks AWM's own port and the webhook links point at this URL.
+    let url = format!("http://{}:{port}", url_host(&cfg.host));
+    let public_url = cfg.public_url.clone().unwrap_or_else(|| url.clone());
+    let services = state.services.clone();
+    let webhooks = services.get::<WebhooksService>();
+    webhooks.update_settings(|s| {
+        s.self_port = Some(port);
+        s.public_url = Some(public_url);
+    });
+    let policy = Arc::new(Mutex::new(WebhookPolicy {
+        allow_private: cfg.webhook_allow_private,
+        self_port: Some(port),
+    }));
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let github = Arc::new(GithubClient::new(GithubClientOptions {
+        enabled: github_enabled(&cfg.host, &auth, env("AWM_GITHUB_REMOTE").as_deref()),
+        ..GithubClientOptions::default()
+    }));
+    let backup_env = awm_jobs::backup::process_env_fn();
+    let backup = resolve_backup_config(&cfg.db_path, &*backup_env, &mut |m| {
+        log.warn(m, json!({"sweeper": "backup"}));
+    });
+    let jobs = Arc::new(Jobs::new(
+        JobsDeps {
+            services: services.clone(),
+            db: db.clone(),
+            metrics: state.metrics.clone(),
+            github,
+            rate_pause: Arc::new(MemoryRatePause::default()),
+            dispatcher: Some(WebhookDispatcher::new(
+                webhooks,
+                bus.clone(),
+                DispatcherOptions::new(policy),
+            )),
+        },
+        JobsConfig {
+            db_path: cfg.db_path.clone(),
+            holder: origin.clone(),
+            clock: system_clock(),
+            message_retention_days: message_retention_days(
+                env("AWM_MESSAGE_RETENTION_DAYS").as_deref(),
+            ),
+            maintenance_every_ms: maintenance_interval_ms(env("AWM_MAINTENANCE_HOURS").as_deref()),
+            backup,
+            env: backup_env,
+        },
+    ));
+
     // The leader lease starts the background loops; the other instances wait for it.
     let started = Arc::new(AtomicBool::new(false));
     let (acquired, draining) = (started.clone(), state.clone());
+    let (start_jobs, stop_jobs) = (jobs.clone(), jobs.clone());
     let lease = Arc::new(
         start_leader_lease(
             db.pool().clone(),
@@ -294,14 +375,14 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
                             json!({}),
                         );
                     }
-                    start_leader_loops();
+                    start_jobs.start();
                 }),
                 Arc::new(move || {
                     if !draining.draining.load(Ordering::Relaxed) {
                         logger("server")
                             .info("leader lease lost: background loops stopped", json!({}));
                     }
-                    stop_leader_loops();
+                    stop_jobs.stop();
                 }),
             ),
         )
@@ -326,7 +407,6 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         None
     };
 
-    let url = format!("http://{}:{port}", url_host(&cfg.host));
     log.info(
         &format!(
             "AWM listening on {url}  (MCP: /mcp, UI: /, DB: {})",
@@ -389,7 +469,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
     };
-    stop_leader_loops();
+    jobs.shutdown().await;
     if let Some(mut r) = relay {
         r.stop();
     }
