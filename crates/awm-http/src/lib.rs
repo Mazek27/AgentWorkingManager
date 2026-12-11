@@ -23,7 +23,7 @@
 //! 13. Routes: `/api/health`, `/api/auth`, devices / forward-auth, the groups of `routes/`, the portal routes at the root,
 //!     then the fallback: static web UI / SPA, JSON 404.
 //!
-//! Not in this crate yet (other tickets): `/api/ws`, `/api/health/details`, `/api/meta`. `/mcp` lives in `mcp/`.
+//! Not in this crate yet (other tickets): `/api/health/details`, `/api/meta`. `/mcp` lives in `mcp/`.
 
 pub mod actor;
 pub mod agent_credentials;
@@ -116,6 +116,8 @@ pub struct AppState {
     pub devices_cfg: DeviceConfig,
     pub static_dir: Option<PathBuf>,
     pub ws_enabled: bool,
+    /// The `/api/ws` hub (sockets, resume buffer); `router` gives it the finished app for `req` reads.
+    pub ws: Arc<routes::ws::WsHub>,
     pub email_enabled: bool,
     pub agent_auth: AgentAuthMode,
     /// Set after SIGTERM: `GET /api/health?ready=1` answers 503 `draining` (CONTRACT "Graceful shutdown").
@@ -129,6 +131,9 @@ impl AppState {
     pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
         let metrics = Arc::new(AppMetrics::new());
         metrics.set_db_path(Some(cfg.db_path.clone()));
+        let ws = routes::ws::WsHub::new(services.clone());
+        let hub = ws.clone();
+        metrics.set_ws_clients(move || hub.size() as i64);
         let extra = csrf::extra_hosts(Some(&cfg.host), &o.interfaces, &cfg.allowed_hosts);
         Self {
             services,
@@ -149,6 +154,7 @@ impl AppState {
             devices_cfg: o.devices,
             static_dir: o.static_dir,
             ws_enabled: cfg.ws_enabled,
+            ws,
             email_enabled: cfg.email_enabled,
             agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
@@ -208,7 +214,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         ))
         .layer(from_fn(wrong_method_is_404))
         .service(routes);
-    Router::new().fallback_service(stack)
+    let app = Router::new().fallback_service(stack);
+    state.ws.set_app(app.clone());
+    app
 }
 
 #[cfg(test)]
