@@ -6,9 +6,6 @@ use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
-/// `(id, title, status, summary)` of a task with a stored handoff (`briefColumns`).
-pub type BriefRow = (String, String, String, Option<String>);
-
 /// Assigns the task to `agent_id` and sets it `in_progress` (claim).
 pub async fn set_claimed(conn: &mut SqliteConnection, id: &str, agent_id: &str, at: &str) -> R<()> {
     sqlx::query(
@@ -55,37 +52,6 @@ pub async fn open_tasks(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<
          AND deleted_at IS NULL AND archived_at IS NULL ORDER BY position, created_at, id",
     )
     .bind(project_id)
-    .fetch_all(conn)
-    .await
-}
-
-/// Up to `limit` live tasks of the project with a valid JSON handoff, newest handoff first (`recentHandoffs`).
-pub async fn recent_handoffs(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    limit: i64,
-) -> R<Vec<BriefRow>> {
-    // -- dialect: sqlite (json_valid / json_extract on the summary column, rowid breaks ties)
-    sqlx::query_as(
-        "SELECT id, title, status, summary FROM tasks WHERE project_id = ? AND deleted_at IS NULL \
-         AND summary IS NOT NULL AND json_valid(summary) \
-         ORDER BY json_extract(summary, '$.createdAt') DESC, rowid DESC LIMIT ?",
-    )
-    .bind(project_id)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-}
-
-/// The live prerequisites of `task_id` with a handoff, blockedBy order (`dependencyHandoffs`).
-pub async fn dependency_handoffs(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<BriefRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
-        "SELECT t.id, t.title, t.status, t.summary FROM task_dependencies d \
-         JOIN tasks t ON t.id = d.depends_on_task_id \
-         WHERE d.task_id = ? AND t.deleted_at IS NULL AND t.summary IS NOT NULL ORDER BY d.created_at, d.rowid",
-    )
-    .bind(task_id)
     .fetch_all(conn)
     .await
 }

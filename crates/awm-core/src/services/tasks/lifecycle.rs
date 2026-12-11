@@ -8,8 +8,8 @@
 //! `set_close_hook` doc says).
 //!
 //! STAND-INs in this file (each replaced by the service that owns it): questions (`emitOpenForTask`), counters
-//! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`), commit metadata
-//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), `parsePrUrl`, the note entry write (`NoteEntriesService`
+//! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`),
+//! the replay stamp (`subtaskStamp`), `parsePrUrl`, the note entry write (`NoteEntriesService`
 //! is not reachable from `TasksService`) and the overlap service (passed in by the caller, see `add_links_tx`).
 
 use super::standins as si;
@@ -19,12 +19,13 @@ use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
 use crate::services::context::Actor;
 use crate::services::overlap::{OverlapService, OverlapTask, WarnFileOverlapsInput};
 use crate::services::request_user::human_user_columns;
+use crate::services::task_queries::{self, CommitMetaUpsert};
 use crate::util::{iso, new_id, now};
 use awm_db::Tx;
 use awm_db::repo::note_entries as note_repo;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::lifecycle as sql;
-use awm_db::rows::{CommitMetaRow, NoteEntriesRow, TasksRow};
+use awm_db::rows::{NoteEntriesRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, CommitMetaSource, LINK_LIMITS, Status, validate_github_repo,
@@ -142,18 +143,10 @@ fn status_of(row: &TasksRow) -> Result<Status, AwmError> {
     parse_enum!(&row.status)
 }
 
-fn commit_meta_rank(s: &str) -> u8 {
-    match s {
-        "manual" => 1,
-        "github" => 2,
-        _ => 3,
-    }
-}
-
 /// `(sha, subject, author, committedAt)` of a commit metadata input.
 type MetaIn = (String, Option<String>, Option<String>, Option<String>);
 
-/// STAND-IN (task_queries): `upsertCommitMeta`; precedence plugin > github > manual, an identical row is left alone.
+/// `upsertCommitMeta` (task_queries) over the `add_links` inputs; returns the SHAs whose row changed.
 async fn upsert_commit_meta(
     conn: &mut SqliteConnection,
     project_id: &str,
@@ -161,44 +154,17 @@ async fn upsert_commit_meta(
     source: CommitMetaSource,
     ts: &str,
 ) -> Result<Vec<String>, AwmError> {
-    let source = enum_str!(&source);
-    let mut changed = Vec::new();
-    for (sha, subject, author, committed_at) in rows {
-        let sha = sha.trim().to_lowercase();
-        let next = CommitMetaRow {
-            project_id: project_id.to_string(),
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(sha, subject, author, committed_at)| CommitMetaUpsert {
             sha: sha.clone(),
             subject: subject.clone(),
             author: author.clone(),
-            author_login: None,
-            committed_at: committed_at.as_ref().map(|c| {
-                DateTime::parse_from_rfc3339(c)
-                    .map(|d| iso(d.with_timezone(&Utc)))
-                    .unwrap_or_else(|_| c.clone())
-            }),
-            source: source.clone(),
-            fetched_at: ts.to_string(),
-            error: None,
-        };
-        match sql::commit_meta(conn, project_id, &sha).await? {
-            Some(old) => {
-                if source == "manual" || commit_meta_rank(&source) < commit_meta_rank(&old.source) {
-                    continue;
-                }
-                let same = CommitMetaRow {
-                    fetched_at: old.fetched_at.clone(),
-                    ..next.clone()
-                };
-                if old == same {
-                    continue;
-                }
-                sql::update_commit_meta(conn, &next).await?;
-            }
-            None => sql::insert_commit_meta(conn, &next).await?,
-        }
-        changed.push(sha);
-    }
-    Ok(changed)
+            committed_at: committed_at.clone(),
+            ..Default::default()
+        })
+        .collect();
+    task_queries::upsert_commit_meta(conn, project_id, &rows, source, ts).await
 }
 
 impl TasksService {

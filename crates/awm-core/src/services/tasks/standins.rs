@@ -3,14 +3,17 @@
 //! here, in one place, so swapping one for the real service call is a local change.
 
 use crate::errors::AwmError;
-use crate::services::request_user::human_user_columns;
+use crate::services::overlap::{OverlapRow, overlap_refs_for};
+use crate::services::task_fields::field_values_by_task;
+use crate::services::task_queries;
+use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode};
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
 use awm_db::rows::{AgentsRow, SubtasksRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
-    Agent, ChildCounts, CriteriaCounts, DodItem, Estimate, LabelColor, Priority, Status, Subtask,
-    SubtaskCounts, SubtaskModelCounts, TaskAppTypeRef, TaskLabelRef, TaskRef, TaskWithCounts,
+    Agent, ChildCounts, CriteriaCounts, DodItem, Estimate, Priority, Status, Subtask,
+    SubtaskCounts, SubtaskModelCounts, TaskLabelRef, TaskRef, TaskWithCounts,
 };
 use awm_shared::model_b::{TemplateParam, TemplateStep};
 use awm_shared::model_d::NOT_ORPHANABLE_STATUSES;
@@ -681,26 +684,7 @@ pub(crate) async fn root_paths_of(
     Ok(out)
 }
 
-/// `authorOf` (task_queries): author columns `(agent_id, agent_name, user_id, user_name)` of a row by `agent_id`.
-pub(crate) async fn author_of(
-    conn: &mut SqliteConnection,
-    agent_id: Option<&str>,
-) -> Result<
-    (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ),
-    AwmError,
-> {
-    let name = match agent_id {
-        Some(id) => awm_db::repo::activity::agent_name(conn, id).await?,
-        None => None,
-    };
-    let (user_id, user_name) = human_user_columns(agent_id);
-    Ok((agent_id.map(str::to_string), name, user_id, user_name))
-}
+pub(crate) use crate::services::task_queries::author_of;
 
 // --- task queries (STAND-IN, task_queries: assertReady / queryTasks / subtasksOf / ancestorsOf)
 
@@ -796,12 +780,19 @@ pub(crate) async fn ancestors_of(
     Ok(chain)
 }
 
-/// One `TaskWithCounts` (`queryTasks` for one row). STAND-IN parts until task_queries lands: `actualMinutes` null,
-/// no `prState` / `prChecks` / `overlaps`, `fields` empty, `appType` only the task's own type (no epic / milestone
-/// inheritance).
+/// One `TaskWithCounts` (`queryTasks` for one row) with the list field values.
 pub(crate) async fn task_with_counts(
     conn: &mut SqliteConnection,
     t: &TasksRow,
+) -> Result<TaskWithCounts, AwmError> {
+    task_with_counts_in(conn, t, ValuesMode::List).await
+}
+
+/// `queryTasks` for one row; `fields`: `List` (cards and rows) or `All` (the detail).
+pub(crate) async fn task_with_counts_in(
+    conn: &mut SqliteConnection,
+    t: &TasksRow,
+    fields: ValuesMode,
 ) -> Result<TaskWithCounts, AwmError> {
     let mut counts = SubtaskCounts {
         total: 0,
@@ -851,21 +842,27 @@ pub(crate) async fn task_with_counts(
             })
         })
         .collect::<Result<Vec<_>, AwmError>>()?;
-    let app_type = match &t.app_type_id {
-        Some(id) => sql::app_type_by_id(conn, id)
-            .await?
-            .map(|a| -> Result<TaskAppTypeRef, AwmError> {
-                let color: LabelColor = parse_enum!(&a.color)?;
-                Ok(TaskAppTypeRef {
-                    id: a.id,
-                    name: a.name,
-                    color,
-                    inherited_from: None,
-                })
-            })
-            .transpose()?,
-        None => None,
+    let app_type = task_queries::app_type_of(conn, t).await?;
+    let (pr_state, pr_checks) = task_queries::pr_rollup(conn, &t.id).await?;
+    let actual = task_queries::actual_of_task(conn, t).await?;
+    let scope = SqlFrag {
+        sql: "tasks.id = ?".to_string(),
+        binds: vec![Bind::Text(t.id.clone())],
     };
+    let field_values = field_values_by_task(conn, &scope, fields)
+        .await?
+        .remove(&t.id)
+        .unwrap_or_default();
+    let overlaps = overlap_refs_for(
+        conn,
+        &[OverlapRow {
+            id: t.id.clone(),
+            project_id: t.project_id.clone(),
+            status: t.status.clone(),
+        }],
+    )
+    .await?
+    .remove(&t.id);
     let (c_total, c_done) = sql::criteria_counts(conn, &t.id).await?;
     let (ch_total, ch_done) = sql::child_counts(conn, &t.id).await?;
     let status: Status = parse_enum!(&t.status)?;
@@ -911,12 +908,12 @@ pub(crate) async fn task_with_counts(
         orphaned,
         open_questions: sql::open_question_count(conn, &t.id).await?,
         pr_count: sql::pr_count(conn, &t.id).await?,
-        pr_state: None,
-        pr_checks: None,
+        pr_state,
+        pr_checks,
         labels,
         app_type,
-        fields: Some(BTreeMap::new()),
-        actual_minutes: None,
+        fields: Some(field_values),
+        actual_minutes: actual.map(|(m, _)| m),
         criteria_counts: CriteriaCounts {
             total: c_total,
             done: c_done,
@@ -925,7 +922,7 @@ pub(crate) async fn task_with_counts(
             total: ch_total,
             done: ch_done,
         },
-        overlaps: None,
+        overlaps,
         description: t.description.clone(),
         assigned_agent: agent,
     })

@@ -5,26 +5,6 @@ use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
-// STAND-IN (AWM-727): `rawSummaryOf` of task-queries; the tasks repo owns it later.
-/// The task's stored summary column (raw JSON text); outer `None` for an unknown task.
-pub async fn raw_summary(conn: &mut SqliteConnection, task_id: &str) -> R<Option<Option<String>>> {
-    sqlx::query_scalar("SELECT summary FROM tasks WHERE id = ?")
-        .bind(task_id)
-        .fetch_optional(conn)
-        .await
-}
-
-// STAND-IN (AWM-727): `mustGetLiveTaskRef` of task-queries. `(project_id, deleted_at)`.
-pub async fn task_ref(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT project_id, deleted_at FROM tasks WHERE id = ?")
-        .bind(task_id)
-        .fetch_optional(conn)
-        .await
-}
-
 /// The rating of `(task, handoff, rater)`; `user_id` `None` = the anonymous rater (`IS ?` matches NULL).
 pub async fn find(
     conn: &mut SqliteConnection,

@@ -46,6 +46,7 @@ pub use create::{
     CreateManyInternal, CreateOpts, ImportExtras, ImportNoteEntry, ImportSubtask, ImportSummary,
     ImportedInfo, ScheduleRef,
 };
+pub use lifecycle::AddLinksOptions;
 pub use read::{GetTaskOptions, OpenTaskRef};
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
@@ -91,11 +92,18 @@ pub struct TasksService {
     pub(crate) activity: Arc<ActivityService>,
     pub(crate) agents: Arc<AgentsService>,
     pub(crate) projects: Arc<ProjectsService>,
+    /// The model price table of `effort.costUsd` (the budget service's, `BudgetConfig::prices`).
+    pub(crate) prices: awm_shared::helpers::model_prices::ModelPrices,
 }
 
 impl Service for TasksService {
     fn build(svc: &Services) -> Self {
         Self {
+            prices: svc
+                .config::<super::budget::BudgetConfig>()
+                .prices
+                .clone()
+                .unwrap_or_else(|| awm_shared::helpers::model_prices::DEFAULT_MODEL_PRICES.clone()),
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
