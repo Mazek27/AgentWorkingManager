@@ -14,9 +14,10 @@ use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
 use crate::services::context::Actor;
 use crate::services::handoff_overflow::{cut_summary_text, handoff_document};
+use crate::services::messages::PostOptions;
 use crate::services::note_versions::undo_data;
 use crate::services::ordering::{OrderedRow, before_index, old_positions, plan_move, renumber};
-use crate::services::request_user::{current_user, human_user_columns};
+use crate::services::request_user::human_user_columns;
 use crate::services::task_fields::{
     FieldCatalog, apply_field_changes, field_diff_payload, plan_field_changes, resolve_field_input,
 };
@@ -35,7 +36,8 @@ use awm_shared::model_b::{
     Retro, SUMMARY_TEXT_MAX, SummaryInput, SummaryOverflow, TaskDetail, TaskSummary,
 };
 use awm_shared::model_c::{
-    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, ReturnTaskInput, UpdateTaskInput,
+    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput, ReturnTaskInput,
+    UpdateTaskInput,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
@@ -47,8 +49,6 @@ mod update_tests;
 
 /// Labels added and removed as (id, name), and the sorted label ids before the change.
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
-
-const MESSAGE_ACTIVITY_TEXT_MAX: usize = 200;
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
 const PATCHABLE: [&str; 13] = [
@@ -1624,9 +1624,8 @@ impl TasksService {
             .id)
     }
 
-    /// STAND-IN (messages: `post({projectId, text, toAgentId})` without actor): a message from the request's human
-    /// to `to_agent_id` (`message.posted`, `message.changed`). shortcut: no `prune` of old messages, until the
-    /// messages port lands.
+    /// `messages.post({projectId, text, toAgentId})` without actor, in the caller's transaction: a message from the
+    /// request's human to `to_agent_id` (`message.posted`, `message.changed`). Returns the message id.
     async fn post_message(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -1634,45 +1633,17 @@ impl TasksService {
         to_agent_id: &str,
         text: &str,
     ) -> Result<String, AwmError> {
-        let recipient = awm_db::repo::agents::get(tx.conn(), to_agent_id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Agent", to_agent_id, None))?;
-        if recipient.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Recipient {} belongs to another project",
-                recipient.id
-            )));
-        }
-        let human = current_user();
-        let id = new_id();
-        sql::insert_message(
-            tx.conn(),
-            &id,
-            project_id,
-            human.as_ref().map(|h| h.id.as_str()),
-            human.as_ref().map(|h| h.name.as_str()),
-            Some(&recipient.id),
-            Some(&recipient.name),
-            text,
-            &now(),
-        )
-        .await?;
-        let input = RecordActivityInput::new(
-            project_id.to_string(),
-            ActivityType::MessagePosted,
-            obj(json!({
-                "messageId": id,
-                "toAgentId": recipient.id,
-                "toName": recipient.name,
-                "text": clip_utf16(text, MESSAGE_ACTIVITY_TEXT_MAX),
-            })),
-        );
-        self.record(tx, input).await?;
-        tx.emit(ServerEvent::new(
-            ServerEventType::MessageChanged,
-            project_id.to_string(),
-        ));
-        Ok(id)
+        let input = PostMessageInput {
+            project_id: project_id.to_string(),
+            text: text.to_string(),
+            to_agent_id: Some(to_agent_id.to_string()),
+            agent_id: None,
+        };
+        let m = self
+            .messages
+            .post_in(tx, &input, None, &PostOptions::default())
+            .await?;
+        Ok(m.id)
     }
 
     /// `documents.attach(taskId, {name, content}, actor)` for a task-level document, in the caller's transaction.

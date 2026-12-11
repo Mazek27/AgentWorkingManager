@@ -19,6 +19,15 @@ pub(super) fn eager(svc: &Services) {
     // --- watchers (AWM-727): auto-watch hook on `activity.on_recorded`
     svc.get::<super::watchers::WatchersService>();
 
+    // --- notifications (AWM-713): the router registers its `activity.on_recorded` hook (after auto-watch) when built;
+    // the `webhook` channel (`webhookChannelAdapter`) queues to the recipient's personal webhooks.
+    let _unregister = svc
+        .get::<super::notifications::NotificationsService>()
+        .register_channel(std::sync::Arc::new(super::notifications::WebhookChannel(
+            svc.get::<super::webhooks::WebhooksService>(),
+        )))
+        .expect("webhook channel registered once");
+
     // --- tasks (AWM-727): claimable tasks / recent handoffs of `register` (`AgentsService::set_register_tail`)
     svc.get::<super::tasks::TasksService>()
         .install_register_tail(

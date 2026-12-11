@@ -5,6 +5,7 @@ use super::*;
 use crate::events::EventBus;
 use crate::services::request_user::{RequestUser, run_as_user};
 use awm_db::Db;
+use awm_db::rows::MessagesRow;
 use std::future::Future;
 use std::sync::Mutex;
 

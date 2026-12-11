@@ -213,7 +213,15 @@ impl WatchersService {
     /// Ids of the task's active watchers (deactivated users excluded); used by the notification router.
     pub async fn active_watcher_ids(&self, task_id: &str) -> Result<Vec<String>, AwmError> {
         let mut c = self.ctx.db.pool().acquire().await?;
-        Ok(repo::active_rows(&mut c, task_id)
+        Self::active_watcher_ids_in(&mut c, task_id).await
+    }
+
+    /// `active_watcher_ids` on a connection (the router runs inside the producer's transaction).
+    pub async fn active_watcher_ids_in(
+        conn: &mut awm_db::sqlx::SqliteConnection,
+        task_id: &str,
+    ) -> Result<Vec<String>, AwmError> {
+        Ok(repo::active_rows(conn, task_id)
             .await?
             .into_iter()
             .map(|r| r.0)
