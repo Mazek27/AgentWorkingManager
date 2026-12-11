@@ -9,7 +9,7 @@
 //!
 //! STAND-INs in this file (each replaced by the service that owns it): questions (`emitOpenForTask`), counters
 //! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`), commit metadata
-//! (`upsertCommitMeta`), the note entry, the note entry write (`NoteEntriesService`
+//! (`upsertCommitMeta`), the note entry write (`NoteEntriesService`
 //! is not reachable from `TasksService`) and the overlap service (passed in by the caller, see `add_links_tx`).
 
 use super::standins as si;
