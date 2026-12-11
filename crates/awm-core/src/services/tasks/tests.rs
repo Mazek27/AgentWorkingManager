@@ -1800,3 +1800,34 @@ fn review_and_criteria_gates() {
     assert!(m.starts_with("This project requires acceptance criteria: 6/7 not ticked: c1; c2; c3; c4; c5; and 1 more."), "{m}");
     assert!(assert_criteria_gate(true, Some(Status::Done), &ui(), &crit).is_ok());
 }
+
+// Custom field values on create (task-fields.test.ts "create with fields"): written, and `fields` in `task.created`.
+#[tokio::test]
+async fn create_with_field_values_writes_rows_and_payload() {
+    let f = fx().await;
+    let (agent, project) = f.register("alice", "demo").await;
+    f.services
+        .get::<crate::services::fields::FieldsService>()
+        .create(
+            &project.id,
+            serde_json::from_value(json!({"name": "Points", "type": "number"})).unwrap(),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let t = f
+        .create(
+            json!({"projectId": project.id, "title": "A", "fields": {"points": 5}}),
+            &Actor::agent(&agent.id),
+        )
+        .await;
+    let created = f.payloads(&t.task.id, "task.created").await;
+    assert_eq!(created[0]["fields"], json!({"Points": 5}));
+    let n: i64 =
+        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM task_field_values WHERE task_id = ?")
+            .bind(&t.task.id)
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
+}
