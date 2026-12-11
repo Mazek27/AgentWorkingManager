@@ -2211,10 +2211,11 @@ m! {
         pub open_questions: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub orphaned: Option<bool>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub due_date: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub assigned_agent: Option<SearchHitAgent>,
+        // Present (even null) only on hits of a task, as Node: `Some(None)` writes `null`.
+        #[serde(default, deserialize_with = "double_option", skip_serializing_if = "Option::is_none")]
+        pub due_date: Option<Option<String>>,
+        #[serde(default, deserialize_with = "double_option", skip_serializing_if = "Option::is_none")]
+        pub assigned_agent: Option<Option<SearchHitAgent>>,
     }
     pub struct SearchResult {
         pub query: String,

@@ -8,33 +8,31 @@
 //! and the connection-level reads [`for_detail_on`] / [`CommentsService::get_on`].
 //!
 //! STAND-INs: `authorOf` / `mustGetLiveTaskRef` (task_queries, AWM-728) are the private `author_of` / `live_task` here
-//! (the shared ones are private to their services); `messages.post` is `post_in` (it opens its own transaction, and
-//! `MessagesService::post` has no in-transaction form), without the sender heartbeat (the comment's own touch covers it).
+//! (the shared ones are private to their services). The mention DM is `MessagesService::post_in`, without the sender
+//! heartbeat (the comment's own touch covers it).
 
 use super::access::AccessService;
 use super::activity::{ActivityService, RecordActivityInput};
 use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::messages::{MessagesService, PostOptions};
 use super::reactions::{ReactionViewer, summaries_on, viewer_of};
 use super::request_user::{current_user, human_user_columns};
 use crate::errors::{AwmError, DELETED_TASK_HINT};
-use crate::util::{iso, new_id, now};
+use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::comments as repo;
-use awm_db::rows::{MessagesRow, TaskCommentsRow};
+use awm_db::rows::TaskCommentsRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::mentions as parse;
-use awm_shared::model_a::{
-    ActivityType, MESSAGE_RETENTION_MAX_AGE_DAYS, MESSAGE_RETENTION_MAX_PER_PROJECT,
-    ReactionTargetKind,
-};
+use awm_shared::model_a::{ActivityType, ReactionTargetKind};
 use awm_shared::model_b::{
     AddCommentInput, AddCommentResult, COMMENT_EXCERPT_MAX, COMMENTS_IN_DETAIL, Comment,
     CommentsPage, EditCommentInput, ListCommentsQuery, MentionKind, MentionRef, Mentionable,
 };
+use awm_shared::model_c::PostMessageInput;
 use awm_shared::model_d::{ServerEvent, ServerEventType, UserRole};
-use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -282,6 +280,7 @@ pub struct CommentsService {
     access: Arc<AccessService>,
     activity: Arc<ActivityService>,
     agents: Arc<AgentsService>,
+    messages: Arc<MessagesService>,
 }
 
 impl Service for CommentsService {
@@ -291,6 +290,7 @@ impl Service for CommentsService {
             access: svc.get::<AccessService>(),
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
+            messages: svc.get::<MessagesService>(),
         }
     }
 }
@@ -324,82 +324,6 @@ impl CommentsService {
             });
         }
         Ok(out)
-    }
-
-    /// STAND-IN (messages): `messages.post({projectId, text, toAgentId}, sender)` inside the caller's transaction.
-    async fn post_in(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        project_id: &str,
-        to_agent_id: &str,
-        sender_agent_id: Option<&str>,
-        text: &str,
-    ) -> Result<(), AwmError> {
-        let recipient = awm_db::repo::agents::get(tx.conn(), to_agent_id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Agent", to_agent_id, None))?;
-        if recipient.project_id != project_id {
-            return Err(AwmError::Conflict(format!(
-                "Recipient {to_agent_id} belongs to another project"
-            )));
-        }
-        let sender = match sender_agent_id {
-            Some(id) => Some(
-                awm_db::repo::agents::get(tx.conn(), id)
-                    .await?
-                    .ok_or_else(|| AwmError::not_found("Agent", id, None))?,
-            ),
-            None => None,
-        };
-        let human = if sender.is_some() {
-            None
-        } else {
-            current_user()
-        };
-        let from_name = sender
-            .as_ref()
-            .map(|s| s.name.clone())
-            .or_else(|| human.as_ref().map(|h| h.name.clone()));
-        let row = awm_db::repo::messages::insert(
-            tx.conn(),
-            &MessagesRow {
-                seq: 0,
-                id: new_id(),
-                project_id: project_id.to_string(),
-                from_agent_id: sender.as_ref().map(|s| s.id.clone()),
-                from_name,
-                to_agent_id: Some(recipient.id.clone()),
-                to_name: Some(recipient.name.clone()),
-                text: text.to_string(),
-                created_at: now(),
-                from_user_id: human.as_ref().map(|h| h.id.clone()),
-            },
-        )
-        .await?;
-        let day_ms = 24.0 * 60.0 * 60.0 * 1000.0;
-        let cutoff =
-            Utc::now().timestamp_millis() - (MESSAGE_RETENTION_MAX_AGE_DAYS as f64 * day_ms) as i64;
-        let cutoff = iso(DateTime::from_timestamp_millis(cutoff).unwrap_or_default());
-        awm_db::repo::messages::delete_older(tx.conn(), project_id, &cutoff).await?;
-        awm_db::repo::messages::delete_beyond_newest(
-            tx.conn(),
-            project_id,
-            MESSAGE_RETENTION_MAX_PER_PROJECT,
-        )
-        .await?;
-        let mut payload = Map::new();
-        payload.insert("messageId".into(), json!(row.id));
-        payload.insert("toAgentId".into(), json!(row.to_agent_id));
-        payload.insert("toName".into(), json!(row.to_name));
-        payload.insert("text".into(), json!(js_clip(&row.text, 200)));
-        let mut rec = RecordActivityInput::new(project_id, ActivityType::MessagePosted, payload);
-        rec.agent_id = sender.map(|s| s.id);
-        self.activity.record(tx, rec, Default::default()).await?;
-        tx.emit(ServerEvent::new(
-            ServerEventType::MessageChanged,
-            project_id,
-        ));
-        Ok(())
     }
 
     /// Stores new mentions of a comment, records `comment.mentioned` and DMs each mentioned agent (inside the
@@ -457,7 +381,14 @@ impl CommentsService {
             if m.kind != MentionKind::Agent || row.agent_id.as_deref() == Some(m.id.as_str()) {
                 continue;
             }
-            self.post_in(tx, &task.project_id, &m.id, sender.as_deref(), &text)
+            let input = PostMessageInput {
+                project_id: task.project_id.clone(),
+                text: text.clone(),
+                to_agent_id: Some(m.id.clone()),
+                agent_id: None,
+            };
+            self.messages
+                .post_in(tx, &input, sender.as_deref(), &PostOptions::default())
                 .await?;
         }
         Ok(())
