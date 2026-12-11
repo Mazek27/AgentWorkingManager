@@ -26,7 +26,7 @@
     "nodemailer": "^10.1.0",
     "sqlite-vec": "0.1.9",
     "web-push": "^3.6.7",
-    "ws": "^8.22.0",
+    "ws": "^8.23.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
