@@ -615,13 +615,26 @@ impl TasksService {
         })
     }
 
-    /// Registers [`Self::register_tail`] as the agents service's register hook (called from `services::eager`).
-    pub fn install_register_tail(&self) {
-        let this = self.clone();
+    /// Registers [`Self::register_tail`] as the agents service's register hook (called from `services::eager`),
+    /// merged with the messages part (`unread_messages`) and the decisions part (`project_notes`, `decisions`).
+    pub fn install_register_tail(
+        &self,
+        messages: &crate::services::messages::MessagesService,
+        decisions: &crate::services::decisions::DecisionsService,
+    ) {
+        let (this, messages, decisions) = (self.clone(), messages.clone(), decisions.clone());
         self.agents
             .set_register_tail(Arc::new(move |agent, project| {
-                let this = this.clone();
-                Box::pin(async move { this.register_tail(&agent, &project).await })
+                let (this, messages, decisions) =
+                    (this.clone(), messages.clone(), decisions.clone());
+                Box::pin(async move {
+                    let mut tail = this.register_tail(&agent, &project).await?;
+                    tail.unread_messages = messages.unread_count(&agent.id).await?;
+                    let (notes, decs) = decisions.register_short(&project.id).await?;
+                    tail.project_notes = notes;
+                    tail.decisions = decs;
+                    Ok(tail)
+                })
             }));
     }
 }
