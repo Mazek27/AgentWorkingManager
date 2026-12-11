@@ -882,3 +882,7 @@ packages/
 docs/CONTRACT.md  REST/WebSocket/activity contract
 plugin/           Claude Code plugin (MCP config, hooks, skills); .claude-plugin/marketplace.json lists it
 ```
+
+## License
+
+[MIT](LICENSE)
