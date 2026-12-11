@@ -3283,14 +3283,13 @@ describe('migration 0057_search_embeddings', () => {
     sqlite.close();
   });
 
-  it('a fresh DB has search_embeddings and the trigger', () => {
+  it('a fresh DB has none of them: 0093_drop_search_vec removes the table and the trigger again', () => {
     const { sqlite } = openDb(':memory:');
     expect(
-      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'search_embeddings'").get(),
-    ).toBeTruthy();
-    expect(
-      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'search_docs_embeddings_ad'").get(),
-    ).toBeTruthy();
+      sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE name IN ('search_embeddings', 'search_docs_embeddings_ad')")
+        .all(),
+    ).toEqual([]);
     sqlite.close();
   });
 });

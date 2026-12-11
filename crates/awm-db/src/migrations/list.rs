@@ -550,4 +550,10 @@ pub(super) const LIST: &[Entry] = &[
         foreign_keys_off: false,
         has_run: true,
     },
+    Entry {
+        id: "0093_drop_search_vec",
+        sql: include_str!("../../migrations/0093_drop_search_vec.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
 ];
