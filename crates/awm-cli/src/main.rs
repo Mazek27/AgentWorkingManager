@@ -11,6 +11,7 @@ mod commands;
 mod format;
 #[cfg(test)]
 mod golden_tests;
+mod mail_boot;
 #[allow(dead_code)] // shared by the command tickets that follow
 mod resolve;
 
@@ -41,6 +42,7 @@ use awm_http::static_files::default_static_dir;
 use awm_http::{AppOptions, AppState, router};
 use awm_integrations::dispatcher::{DispatcherOptions, WebhookDispatcher};
 use awm_integrations::github::{GithubClient, GithubClientOptions};
+use awm_integrations::mail::config::parse_mail_config;
 use awm_jobs::backup::resolve_backup_config;
 use awm_jobs::sweepers::{maintenance_interval_ms, message_retention_days};
 use awm_jobs::{Jobs, JobsConfig, JobsDeps, system_clock};
@@ -128,6 +130,8 @@ struct Boot {
     bus: EventBus,
     outbox: Option<Outbox>,
     auth: AuthConfig,
+    /// SMTP settings and transport (`AWM_SMTP_URL`); `None` = mail off.
+    mail: Option<mail_boot::MailBoot>,
     /// Log lines after the auth ones, in server.ts order; `true` = warn level.
     lines: Vec<(bool, String)>,
 }
@@ -148,6 +152,9 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     .map_err(|e| e.to_string())?;
     let proxy = load_proxy_config(env, read_route_table().as_deref()).map_err(|e| e.to_string())?;
     let devices = load_device_config(&env).map_err(|e| e.to_string())?;
+    let mail = parse_mail_config(&env)?
+        .map(mail_boot::MailBoot::new)
+        .transpose()?;
     if cfg.tls.is_some() {
         return Err(
             "TLS (AWM_TLS_CERT / AWM_TLS_KEY) is not supported by the Rust server yet".into(),
@@ -219,9 +226,13 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
             .into_iter()
             .map(|l| (false, l)),
     );
-    // Push and mail come with their tickets; until then both are off.
+    // Push comes with its ticket; until then it is off.
     lines.push((false, "push: Web Push off".into()));
-    lines.push((false, "mail: off".into()));
+    lines.push((
+        false,
+        mail.as_ref()
+            .map_or_else(|| "mail: off".to_string(), mail_boot::MailBoot::log_line),
+    ));
     let static_dir = default_static_dir(env);
     let state = Arc::new(AppState::new(
         services,
@@ -240,6 +251,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         bus,
         outbox,
         auth,
+        mail,
         lines,
     })
 }
@@ -281,6 +293,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         bus,
         outbox,
         auth,
+        mail,
         lines,
     } = boot;
     // Panics are logged and counted (`awm_unhandled_errors_total`); the process stays up like Node's handlers.
@@ -315,6 +328,10 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     // port is known: the dispatcher's SSRF policy blocks AWM's own port and the webhook links point at this URL.
     let url = format!("http://{}:{port}", url_host(&cfg.host));
     let public_url = cfg.public_url.clone().unwrap_or_else(|| url.clone());
+    // Rows are leased, so every instance sends, not only the leader.
+    let mail_dispatcher = mail
+        .as_ref()
+        .map(|m| mail_boot::start(&state, m, public_url.clone()));
     let services = state.services.clone();
     let webhooks = services.get::<WebhooksService>();
     webhooks.update_settings(|s| {
@@ -469,6 +486,9 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
     };
+    if let Some(m) = &mail_dispatcher {
+        m.stop().await;
+    }
     jobs.shutdown().await;
     if let Some(mut r) = relay {
         r.stop();
