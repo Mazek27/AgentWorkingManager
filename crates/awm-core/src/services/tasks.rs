@@ -38,7 +38,7 @@ mod claim;
 mod create;
 mod lifecycle;
 mod read;
-mod standins;
+pub(crate) mod standins;
 mod update;
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
