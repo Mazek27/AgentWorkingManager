@@ -1,0 +1,144 @@
+[
+  {
+    "record": "no content type",
+    "value": {
+      "body": {
+        "error": "Expected application/json"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 415
+    }
+  },
+  {
+    "record": "not json",
+    "value": {
+      "body": {
+        "details": [
+          {
+            "code": "custom",
+            "message": "Request body must be valid JSON",
+            "path": []
+          }
+        ],
+        "error": "Validation failed"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 400
+    }
+  },
+  {
+    "record": "payload too large",
+    "value": {
+      "body": {
+        "details": {
+          "maxBytes": 2000
+        },
+        "error": "Payload too large"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 413
+    }
+  },
+  {
+    "record": "invalid body",
+    "value": {
+      "error": "Validation failed",
+      "status": 400
+    }
+  },
+  {
+    "record": "login cookie",
+    "value": {
+      "cookie": [
+        [
+          "awm_token",
+          "Max-Age=2592000",
+          "Path=/api",
+          "HttpOnly",
+          "SameSite=Strict"
+        ]
+      ],
+      "status": 204
+    }
+  },
+  {
+    "record": "logout cookie",
+    "value": {
+      "cookie": [
+        "awm_token=; Max-Age=0; Path=/api"
+      ],
+      "status": 204
+    }
+  },
+  {
+    "record": "login with a wrong token",
+    "value": {
+      "body": {
+        "error": "Invalid token"
+      },
+      "headers": {
+        "access-control-expose-headers": "x-request-id",
+        "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        "content-type": "application/json",
+        "cross-origin-opener-policy": "same-origin",
+        "cross-origin-resource-policy": "same-origin",
+        "origin-agent-cluster": "?1",
+        "referrer-policy": "no-referrer",
+        "vary": "Origin",
+        "www-authenticate": "Bearer realm=\"awm\"",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "x-download-options": "noopen",
+        "x-frame-options": "SAMEORIGIN",
+        "x-permitted-cross-domain-policies": "none",
+        "x-xss-protection": "0"
+      },
+      "status": 401
+    }
+  }
+]

@@ -12,7 +12,9 @@ path = "src/main.rs"
 
 [dependencies]
 awm-core.workspace = true
+awm-db.workspace = true
 awm-http.workspace = true
+awm-shared.workspace = true
 tokio.workspace = true
 axum.workspace = true
 serde_json.workspace = true
