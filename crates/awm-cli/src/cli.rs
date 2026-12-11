@@ -64,11 +64,9 @@ pub struct ServeArgs {
     pub db: Option<PathBuf>,
     /// mark agents stale after this many silent minutes; 0 disables (env AWM_STALE_AFTER_MIN, default 15)
     #[arg(long, value_name = "min", env = "AWM_STALE_AFTER_MIN", value_parser = parse_stale_after)]
-    #[allow(dead_code)] // read by the scheduler ticket (staleness sweep)
     pub stale_after: Option<u64>,
     /// archive done tasks untouched for this many days; 0 disables (env AWM_ARCHIVE_AFTER_DAYS, default 14)
     #[arg(long, value_name = "n", env = "AWM_ARCHIVE_AFTER_DAYS", value_parser = parse_archive_after_days)]
-    #[allow(dead_code)] // read by the scheduler ticket (archive sweep)
     pub archive_after_days: Option<u32>,
     /// API token for /api and /mcp (env AWM_TOKEN, else ~/.awm/token; generated there for a non-loopback --host)
     #[arg(long, value_name = "token")]
