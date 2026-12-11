@@ -3,7 +3,7 @@ kind: Service
 metadata:
   name: awm
 spec:
-  type: LoadBalancer               # Docker Desktop exposes it on localhost:4000
+  type: ClusterIP                  # not exposed outside the cluster; reach it with `kubectl port-forward` / Skaffold (change deliberately, only with a token and TLS)
   selector: { app: awm }
   ports:
     - { name: http, port: 4000, targetPort: http }
