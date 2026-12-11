@@ -15,6 +15,7 @@ awm-core = { path = "crates/awm-core" }
 awm-db = { path = "crates/awm-db" }
 awm-http = { path = "crates/awm-http" }
 awm-integrations = { path = "crates/awm-integrations" }
+awm-jobs = { path = "crates/awm-jobs" }
 awm-shared = { path = "crates/awm-shared" }
 
 # Versions as in docs/plans/rust-rewrite-adr.md (2.4).

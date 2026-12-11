@@ -121,6 +121,8 @@ dependencies = [
  "awm-core",
  "awm-db",
  "awm-http",
+ "awm-integrations",
+ "awm-jobs",
  "awm-shared",
  "axum",
  "clap",
@@ -201,6 +203,20 @@ dependencies = [
  "sha2",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "awm-jobs"
+version = "0.1.0"
+dependencies = [
+ "awm-core",
+ "awm-db",
+ "awm-integrations",
+ "awm-shared",
+ "chrono",
+ "regex",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
