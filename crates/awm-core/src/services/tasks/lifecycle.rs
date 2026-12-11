@@ -9,7 +9,7 @@
 //!
 //! STAND-INs in this file (each replaced by the service that owns it): questions (`emitOpenForTask`), counters
 //! (`releaseForTask`, reason `task_deleted` only), path reservations (`clearForTask`), commit metadata
-//! (`upsertCommitMeta`), the replay stamp (`subtaskStamp`), the note entry write (`NoteEntriesService`
+//! (`upsertCommitMeta`), the note entry write (`NoteEntriesService`
 //! is not reachable from `TasksService`) and the overlap service (passed in by the caller, see `add_links_tx`).
 
 use super::standins as si;
@@ -21,6 +21,7 @@ use crate::services::context::Actor;
 use crate::services::links;
 use crate::services::overlap::{OverlapService, OverlapTask, WarnFileOverlapsInput};
 use crate::services::pr_status::parse_pr_url;
+use crate::services::replay::subtask_stamp;
 use crate::services::request_user::human_user_columns;
 
 use crate::util::{iso, new_id, now};
@@ -38,7 +39,7 @@ use awm_shared::model_c::{
 };
 use awm_shared::model_d::ReservationReleaseReason;
 use awm_shared::model_d::{ServerEvent, ServerEventType};
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -79,16 +80,6 @@ pub struct AddLinksOptions {
 }
 
 // --- small pure helpers
-
-/// STAND-IN (replay): `subtaskStamp`; a replayed write never moves a subtask's `updatedAt` back.
-fn subtask_stamp(updated_at: &str, at: Option<&str>, ts: &str) -> String {
-    let Some(at) = at else { return ts.to_string() };
-    let parse = |s: &str| DateTime::parse_from_rfc3339(s).ok();
-    match (parse(updated_at), parse(at)) {
-        (Some(cur), Some(a)) if cur > a => updated_at.to_string(),
-        _ => at.to_string(),
-    }
-}
 
 fn tail(next: &[String], existing: &[String]) -> Vec<String> {
     next[existing.len()..].to_vec()

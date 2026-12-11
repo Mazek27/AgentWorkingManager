@@ -78,10 +78,11 @@ pub fn agent_auth_log_line(mode: AgentAuthMode) -> &'static str {
     }
 }
 
-/// Where the leader-only background loops (sweepers, scheduler, backups, ...) start and stop. The scheduler tickets
-/// replace the bodies; boot calls them when the leader lease is acquired / lost and when the process drains.
-pub fn start_leader_loops() {}
-pub fn stop_leader_loops() {}
+/// GitHub routes and pollers are on for a loopback bind, with a token, or with `AWM_GITHUB_REMOTE=1` (CONTRACT
+/// "GitHub integration").
+pub fn github_enabled(host: &str, auth: &AuthConfig, github_remote: Option<&str>) -> bool {
+    is_loopback_host(host) || auth.token.is_some() || github_remote == Some("1")
+}
 
 /// Shutdown state shared with the HTTP, WebSocket and MCP layers: `shutdown()` flips to true when the listener stops
 /// accepting, so blocking MCP calls (`wait_for_answer`) return their timed-out result and WebSockets close with 1012.
@@ -151,6 +152,20 @@ mod tests {
             l[3],
             "auth: login link not logged (no terminal); read the token from /h/token"
         );
+    }
+
+    #[test]
+    fn github_follows_bind_token_and_remote_flag() {
+        let none = AuthConfig::off();
+        assert!(github_enabled("127.0.0.1", &none, None));
+        assert!(!github_enabled("0.0.0.0", &none, None));
+        assert!(!github_enabled("0.0.0.0", &none, Some("0")));
+        assert!(github_enabled("0.0.0.0", &none, Some("1")));
+        assert!(github_enabled(
+            "0.0.0.0",
+            &auth(AuthSource::Generated, Some("tok")),
+            None
+        ));
     }
 
     #[test]

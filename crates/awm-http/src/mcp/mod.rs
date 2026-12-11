@@ -13,6 +13,7 @@
 
 pub mod registry;
 pub mod related;
+pub mod resources;
 pub mod results;
 pub mod tools;
 pub mod transport;
@@ -139,22 +140,23 @@ impl ServerHandler for AwmMcp {
         ];
         let caller = caller_of(&ctx);
         let services = self.services.clone();
-        let projects = awm_core::services::request_user::run_as_user(caller.user, async move {
-            let all = services.get::<ProjectsService>().list().await?;
-            let mut c = services
-                .ctx()
-                .db
-                .pool()
-                .acquire()
-                .await
-                .map_err(awm_core::errors::AwmError::from)?;
-            services
-                .get::<AccessService>()
-                .filter_visible(&mut c, all, |p| p.project.id.as_str(), None)
-                .await
-        })
-        .await
-        .map_err(|e| ErrorData::internal_error(e.message().to_owned(), None))?;
+        let projects =
+            awm_core::services::request_user::run_as_user(caller.user.clone(), async move {
+                let all = services.get::<ProjectsService>().list().await?;
+                let mut c = services
+                    .ctx()
+                    .db
+                    .pool()
+                    .acquire()
+                    .await
+                    .map_err(awm_core::errors::AwmError::from)?;
+                services
+                    .get::<AccessService>()
+                    .filter_visible(&mut c, all, |p| p.project.id.as_str(), None)
+                    .await
+            })
+            .await
+            .map_err(|e| ErrorData::internal_error(e.message().to_owned(), None))?;
         for p in projects {
             let (id, name, n) = (&p.project.id, &p.project.name, &p.task_counts);
             resources.push(
@@ -170,7 +172,42 @@ impl ServerHandler for AwmMcp {
                 .with_mime_type(JSON),
             );
         }
-        // TODO(AWM-750): the open task resources (`awm://task/{id}`, newest 100) come with the tasks service.
+        let services = self.services.clone();
+        let open = awm_core::services::request_user::run_as_user(caller.user, async move {
+            let refs = services
+                .get::<awm_core::services::tasks::TasksService>()
+                .list_open_refs(resources::RESOURCE_LIST_LIMIT)
+                .await?;
+            let mut c = services
+                .ctx()
+                .db
+                .pool()
+                .acquire()
+                .await
+                .map_err(awm_core::errors::AwmError::from)?;
+            services
+                .get::<AccessService>()
+                .filter_visible(&mut c, refs, |t| t.project_id.as_str(), None)
+                .await
+        })
+        .await
+        .map_err(|e| ErrorData::internal_error(e.message().to_owned(), None))?;
+        for t in open {
+            resources.push(
+                Resource::new(format!("awm://task/{}", urlencode(&t.id)), t.title.clone())
+                    .with_title(t.title.clone())
+                    .with_description(format!(
+                        "[{}] {} #{}",
+                        serde_json::to_value(t.status)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_owned))
+                            .unwrap_or_default(),
+                        t.project_name,
+                        t.id
+                    ))
+                    .with_mime_type(JSON),
+            );
+        }
         Ok(ListResourcesResult::with_all_items(resources))
     }
 
@@ -251,11 +288,31 @@ impl ServerHandler for AwmMcp {
                 ),
                 &uri,
             )),
-            // TODO(AWM-750): the task lists / task details of these two resources need the tasks service.
-            Ok((true, _)) => Err(ErrorData::internal_error(
-                "This resource is not ported to the Rust server yet",
-                None,
-            )),
+            Ok((true, id)) => {
+                let services = self.services.clone();
+                let user = caller_of(&ctx).user;
+                let read = awm_core::services::request_user::run_as_user(user, async move {
+                    if kind == awm_core::services::access::AccessKind::Project {
+                        resources::project_tasks(&services, &id).await
+                    } else {
+                        resources::task(&services, &id).await
+                    }
+                })
+                .await;
+                match read {
+                    Ok(v) => {
+                        let mut c = ResourceContents::text(v.to_string(), uri);
+                        if let ResourceContents::TextResourceContents { mime_type, .. } = &mut c {
+                            *mime_type = Some(JSON.into());
+                        }
+                        Ok(ReadResourceResult::new(vec![c]).into())
+                    }
+                    Err(e @ awm_core::errors::AwmError::NotFound(_)) => {
+                        Err(not_found(e.message(), &uri))
+                    }
+                    Err(e) => Err(ErrorData::internal_error(e.message().to_owned(), None)),
+                }
+            }
         }
     }
 }
