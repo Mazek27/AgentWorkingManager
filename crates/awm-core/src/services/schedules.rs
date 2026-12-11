@@ -7,11 +7,6 @@
 //!
 //! The scheduler loop (another ticket) calls [`SchedulesService::run_due`] once per tick.
 //!
-//! DEVIATION (tasks: no `create_in(tx, ..)`): `TasksService::create` opens its own transaction, so a run is the task's
-//! transaction followed by the schedule's, not one. `run_due` therefore first claims the due row (moves `next_run_at`
-//! past `at` in a write transaction, so another process does not run it too) and puts the old value back with the
-//! failure bookkeeping when the task cannot be created. Once tasks exposes a transaction form, fold the three back
-//! into one `mutate` as in Node.
 //!
 //! STAND-INs: `labels.resolveNames` / label names read through `awm_db::repo::templates`, `milestones.mustGetByName`
 //! through `awm_db::repo::tasks::standins`, until those services are ported.
@@ -780,22 +775,21 @@ impl SchedulesService {
     /// Creates the run's task, then records the run on the schedule. `date_ms` is the instant whose calendar day (in
     /// the schedule's zone) goes into the title: the scheduled time for a due run, now for "run now". A due run moves
     /// `next_run_at` to the first occurrence after `at_ms` (missed occurrences are not replayed); "run now" keeps it.
-    async fn run_row(
+    async fn run_in(
         &self,
+        tx: &mut Tx<ServerEvent>,
         cur: &SchedulesRow,
         at_ms: i64,
         date_ms: i64,
         manual: bool,
         actor: &Actor,
     ) -> Result<ScheduleRunResult, AwmError> {
-        let mut c = self.ctx.db.pool().acquire().await?;
-        let previous = open_previous(&mut c, cur.last_task_id.as_deref()).await?;
+        let previous = open_previous(tx.conn(), cur.last_task_id.as_deref()).await?;
         let template = match &cur.template_id {
-            Some(id) => TemplatesService::get_in(&mut c, id).await?,
+            Some(id) => TemplatesService::get_in(tx.conn(), id).await?,
             None => None,
         };
-        let names = label_names_by_id(&mut c, &cur.project_id).await?;
-        drop(c);
+        let names = label_names_by_id(tx.conn(), &cur.project_id).await?;
         let label_ids = live_label_ids(cur, &names);
         let day = zoned_date(date_ms, &cur.timezone).ok_or_else(|| {
             AwmError::InvalidInput(format!("Invalid time zone: {}", cur.timezone))
@@ -819,9 +813,10 @@ impl SchedulesService {
         }
         let task: CreateTaskFields = serde_json::from_value(Value::Object(f))
             .map_err(|e| AwmError::Internal(format!("schedule run fields: {e}")))?;
-        let created = self
+        let task_id = self
             .tasks
-            .create(
+            .create_in(
+                tx,
                 CreateTaskInput {
                     project_id: cur.project_id.clone(),
                     agent_id: None,
@@ -838,11 +833,6 @@ impl SchedulesService {
                 },
             )
             .await?;
-        let (sid, pid, task_id) = (
-            cur.id.clone(),
-            cur.project_id.clone(),
-            created.task.id.clone(),
-        );
         let next_run_at = if manual {
             None
         } else {
@@ -853,27 +843,21 @@ impl SchedulesService {
                 at_ms,
             )?)
         };
-        self.ctx
-            .mutate(|tx| {
-                Box::pin(async move {
-                    let mut row = must_get_row(tx.conn(), &sid).await?;
-                    row.last_run_at = Some(iso_ms(at_ms));
-                    row.last_task_id = Some(task_id.clone());
-                    row.consecutive_failures = 0;
-                    row.last_error = None;
-                    row.last_failed_at = None;
-                    if let Some(n) = next_run_at {
-                        row.next_run_at = n;
-                    }
-                    repo::update(tx.conn(), &row).await?;
-                    changed_event(tx, &pid);
-                    Ok(ScheduleRunResult {
-                        schedule: must_get_in(tx.conn(), &sid).await?,
-                        task_id,
-                    })
-                })
-            })
-            .await
+        let mut row = must_get_row(tx.conn(), &cur.id).await?;
+        row.last_run_at = Some(iso_ms(at_ms));
+        row.last_task_id = Some(task_id.clone());
+        row.consecutive_failures = 0;
+        row.last_error = None;
+        row.last_failed_at = None;
+        if let Some(n) = next_run_at {
+            row.next_run_at = n;
+        }
+        repo::update(tx.conn(), &row).await?;
+        changed_event(tx, &cur.project_id);
+        Ok(ScheduleRunResult {
+            schedule: must_get_in(tx.conn(), &cur.id).await?,
+            task_id,
+        })
     }
 
     /// "Run now": creates the task at once (also while disabled); `next_run_at` is unchanged.
@@ -883,7 +867,11 @@ impl SchedulesService {
             must_get_row(&mut c, id).await?
         };
         let at = self.clock_ms();
-        let out = self.run_row(&cur, at, at, true, actor).await?;
+        let (this, a) = (self.clone(), actor.clone());
+        let out = self
+            .ctx
+            .mutate(|tx| Box::pin(async move { this.run_in(tx, &cur, at, at, true, &a).await }))
+            .await?;
         self.touch(actor).await?;
         Ok(out)
     }
@@ -901,7 +889,11 @@ impl SchedulesService {
             must_get_row_by_name(&mut c, project_id, name).await?
         };
         let at = self.clock_ms();
-        let out = self.run_row(&cur, at, at, true, actor).await?;
+        let (this, a) = (self.clone(), actor.clone());
+        let out = self
+            .ctx
+            .mutate(|tx| Box::pin(async move { this.run_in(tx, &cur, at, at, true, &a).await }))
+            .await?;
         self.touch(actor).await?;
         Ok(out)
     }
@@ -971,14 +963,14 @@ impl SchedulesService {
         };
         let mut result = RunDueResult::default();
         for r in due.into_iter().filter(|r| !backing_off(r, at_ms)) {
-            let (id, iso_c) = (r.id.clone(), at_iso.clone());
-            // Claim: re-read in a write transaction (another process may have run, disabled or deleted it meanwhile)
-            // and move next_run_at past `at`, so the run is not repeated while its task is being created.
-            let claim = self
+            let (this, id, iso_c) = (self.clone(), r.id.clone(), at_iso.clone());
+            // One transaction per run, as Node: re-read the row (another process may have run, disabled or deleted
+            // it meanwhile), create the task and record the run; a failure rolls all of it back.
+            let run = self
                 .ctx
                 .mutate(|tx| {
                     Box::pin(async move {
-                        let Some(mut cur) = repo::get(tx.conn(), &id).await? else {
+                        let Some(cur) = repo::get(tx.conn(), &id).await? else {
                             return Ok(None);
                         };
                         let due_at = match &cur.next_run_at {
@@ -987,21 +979,18 @@ impl SchedulesService {
                             }
                             _ => return Ok(None),
                         };
-                        let original = cur.clone();
                         let date = latest_run_up_to(&cur.cron, &cur.timezone, &due_at, at_ms);
-                        cur.next_run_at = next_run_after(&cur.cron, &cur.timezone, true, at_ms)?;
-                        repo::update(tx.conn(), &cur).await?;
-                        Ok(Some((original, date)))
+                        let out = this
+                            .run_in(tx, &cur, at_ms, date, false, &Actor::default())
+                            .await?;
+                        Ok(Some(out))
                     })
                 })
                 .await;
-            let run = match claim {
+            let run = match run {
                 Ok(None) => continue,
-                Ok(Some((cur, date))) => self
-                    .run_row(&cur, at_ms, date, false, &Actor::default())
-                    .await
-                    .map_err(|e| (e, Some(cur.next_run_at.clone()))),
-                Err(e) => Err((e, None)),
+                Ok(Some(run)) => Ok(run),
+                Err(e) => Err((e, None::<Option<String>>)),
             };
             match run {
                 Ok(run) => result.created.push(run),

@@ -655,6 +655,72 @@ impl TasksService {
         Ok(())
     }
 
+    /// The transaction body of `create`, for a caller that creates the task inside its own transaction (a schedule
+    /// run). `input.task.parent_id` must already be a task id; the project and `agent_id` checks of `create` are the
+    /// caller's. Returns the new task's id.
+    pub(crate) async fn create_in(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        input: CreateTaskInput,
+        actor: &Actor,
+        opts: CreateOpts,
+    ) -> Result<String, AwmError> {
+        let actor_id = actor.agent_id.clone().or_else(|| input.agent_id.clone());
+        let this = self;
+        let project = si::project_in(tx.conn(), &input.project_id).await?;
+        if !opts.skip_review_gate {
+            assert_review_gate(project.review_required, input.task.status, actor)?;
+        }
+        if let Some(parent) = &input.task.parent_id {
+            Self::assert_parent(tx.conn(), None, &project.id, parent).await?;
+        }
+        let require_fields =
+            !(opts.schedule.is_some() || opts.external_ref.is_some() || opts.skip_required_fields);
+        let position = Self::max_position(tx.conn(), &project.id).await? + 1;
+        let (task, _) = this
+            .insert_task(
+                tx,
+                &project,
+                &input.task,
+                input.agent_id.as_deref(),
+                actor_id.as_deref(),
+                position,
+                InsertOpts {
+                    external_ref: opts.external_ref.as_deref(),
+                    schedule: opts.schedule.as_ref(),
+                    emit: true,
+                    require_fields,
+                    criteria_gate: Some(actor),
+                    ..InsertOpts::default()
+                },
+            )
+            .await?;
+        let creator = Actor {
+            agent_id: actor_id.clone(),
+            ..Actor::default()
+        };
+        if let Some(refs) = input.task.blocked_by.as_ref().filter(|r| !r.is_empty()) {
+            this.set_dependencies(tx, &task, refs, &creator, true, None)
+                .await?;
+        }
+        let status: Status = parse_enum!(&task.status)?;
+        if status == Status::InProgress {
+            si::assert_ready(
+                tx.conn(),
+                &task.id,
+                actor_id.as_deref(),
+                Some(CREATE_NOT_READY_HINT),
+            )
+            .await?;
+        }
+        if let Some(a) = &input.agent_id {
+            this.agents.restore_if_working(tx, a).await?; // CONTRACT "Agent cleanup"
+        }
+        Self::emit_task(tx, &task.project_id, &task.id, Some(status), None).await?;
+        Self::emit_parent(tx, &task.project_id, task.parent_id.as_deref()).await?;
+        Ok(task.id)
+    }
+
     /// Creates one task (CONTRACT "Tasks"): `parentId` / `blockedBy` may be task keys; the review gate (unless
     /// `skip_review_gate`), the parent rules, the template, the criteria gate, `blockedBy` and the readiness gate of
     /// an agent creating it as in_progress. Emits `task.changed` for it (and its parent) plus `activity.added`.
@@ -674,67 +740,10 @@ impl TasksService {
         if let Some(a) = &input.agent_id {
             self.agents.assert_agent_active(a).await?;
         }
-        let (this, actor_c, actor_id_c) = (self.clone(), actor.clone(), actor_id.clone());
+        let (this, actor_c) = (self.clone(), actor.clone());
         let id = self
             .ctx
-            .mutate(|tx| {
-                Box::pin(async move {
-                    let (input, actor, actor_id, opts) = (input, actor_c, actor_id_c, opts);
-                    let project = si::project_in(tx.conn(), &input.project_id).await?;
-                    if !opts.skip_review_gate {
-                        assert_review_gate(project.review_required, input.task.status, &actor)?;
-                    }
-                    if let Some(parent) = &input.task.parent_id {
-                        Self::assert_parent(tx.conn(), None, &project.id, parent).await?;
-                    }
-                    let require_fields = !(opts.schedule.is_some()
-                        || opts.external_ref.is_some()
-                        || opts.skip_required_fields);
-                    let position = Self::max_position(tx.conn(), &project.id).await? + 1;
-                    let (task, _) = this
-                        .insert_task(
-                            tx,
-                            &project,
-                            &input.task,
-                            input.agent_id.as_deref(),
-                            actor_id.as_deref(),
-                            position,
-                            InsertOpts {
-                                external_ref: opts.external_ref.as_deref(),
-                                schedule: opts.schedule.as_ref(),
-                                emit: true,
-                                require_fields,
-                                criteria_gate: Some(&actor),
-                                ..InsertOpts::default()
-                            },
-                        )
-                        .await?;
-                    let creator = Actor {
-                        agent_id: actor_id.clone(),
-                        ..Actor::default()
-                    };
-                    if let Some(refs) = input.task.blocked_by.as_ref().filter(|r| !r.is_empty()) {
-                        this.set_dependencies(tx, &task, refs, &creator, true, None)
-                            .await?;
-                    }
-                    let status: Status = parse_enum!(&task.status)?;
-                    if status == Status::InProgress {
-                        si::assert_ready(
-                            tx.conn(),
-                            &task.id,
-                            actor_id.as_deref(),
-                            Some(CREATE_NOT_READY_HINT),
-                        )
-                        .await?;
-                    }
-                    if let Some(a) = &input.agent_id {
-                        this.agents.restore_if_working(tx, a).await?; // CONTRACT "Agent cleanup"
-                    }
-                    Self::emit_task(tx, &task.project_id, &task.id, Some(status), None).await?;
-                    Self::emit_parent(tx, &task.project_id, task.parent_id.as_deref()).await?;
-                    Ok(task.id)
-                })
-            })
+            .mutate(|tx| Box::pin(async move { this.create_in(tx, input, &actor_c, opts).await }))
             .await?;
         if let Some(a) = &actor_id {
             self.agents.touch(a).await?;
