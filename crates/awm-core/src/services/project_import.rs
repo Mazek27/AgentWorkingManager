@@ -33,6 +33,7 @@ use super::agents::AgentsService;
 use super::comments::CommentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::fields::FieldsService;
 use super::projects::ProjectsService;
 use super::tasks::TasksService;
 use crate::errors::AwmError;
@@ -69,6 +70,7 @@ pub struct ProjectImportService {
     activity: Arc<ActivityService>,
     agents: Arc<AgentsService>,
     comments: Arc<CommentsService>,
+    fields: Arc<FieldsService>,
     projects: Arc<ProjectsService>,
     tasks: Arc<TasksService>,
     remote: Arc<RemoteImportConfig>,
@@ -81,6 +83,7 @@ impl Service for ProjectImportService {
             activity: svc.get::<ActivityService>(),
             agents: svc.get::<AgentsService>(),
             comments: svc.get::<CommentsService>(),
+            fields: svc.get::<FieldsService>(),
             projects: svc.get::<ProjectsService>(),
             tasks: svc.get::<TasksService>(),
             remote: svc.config::<RemoteImportConfig>(),
@@ -269,6 +272,7 @@ impl ProjectImportService {
                         activity: &this.activity,
                         agents: &this.agents,
                         comments: &this.comments,
+                        fields: &this.fields,
                         tasks: &this.tasks,
                     };
                     let written = w.write(tx, &pid, &req_c, &plan_c, &actor_c).await?;

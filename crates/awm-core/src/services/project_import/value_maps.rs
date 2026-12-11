@@ -294,6 +294,8 @@ const DATE_FORMATS: &[&str] = &[
     "%a, %d %b %Y",
     "%m/%d/%Y",
     "%Y/%m/%d",
+    "%d/%b/%Y",
+    "%d/%b/%y",
 ];
 const TIME_FORMATS: &[&str] = &["%H:%M:%S", "%H:%M", "%I:%M %p", "%I:%M:%S %p"];
 

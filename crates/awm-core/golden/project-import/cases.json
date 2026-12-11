@@ -1,0 +1,4621 @@
+[
+  {
+    "name": "awm-json",
+    "source": "awm-json",
+    "options": {},
+    "dryRun": false,
+    "error": null,
+    "events": [
+      "activity.added",
+      "app_type.changed",
+      "label.changed",
+      "milestone.changed",
+      "sprint.changed",
+      "field.changed",
+      "task.changed",
+      "comment.changed",
+      "activity.added",
+      "activity.added",
+      "task.changed",
+      "task.changed",
+      "activity.added",
+      "task.changed"
+    ],
+    "content": "{\"format\":\"awm-export\",\"version\":1,\"labels\":[{\"name\":\"backend\",\"color\":\"red\"},{\"name\":\"ui\",\"color\":\"teal\"}],\"milestones\":[{\"name\":\"v1.0\",\"description\":\"ignored: exists\"},{\"name\":\"v2\",\"description\":\"second\",\"dueDate\":\"2026-12-01\"}],\"appTypes\":[{\"name\":\"Web\",\"color\":\"blue\"}],\"customFields\":[{\"name\":\"Note\",\"type\":\"text\",\"onCard\":true},{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[{\"name\":\"low\",\"color\":\"green\"},{\"name\":\"high\"}]},{\"name\":\"Old\",\"type\":\"number\",\"archived\":true}],\"sprints\":[{\"name\":\"Sprint 1\",\"goal\":\"first\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\",\"state\":\"completed\"},{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\",\"state\":\"active\"}],\"relations\":[{\"from\":\"c\",\"to\":\"a\",\"kind\":\"duplicates\"},{\"from\":\"a\",\"to\":\"b\",\"kind\":\"relates\"}],\"tasks\":[{\"ref\":\"a\",\"title\":\"Epic A\",\"description\":\"desc A\",\"status\":\"in_progress\",\"priority\":\"p1\",\"estimate\":\"M\",\"labels\":[\"backend\",\"ui\",\"new one\"],\"milestone\":\"v2\",\"dueDate\":\"2026-11-05\",\"notes\":\"task notes\",\"noteEntries\":[{\"body\":\"task entry\",\"author\":\"alice\",\"createdAt\":\"2026-03-01T10:00:00.000Z\"},{\"body\":\"sub entry\",\"subtaskIndex\":1,\"createdAt\":\"2026-03-02T10:00:00.000Z\"}],\"comments\":[{\"body\":\"first\",\"author\":\"alice\",\"createdAt\":\"2026-03-04T23:59:00.000Z\"},{\"body\":\"second @bobby\",\"author\":null,\"createdAt\":\"2026-03-05T10:00:00.000Z\"},{\"body\":\"   \",\"author\":\"x\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}],\"summary\":{\"changed\":\"did it\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"a.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/1\"]},\"externalRef\":\"EXT-1\",\"subtasks\":[{\"title\":\"one\",\"status\":\"done\",\"estimate\":\"S\",\"model\":\"sonnet\",\"notes\":\"sub notes\",\"files\":[\"src/x.ts\"],\"commits\":[\"abcdef1\"]},{\"title\":\"two\",\"status\":\"in_progress\"},{\"title\":\"three\",\"status\":\"blocked\",\"model\":\"opus\"}],\"fields\":{\"Note\":\"=SUM(1)\",\"Severity\":\"high\",\"Old\":3,\"Unknown\":\"x\"},\"sprint\":\"Sprint 2\",\"appType\":\"Web\",\"criteria\":[{\"text\":\"first\",\"done\":true},{\"text\":\"second\"}],\"documents\":[{\"name\":\"spec.md\",\"content\":\"# spec\"}],\"createdAt\":\"2026-02-01T08:00:00.000Z\",\"completedAt\":null},{\"ref\":\"b\",\"title\":\"B done\",\"status\":\"done\",\"blockedBy\":[\"a\"],\"archived\":true,\"completedAt\":\"2026-03-10T08:00:00.000Z\",\"createdAt\":\"2026-02-02T08:00:00.000Z\",\"sprint\":\"Sprint 1\"},{\"ref\":\"c\",\"title\":\"C child\",\"status\":\"todo\",\"parentRef\":\"a\",\"blockedBy\":[\"b\"]},{\"ref\":\"d\",\"title\":\"Epic A\",\"status\":\"todo\"},{\"ref\":\"e\",\"title\":\"   \",\"status\":\"todo\"}]}",
+    "tables": {
+      "app_types": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "Web",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "milestones": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        },
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "name": "v2",
+          "description": "second",
+          "due_date": "2026-12-01",
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#6",
+          "project_id": "#2",
+          "name": "ui",
+          "color": "teal",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "name": "new one",
+          "color": "gray",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "name": "Sprint 1",
+          "goal": "first",
+          "start_date": "2026-01-01",
+          "end_date": "2026-01-14",
+          "state": "planned",
+          "started_at": null,
+          "completed_at": null,
+          "completed_stats": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "capacity_hours": null
+        },
+        {
+          "id": "#9",
+          "project_id": "#2",
+          "name": "Sprint 2",
+          "goal": null,
+          "start_date": "2026-02-01",
+          "end_date": "2026-02-14",
+          "state": "planned",
+          "started_at": null,
+          "completed_at": null,
+          "completed_stats": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "capacity_hours": null
+        }
+      ],
+      "custom_fields": [
+        {
+          "id": "#10",
+          "project_id": "#2",
+          "name": "Note",
+          "type": "text",
+          "options": "[]",
+          "on_card": 1,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 1,
+          "archived_at": null,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#11",
+          "project_id": "#2",
+          "name": "Severity",
+          "type": "choice",
+          "options": "[{\"id\":\"#12\",\"name\":\"low\",\"color\":\"green\"},{\"id\":\"#13\",\"name\":\"high\",\"color\":\"gray\"}]",
+          "on_card": 0,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 2,
+          "archived_at": null,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#14",
+          "project_id": "#2",
+          "name": "Old",
+          "type": "number",
+          "options": "[]",
+          "on_card": 0,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 3,
+          "archived_at": "T",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "#15",
+          "project_id": "#2",
+          "title": "Epic A",
+          "description": "desc A",
+          "status": "in_progress",
+          "assigned_agent_id": null,
+          "notes": "task notes",
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": "{\"changed\":\"did it\",\"files\":[],\"remaining\":\"nothing\",\"agentId\":\"#23\",\"agentName\":\"importer\",\"userId\":null,\"userName\":null,\"createdAt\":\"T\"}",
+          "files": "[\"a.ts\"]",
+          "commits": "[\"1234567\"]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": "#4",
+          "priority": "p1",
+          "prs": "[\"https://github.com/o/r/pull/1\"]",
+          "estimate": "\"M\"",
+          "parent_id": null,
+          "number": 1,
+          "due_date": "2026-11-05",
+          "sprint_id": "#9",
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": "#1"
+        },
+        {
+          "id": "#16",
+          "project_id": "#2",
+          "title": "B done",
+          "description": null,
+          "status": "done",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": "{\"checkedAt\":\"T\",\"items\":[{\"id\":\"#59\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"#60\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"#61\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "archived_at": "T",
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 2,
+          "due_date": null,
+          "sprint_id": "#8",
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#17",
+          "project_id": "#2",
+          "title": "C child",
+          "description": null,
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": "#15",
+          "number": 3,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#18",
+          "project_id": "#2",
+          "title": "Epic A",
+          "description": null,
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 4,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 4,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "#19",
+          "task_id": "#15",
+          "title": "one",
+          "status": "done",
+          "notes": "sub notes",
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[\"src/x.ts\"]",
+          "commits": "[\"abcdef1\"]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": "\"S\"",
+          "model": "sonnet"
+        },
+        {
+          "id": "#20",
+          "task_id": "#15",
+          "title": "two",
+          "status": "in_progress",
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#21",
+          "task_id": "#15",
+          "title": "three",
+          "status": "blocked",
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": "opus"
+        }
+      ],
+      "task_labels": [
+        {
+          "task_id": "#15",
+          "label_id": "#5",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "label_id": "#6",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "label_id": "#7",
+          "created_at": "T"
+        }
+      ],
+      "task_dependencies": [
+        {
+          "task_id": "#16",
+          "depends_on_task_id": "#15",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#17",
+          "depends_on_task_id": "#16",
+          "created_at": "T"
+        }
+      ],
+      "task_relations": [
+        {
+          "task_id": "#17",
+          "related_task_id": "#15",
+          "kind": "duplicates",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "related_task_id": "#16",
+          "kind": "relates",
+          "created_at": "T"
+        }
+      ],
+      "task_comments": [
+        {
+          "id": "#22",
+          "task_id": "#15",
+          "body": "**alice, 2026-03-04:**\n\nfirst",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "user_id": null,
+          "user_name": null,
+          "created_at": "T",
+          "edited_at": null,
+          "deleted_at": null,
+          "parent_comment_id": null
+        },
+        {
+          "id": "#24",
+          "task_id": "#15",
+          "body": "**2026-03-05:**\n\nsecond @bobby",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "user_id": null,
+          "user_name": null,
+          "created_at": "T",
+          "edited_at": null,
+          "deleted_at": null,
+          "parent_comment_id": null
+        }
+      ],
+      "task_criteria": [
+        {
+          "id": "#25",
+          "task_id": "#15",
+          "text": "first",
+          "done": 1,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#26",
+          "task_id": "#15",
+          "text": "second",
+          "done": 0,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "note_entries": [
+        {
+          "id": "#27",
+          "task_id": "#15",
+          "subtask_id": null,
+          "body": "task entry",
+          "agent_id": null,
+          "agent_name": "alice",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#28",
+          "task_id": "#15",
+          "subtask_id": "#20",
+          "body": "sub entry",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ],
+      "task_documents": [
+        {
+          "id": "#29",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "name": "spec.md",
+          "content": "# spec",
+          "size": 6,
+          "version": 1,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "created_at": "T",
+          "updated_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ],
+      "task_field_values": [
+        {
+          "task_id": "#15",
+          "field_id": "#10",
+          "value_text": "=SUM(1)",
+          "value_num": null,
+          "value_json": null,
+          "updated_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "field_id": "#11",
+          "value_text": "#13",
+          "value_num": null,
+          "value_json": null,
+          "updated_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "field_id": "#14",
+          "value_text": null,
+          "value_num": 3,
+          "value_json": null,
+          "updated_at": "T"
+        }
+      ],
+      "activity": [
+        {
+          "id": "#30",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#31",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#32",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#33",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#34",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "app_type.created",
+          "payload": "{\"name\":\"Web\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#35",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"ui\",\"color\":\"teal\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#36",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"new one\",\"color\":\"gray\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#37",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v2\",\"dueDate\":\"2026-12-01\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#38",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "sprint.created",
+          "payload": "{\"name\":\"Sprint 1\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#39",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "sprint.created",
+          "payload": "{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#40",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#10\",\"name\":\"Note\",\"type\":\"text\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#41",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#11\",\"name\":\"Severity\",\"type\":\"choice\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#42",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#14\",\"name\":\"Old\",\"type\":\"number\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#43",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Epic A\",\"key\":\"TAR-1\",\"subtaskCount\":3,\"criteriaCount\":2,\"status\":\"in_progress\",\"priority\":\"p1\",\"estimate\":\"M\",\"dueDate\":\"2026-11-05\",\"milestone\":\"v2\",\"sprint\":\"Sprint 2\",\"labels\":[\"backend\",\"ui\",\"new one\"],\"appType\":\"Web\",\"fields\":{\"Note\":\"=SUM(1)\",\"Severity\":\"high\",\"Old\":3},\"imported\":{\"source\":\"awm-json\",\"originalCreatedAt\":\"2026-02-01T08:00:00.000Z\",\"externalRef\":\"EXT-1\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#44",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#19",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"one\",\"status\":\"done\",\"estimate\":\"S\",\"model\":\"sonnet\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#45",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#20",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"two\",\"status\":\"in_progress\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#46",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#21",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"three\",\"status\":\"blocked\",\"model\":\"opus\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#47",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"B done\",\"key\":\"TAR-2\",\"subtaskCount\":0,\"status\":\"done\",\"priority\":\"p2\",\"sprint\":\"Sprint 1\",\"imported\":{\"source\":\"awm-json\",\"originalCreatedAt\":\"2026-02-02T08:00:00.000Z\",\"originalCompletedAt\":\"2026-03-10T08:00:00.000Z\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#48",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.archived",
+          "payload": "{\"auto\":false}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#49",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"C child\",\"key\":\"TAR-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"imported\":{\"source\":\"awm-json\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#50",
+          "project_id": "#2",
+          "task_id": "#18",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Epic A\",\"key\":\"TAR-4\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"imported\":{\"source\":\"awm-json\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#51",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#15\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#52",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#16\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#53",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#15\",\"title\":\"Epic A\",\"relation\":\"duplicates\"}],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#54",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#17\",\"title\":\"C child\",\"relation\":\"duplicatedBy\"}],\"removed\":[],\"mirror\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#55",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#16\",\"title\":\"B done\",\"relation\":\"relates\"}],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#56",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#15\",\"title\":\"Epic A\",\"relation\":\"relates\"}],\"removed\":[],\"mirror\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#57",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.updated",
+          "payload": "{\"fieldId\":\"#14\",\"name\":\"Old\",\"changed\":[\"archived\"],\"archived\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#58",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "project.imported",
+          "payload": "{\"source\":\"awm-json\",\"tasks\":4,\"subtasks\":3,\"criteria\":2,\"labelsCreated\":2,\"milestonesCreated\":1,\"fieldsCreated\":3,\"sprintsCreated\":2,\"comments\":2,\"skipped\":1,\"warnings\":4}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "awm-json",
+      "dryRun": false,
+      "ok": true,
+      "counts": {
+        "rows": 5,
+        "tasks": 4,
+        "subtasks": 3,
+        "byStatus": {
+          "in_progress": 1,
+          "done": 1,
+          "todo": 2
+        },
+        "labelsNew": [
+          {
+            "name": "ui",
+            "color": "teal"
+          },
+          {
+            "name": "new one",
+            "color": "gray"
+          }
+        ],
+        "labelsExisting": 1,
+        "milestonesNew": [
+          "v2"
+        ],
+        "milestonesExisting": 0,
+        "fieldsNew": [
+          "Note",
+          "Severity",
+          "Old"
+        ],
+        "sprintsNew": [
+          "Sprint 1",
+          "Sprint 2"
+        ],
+        "blockedByEdges": 2,
+        "parentLinks": 1,
+        "relationEdges": 2,
+        "duplicateTitles": 0,
+        "skipped": 1
+      },
+      "sample": [
+        {
+          "title": "Epic A",
+          "status": "in_progress",
+          "priority": "p1",
+          "labels": [
+            "backend",
+            "ui",
+            "new one"
+          ],
+          "milestone": "v2",
+          "subtasks": 3
+        },
+        {
+          "title": "B done",
+          "status": "done",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "C child",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Epic A",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 5,
+          "message": "Empty title, task skipped"
+        },
+        {
+          "row": 1,
+          "message": "1 empty comment dropped"
+        },
+        {
+          "message": "Custom field \"Unknown\" is not defined in the project: values dropped"
+        },
+        {
+          "message": "Sprints \"Sprint 1\", \"Sprint 2\" were active or completed in the file: created as planned"
+        }
+      ],
+      "warningCount": 4,
+      "errors": [],
+      "errorCount": 0,
+      "created": {
+        "tasks": 4,
+        "subtasks": 3,
+        "labels": 2,
+        "milestones": 1,
+        "taskIds": [
+          "#15",
+          "#16",
+          "#17",
+          "#18"
+        ]
+      }
+    }
+  },
+  {
+    "name": "awm-json-preserve",
+    "source": "awm-json",
+    "options": {
+      "preserveTimestamps": true,
+      "fileName": "x.json"
+    },
+    "dryRun": false,
+    "error": null,
+    "events": [
+      "activity.added",
+      "app_type.changed",
+      "label.changed",
+      "milestone.changed",
+      "sprint.changed",
+      "field.changed",
+      "task.changed",
+      "comment.changed",
+      "activity.added",
+      "activity.added",
+      "task.changed",
+      "task.changed",
+      "activity.added",
+      "task.changed"
+    ],
+    "content": "{\"format\":\"awm-export\",\"version\":1,\"labels\":[{\"name\":\"backend\",\"color\":\"red\"},{\"name\":\"ui\",\"color\":\"teal\"}],\"milestones\":[{\"name\":\"v1.0\",\"description\":\"ignored: exists\"},{\"name\":\"v2\",\"description\":\"second\",\"dueDate\":\"2026-12-01\"}],\"appTypes\":[{\"name\":\"Web\",\"color\":\"blue\"}],\"customFields\":[{\"name\":\"Note\",\"type\":\"text\",\"onCard\":true},{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[{\"name\":\"low\",\"color\":\"green\"},{\"name\":\"high\"}]},{\"name\":\"Old\",\"type\":\"number\",\"archived\":true}],\"sprints\":[{\"name\":\"Sprint 1\",\"goal\":\"first\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\",\"state\":\"completed\"},{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\",\"state\":\"active\"}],\"relations\":[{\"from\":\"c\",\"to\":\"a\",\"kind\":\"duplicates\"},{\"from\":\"a\",\"to\":\"b\",\"kind\":\"relates\"}],\"tasks\":[{\"ref\":\"a\",\"title\":\"Epic A\",\"description\":\"desc A\",\"status\":\"in_progress\",\"priority\":\"p1\",\"estimate\":\"M\",\"labels\":[\"backend\",\"ui\",\"new one\"],\"milestone\":\"v2\",\"dueDate\":\"2026-11-05\",\"notes\":\"task notes\",\"noteEntries\":[{\"body\":\"task entry\",\"author\":\"alice\",\"createdAt\":\"2026-03-01T10:00:00.000Z\"},{\"body\":\"sub entry\",\"subtaskIndex\":1,\"createdAt\":\"2026-03-02T10:00:00.000Z\"}],\"comments\":[{\"body\":\"first\",\"author\":\"alice\",\"createdAt\":\"2026-03-04T23:59:00.000Z\"},{\"body\":\"second @bobby\",\"author\":null,\"createdAt\":\"2026-03-05T10:00:00.000Z\"},{\"body\":\"   \",\"author\":\"x\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}],\"summary\":{\"changed\":\"did it\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"a.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/1\"]},\"externalRef\":\"EXT-1\",\"subtasks\":[{\"title\":\"one\",\"status\":\"done\",\"estimate\":\"S\",\"model\":\"sonnet\",\"notes\":\"sub notes\",\"files\":[\"src/x.ts\"],\"commits\":[\"abcdef1\"]},{\"title\":\"two\",\"status\":\"in_progress\"},{\"title\":\"three\",\"status\":\"blocked\",\"model\":\"opus\"}],\"fields\":{\"Note\":\"=SUM(1)\",\"Severity\":\"high\",\"Old\":3,\"Unknown\":\"x\"},\"sprint\":\"Sprint 2\",\"appType\":\"Web\",\"criteria\":[{\"text\":\"first\",\"done\":true},{\"text\":\"second\"}],\"documents\":[{\"name\":\"spec.md\",\"content\":\"# spec\"}],\"createdAt\":\"2026-02-01T08:00:00.000Z\",\"completedAt\":null},{\"ref\":\"b\",\"title\":\"B done\",\"status\":\"done\",\"blockedBy\":[\"a\"],\"archived\":true,\"completedAt\":\"2026-03-10T08:00:00.000Z\",\"createdAt\":\"2026-02-02T08:00:00.000Z\",\"sprint\":\"Sprint 1\"},{\"ref\":\"c\",\"title\":\"C child\",\"status\":\"todo\",\"parentRef\":\"a\",\"blockedBy\":[\"b\"]},{\"ref\":\"d\",\"title\":\"Epic A\",\"status\":\"todo\"},{\"ref\":\"e\",\"title\":\"   \",\"status\":\"todo\"}]}",
+    "tables": {
+      "app_types": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "Web",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "milestones": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        },
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "name": "v2",
+          "description": "second",
+          "due_date": "2026-12-01",
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#6",
+          "project_id": "#2",
+          "name": "ui",
+          "color": "teal",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "name": "new one",
+          "color": "gray",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "name": "Sprint 1",
+          "goal": "first",
+          "start_date": "2026-01-01",
+          "end_date": "2026-01-14",
+          "state": "planned",
+          "started_at": null,
+          "completed_at": null,
+          "completed_stats": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "capacity_hours": null
+        },
+        {
+          "id": "#9",
+          "project_id": "#2",
+          "name": "Sprint 2",
+          "goal": null,
+          "start_date": "2026-02-01",
+          "end_date": "2026-02-14",
+          "state": "planned",
+          "started_at": null,
+          "completed_at": null,
+          "completed_stats": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "capacity_hours": null
+        }
+      ],
+      "custom_fields": [
+        {
+          "id": "#10",
+          "project_id": "#2",
+          "name": "Note",
+          "type": "text",
+          "options": "[]",
+          "on_card": 1,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 1,
+          "archived_at": null,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#11",
+          "project_id": "#2",
+          "name": "Severity",
+          "type": "choice",
+          "options": "[{\"id\":\"#12\",\"name\":\"low\",\"color\":\"green\"},{\"id\":\"#13\",\"name\":\"high\",\"color\":\"gray\"}]",
+          "on_card": 0,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 2,
+          "archived_at": null,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#14",
+          "project_id": "#2",
+          "name": "Old",
+          "type": "number",
+          "options": "[]",
+          "on_card": 0,
+          "in_list": 0,
+          "filterable": 0,
+          "required": 0,
+          "position": 3,
+          "archived_at": "T",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "tasks": [
+        {
+          "id": "#15",
+          "project_id": "#2",
+          "title": "Epic A",
+          "description": "desc A",
+          "status": "in_progress",
+          "assigned_agent_id": null,
+          "notes": "task notes",
+          "position": 1,
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "updated_at": "T",
+          "summary": "{\"changed\":\"did it\",\"files\":[],\"remaining\":\"nothing\",\"agentId\":\"#23\",\"agentName\":\"importer\",\"userId\":null,\"userName\":null,\"createdAt\":\"T\"}",
+          "files": "[\"a.ts\"]",
+          "commits": "[\"1234567\"]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": "#4",
+          "priority": "p1",
+          "prs": "[\"https://github.com/o/r/pull/1\"]",
+          "estimate": "\"M\"",
+          "parent_id": null,
+          "number": 1,
+          "due_date": "2026-11-05",
+          "sprint_id": "#9",
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": "#1"
+        },
+        {
+          "id": "#16",
+          "project_id": "#2",
+          "title": "B done",
+          "description": null,
+          "status": "done",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 2,
+          "created_at": "2026-02-02T08:00:00.000Z",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": "{\"checkedAt\":\"T\",\"items\":[{\"id\":\"#60\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"#61\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"#62\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "archived_at": "T",
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 2,
+          "due_date": null,
+          "sprint_id": "#8",
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#17",
+          "project_id": "#2",
+          "title": "C child",
+          "description": null,
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": "#15",
+          "number": 3,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#18",
+          "project_id": "#2",
+          "title": "Epic A",
+          "description": null,
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 4,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 4,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "#19",
+          "task_id": "#15",
+          "title": "one",
+          "status": "done",
+          "notes": "sub notes",
+          "position": 1,
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "updated_at": "2026-02-01T08:00:00.000Z",
+          "files": "[\"src/x.ts\"]",
+          "commits": "[\"abcdef1\"]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": "\"S\"",
+          "model": "sonnet"
+        },
+        {
+          "id": "#20",
+          "task_id": "#15",
+          "title": "two",
+          "status": "in_progress",
+          "notes": null,
+          "position": 2,
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "updated_at": "2026-02-01T08:00:00.000Z",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#21",
+          "task_id": "#15",
+          "title": "three",
+          "status": "blocked",
+          "notes": null,
+          "position": 3,
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "updated_at": "2026-02-01T08:00:00.000Z",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": "opus"
+        }
+      ],
+      "task_labels": [
+        {
+          "task_id": "#15",
+          "label_id": "#5",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "label_id": "#6",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "label_id": "#7",
+          "created_at": "T"
+        }
+      ],
+      "task_dependencies": [
+        {
+          "task_id": "#16",
+          "depends_on_task_id": "#15",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#17",
+          "depends_on_task_id": "#16",
+          "created_at": "T"
+        }
+      ],
+      "task_relations": [
+        {
+          "task_id": "#17",
+          "related_task_id": "#15",
+          "kind": "duplicates",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "related_task_id": "#16",
+          "kind": "relates",
+          "created_at": "T"
+        }
+      ],
+      "task_comments": [
+        {
+          "id": "#22",
+          "task_id": "#15",
+          "body": "**alice, 2026-03-04:**\n\nfirst",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "user_id": null,
+          "user_name": null,
+          "created_at": "T",
+          "edited_at": null,
+          "deleted_at": null,
+          "parent_comment_id": null
+        },
+        {
+          "id": "#24",
+          "task_id": "#15",
+          "body": "**2026-03-05:**\n\nsecond @bobby",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "user_id": null,
+          "user_name": null,
+          "created_at": "T",
+          "edited_at": null,
+          "deleted_at": null,
+          "parent_comment_id": null
+        }
+      ],
+      "task_criteria": [
+        {
+          "id": "#25",
+          "task_id": "#15",
+          "text": "first",
+          "done": 1,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#26",
+          "task_id": "#15",
+          "text": "second",
+          "done": 0,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "note_entries": [
+        {
+          "id": "#27",
+          "task_id": "#15",
+          "subtask_id": null,
+          "body": "task entry",
+          "agent_id": null,
+          "agent_name": "alice",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#28",
+          "task_id": "#15",
+          "subtask_id": "#20",
+          "body": "sub entry",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ],
+      "task_documents": [
+        {
+          "id": "#29",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "name": "spec.md",
+          "content": "# spec",
+          "size": 6,
+          "version": 1,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "created_at": "T",
+          "updated_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ],
+      "task_field_values": [
+        {
+          "task_id": "#15",
+          "field_id": "#10",
+          "value_text": "=SUM(1)",
+          "value_num": null,
+          "value_json": null,
+          "updated_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "field_id": "#11",
+          "value_text": "#13",
+          "value_num": null,
+          "value_json": null,
+          "updated_at": "T"
+        },
+        {
+          "task_id": "#15",
+          "field_id": "#14",
+          "value_text": null,
+          "value_num": 3,
+          "value_json": null,
+          "updated_at": "T"
+        }
+      ],
+      "activity": [
+        {
+          "id": "#30",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#31",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#32",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#33",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#34",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "app_type.created",
+          "payload": "{\"name\":\"Web\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#35",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"ui\",\"color\":\"teal\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#36",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"new one\",\"color\":\"gray\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#37",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v2\",\"dueDate\":\"2026-12-01\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#38",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "sprint.created",
+          "payload": "{\"name\":\"Sprint 1\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#39",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "sprint.created",
+          "payload": "{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#40",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#10\",\"name\":\"Note\",\"type\":\"text\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#41",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#11\",\"name\":\"Severity\",\"type\":\"choice\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#42",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.created",
+          "payload": "{\"fieldId\":\"#14\",\"name\":\"Old\",\"type\":\"number\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#43",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Epic A\",\"key\":\"TAR-1\",\"subtaskCount\":3,\"criteriaCount\":2,\"status\":\"in_progress\",\"priority\":\"p1\",\"estimate\":\"M\",\"dueDate\":\"2026-11-05\",\"milestone\":\"v2\",\"sprint\":\"Sprint 2\",\"labels\":[\"backend\",\"ui\",\"new one\"],\"appType\":\"Web\",\"fields\":{\"Note\":\"=SUM(1)\",\"Severity\":\"high\",\"Old\":3},\"imported\":{\"source\":\"awm-json\",\"originalCreatedAt\":\"2026-02-01T08:00:00.000Z\",\"externalRef\":\"EXT-1\"}}",
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#44",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#19",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"one\",\"status\":\"done\",\"estimate\":\"S\",\"model\":\"sonnet\"}",
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#45",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#20",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"two\",\"status\":\"in_progress\"}",
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#46",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": "#21",
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"three\",\"status\":\"blocked\",\"model\":\"opus\"}",
+          "created_at": "2026-02-01T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#47",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"B done\",\"key\":\"TAR-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"sprint\":\"Sprint 1\",\"imported\":{\"source\":\"awm-json\",\"originalCreatedAt\":\"2026-02-02T08:00:00.000Z\",\"originalCompletedAt\":\"2026-03-10T08:00:00.000Z\"}}",
+          "created_at": "2026-02-02T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#48",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.status_changed",
+          "payload": "{\"from\":\"todo\",\"to\":\"done\",\"imported\":true}",
+          "created_at": "2026-03-10T08:00:00.000Z",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#49",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.archived",
+          "payload": "{\"auto\":false}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#50",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"C child\",\"key\":\"TAR-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"imported\":{\"source\":\"awm-json\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#51",
+          "project_id": "#2",
+          "task_id": "#18",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Epic A\",\"key\":\"TAR-4\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"imported\":{\"source\":\"awm-json\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#52",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#15\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#53",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#16\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#54",
+          "project_id": "#2",
+          "task_id": "#17",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#15\",\"title\":\"Epic A\",\"relation\":\"duplicates\"}],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#55",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#17\",\"title\":\"C child\",\"relation\":\"duplicatedBy\"}],\"removed\":[],\"mirror\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#56",
+          "project_id": "#2",
+          "task_id": "#15",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#16\",\"title\":\"B done\",\"relation\":\"relates\"}],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#57",
+          "project_id": "#2",
+          "task_id": "#16",
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "task.relations_changed",
+          "payload": "{\"added\":[{\"taskId\":\"#15\",\"title\":\"Epic A\",\"relation\":\"relates\"}],\"removed\":[],\"mirror\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#58",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "field.updated",
+          "payload": "{\"fieldId\":\"#14\",\"name\":\"Old\",\"changed\":[\"archived\"],\"archived\":true}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#59",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#23",
+          "agent_name": "importer",
+          "type": "project.imported",
+          "payload": "{\"source\":\"awm-json\",\"fileName\":\"x.json\",\"tasks\":4,\"subtasks\":3,\"criteria\":2,\"labelsCreated\":2,\"milestonesCreated\":1,\"fieldsCreated\":3,\"sprintsCreated\":2,\"comments\":2,\"skipped\":1,\"warnings\":4}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "awm-json",
+      "dryRun": false,
+      "ok": true,
+      "counts": {
+        "rows": 5,
+        "tasks": 4,
+        "subtasks": 3,
+        "byStatus": {
+          "in_progress": 1,
+          "done": 1,
+          "todo": 2
+        },
+        "labelsNew": [
+          {
+            "name": "ui",
+            "color": "teal"
+          },
+          {
+            "name": "new one",
+            "color": "gray"
+          }
+        ],
+        "labelsExisting": 1,
+        "milestonesNew": [
+          "v2"
+        ],
+        "milestonesExisting": 0,
+        "fieldsNew": [
+          "Note",
+          "Severity",
+          "Old"
+        ],
+        "sprintsNew": [
+          "Sprint 1",
+          "Sprint 2"
+        ],
+        "blockedByEdges": 2,
+        "parentLinks": 1,
+        "relationEdges": 2,
+        "duplicateTitles": 0,
+        "skipped": 1
+      },
+      "sample": [
+        {
+          "title": "Epic A",
+          "status": "in_progress",
+          "priority": "p1",
+          "labels": [
+            "backend",
+            "ui",
+            "new one"
+          ],
+          "milestone": "v2",
+          "subtasks": 3
+        },
+        {
+          "title": "B done",
+          "status": "done",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "C child",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Epic A",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 5,
+          "message": "Empty title, task skipped"
+        },
+        {
+          "row": 1,
+          "message": "1 empty comment dropped"
+        },
+        {
+          "message": "Custom field \"Unknown\" is not defined in the project: values dropped"
+        },
+        {
+          "message": "Sprints \"Sprint 1\", \"Sprint 2\" were active or completed in the file: created as planned"
+        }
+      ],
+      "warningCount": 4,
+      "errors": [],
+      "errorCount": 0,
+      "created": {
+        "tasks": 4,
+        "subtasks": 3,
+        "labels": 2,
+        "milestones": 1,
+        "taskIds": [
+          "#15",
+          "#16",
+          "#17",
+          "#18"
+        ]
+      }
+    }
+  },
+  {
+    "name": "awm-json-dry",
+    "source": "awm-json",
+    "options": {},
+    "dryRun": true,
+    "error": null,
+    "events": [],
+    "content": "{\"format\":\"awm-export\",\"version\":1,\"labels\":[{\"name\":\"backend\",\"color\":\"red\"},{\"name\":\"ui\",\"color\":\"teal\"}],\"milestones\":[{\"name\":\"v1.0\",\"description\":\"ignored: exists\"},{\"name\":\"v2\",\"description\":\"second\",\"dueDate\":\"2026-12-01\"}],\"appTypes\":[{\"name\":\"Web\",\"color\":\"blue\"}],\"customFields\":[{\"name\":\"Note\",\"type\":\"text\",\"onCard\":true},{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[{\"name\":\"low\",\"color\":\"green\"},{\"name\":\"high\"}]},{\"name\":\"Old\",\"type\":\"number\",\"archived\":true}],\"sprints\":[{\"name\":\"Sprint 1\",\"goal\":\"first\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\",\"state\":\"completed\"},{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\",\"state\":\"active\"}],\"relations\":[{\"from\":\"c\",\"to\":\"a\",\"kind\":\"duplicates\"},{\"from\":\"a\",\"to\":\"b\",\"kind\":\"relates\"}],\"tasks\":[{\"ref\":\"a\",\"title\":\"Epic A\",\"description\":\"desc A\",\"status\":\"in_progress\",\"priority\":\"p1\",\"estimate\":\"M\",\"labels\":[\"backend\",\"ui\",\"new one\"],\"milestone\":\"v2\",\"dueDate\":\"2026-11-05\",\"notes\":\"task notes\",\"noteEntries\":[{\"body\":\"task entry\",\"author\":\"alice\",\"createdAt\":\"2026-03-01T10:00:00.000Z\"},{\"body\":\"sub entry\",\"subtaskIndex\":1,\"createdAt\":\"2026-03-02T10:00:00.000Z\"}],\"comments\":[{\"body\":\"first\",\"author\":\"alice\",\"createdAt\":\"2026-03-04T23:59:00.000Z\"},{\"body\":\"second @bobby\",\"author\":null,\"createdAt\":\"2026-03-05T10:00:00.000Z\"},{\"body\":\"   \",\"author\":\"x\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}],\"summary\":{\"changed\":\"did it\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"a.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/1\"]},\"externalRef\":\"EXT-1\",\"subtasks\":[{\"title\":\"one\",\"status\":\"done\",\"estimate\":\"S\",\"model\":\"sonnet\",\"notes\":\"sub notes\",\"files\":[\"src/x.ts\"],\"commits\":[\"abcdef1\"]},{\"title\":\"two\",\"status\":\"in_progress\"},{\"title\":\"three\",\"status\":\"blocked\",\"model\":\"opus\"}],\"fields\":{\"Note\":\"=SUM(1)\",\"Severity\":\"high\",\"Old\":3,\"Unknown\":\"x\"},\"sprint\":\"Sprint 2\",\"appType\":\"Web\",\"criteria\":[{\"text\":\"first\",\"done\":true},{\"text\":\"second\"}],\"documents\":[{\"name\":\"spec.md\",\"content\":\"# spec\"}],\"createdAt\":\"2026-02-01T08:00:00.000Z\",\"completedAt\":null},{\"ref\":\"b\",\"title\":\"B done\",\"status\":\"done\",\"blockedBy\":[\"a\"],\"archived\":true,\"completedAt\":\"2026-03-10T08:00:00.000Z\",\"createdAt\":\"2026-02-02T08:00:00.000Z\",\"sprint\":\"Sprint 1\"},{\"ref\":\"c\",\"title\":\"C child\",\"status\":\"todo\",\"parentRef\":\"a\",\"blockedBy\":[\"b\"]},{\"ref\":\"d\",\"title\":\"Epic A\",\"status\":\"todo\"},{\"ref\":\"e\",\"title\":\"   \",\"status\":\"todo\"}]}",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [],
+      "custom_fields": [],
+      "tasks": [],
+      "subtasks": [],
+      "task_labels": [],
+      "task_dependencies": [],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#6",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "awm-json",
+      "dryRun": true,
+      "ok": true,
+      "counts": {
+        "rows": 5,
+        "tasks": 4,
+        "subtasks": 3,
+        "byStatus": {
+          "in_progress": 1,
+          "done": 1,
+          "todo": 2
+        },
+        "labelsNew": [
+          {
+            "name": "ui",
+            "color": "teal"
+          },
+          {
+            "name": "new one",
+            "color": "gray"
+          }
+        ],
+        "labelsExisting": 1,
+        "milestonesNew": [
+          "v2"
+        ],
+        "milestonesExisting": 0,
+        "fieldsNew": [
+          "Note",
+          "Severity",
+          "Old"
+        ],
+        "sprintsNew": [
+          "Sprint 1",
+          "Sprint 2"
+        ],
+        "blockedByEdges": 2,
+        "parentLinks": 1,
+        "relationEdges": 2,
+        "duplicateTitles": 0,
+        "skipped": 1
+      },
+      "sample": [
+        {
+          "title": "Epic A",
+          "status": "in_progress",
+          "priority": "p1",
+          "labels": [
+            "backend",
+            "ui",
+            "new one"
+          ],
+          "milestone": "v2",
+          "subtasks": 3
+        },
+        {
+          "title": "B done",
+          "status": "done",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "C child",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Epic A",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 5,
+          "message": "Empty title, task skipped"
+        },
+        {
+          "row": 1,
+          "message": "1 empty comment dropped"
+        },
+        {
+          "message": "Custom field \"Unknown\" is not defined in the project: values dropped"
+        },
+        {
+          "message": "Sprints \"Sprint 1\", \"Sprint 2\" were active or completed in the file: created as planned"
+        }
+      ],
+      "warningCount": 4,
+      "errors": [],
+      "errorCount": 0
+    }
+  },
+  {
+    "name": "csv-awm",
+    "source": "csv",
+    "options": {},
+    "dryRun": false,
+    "error": null,
+    "events": [
+      "activity.added",
+      "label.changed",
+      "task.changed"
+    ],
+    "content": "ref,title,description,status,priority,estimate,labels,milestone,blocked_by,archived,assignee,created_at,updated_at,completed_at,subtasks,notes,summary_changed,summary_remaining,files,commits,prs,external_ref,key,parent,due_date\naaa111,Set up the build,\"Wire the CI, then ship\",done,p1,M,backend; ci,v1.0,,true,Ann,2026-09-01T08:00:00.000Z,2026-09-02T08:00:00.000Z,2026-09-02T08:00:00.000Z,\"[x] Add workflow\n[ ] Cache dependencies\",Done on Monday,Added CI,Nothing,src/ci.ts,abc123,#12,GH-12,AWM-1,,2026-10-01\nbbb222,'=Fix the login bug,Users get a 500,in_progress,p0,2h,backend\\; auth; urgent,v1.0,aaa111,false,,2026-09-03T08:00:00.000Z,,,\"[~] Reproduce\n[!] Waiting for logs\n[x] Write test\",,,,,,,,AWM-2,aaa111,2026-10-15\nccc333,Write the docs,,todo,p3,,docs,,\"aaa111; bbb222\",false,,,,,,'-draft only,,,,,,,AWM-3,,\n",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "name": "ci",
+          "color": "gray",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "name": "backend; auth",
+          "color": "red",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#6",
+          "project_id": "#2",
+          "name": "urgent",
+          "color": "orange",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "name": "docs",
+          "color": "amber",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [],
+      "custom_fields": [],
+      "tasks": [
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "title": "Set up the build",
+          "description": "Wire the CI, then ship",
+          "status": "done",
+          "assigned_agent_id": null,
+          "notes": "Done on Monday",
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": "{\"changed\":\"Added CI\",\"files\":[],\"remaining\":\"Nothing\",\"agentId\":\"#18\",\"agentName\":\"importer\",\"userId\":null,\"userName\":null,\"createdAt\":\"T\"}",
+          "files": "[\"src/ci.ts\"]",
+          "commits": "[]",
+          "dod_check": "{\"checkedAt\":\"T\",\"items\":[{\"id\":\"#37\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"#38\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"#39\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "archived_at": "T",
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": "#1",
+          "priority": "p1",
+          "prs": "[]",
+          "estimate": "\"M\"",
+          "parent_id": null,
+          "number": 1,
+          "due_date": "2026-10-01",
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#9",
+          "project_id": "#2",
+          "title": "=Fix the login bug",
+          "description": "Users get a 500",
+          "status": "in_progress",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": "#1",
+          "priority": "p0",
+          "prs": "[]",
+          "estimate": "120",
+          "parent_id": "#8",
+          "number": 2,
+          "due_date": "2026-10-15",
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#10",
+          "project_id": "#2",
+          "title": "Write the docs",
+          "description": null,
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": "-draft only",
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p3",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 3,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        }
+      ],
+      "subtasks": [
+        {
+          "id": "#11",
+          "task_id": "#8",
+          "title": "Add workflow",
+          "status": "done",
+          "notes": null,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#12",
+          "task_id": "#8",
+          "title": "Cache dependencies",
+          "status": "todo",
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#13",
+          "task_id": "#9",
+          "title": "Reproduce",
+          "status": "in_progress",
+          "notes": null,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#14",
+          "task_id": "#9",
+          "title": "Waiting for logs",
+          "status": "blocked",
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        },
+        {
+          "id": "#15",
+          "task_id": "#9",
+          "title": "Write test",
+          "status": "done",
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "files": "[]",
+          "commits": "[]",
+          "deleted_at": null,
+          "effort": null,
+          "estimate": null,
+          "model": null
+        }
+      ],
+      "task_labels": [
+        {
+          "task_id": "#8",
+          "label_id": "#3",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#8",
+          "label_id": "#4",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#9",
+          "label_id": "#5",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#9",
+          "label_id": "#6",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#10",
+          "label_id": "#7",
+          "created_at": "T"
+        }
+      ],
+      "task_dependencies": [
+        {
+          "task_id": "#9",
+          "depends_on_task_id": "#8",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#10",
+          "depends_on_task_id": "#8",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#10",
+          "depends_on_task_id": "#9",
+          "created_at": "T"
+        }
+      ],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#16",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#17",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#19",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#20",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#21",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"ci\",\"color\":\"gray\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#22",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"backend; auth\",\"color\":\"red\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#23",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"urgent\",\"color\":\"orange\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#24",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"docs\",\"color\":\"amber\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#25",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Set up the build\",\"key\":\"TAR-1\",\"subtaskCount\":2,\"status\":\"done\",\"priority\":\"p1\",\"estimate\":\"M\",\"dueDate\":\"2026-10-01\",\"milestone\":\"v1.0\",\"labels\":[\"backend\",\"ci\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"2026-09-01T08:00:00.000Z\",\"originalCompletedAt\":\"2026-09-02T08:00:00.000Z\",\"externalRef\":\"GH-12\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#26",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": "#11",
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"Add workflow\",\"status\":\"done\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#27",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": "#12",
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"Cache dependencies\",\"status\":\"todo\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#28",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.archived",
+          "payload": "{\"auto\":false}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#29",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"=Fix the login bug\",\"key\":\"TAR-2\",\"subtaskCount\":3,\"status\":\"in_progress\",\"priority\":\"p0\",\"estimate\":120,\"dueDate\":\"2026-10-15\",\"milestone\":\"v1.0\",\"labels\":[\"backend; auth\",\"urgent\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"2026-09-03T08:00:00.000Z\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#30",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": "#13",
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"Reproduce\",\"status\":\"in_progress\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#31",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": "#14",
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"Waiting for logs\",\"status\":\"blocked\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#32",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": "#15",
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "subtask.created",
+          "payload": "{\"title\":\"Write test\",\"status\":\"done\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#33",
+          "project_id": "#2",
+          "task_id": "#10",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Write the docs\",\"key\":\"TAR-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p3\",\"labels\":[\"docs\"],\"imported\":{\"source\":\"csv\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#34",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#8\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#35",
+          "project_id": "#2",
+          "task_id": "#10",
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "task.dependencies_changed",
+          "payload": "{\"added\":[\"#8\",\"#9\"],\"removed\":[]}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#36",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#18",
+          "agent_name": "importer",
+          "type": "project.imported",
+          "payload": "{\"source\":\"csv\",\"tasks\":3,\"subtasks\":5,\"labelsCreated\":4,\"milestonesCreated\":0,\"skipped\":0,\"warnings\":1}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "csv",
+      "dryRun": false,
+      "ok": true,
+      "detected": {
+        "preset": "awm"
+      },
+      "columns": [
+        {
+          "index": 0,
+          "header": "ref",
+          "field": "ref",
+          "sample": [
+            "aaa111",
+            "bbb222",
+            "ccc333"
+          ]
+        },
+        {
+          "index": 1,
+          "header": "title",
+          "field": "title",
+          "sample": [
+            "Set up the build",
+            "'=Fix the login bug",
+            "Write the docs"
+          ]
+        },
+        {
+          "index": 2,
+          "header": "description",
+          "field": "description",
+          "sample": [
+            "Wire the CI, then ship",
+            "Users get a 500"
+          ]
+        },
+        {
+          "index": 3,
+          "header": "status",
+          "field": "status",
+          "sample": [
+            "done",
+            "in_progress",
+            "todo"
+          ]
+        },
+        {
+          "index": 4,
+          "header": "priority",
+          "field": "priority",
+          "sample": [
+            "p1",
+            "p0",
+            "p3"
+          ]
+        },
+        {
+          "index": 5,
+          "header": "estimate",
+          "field": "estimate",
+          "sample": [
+            "M",
+            "2h"
+          ]
+        },
+        {
+          "index": 6,
+          "header": "labels",
+          "field": "labels",
+          "sample": [
+            "backend; ci",
+            "backend\\; auth; urgent",
+            "docs"
+          ]
+        },
+        {
+          "index": 7,
+          "header": "milestone",
+          "field": "milestone",
+          "sample": [
+            "v1.0",
+            "v1.0"
+          ]
+        },
+        {
+          "index": 8,
+          "header": "blocked_by",
+          "field": "blocked_by",
+          "sample": [
+            "aaa111",
+            "aaa111; bbb222"
+          ]
+        },
+        {
+          "index": 9,
+          "header": "archived",
+          "field": "archived",
+          "sample": [
+            "true",
+            "false",
+            "false"
+          ]
+        },
+        {
+          "index": 10,
+          "header": "assignee",
+          "field": null,
+          "sample": [
+            "Ann"
+          ]
+        },
+        {
+          "index": 11,
+          "header": "created_at",
+          "field": "created_at",
+          "sample": [
+            "2026-09-01T08:00:00.000Z",
+            "2026-09-03T08:00:00.000Z"
+          ]
+        },
+        {
+          "index": 12,
+          "header": "updated_at",
+          "field": null,
+          "sample": [
+            "2026-09-02T08:00:00.000Z"
+          ]
+        },
+        {
+          "index": 13,
+          "header": "completed_at",
+          "field": "completed_at",
+          "sample": [
+            "2026-09-02T08:00:00.000Z"
+          ]
+        },
+        {
+          "index": 14,
+          "header": "subtasks",
+          "field": "subtasks",
+          "sample": [
+            "[x] Add workflow\n[ ] Cache dependencies",
+            "[~] Reproduce\n[!] Waiting for logs\n[x] Write test"
+          ]
+        },
+        {
+          "index": 15,
+          "header": "notes",
+          "field": "notes",
+          "sample": [
+            "Done on Monday",
+            "'-draft only"
+          ]
+        },
+        {
+          "index": 16,
+          "header": "summary_changed",
+          "field": "summary_changed",
+          "sample": [
+            "Added CI"
+          ]
+        },
+        {
+          "index": 17,
+          "header": "summary_remaining",
+          "field": "summary_remaining",
+          "sample": [
+            "Nothing"
+          ]
+        },
+        {
+          "index": 18,
+          "header": "files",
+          "field": "files",
+          "sample": [
+            "src/ci.ts"
+          ]
+        },
+        {
+          "index": 19,
+          "header": "commits",
+          "field": "commits",
+          "sample": [
+            "abc123"
+          ]
+        },
+        {
+          "index": 20,
+          "header": "prs",
+          "field": "prs",
+          "sample": [
+            "#12"
+          ]
+        },
+        {
+          "index": 21,
+          "header": "external_ref",
+          "field": "external_ref",
+          "sample": [
+            "GH-12"
+          ]
+        },
+        {
+          "index": 22,
+          "header": "key",
+          "field": "key",
+          "sample": [
+            "AWM-1",
+            "AWM-2",
+            "AWM-3"
+          ]
+        },
+        {
+          "index": 23,
+          "header": "parent",
+          "field": "parent",
+          "sample": [
+            "aaa111"
+          ]
+        },
+        {
+          "index": 24,
+          "header": "due_date",
+          "field": "due_date",
+          "sample": [
+            "2026-10-01",
+            "2026-10-15"
+          ]
+        }
+      ],
+      "statusValues": [
+        {
+          "value": "done",
+          "count": 1,
+          "mapsTo": "done"
+        },
+        {
+          "value": "in_progress",
+          "count": 1,
+          "mapsTo": "in_progress"
+        },
+        {
+          "value": "todo",
+          "count": 1,
+          "mapsTo": "todo"
+        }
+      ],
+      "counts": {
+        "rows": 3,
+        "tasks": 3,
+        "subtasks": 5,
+        "byStatus": {
+          "done": 1,
+          "in_progress": 1,
+          "todo": 1
+        },
+        "labelsNew": [
+          {
+            "name": "ci",
+            "color": "gray"
+          },
+          {
+            "name": "backend; auth",
+            "color": "red"
+          },
+          {
+            "name": "urgent",
+            "color": "orange"
+          },
+          {
+            "name": "docs",
+            "color": "amber"
+          }
+        ],
+        "labelsExisting": 1,
+        "milestonesNew": [],
+        "milestonesExisting": 1,
+        "blockedByEdges": 3,
+        "parentLinks": 1,
+        "relationEdges": 0,
+        "duplicateTitles": 0,
+        "skipped": 0
+      },
+      "sample": [
+        {
+          "title": "Set up the build",
+          "status": "done",
+          "priority": "p1",
+          "labels": [
+            "backend",
+            "ci"
+          ],
+          "milestone": "v1.0",
+          "subtasks": 2
+        },
+        {
+          "title": "=Fix the login bug",
+          "status": "in_progress",
+          "priority": "p0",
+          "labels": [
+            "backend; auth",
+            "urgent"
+          ],
+          "milestone": "v1.0",
+          "subtasks": 3
+        },
+        {
+          "title": "Write the docs",
+          "status": "todo",
+          "priority": "p3",
+          "labels": [
+            "docs"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 2,
+          "message": "2 invalid commit / PR links dropped"
+        }
+      ],
+      "warningCount": 1,
+      "errors": [],
+      "errorCount": 0,
+      "created": {
+        "tasks": 3,
+        "subtasks": 5,
+        "labels": 4,
+        "milestones": 0,
+        "taskIds": [
+          "#8",
+          "#9",
+          "#10"
+        ]
+      }
+    }
+  },
+  {
+    "name": "csv-jira",
+    "source": "csv",
+    "options": {},
+    "dryRun": false,
+    "error": null,
+    "events": [
+      "activity.added",
+      "label.changed",
+      "sprint.changed",
+      "task.changed"
+    ],
+    "content": "Summary,Issue key,Issue id,Issue Type,Status,Priority,Assignee,Reporter,Created,Due date,Labels,Labels,Labels,Original Estimate,Description,Parent,Sprint\nLogin page crashes,PROJ-1,10001,Bug,In Progress,Highest,Ann,Bob,12/Oct/26 9:15 AM,2026-10-20,auth,urgent,,7200,\"Steps:\n1. Open the page\",,Sprint 4\nAdd dark mode,PROJ-2,10002,Story,To Do,Medium,,Bob,13/Oct/26 10:00 AM,,ui,,,86400,Nice to have,PROJ-1,\nRelease notes,PROJ-3,10003,Task,Done,Lowest,Ann,Ann,14/Oct/26 11:30 AM,,,,,,,,\n,PROJ-4,10004,Task,To Do,Low,,,,,,,,,,,\n",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "name": "auth",
+          "color": "gray",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "name": "urgent",
+          "color": "red",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#6",
+          "project_id": "#2",
+          "name": "ui",
+          "color": "orange",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "name": "Sprint 4",
+          "goal": null,
+          "start_date": "2026-12-11",
+          "end_date": "2026-12-24",
+          "state": "planned",
+          "started_at": null,
+          "completed_at": null,
+          "completed_stats": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "capacity_hours": null
+        }
+      ],
+      "custom_fields": [],
+      "tasks": [
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "title": "Login page crashes",
+          "description": "Steps:\n1. Open the page",
+          "status": "in_progress",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p0",
+          "prs": "[]",
+          "estimate": "120",
+          "parent_id": null,
+          "number": 1,
+          "due_date": "2026-10-20",
+          "sprint_id": "#7",
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#9",
+          "project_id": "#2",
+          "title": "Add dark mode",
+          "description": "Nice to have",
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": "1440",
+          "parent_id": "#8",
+          "number": 2,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#10",
+          "project_id": "#2",
+          "title": "Release notes",
+          "description": null,
+          "status": "done",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": "{\"checkedAt\":\"T\",\"items\":[{\"id\":\"#24\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"#25\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"#26\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p3",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 3,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        }
+      ],
+      "subtasks": [],
+      "task_labels": [
+        {
+          "task_id": "#8",
+          "label_id": "#4",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#8",
+          "label_id": "#5",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#9",
+          "label_id": "#6",
+          "created_at": "T"
+        }
+      ],
+      "task_dependencies": [],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#11",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#12",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#14",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#15",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#16",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"auth\",\"color\":\"gray\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#17",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"urgent\",\"color\":\"red\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#18",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"ui\",\"color\":\"orange\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#19",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "sprint.created",
+          "payload": "{\"name\":\"Sprint 4\",\"startDate\":\"2026-12-11\",\"endDate\":\"2026-12-24\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#20",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Login page crashes\",\"key\":\"TAR-1\",\"subtaskCount\":0,\"status\":\"in_progress\",\"priority\":\"p0\",\"estimate\":120,\"dueDate\":\"2026-10-20\",\"sprint\":\"Sprint 4\",\"labels\":[\"auth\",\"urgent\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#21",
+          "project_id": "#2",
+          "task_id": "#9",
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Add dark mode\",\"key\":\"TAR-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":1440,\"labels\":[\"ui\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#22",
+          "project_id": "#2",
+          "task_id": "#10",
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Release notes\",\"key\":\"TAR-3\",\"subtaskCount\":0,\"status\":\"done\",\"priority\":\"p3\",\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#23",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#13",
+          "agent_name": "importer",
+          "type": "project.imported",
+          "payload": "{\"source\":\"csv\",\"tasks\":3,\"subtasks\":0,\"labelsCreated\":3,\"milestonesCreated\":0,\"sprintsCreated\":1,\"skipped\":1,\"warnings\":2}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "csv",
+      "dryRun": false,
+      "ok": true,
+      "detected": {
+        "preset": "jira"
+      },
+      "columns": [
+        {
+          "index": 0,
+          "header": "Summary",
+          "field": "title",
+          "sample": [
+            "Login page crashes",
+            "Add dark mode",
+            "Release notes"
+          ]
+        },
+        {
+          "index": 1,
+          "header": "Issue key",
+          "field": "ref",
+          "sample": [
+            "PROJ-1",
+            "PROJ-2",
+            "PROJ-3"
+          ]
+        },
+        {
+          "index": 2,
+          "header": "Issue id",
+          "field": null,
+          "sample": [
+            "10001",
+            "10002",
+            "10003"
+          ]
+        },
+        {
+          "index": 3,
+          "header": "Issue Type",
+          "field": null,
+          "sample": [
+            "Bug",
+            "Story",
+            "Task"
+          ]
+        },
+        {
+          "index": 4,
+          "header": "Status",
+          "field": "status",
+          "sample": [
+            "In Progress",
+            "To Do",
+            "Done"
+          ]
+        },
+        {
+          "index": 5,
+          "header": "Priority",
+          "field": "priority",
+          "sample": [
+            "Highest",
+            "Medium",
+            "Lowest"
+          ]
+        },
+        {
+          "index": 6,
+          "header": "Assignee",
+          "field": null,
+          "sample": [
+            "Ann",
+            "Ann"
+          ]
+        },
+        {
+          "index": 7,
+          "header": "Reporter",
+          "field": null,
+          "sample": [
+            "Bob",
+            "Bob",
+            "Ann"
+          ]
+        },
+        {
+          "index": 8,
+          "header": "Created",
+          "field": "created_at",
+          "sample": [
+            "12/Oct/26 9:15 AM",
+            "13/Oct/26 10:00 AM",
+            "14/Oct/26 11:30 AM"
+          ]
+        },
+        {
+          "index": 9,
+          "header": "Due date",
+          "field": "due_date",
+          "sample": [
+            "2026-10-20"
+          ]
+        },
+        {
+          "index": 10,
+          "header": "Labels",
+          "field": "labels",
+          "sample": [
+            "auth",
+            "ui"
+          ]
+        },
+        {
+          "index": 11,
+          "header": "Labels",
+          "field": "labels",
+          "sample": [
+            "urgent"
+          ]
+        },
+        {
+          "index": 12,
+          "header": "Labels",
+          "field": "labels",
+          "sample": []
+        },
+        {
+          "index": 13,
+          "header": "Original Estimate",
+          "field": "estimate",
+          "sample": [
+            "7200",
+            "86400"
+          ]
+        },
+        {
+          "index": 14,
+          "header": "Description",
+          "field": "description",
+          "sample": [
+            "Steps:\n1. Open the page",
+            "Nice to have"
+          ]
+        },
+        {
+          "index": 15,
+          "header": "Parent",
+          "field": "parent",
+          "sample": [
+            "PROJ-1"
+          ]
+        },
+        {
+          "index": 16,
+          "header": "Sprint",
+          "field": "sprint",
+          "sample": [
+            "Sprint 4"
+          ]
+        }
+      ],
+      "statusValues": [
+        {
+          "value": "In Progress",
+          "count": 1,
+          "mapsTo": "in_progress"
+        },
+        {
+          "value": "To Do",
+          "count": 1,
+          "mapsTo": "todo"
+        },
+        {
+          "value": "Done",
+          "count": 1,
+          "mapsTo": "done"
+        }
+      ],
+      "counts": {
+        "rows": 4,
+        "tasks": 3,
+        "subtasks": 0,
+        "byStatus": {
+          "in_progress": 1,
+          "todo": 1,
+          "done": 1
+        },
+        "labelsNew": [
+          {
+            "name": "auth",
+            "color": "gray"
+          },
+          {
+            "name": "urgent",
+            "color": "red"
+          },
+          {
+            "name": "ui",
+            "color": "orange"
+          }
+        ],
+        "labelsExisting": 0,
+        "milestonesNew": [],
+        "milestonesExisting": 0,
+        "sprintsNew": [
+          "Sprint 4"
+        ],
+        "blockedByEdges": 0,
+        "parentLinks": 1,
+        "relationEdges": 0,
+        "duplicateTitles": 0,
+        "skipped": 1
+      },
+      "sample": [
+        {
+          "title": "Login page crashes",
+          "status": "in_progress",
+          "priority": "p0",
+          "labels": [
+            "auth",
+            "urgent"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Add dark mode",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [
+            "ui"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Release notes",
+          "status": "done",
+          "priority": "p3",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 5,
+          "message": "Empty title: row skipped"
+        },
+        {
+          "message": "Sprint \"Sprint 4\" not found in the project or the file: created as planned with default dates"
+        }
+      ],
+      "warningCount": 2,
+      "errors": [],
+      "errorCount": 0,
+      "created": {
+        "tasks": 3,
+        "subtasks": 0,
+        "labels": 3,
+        "milestones": 0,
+        "taskIds": [
+          "#8",
+          "#9",
+          "#10"
+        ]
+      }
+    }
+  },
+  {
+    "name": "csv-asana",
+    "source": "csv",
+    "options": {},
+    "dryRun": false,
+    "error": null,
+    "events": [
+      "activity.added",
+      "label.changed",
+      "task.changed"
+    ],
+    "content": "Task ID,Created At,Completed At,Last Modified,Name,Assignee,Due Date,Tags,Notes,Projects,Parent task,Section/Column\n1201,2026-09-01,,2026-09-05,Plan the launch,Ann,2026-11-01,\"marketing, launch\",\"Kick-off list\",Launch,,Backlog\n1202,2026-09-02,2026-09-10T12:00:00.000Z,2026-09-10,Book the venue,Bob,,launch,,Launch,Plan the launch,Doing\n1203,2026-09-03,,2026-09-05,Send invitations,,2026-10-30,,Use the template,Launch,Plan the launch,Someday\n",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "name": "marketing",
+          "color": "gray",
+          "created_at": "T",
+          "updated_at": "T"
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "name": "launch",
+          "color": "red",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [],
+      "custom_fields": [],
+      "tasks": [
+        {
+          "id": "#6",
+          "project_id": "#2",
+          "title": "Plan the launch",
+          "description": "Kick-off list",
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 1,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": null,
+          "number": 1,
+          "due_date": "2026-11-01",
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "title": "Book the venue",
+          "description": null,
+          "status": "done",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 2,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": "{\"checkedAt\":\"T\",\"items\":[{\"id\":\"#20\",\"text\":\"Merged to the default branch via PR\",\"confirmed\":false},{\"id\":\"#21\",\"text\":\"Typecheck and tests green on the merged main\",\"confirmed\":false},{\"id\":\"#22\",\"text\":\"No commits left on an unpushed branch\",\"confirmed\":false}]}",
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": "#6",
+          "number": 2,
+          "due_date": null,
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        },
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "title": "Send invitations",
+          "description": "Use the template",
+          "status": "todo",
+          "assigned_agent_id": null,
+          "notes": null,
+          "position": 3,
+          "created_at": "T",
+          "updated_at": "T",
+          "summary": null,
+          "files": "[]",
+          "commits": "[]",
+          "dod_check": null,
+          "archived_at": null,
+          "external_ref": null,
+          "deleted_at": null,
+          "milestone_id": null,
+          "priority": "p2",
+          "prs": "[]",
+          "estimate": null,
+          "parent_id": "#6",
+          "number": 3,
+          "due_date": "2026-10-30",
+          "sprint_id": null,
+          "gate_check": null,
+          "budget_usd": null,
+          "app_type_id": null
+        }
+      ],
+      "subtasks": [],
+      "task_labels": [
+        {
+          "task_id": "#6",
+          "label_id": "#4",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#6",
+          "label_id": "#5",
+          "created_at": "T"
+        },
+        {
+          "task_id": "#7",
+          "label_id": "#5",
+          "created_at": "T"
+        }
+      ],
+      "task_dependencies": [],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#9",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#10",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#12",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#13",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#14",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"marketing\",\"color\":\"gray\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#15",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "label.created",
+          "payload": "{\"name\":\"launch\",\"color\":\"red\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#16",
+          "project_id": "#2",
+          "task_id": "#6",
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Plan the launch\",\"key\":\"TAR-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"dueDate\":\"2026-11-01\",\"labels\":[\"marketing\",\"launch\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#17",
+          "project_id": "#2",
+          "task_id": "#7",
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Book the venue\",\"key\":\"TAR-2\",\"subtaskCount\":0,\"status\":\"done\",\"priority\":\"p2\",\"labels\":[\"launch\"],\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\",\"originalCompletedAt\":\"2026-09-10T12:00:00.000Z\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#18",
+          "project_id": "#2",
+          "task_id": "#8",
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "task.created",
+          "payload": "{\"title\":\"Send invitations\",\"key\":\"TAR-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"dueDate\":\"2026-10-30\",\"imported\":{\"source\":\"csv\",\"originalCreatedAt\":\"T\"}}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#19",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#11",
+          "agent_name": "importer",
+          "type": "project.imported",
+          "payload": "{\"source\":\"csv\",\"tasks\":3,\"subtasks\":0,\"labelsCreated\":2,\"milestonesCreated\":0,\"skipped\":0,\"warnings\":1}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "csv",
+      "dryRun": false,
+      "ok": true,
+      "detected": {
+        "preset": "asana"
+      },
+      "columns": [
+        {
+          "index": 0,
+          "header": "Task ID",
+          "field": "ref",
+          "sample": [
+            "1201",
+            "1202",
+            "1203"
+          ]
+        },
+        {
+          "index": 1,
+          "header": "Created At",
+          "field": "created_at",
+          "sample": [
+            "2026-09-01",
+            "2026-09-02",
+            "2026-09-03"
+          ]
+        },
+        {
+          "index": 2,
+          "header": "Completed At",
+          "field": "completed_at",
+          "sample": [
+            "2026-09-10T12:00:00.000Z"
+          ]
+        },
+        {
+          "index": 3,
+          "header": "Last Modified",
+          "field": null,
+          "sample": [
+            "2026-09-05",
+            "2026-09-10",
+            "2026-09-05"
+          ]
+        },
+        {
+          "index": 4,
+          "header": "Name",
+          "field": "title",
+          "sample": [
+            "Plan the launch",
+            "Book the venue",
+            "Send invitations"
+          ]
+        },
+        {
+          "index": 5,
+          "header": "Assignee",
+          "field": null,
+          "sample": [
+            "Ann",
+            "Bob"
+          ]
+        },
+        {
+          "index": 6,
+          "header": "Due Date",
+          "field": "due_date",
+          "sample": [
+            "2026-11-01",
+            "2026-10-30"
+          ]
+        },
+        {
+          "index": 7,
+          "header": "Tags",
+          "field": "labels",
+          "sample": [
+            "marketing, launch",
+            "launch"
+          ]
+        },
+        {
+          "index": 8,
+          "header": "Notes",
+          "field": "description",
+          "sample": [
+            "Kick-off list",
+            "Use the template"
+          ]
+        },
+        {
+          "index": 9,
+          "header": "Projects",
+          "field": null,
+          "sample": [
+            "Launch",
+            "Launch",
+            "Launch"
+          ]
+        },
+        {
+          "index": 10,
+          "header": "Parent task",
+          "field": "parent",
+          "sample": [
+            "Plan the launch",
+            "Plan the launch"
+          ]
+        },
+        {
+          "index": 11,
+          "header": "Section/Column",
+          "field": "status",
+          "sample": [
+            "Backlog",
+            "Doing",
+            "Someday"
+          ]
+        }
+      ],
+      "statusValues": [
+        {
+          "value": "Backlog",
+          "count": 1,
+          "mapsTo": "todo"
+        },
+        {
+          "value": "Doing",
+          "count": 1,
+          "mapsTo": "in_progress"
+        },
+        {
+          "value": "Someday",
+          "count": 1,
+          "mapsTo": null
+        }
+      ],
+      "counts": {
+        "rows": 3,
+        "tasks": 3,
+        "subtasks": 0,
+        "byStatus": {
+          "todo": 2,
+          "done": 1
+        },
+        "labelsNew": [
+          {
+            "name": "marketing",
+            "color": "gray"
+          },
+          {
+            "name": "launch",
+            "color": "red"
+          }
+        ],
+        "labelsExisting": 0,
+        "milestonesNew": [],
+        "milestonesExisting": 0,
+        "blockedByEdges": 0,
+        "parentLinks": 2,
+        "relationEdges": 0,
+        "duplicateTitles": 0,
+        "skipped": 0
+      },
+      "sample": [
+        {
+          "title": "Plan the launch",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [
+            "marketing",
+            "launch"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Book the venue",
+          "status": "done",
+          "priority": "p2",
+          "labels": [
+            "launch"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Send invitations",
+          "status": "todo",
+          "priority": "p2",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [
+        {
+          "row": 4,
+          "message": "Status \"Someday\" is not recognised: imported as todo"
+        }
+      ],
+      "warningCount": 1,
+      "errors": [],
+      "errorCount": 0,
+      "created": {
+        "tasks": 3,
+        "subtasks": 0,
+        "labels": 2,
+        "milestones": 0,
+        "taskIds": [
+          "#6",
+          "#7",
+          "#8"
+        ]
+      }
+    }
+  },
+  {
+    "name": "csv-generic",
+    "source": "csv",
+    "options": {
+      "columns": [
+        "title",
+        "status",
+        "priority",
+        "estimate",
+        "labels"
+      ],
+      "statusMap": {
+        "wip": "in_progress",
+        "parked": "blocked"
+      },
+      "priorityMap": {
+        "meh": "p3"
+      }
+    },
+    "dryRun": true,
+    "error": null,
+    "events": [],
+    "content": "Item;Stage;Importance;Effort;Tags\nWrite the report;WIP;critical;3h;a, b\nPlan the offsite;Parked;meh;soon;\n",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [],
+      "custom_fields": [],
+      "tasks": [],
+      "subtasks": [],
+      "task_labels": [],
+      "task_dependencies": [],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#6",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "csv",
+      "dryRun": true,
+      "ok": false,
+      "detected": {
+        "preset": "generic"
+      },
+      "columns": [
+        {
+          "index": 0,
+          "header": "Item",
+          "field": "title",
+          "sample": [
+            "Write the report",
+            "Plan the offsite"
+          ]
+        },
+        {
+          "index": 1,
+          "header": "Stage",
+          "field": "status",
+          "sample": [
+            "WIP",
+            "Parked"
+          ]
+        },
+        {
+          "index": 2,
+          "header": "Importance",
+          "field": "priority",
+          "sample": [
+            "critical",
+            "meh"
+          ]
+        },
+        {
+          "index": 3,
+          "header": "Effort",
+          "field": "estimate",
+          "sample": [
+            "3h",
+            "soon"
+          ]
+        },
+        {
+          "index": 4,
+          "header": "Tags",
+          "field": "labels",
+          "sample": [
+            "a, b"
+          ]
+        }
+      ],
+      "statusValues": [
+        {
+          "value": "WIP",
+          "count": 1,
+          "mapsTo": "in_progress"
+        },
+        {
+          "value": "Parked",
+          "count": 1,
+          "mapsTo": "blocked"
+        }
+      ],
+      "counts": {
+        "rows": 2,
+        "tasks": 2,
+        "subtasks": 0,
+        "byStatus": {
+          "in_progress": 1,
+          "blocked": 1
+        },
+        "labelsNew": [
+          {
+            "name": "a",
+            "color": "gray"
+          },
+          {
+            "name": "b",
+            "color": "red"
+          }
+        ],
+        "labelsExisting": 0,
+        "milestonesNew": [],
+        "milestonesExisting": 0,
+        "blockedByEdges": 0,
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "duplicateTitles": 0,
+        "skipped": 0
+      },
+      "sample": [
+        {
+          "title": "Write the report",
+          "status": "in_progress",
+          "priority": "p0",
+          "labels": [
+            "a",
+            "b"
+          ],
+          "milestone": null,
+          "subtasks": 0
+        },
+        {
+          "title": "Plan the offsite",
+          "status": "blocked",
+          "priority": "p3",
+          "labels": [],
+          "milestone": null,
+          "subtasks": 0
+        }
+      ],
+      "warnings": [],
+      "warningCount": 0,
+      "errors": [
+        {
+          "row": 3,
+          "message": "Invalid estimate \"soon\" (use S, M, L, XL, minutes, 30m, 2h or 1d)"
+        }
+      ],
+      "errorCount": 1
+    }
+  },
+  {
+    "name": "bad-row",
+    "source": "awm-json",
+    "options": {},
+    "dryRun": true,
+    "error": null,
+    "events": [],
+    "content": "{\"format\":\"awm-export\",\"version\":1,\"labels\":[{\"name\":\"backend\",\"color\":\"red\"},{\"name\":\"ui\",\"color\":\"teal\"}],\"milestones\":[{\"name\":\"v1.0\",\"description\":\"ignored: exists\"},{\"name\":\"v2\",\"description\":\"second\",\"dueDate\":\"2026-12-01\"}],\"appTypes\":[{\"name\":\"Web\",\"color\":\"blue\"}],\"customFields\":[{\"name\":\"Note\",\"type\":\"text\",\"onCard\":true},{\"name\":\"Severity\",\"type\":\"choice\",\"options\":[{\"name\":\"low\",\"color\":\"green\"},{\"name\":\"high\"}]},{\"name\":\"Old\",\"type\":\"number\",\"archived\":true}],\"sprints\":[{\"name\":\"Sprint 1\",\"goal\":\"first\",\"startDate\":\"2026-01-01\",\"endDate\":\"2026-01-14\",\"state\":\"completed\"},{\"name\":\"Sprint 2\",\"startDate\":\"2026-02-01\",\"endDate\":\"2026-02-14\",\"state\":\"active\"}],\"relations\":[{\"from\":\"c\",\"to\":\"a\",\"kind\":\"duplicates\"},{\"from\":\"a\",\"to\":\"b\",\"kind\":\"relates\"}],\"tasks\":[{\"ref\":\"a\",\"title\":5,\"status\":\"todo\"}]}",
+    "tables": {
+      "app_types": [],
+      "milestones": [
+        {
+          "id": "#1",
+          "project_id": "#2",
+          "name": "v1.0",
+          "description": "old",
+          "due_date": null,
+          "created_at": "T",
+          "updated_at": "T",
+          "app_type_id": null
+        }
+      ],
+      "labels": [
+        {
+          "id": "#3",
+          "project_id": "#2",
+          "name": "backend",
+          "color": "blue",
+          "created_at": "T",
+          "updated_at": "T"
+        }
+      ],
+      "sprints": [],
+      "custom_fields": [],
+      "tasks": [],
+      "subtasks": [],
+      "task_labels": [],
+      "task_dependencies": [],
+      "task_relations": [],
+      "task_comments": [],
+      "task_criteria": [],
+      "note_entries": [],
+      "task_documents": [],
+      "task_field_values": [],
+      "activity": [
+        {
+          "id": "#4",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "project.created",
+          "payload": "{\"name\":\"target\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#5",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": "#6",
+          "agent_name": "importer",
+          "type": "agent.registered",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#7",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "label.created",
+          "payload": "{\"name\":\"backend\",\"color\":\"blue\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        },
+        {
+          "id": "#8",
+          "project_id": "#2",
+          "task_id": null,
+          "subtask_id": null,
+          "agent_id": null,
+          "agent_name": null,
+          "type": "milestone.created",
+          "payload": "{\"name\":\"v1.0\"}",
+          "created_at": "T",
+          "user_id": null,
+          "user_name": null
+        }
+      ]
+    },
+    "result": {
+      "source": "awm-json",
+      "dryRun": true,
+      "ok": false,
+      "counts": {
+        "rows": 1,
+        "tasks": 0,
+        "subtasks": 0,
+        "byStatus": {},
+        "labelsNew": [],
+        "labelsExisting": 0,
+        "milestonesNew": [],
+        "milestonesExisting": 0,
+        "fieldsNew": [
+          "Note",
+          "Severity",
+          "Old"
+        ],
+        "sprintsNew": [
+          "Sprint 1",
+          "Sprint 2"
+        ],
+        "blockedByEdges": 0,
+        "parentLinks": 0,
+        "relationEdges": 0,
+        "duplicateTitles": 0,
+        "skipped": 0
+      },
+      "sample": [],
+      "warnings": [
+        {
+          "message": "2 relations dropped (unknown or skipped task, self or repeated pair, second original)"
+        },
+        {
+          "message": "Sprints \"Sprint 1\", \"Sprint 2\" were active or completed in the file: created as planned"
+        }
+      ],
+      "warningCount": 2,
+      "errors": [
+        {
+          "row": 1,
+          "message": "Task 1: title: Invalid input: expected string, received number"
+        }
+      ],
+      "errorCount": 1
+    }
+  }
+]

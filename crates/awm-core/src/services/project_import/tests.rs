@@ -330,3 +330,6 @@ async fn a_bad_task_is_a_row_error_and_blocks_a_real_run() {
     assert!(!dry.ok);
     assert_eq!(dry.error_count, 1);
 }
+
+mod comments;
+mod golden;

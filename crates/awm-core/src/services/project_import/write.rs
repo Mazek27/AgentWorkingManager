@@ -11,9 +11,6 @@
 //! * labels / milestones / sprints / app types: `LabelsService::create_in`, `MilestonesService::create_in`,
 //!   `SprintsService::create_in`, `AppTypesService::create_in`
 //! * relations: `RelationsService::link` (no `link_in`; only the checks an import can hit are repeated)
-//! * custom fields: the fields service is not ported at all (`fields.create`, `fields.update(archived)`)
-//! * tasks: `TasksService::create_many` opens its own transaction and `InsertOpts` is not nameable here;
-//!   see [`CreateManyIn`].
 
 use super::draft::RelationKind;
 use super::plan::{NewAppType, NewLabel, NewMilestone, Plan, PlannedField, PlannedSprint};
@@ -23,7 +20,8 @@ use crate::services::agents::AgentsService;
 use crate::services::app_types::resolve_ref_in;
 use crate::services::comments::CommentsService;
 use crate::services::context::Actor;
-use crate::services::labels::{first_unused_color, parse_color};
+use crate::services::fields::FieldsService;
+use crate::services::labels::parse_color;
 use crate::services::sprints::add_days;
 use crate::services::task_events::emit_task_changed;
 use crate::services::tasks::{
@@ -34,12 +32,12 @@ use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::{
     app_types as app_types_repo, labels as labels_repo, milestones as milestones_repo,
-    project_import as repo, relations as relations_repo, sprints as sprints_repo,
+    relations as relations_repo, sprints as sprints_repo,
 };
-use awm_db::rows::{AppTypesRow, CustomFieldsRow, LabelsRow, MilestonesRow, SprintsRow, TasksRow};
+use awm_db::rows::{AppTypesRow, LabelsRow, MilestonesRow, SprintsRow};
 use awm_shared::model_a::{
-    ActivityType, LabelColor, MAX_APP_TYPES_PER_PROJECT, MAX_FIELDS_PER_PROJECT,
-    MAX_LABELS_PER_PROJECT, MAX_RELATIONS_PER_TASK, TaskRelationKind, TaskRelationSide,
+    ActivityType, LabelColor, MAX_APP_TYPES_PER_PROJECT, MAX_LABELS_PER_PROJECT,
+    MAX_RELATIONS_PER_TASK, TaskRelationKind, TaskRelationSide,
 };
 use awm_shared::model_b::{
     MAX_SPRINTS_PER_PROJECT, RelationChange, SPRINT_DEFAULT_DAYS, TaskRelationsChangedPayload,
@@ -52,39 +50,6 @@ use std::collections::BTreeMap;
 pub(super) struct Written {
     pub labels_new: Vec<(String, LabelColor)>,
     pub created: ImportCreated,
-}
-
-/// `(batch key, inserted row, subtask ids)` of one task `create_many_in` created.
-pub type CreatedRow = (Option<String>, TasksRow, Vec<String>);
-
-/// STAND-IN (tasks): `TasksService::create_many_in(tx, input, actor, internal)`, the body of `create_many` that runs
-/// inside the caller's transaction (everything of `create_many` from `si::project_in` to the two `tx.emit`s; the
-/// cap / key checks, `projects.must_get`, the agent heartbeat and the `CreatedTaskRef` reads stay in `create_many`).
-/// It cannot be written outside `services/tasks/` (`InsertOpts` is private to `tasks::create`). This trait gives the
-/// call site its final shape: once the inherent method exists it wins over the trait method, and this trait and
-/// its impl can be deleted.
-pub trait CreateManyIn {
-    async fn create_many_in(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        input: CreateTasksInput,
-        actor: &Actor,
-        internal: Option<CreateManyInternal>,
-    ) -> Result<Vec<CreatedRow>, AwmError>;
-}
-
-impl CreateManyIn for TasksService {
-    async fn create_many_in(
-        &self,
-        _tx: &mut Tx<ServerEvent>,
-        _input: CreateTasksInput,
-        _actor: &Actor,
-        _internal: Option<CreateManyInternal>,
-    ) -> Result<Vec<CreatedRow>, AwmError> {
-        Err(AwmError::Internal(
-            "project import: TasksService::create_many_in is not exposed yet (STAND-IN)".into(),
-        ))
-    }
 }
 
 fn payload(v: Value) -> Map<String, Value> {
@@ -102,6 +67,7 @@ pub(super) struct Writer<'a> {
     pub activity: &'a ActivityService,
     pub agents: &'a AgentsService,
     pub comments: &'a CommentsService,
+    pub fields: &'a FieldsService,
     pub tasks: &'a TasksService,
 }
 
@@ -342,100 +308,29 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// STAND-IN (fields: the service is not ported; `fields.create`). Returns the new field's id.
     async fn create_field(
         &self,
         tx: &mut Tx<ServerEvent>,
         project_id: &str,
         f: &PlannedField,
         actor: &Actor,
-    ) -> Result<(String, String), AwmError> {
-        let input = &f.input;
-        if repo::field_by_name(tx.conn(), project_id, &input.name)
+    ) -> Result<String, AwmError> {
+        Ok(self
+            .fields
+            .create_in(tx, project_id, &f.input, actor)
             .await?
-            .is_some()
-        {
-            return Err(AwmError::Conflict(format!(
-                "Field name already exists: {}",
-                input.name
-            )));
-        }
-        let existing = repo::fields(tx.conn(), project_id).await?;
-        if existing.len() >= MAX_FIELDS_PER_PROJECT {
-            return Err(AwmError::Conflict(format!(
-                "Too many fields in the project (max {MAX_FIELDS_PER_PROJECT})"
-            )));
-        }
-        let mut options: Vec<Value> = Vec::new();
-        let mut used: Vec<LabelColor> = Vec::new();
-        if input.field_type.is_choice() {
-            for o in input.options.iter().flatten() {
-                let color = o.color.unwrap_or_else(|| first_unused_color(used.clone()));
-                used.push(color);
-                options.push(json!({"id": new_id(), "name": o.name, "color": color_str(color)}));
-            }
-        }
-        let ts = now();
-        let type_name = serde_json::to_value(input.field_type)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_string))
-            .unwrap_or_default();
-        let row = CustomFieldsRow {
-            id: new_id(),
-            project_id: project_id.to_string(),
-            name: input.name.clone(),
-            r#type: type_name,
-            options: Value::Array(options).to_string(),
-            on_card: input.on_card.unwrap_or(false),
-            in_list: input.in_list.unwrap_or(false),
-            filterable: input.filterable.unwrap_or(false),
-            required: input.required.unwrap_or(false),
-            position: existing.iter().map(|f| f.position).max().unwrap_or(0) + 1,
-            archived_at: None,
-            created_at: ts.clone(),
-            updated_at: ts,
-        };
-        repo::field_insert(tx.conn(), &row).await?;
-        self.record(
-            tx,
-            project_id,
-            actor,
-            ActivityType::FieldCreated,
-            json!({"fieldId": row.id, "name": row.name, "type": row.r#type}),
-        )
-        .await?;
-        tx.emit(ServerEvent::new(ServerEventType::FieldChanged, project_id));
-        Ok((row.id, row.name))
+            .id)
     }
 
-    /// STAND-IN (fields: `fields.update(id, {archived: true})`).
     async fn archive_field(
         &self,
         tx: &mut Tx<ServerEvent>,
-        project_id: &str,
         id: &str,
         actor: &Actor,
     ) -> Result<(), AwmError> {
-        let cur = repo::field_get(tx.conn(), id)
-            .await?
-            .ok_or_else(|| AwmError::not_found("Field", id, None))?;
-        if cur.archived_at.is_some() {
-            return Ok(());
-        }
-        let had_values = repo::field_live_value_count(tx.conn(), id).await? > 0;
-        repo::field_archive(tx.conn(), id, &now()).await?;
-        self.record(
-            tx,
-            project_id,
-            actor,
-            ActivityType::FieldUpdated,
-            json!({"fieldId": id, "name": cur.name, "changed": ["archived"], "archived": true}),
-        )
-        .await?;
-        tx.emit(ServerEvent::new(ServerEventType::FieldChanged, project_id));
-        if had_values {
-            tx.emit(ServerEvent::new(ServerEventType::TaskChanged, project_id));
-        }
+        let input = serde_json::from_value(json!({"archived": true}))
+            .map_err(|e| AwmError::Internal(e.to_string()))?;
+        self.fields.update_in(tx, id, &input, actor).await?;
         Ok(())
     }
 
@@ -587,7 +482,7 @@ impl Writer<'_> {
         }
         let mut created_fields: Vec<(String, bool)> = Vec::new();
         for f in &plan.fields_new {
-            let (id, _name) = self.create_field(tx, project_id, f, actor).await?;
+            let id = self.create_field(tx, project_id, f, actor).await?;
             created_fields.push((id, f.archive));
         }
 
@@ -643,7 +538,7 @@ impl Writer<'_> {
         // Fields the file marks archived are archived only now: an archived field accepts no values.
         for (id, archive) in &created_fields {
             if *archive {
-                self.archive_field(tx, project_id, id, actor).await?;
+                self.archive_field(tx, id, actor).await?;
             }
         }
         let subtasks: usize = plan.tasks.iter().map(|p| p.task.subtasks.len()).sum();
