@@ -49,5 +49,8 @@ base64 = "0.22"
 url = "2"
 hmac = "0.13"
 
+# Web Push (ADR-1): RFC 8030 encryption + VAPID; builds an http::Request, sending is ours.
+web-push-native = "0.6.0"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
