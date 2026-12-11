@@ -281,11 +281,7 @@ impl TasksService {
         self.projects.must_get(project_id).await?;
         let mut conn = self.ctx.db.pool().acquire().await?;
         let mut tasks = Vec::new();
-        for id in sql::deleted_task_ids(&mut conn, project_id).await? {
-            if let Some(r) = repo::get(&mut conn, &id).await? {
-                tasks.push(si::task_with_counts(&mut conn, &r).await?);
-            }
-        }
+        tasks.extend(tq::deleted_tasks_in_project(&mut conn, project_id).await?);
         let subtasks = sql::deleted_subtasks(&mut conn, project_id)
             .await?
             .into_iter()

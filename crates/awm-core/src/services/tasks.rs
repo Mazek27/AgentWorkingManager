@@ -37,9 +37,12 @@ macro_rules! to_json {
 mod claim;
 mod create;
 mod lifecycle;
+mod list;
 mod read;
 mod standins;
 mod update;
+
+pub(crate) use standins::agent_of;
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
 pub use create::{
@@ -47,6 +50,7 @@ pub use create::{
     ImportedInfo, ScheduleRef,
 };
 pub use lifecycle::AddLinksOptions;
+pub use list::TaskPageItems;
 pub use read::{GetTaskOptions, OpenTaskRef};
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
