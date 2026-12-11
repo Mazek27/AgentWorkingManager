@@ -215,6 +215,16 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
       );
   }
 
+  // The Rust copy of the protocol texts (crates/awm-core/protocol) is generated from the Node sources.
+  if (existsSync(join(root, 'crates/awm-core/protocol'))) {
+    const genProtocol = await import(pathToFileURL(join(root, 'scripts/gen-rust-protocol.mjs')).href);
+    for (const [path, text] of genProtocol.generate())
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== text)
+        out.errors.push(
+          `${path.slice(root.length + 1)} differs from the Node protocol text (run node scripts/gen-rust-protocol.mjs)`,
+        );
+  }
+
   const plugin = JSON.parse(read(P.plugin));
   const baseRaw = show(P.plugin);
   const basePlugin = baseRaw ? JSON.parse(baseRaw) : null;

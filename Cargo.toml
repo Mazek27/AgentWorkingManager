@@ -30,6 +30,7 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 serde = { version = "1", features = ["derive"] }
 schemars = { version = "1", features = ["derive"] }
 regex = "1"
+sha2 = "0.11"
 
 # Tokens (users, devices, invites): sha256 hex hashes, 32 OS-random bytes as base64url (Node randomBytes).
 sha2 = "0.11"

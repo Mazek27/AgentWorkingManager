@@ -6,6 +6,9 @@
 // --- activity (AWM-723)
 pub mod activity;
 
+// --- server-events (AWM-748)
+pub mod server_events;
+
 // --- access
 pub mod access;
 
