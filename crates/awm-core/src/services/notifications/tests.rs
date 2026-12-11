@@ -1,7 +1,6 @@
 //! Ported from `notifications.test.ts`. The parent rows (project, agent, task, users) are plain `INSERT`s; the
-//! producers (tasks, questions, comments, access, webhooks) are the ported services. The two `email channel` cases
-//! belong to the mail step (`mail_channel.rs`): only the "mail is off" one is ported here, it does not need the
-//! channel. `watchers.test.ts` is ported in `watchers/tests.rs`.
+//! producers (tasks, questions, comments, access, webhooks) are the ported services. The `email channel` case
+//! "with mail on" is ported in `mail_channel/tests.rs`; only the "mail is off" one needs no channel and lives here. `watchers.test.ts` is ported in `watchers/tests.rs`.
 
 use super::*;
 use crate::events::EventBus;
@@ -604,7 +603,6 @@ async fn a_routing_error_never_fails_the_producer_write() {
 // --- notification router: email channel
 
 // Ported from notifications.test.ts "is not registered while mail is off: email settings stay, no mail rows"
-// ("with mail on" tests the mail channel adapter: mail step.)
 #[tokio::test]
 async fn email_is_not_registered_while_mail_is_off() {
     let f = fx().await;

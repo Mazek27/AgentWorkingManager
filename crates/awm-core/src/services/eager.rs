@@ -28,6 +28,17 @@ pub(super) fn eager(svc: &Services) {
         )))
         .expect("webhook channel registered once");
 
+    // --- mail (AWM-735): the router's `email` channel (`mailChannelAdapter`), only when SMTP is configured
+    // (`MailServiceConfig::enabled`); stored `email` settings stay untouched while it is off.
+    if svc.config::<super::mail::MailServiceConfig>().enabled {
+        let _unregister = svc
+            .get::<super::notifications::NotificationsService>()
+            .register_channel(std::sync::Arc::new(super::mail_channel::MailChannel(
+                svc.get::<super::mail::MailService>(),
+            )))
+            .expect("email channel registered once");
+    }
+
     // --- tasks (AWM-727): claimable tasks / recent handoffs of `register` (`AgentsService::set_register_tail`)
     svc.get::<super::tasks::TasksService>()
         .install_register_tail(
