@@ -95,8 +95,19 @@ describe('authLogLines', () => {
       { token: 'gen-token-0123456789', source: 'generated', requireLoopback: false, filePath: '/h/token' },
       '192.168.1.20',
       4000,
+      'http',
+      true,
     );
     expect(generated.join('\n')).toContain('http://192.168.1.20:4000/#token=gen-token-0123456789');
+    const piped = authLogLines(
+      { token: 'gen-token-0123456789', source: 'generated', requireLoopback: false, filePath: '/h/token' },
+      '192.168.1.20',
+      4000,
+      'http',
+      false,
+    ).join('\n');
+    expect(piped).not.toContain('gen-token-0123456789');
+    expect(piped).toContain('/h/token');
     const file = authLogLines(
       { token: 'file-token-0123456789', source: 'file', requireLoopback: false, filePath: '/h/token' },
       '0.0.0.0',
