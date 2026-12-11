@@ -30,9 +30,9 @@ function warnOnce(msg: string): void {
   logger('embeddings').warn(msg);
 }
 
-/** True when `AWM_EMBED` switches embeddings off (`off`, `0`, `false`). */
+/** True unless `AWM_EMBED` opts embeddings in (`on`, `1`, `true`); off by default (ADR-8, `search_vec` is being dropped). */
 export function embedDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ['off', '0', 'false'].includes((env.AWM_EMBED ?? '').trim().toLowerCase());
+  return !['on', '1', 'true'].includes((env.AWM_EMBED ?? '').trim().toLowerCase());
 }
 
 /** `AWM_EMBED_DIMS` as a positive integer, else {@link DEFAULT_EMBED_DIMS}. */

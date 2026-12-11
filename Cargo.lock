@@ -227,6 +227,7 @@ version = "0.1.0"
 dependencies = [
  "awm-core",
  "awm-db",
+ "awm-integrations",
  "awm-shared",
  "axum",
  "bytes",
@@ -238,6 +239,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sqlx",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",

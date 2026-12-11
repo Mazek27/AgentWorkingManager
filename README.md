@@ -167,7 +167,7 @@ With the `llm` service above the board adds meaning-based search over everything
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `AWM_EMBED` | `auto` | `auto` / `on`: embed when sqlite-vec loads (`on` logs model problems as warnings); `off`: FTS only. |
+| `AWM_EMBED` | `off` | Embeddings are off by default (ADR-8, `search_vec` is being dropped); only `on` / `1` / `true` embed when sqlite-vec loads. `auto` now means off. |
 | `AWM_EMBED_URL` | `http://llm:11434` | Ollama-compatible embeddings server (the compose `llm` service). |
 | `AWM_EMBED_MODEL` | `bge-m3` | Embedding model (same variable as the `llm` service uses for its pull). |
 | `AWM_EMBED_DIMS` | `1024` | Vector width of a new `search_vec` table; a model with another width recreates it and re-embeds everything. |
