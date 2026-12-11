@@ -43,6 +43,7 @@ pub(crate) mod standins;
 mod update;
 
 pub(crate) use standins::agent_of;
+pub(crate) use update::{dod_on_status_change, dod_summary};
 
 pub use claim::{ClaimOutcome, ReadyRef, ReleaseOutcome};
 pub use create::{
