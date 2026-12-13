@@ -6,7 +6,13 @@
 #[allow(dead_code)]
 mod api;
 #[allow(dead_code)]
+mod git;
+#[allow(dead_code)]
 mod options;
+#[allow(dead_code)]
+mod pick;
+#[allow(dead_code)]
+mod preflight;
 #[allow(dead_code)]
 mod prompt;
 #[allow(dead_code)]
