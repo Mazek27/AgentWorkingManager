@@ -7,7 +7,14 @@ const ID_VALUE = /^[A-Za-z0-9_-]{8,40}$/;
 const SECRET_KEY = /(token|secret|credential|hash|password)$/i;
 const TS_VALUE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})/g;
 const TS_KEY = /(_at|At|Until|Since)$/;
-const DEFAULT_VOLATILE = ['instanceId', 'uptime', 'uptimeSec', 'startedAt', 'pid', 'durationMs', 'seq'];
+const DEFAULT_VOLATILE = ['instanceId', 'uptime', 'uptimeSec', 'startedAt', 'pid', 'durationMs', 'seq', 'daysLeft'];
+// Date-only strings derived from "now" (changelog days, throughput buckets, week starts) move with the day the run
+// happens on: any date from 150 days back to 14 ahead becomes <recent-date>. Fixed fixture dates (2000, 2030, 2099) stay.
+const DATE_ONLY = /\d{4}-\d{2}-\d{2}/g;
+const recentDate = (m: string): string => {
+  const days = (Date.parse(`${m}T00:00:00Z`) - Date.now()) / 86_400_000;
+  return days > -150 && days < 14 ? '<recent-date>' : m;
+};
 
 export interface NormaliseOptions {
   /** Extra keys whose value is replaced by <volatile>. */
@@ -64,7 +71,10 @@ export class Normaliser {
     }
     if (typeof value === 'string') {
       if (SECRET_KEY.test(key)) return '<secret>';
-      return this.replaceIds(value).replace(TS_VALUE, '<ts>');
+      return this.replaceIds(value)
+        .replace(TS_VALUE, '<ts>')
+        .replace(DATE_ONLY, recentDate)
+        .replace(/"daysLeft":-?\d+/g, '"daysLeft":<volatile>');
     }
     if (typeof value === 'number' && TS_KEY.test(key)) return '<ts>';
     return value;

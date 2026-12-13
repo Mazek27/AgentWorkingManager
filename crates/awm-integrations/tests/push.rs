@@ -215,7 +215,14 @@ fn check_vapid(header: &str, public_key: &str, aud: &str, sub: &str, exp_secs: O
         .unwrap();
     assert_eq!(k, public_key);
     let key = ES256PublicKey::from_bytes(&B64.decode(public_key).unwrap()).unwrap();
-    let claims = key.verify_token::<NoCustomClaims>(t, None).unwrap();
+    // The fixture's JWT is old: verify it at a moment just before its own `exp`, so the test does not age.
+    let payload: Value =
+        serde_json::from_slice(&B64.decode(t.split('.').nth(1).unwrap()).unwrap()).unwrap();
+    let at = web_push_native::jwt_simple::prelude::VerificationOptions {
+        artificial_time: Some(Duration::from_secs(payload["exp"].as_u64().unwrap() - 60).into()),
+        ..Default::default()
+    };
+    let claims = key.verify_token::<NoCustomClaims>(t, Some(at)).unwrap();
     assert_eq!(
         claims
             .audiences
