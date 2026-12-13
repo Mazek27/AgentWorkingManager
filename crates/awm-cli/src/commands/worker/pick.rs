@@ -81,6 +81,8 @@ pub struct ClaimOutcome {
     /// The claimed task was held by a stale agent (candidate reason 'orphaned'): the session starts with recovery.
     pub recover: bool,
     /// Candidates skipped because the claim conflicted (409) or the task vanished (404): (task id, reason).
+    #[allow(dead_code)]
+    // the loop logs them through `claim_next`'s callback; kept for callers and tests
     pub skipped: Vec<(String, String)>,
 }
 

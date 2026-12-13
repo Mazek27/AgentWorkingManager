@@ -19,7 +19,8 @@ use std::sync::Mutex;
 
 type R<T> = Result<T, CliError>;
 
-/// `GET /api/health`.
+/// `GET /api/health`. The preflight only needs the call to succeed; the fields mirror the answer.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Health {

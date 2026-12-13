@@ -169,6 +169,7 @@ pub fn branch_name(id: &str, key: Option<&str>, attempt: i64) -> String {
 #[derive(Debug, Clone)]
 pub struct GitError {
     pub message: String,
+    #[allow(dead_code)] // the failed command's output, for callers that want more than `message`
     pub result: ExecResult,
 }
 

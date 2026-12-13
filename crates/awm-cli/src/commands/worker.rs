@@ -1,27 +1,17 @@
 //! `awm worker` (AWM-766, `cli/worker-cmd.ts`): reads `.claude/awm.json` (key `worker`), parses the options and runs
-//! the worker loop. Submodules: `options` (flags / settings merge), `types`, `api` (REST client); the loop, runner,
-//! git, preflight, prompt, stream and sandbox modules are added by the later subtasks of the port.
+//! the worker loop (`loop_`). Submodules: `options` (flags / settings merge), `types`, `api` (REST client), `git`,
+//! `pick`, `preflight`, `prompt`, `stream`, `runner` and `sandbox`.
 
-// The layers below are used by the loop modules that are ported next.
-#[allow(dead_code)]
 mod api;
-#[allow(dead_code)]
 mod git;
-#[allow(dead_code)]
+mod loop_;
 mod options;
-#[allow(dead_code)]
 mod pick;
-#[allow(dead_code)]
 mod preflight;
-#[allow(dead_code)]
 mod prompt;
-#[allow(dead_code)]
 mod runner;
-#[allow(dead_code)]
 mod sandbox;
-#[allow(dead_code)]
 mod stream;
-#[allow(dead_code)]
 mod types;
 
 use crate::client::{CliContext, CliError, CommonOptions};
@@ -232,10 +222,16 @@ pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
     }
 }
 
-/// TODO(AWM-766, later subtasks): the worker loop (preflight, slots, pick, runner). Placeholder until it is ported.
-async fn run_worker(_opts: WorkerOptions, _common: &CommonOptions, ctx: &CliContext) -> u8 {
-    ctx.err("worker loop not ported yet\n");
-    1
+/// Runs the loop (`runWorker`): a preflight or registration failure prints its message and exits with its code.
+async fn run_worker(opts: WorkerOptions, common: &CommonOptions, ctx: &CliContext) -> u8 {
+    let deps = loop_::default_worker_deps(ctx, common, &opts);
+    match loop_::run_worker(&opts, &deps).await {
+        Ok(code) => u8::try_from(code).unwrap_or(1),
+        Err(e) => {
+            ctx.err(&format!("{}\n", e.message));
+            e.exit_code
+        }
+    }
 }
 
 #[cfg(test)]

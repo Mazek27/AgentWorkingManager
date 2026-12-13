@@ -16,6 +16,7 @@ pub struct PreflightResult {
     pub project: ProjectWithCounts,
     pub label: LabelWithCount,
     /// The review gate was off and `--set-review-gate` turned it on.
+    #[allow(dead_code)] // reported through the log; read by tests
     pub review_gate_set: bool,
     /// Docker sandbox: the GitHub token resolved on the host (injected as GH_TOKEN); None = none / no sandbox.
     pub gh_token: Option<String>,

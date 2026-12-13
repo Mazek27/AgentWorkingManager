@@ -11,6 +11,7 @@
 use super::git::{ExecFn, ExecOptions};
 use super::preflight::{WorkerFs, installed_plugins_path};
 use super::prompt::installed_plugin_dir;
+use super::runner::{Sandbox, SandboxRun};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -257,26 +258,6 @@ pub fn remove_sandbox_dir(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// `docker rm -f <name>`, best effort: a SIGKILLed docker CLI may leave the container running.
-pub async fn remove_container(
-    exec: &ExecFn,
-    docker_bin: &str,
-    name: &str,
-    env: Option<HashMap<String, String>>,
-) {
-    // `ExecFn` never fails (errors come back as a result), so there is nothing to swallow here.
-    let _ = exec(
-        docker_bin.to_string(),
-        vec!["rm".into(), "-f".into(), name.to_string()],
-        ExecOptions {
-            env,
-            timeout_ms: Some(30_000),
-            ..Default::default()
-        },
-    )
-    .await;
-}
-
 /// The AWM plugin dir: `--plugin-dir`, else the installed `awm@awm` path; None when neither resolves.
 pub fn resolve_plugin_dir(
     plugin_dir: Option<&Path>,
@@ -334,6 +315,59 @@ pub fn sandbox_ids() -> (u32, u32) {
         }
     }
     (1000, 1000)
+}
+
+/// The runner's [`Sandbox`] seam over this module: the options and host environment `buildDockerRun` reads.
+pub struct DockerSandbox {
+    pub image: String,
+    pub network: Option<String>,
+    pub proxy: Option<String>,
+    pub plugin_dir: Option<PathBuf>,
+    pub env: HashMap<String, String>,
+    pub homedir: PathBuf,
+    pub fs: std::sync::Arc<dyn WorkerFs + Send + Sync>,
+}
+
+impl Sandbox for DockerSandbox {
+    fn dir(&self, task_id: &str) -> PathBuf {
+        sandbox_dir(&self.env, &self.homedir, task_id)
+    }
+    fn prepare_dir(&self, dir: &Path) -> std::io::Result<()> {
+        prepare_sandbox_dir(dir)
+    }
+    fn remove_dir(&self, dir: &Path) {
+        remove_sandbox_dir(dir);
+    }
+    fn build_run(&self, i: &SandboxRun) -> SandboxCommand {
+        let (uid, gid) = sandbox_ids();
+        build_docker_run(&SandboxRunInput {
+            sandbox_image: &self.image,
+            sandbox_network: self.network.as_deref(),
+            sandbox_proxy: self.proxy.as_deref(),
+            task_id: &i.task_id,
+            attempt: i.attempt,
+            n: i.n,
+            worktree: &i.worktree,
+            uid,
+            gid,
+            sandbox_dir: &i.sandbox_dir,
+            host_env: &self.env,
+            runner_env: i.runner_env.as_ref(),
+            gh_token: i.gh_token.as_deref(),
+            git_objects: &i.git_objects,
+            plugin_dir: i.plugin_dir.as_deref(),
+            command: i.command.clone(),
+            kind: i.kind,
+        })
+    }
+    fn resolve_plugin_dir(&self) -> Option<PathBuf> {
+        resolve_plugin_dir(
+            self.plugin_dir.as_deref(),
+            &*self.fs,
+            &self.env,
+            &self.homedir,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -785,18 +819,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn remove_container_runs_docker_rm_f_and_never_fails() {
-        let (exec, calls) = fake_exec(Some(0), "");
-        remove_container(&exec, "docker", "c1", None).await;
-        assert_eq!(
-            calls.lock().unwrap()[0],
-            ("docker".into(), vec!["rm".into(), "-f".into(), "c1".into()])
-        );
-        let (failing, _) = fake_exec(None, "");
-        remove_container(&failing, "docker", "c1", None).await;
-    }
-
-    #[tokio::test]
     async fn resolve_gh_token_env_then_gh_auth_token() {
         let (exec, calls) = fake_exec(Some(0), "from-gh\n");
         assert_eq!(
@@ -855,5 +877,49 @@ mod tests {
             Some(PathBuf::from("/inst/awm"))
         );
         assert_eq!(resolve_plugin_dir(None, &FakeFs(None), &env, home), None);
+    }
+
+    #[test]
+    fn docker_sandbox_builds_the_run_from_its_options() {
+        struct NoFs;
+        impl WorkerFs for NoFs {
+            fn exists(&self, _: &Path) -> bool {
+                false
+            }
+            fn read_text(&self, _: &Path) -> Option<String> {
+                None
+            }
+        }
+        let sb = DockerSandbox {
+            image: "img:1".into(),
+            network: Some("net".into()),
+            proxy: None,
+            plugin_dir: Some(PathBuf::from("/plugins/awm")),
+            env: HashMap::from([("AWM_HOME".to_string(), "/awm".to_string())]),
+            homedir: PathBuf::from("/home/u"),
+            fs: std::sync::Arc::new(NoFs),
+        };
+        assert_eq!(sb.dir("T1"), PathBuf::from("/awm/worker/sandbox/T1"));
+        assert_eq!(sb.resolve_plugin_dir(), Some(PathBuf::from("/plugins/awm")));
+        let cmd = sb.build_run(&SandboxRun {
+            kind: SandboxKind::Setup,
+            task_id: "T1".into(),
+            attempt: 2,
+            n: 0,
+            worktree: PathBuf::from("/wt"),
+            sandbox_dir: sb.dir("T1"),
+            git_objects: PathBuf::from("/repo/.git/objects"),
+            runner_env: None,
+            gh_token: None,
+            plugin_dir: None,
+            command: vec!["sh".into(), "-c".into(), "true".into()],
+        });
+        assert_eq!(cmd.name, container_name("T1", 2, 0));
+        assert_eq!(cmd.args[0], "run");
+        assert!(cmd.args.windows(2).any(|w| w == ["--network", "net"]));
+        assert_eq!(
+            &cmd.args[cmd.args.len() - 4..],
+            ["img:1", "sh", "-c", "true"]
+        );
     }
 }

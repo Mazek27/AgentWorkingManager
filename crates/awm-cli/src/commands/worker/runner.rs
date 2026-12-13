@@ -11,7 +11,7 @@
 //! 5. Finish: one PATCH with outcome + error + prUrl + escalated (a finished run is immutable), a task note, release
 //!    (unless in_review), escalation after the last attempt (task blocked, worktree kept), else the worktree removed.
 //!
-//! The docker sandbox (`sandbox.ts`) is reached through the [`Sandbox`] seam; its implementation is ported separately.
+//! The docker sandbox (`sandbox.ts`) is reached through the [`Sandbox`] seam; `DockerSandbox` (sandbox.rs) fills it.
 
 use super::api::WorkerApi;
 use super::git::{ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, worktree_path};
@@ -76,6 +76,7 @@ const RESUME_UNPAUSED: &str = "The board resumed you after a pause; continue the
 /// One slot of the worker: its own board agent `worker-<host>-<slot>`.
 #[derive(Debug, Clone)]
 pub struct Slot {
+    #[allow(dead_code)] // the slot number: part of the record handed to `run_task`, read by tests
     pub slot: i64,
     pub agent_id: String,
     pub agent_name: String,
@@ -194,6 +195,45 @@ impl RunnerApi for WorkerApi {
         WorkerApi::stop_ack(self, agent_id, released)
             .await
             .map_err(|e| e.message)
+    }
+}
+
+/// The loop shares one client between its slots and the runner.
+impl RunnerApi for Arc<WorkerApi> {
+    fn base_url(&self) -> &str {
+        WorkerApi::base_url(self)
+    }
+    fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+    async fn start_run(&self, agent_id: &str, task_id: &str) -> Result<WorkerRun, String> {
+        RunnerApi::start_run(&**self, agent_id, task_id).await
+    }
+    async fn update_run(
+        &self,
+        agent_id: &str,
+        run_id: &str,
+        patch: &UpdateWorkerRunInput,
+    ) -> Result<(), String> {
+        RunnerApi::update_run(&**self, agent_id, run_id, patch).await
+    }
+    async fn add_note(&self, agent_id: &str, task_id: &str, text: &str) -> Result<(), String> {
+        RunnerApi::add_note(&**self, agent_id, task_id, text).await
+    }
+    async fn get_task(&self, task_id: &str) -> Result<TaskState, String> {
+        RunnerApi::get_task(&**self, task_id).await
+    }
+    async fn release(&self, agent_id: &str, task_id: &str, note: &str) -> Result<(), String> {
+        RunnerApi::release(&**self, agent_id, task_id, note).await
+    }
+    async fn update_task(&self, agent_id: &str, task_id: &str, patch: Value) -> Result<(), String> {
+        RunnerApi::update_task(&**self, agent_id, task_id, patch).await
+    }
+    async fn runs_of(&self, task_id: &str) -> Result<Vec<WorkerRun>, String> {
+        RunnerApi::runs_of(&**self, task_id).await
+    }
+    async fn stop_ack(&self, agent_id: &str, released: &[String]) -> Result<(), String> {
+        RunnerApi::stop_ack(&**self, agent_id, released).await
     }
 }
 
@@ -352,17 +392,9 @@ pub fn default_sleep() -> SleepFn {
     Arc::new(|ms| Box::pin(tokio::time::sleep(std::time::Duration::from_millis(ms))))
 }
 
-// ---- the docker sandbox seam (`sandbox.ts`, ported separately) ----
+// ---- the docker sandbox seam (`sandbox.ts`) ----
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SandboxKind {
-    /// A claude session: the runner and Claude credentials and the plugin.
-    Session,
-    /// `--setup`: only HOME, git, proxy and GH_TOKEN.
-    Setup,
-    /// A throwaway `git rev-list`: no secrets, no proxy, `--network none`, the worktree read-only.
-    Ahead,
-}
+pub use super::sandbox::{SandboxCommand, SandboxKind};
 
 /// Input of `buildDockerRun` that the runner knows (options, uid / gid and the host env belong to the sandbox).
 #[derive(Debug, Clone)]
@@ -382,14 +414,6 @@ pub struct SandboxRun {
     pub plugin_dir: Option<PathBuf>,
     /// Command and arguments after the image name.
     pub command: Vec<String>,
-}
-
-/// `SandboxCommand`: container name, docker arguments (from `run`) and the docker CLI's environment.
-#[derive(Debug, Clone)]
-pub struct SandboxCommand {
-    pub name: String,
-    pub args: Vec<String>,
-    pub env: HashMap<String, String>,
 }
 
 /// What the runner uses of `sandbox.ts`.
@@ -603,7 +627,7 @@ fn random_uuid() -> String {
 }
 
 /// Resolves when the signal turns true; never when its sender is gone.
-async fn aborted(rx: &mut watch::Receiver<bool>) {
+pub(super) async fn aborted(rx: &mut watch::Receiver<bool>) {
     if rx.wait_for(|a| *a).await.is_err() {
         std::future::pending::<()>().await;
     }
