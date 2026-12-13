@@ -24,3 +24,4 @@ packages/web/playwright-report/
 
 # Rust
 target/
+dist-release/
