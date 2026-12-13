@@ -104,7 +104,7 @@ Squash merges are not detected, because the repo uses merge commits: a branch me
 
 ### Rust server image (throwaway stack only)
 
-`node scripts/deploy.mjs --rust -p <test project>` with `AWM_PORT` (not 4000) and `AWM_VOLUME` (a new volume) builds `Dockerfile.rust` (Rust `awm` binary, web UI built with pnpm, about 207 MB) as `awm-rust:local`, using `deploy/docker-compose.rust.yml` on top of `docker-compose.yml`; backup, health wait and drain are the usual steps. It refuses the live project and port 4000: the live board stays on the Node image until the cutover. Remove the stack with `docker compose -p <project> -f docker-compose.yml -f deploy/docker-compose.rust.yml down -v` (same `AWM_PORT` / `AWM_VOLUME`).
+`node scripts/deploy.mjs --rust -p <test project>` with `AWM_PORT` (not 4000) and `AWM_VOLUME` (required: a new volume; unset or the live `agentworkingmanager_awm-data` is refused) builds `Dockerfile.rust` (Rust `awm` binary, web UI built with pnpm, about 207 MB) as `awm-rust:local`, using `deploy/docker-compose.rust.yml` on top of `docker-compose.yml`; backup, health wait and drain are the usual steps. It refuses the live project, port 4000 and the live volume: the live board stays on the Node image until the cutover. Remove the stack with `docker compose -p <project> -f docker-compose.yml -f deploy/docker-compose.rust.yml down -v` (same `AWM_PORT` / `AWM_VOLUME`).
 
 ### Local LLM (GPU)
 
