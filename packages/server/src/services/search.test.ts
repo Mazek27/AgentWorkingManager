@@ -4,6 +4,7 @@ import { openDb } from '../db/index.js';
 import { runMigrations } from '../db/migrate.js';
 import { ensureVecTable, vecAvailable } from '../db/vec.js';
 import { EventBus } from '../events.js';
+import { restoreEmbeddingTables } from '../testing/embeddings-schema.js';
 import { createServices, type Services } from './index.js';
 import {
   createSearchService,
@@ -24,6 +25,7 @@ let sqlite: ReturnType<typeof openDb>['sqlite'];
 beforeEach(() => {
   const opened = openDb(':memory:');
   sqlite = opened.sqlite;
+  restoreEmbeddingTables(sqlite);
   svc = createServices(opened.db, new EventBus());
 });
 
