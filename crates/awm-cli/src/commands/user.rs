@@ -434,12 +434,12 @@ pub async fn user_invite(
         email: email.map(str::to_string),
     };
     if let Err(m) = validate_create_invite(&input) {
-        let path = if m.contains("email") {
+        let path = if m.first_message().contains("email") {
             "email"
         } else {
             "projectIds"
         };
-        return Ok(usage(pretty(path, m)));
+        return Ok(usage(pretty(path, m.first_message())));
     }
     let issued = s
         .get::<InvitesService>()
