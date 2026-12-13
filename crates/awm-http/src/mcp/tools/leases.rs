@@ -3,7 +3,10 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use awm_core::services::leases::{AcquireOptions, LeasesService};
 use awm_shared::model_a::MCP_LONG_POLL_MAX_SEC;
-use awm_shared::model_d::{AcquireLeaseInput, ReleaseLeaseInput, RenewLeaseInput};
+use awm_shared::model_d::{
+    AcquireLeaseInput, ReleaseLeaseInput, RenewLeaseInput, validate_acquire_lease,
+    validate_release_lease, validate_renew_lease,
+};
 use serde_json::json;
 
 pub fn tools() -> Vec<(&'static str, ToolFn)> {
@@ -30,6 +33,7 @@ fn strip(mut a: Args) -> Args {
 /// away or a server that shuts down (`c.cancel`) ends it with the normal not-acquired result.
 async fn acquire_lease(c: ToolCtx, a: Args) -> ToolResult {
     let mut i: AcquireLeaseInput = input(&strip(a))?;
+    validate_acquire_lease(&i)?;
     i.timeout_sec = i.timeout_sec.min(MCP_LONG_POLL_MAX_SEC as u32);
     let cancel = c.cancel.clone();
     let opts = AcquireOptions {
@@ -45,6 +49,7 @@ async fn acquire_lease(c: ToolCtx, a: Args) -> ToolResult {
 
 async fn renew_lease(c: ToolCtx, a: Args) -> ToolResult {
     let i: RenewLeaseInput = input(&strip(a))?;
+    validate_renew_lease(&i)?;
     let r = c
         .services
         .get::<LeasesService>()
@@ -55,6 +60,7 @@ async fn renew_lease(c: ToolCtx, a: Args) -> ToolResult {
 
 async fn release_lease(c: ToolCtx, a: Args) -> ToolResult {
     let i: ReleaseLeaseInput = input(&strip(a))?;
+    validate_release_lease(&i)?;
     let r = c
         .services
         .get::<LeasesService>()
