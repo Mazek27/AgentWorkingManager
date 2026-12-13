@@ -4,6 +4,7 @@
 
 use super::api::{WorkerApi, http_status};
 use super::git::{ExecFn, ExecOptions, WorkerGit};
+use super::sandbox::resolve_gh_token;
 use super::types::WorkerOptions;
 use crate::client::{CliContext, CliError};
 use crate::resolve::pick_project;
@@ -97,34 +98,6 @@ fn installed_plugin_dir(text: Option<&str>) -> Option<String> {
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-}
-
-/// `GH_TOKEN` / `GITHUB_TOKEN`, else `gh auth token` on the host; None when there is none.
-pub async fn resolve_gh_token(
-    env: &std::collections::HashMap<String, String>,
-    exec: &ExecFn,
-    gh_bin: &str,
-) -> Option<String> {
-    for k in ["GH_TOKEN", "GITHUB_TOKEN"] {
-        if let Some(t) = env.get(k).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-            return Some(t.to_string());
-        }
-    }
-    let res = exec(
-        gh_bin.to_string(),
-        vec!["auth".into(), "token".into()],
-        ExecOptions {
-            timeout_ms: Some(30_000),
-            ..Default::default()
-        },
-    )
-    .await;
-    let token = if res.code == Some(0) {
-        res.stdout.trim().to_string()
-    } else {
-        String::new()
-    };
-    (!token.is_empty()).then_some(token)
 }
 
 /// First line of stderr (else stdout) trimmed, or `exit <code>`.
@@ -414,28 +387,5 @@ mod tests {
             None
         );
         assert_eq!(installed_plugin_dir(None), None);
-    }
-
-    #[tokio::test]
-    async fn gh_token_comes_from_env_before_gh() {
-        let exec: ExecFn = std::sync::Arc::new(|_, _, _| {
-            Box::pin(async {
-                super::super::git::ExecResult {
-                    code: Some(0),
-                    stdout: " from-gh \n".into(),
-                    stderr: String::new(),
-                }
-            })
-        });
-        let mut env = HashMap::new();
-        assert_eq!(
-            resolve_gh_token(&env, &exec, "gh").await.as_deref(),
-            Some("from-gh")
-        );
-        env.insert("GITHUB_TOKEN".into(), " envtok ".into());
-        assert_eq!(
-            resolve_gh_token(&env, &exec, "gh").await.as_deref(),
-            Some("envtok")
-        );
     }
 }

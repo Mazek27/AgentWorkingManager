@@ -16,6 +16,8 @@ mod preflight;
 #[allow(dead_code)]
 mod prompt;
 #[allow(dead_code)]
+mod sandbox;
+#[allow(dead_code)]
 mod stream;
 #[allow(dead_code)]
 mod types;
