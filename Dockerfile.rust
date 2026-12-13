@@ -30,8 +30,10 @@ RUN pnpm --filter @awm/shared build && pnpm --filter @awm/web build
 FROM rust:${RUST_VERSION}-bookworm AS skeleton
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+# .cargo/config.toml carries the SQLite compile flags; the dependency layer must be built with them.
+COPY .cargo ./.cargo
 COPY crates ./crates
-RUN set -e; mkdir /skel; cp Cargo.toml Cargo.lock rust-toolchain.toml /skel/; \
+RUN set -e; mkdir /skel; cp -r Cargo.toml Cargo.lock rust-toolchain.toml .cargo /skel/; \
     for d in crates/*/; do \
       mkdir -p /skel/$d/src; cp $d/Cargo.toml /skel/$d/; \
       if [ -f $d/src/main.rs ]; then echo 'fn main() {}' > /skel/$d/src/main.rs; else : > /skel/$d/src/lib.rs; fi; \

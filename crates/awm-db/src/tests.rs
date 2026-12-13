@@ -48,6 +48,17 @@ async fn pragmas_on_a_file() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+// The repo's `.cargo/config.toml` sets `LIBSQLITE3_FLAGS`; a build that loses it gets the global allocation lock back.
+#[tokio::test]
+async fn sqlite_is_built_without_memory_statistics() {
+    let db = Db::<E>::open(":memory:").await.unwrap();
+    let off: i64 = sqlx::query_scalar("select sqlite_compileoption_used('DEFAULT_MEMSTATUS=0')")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(off, 1, "SQLite was built with memory statistics (LIBSQLITE3_FLAGS not applied)");
+}
+
 #[tokio::test]
 async fn events_after_commit_only() {
     let (db, seen) = db().await;
