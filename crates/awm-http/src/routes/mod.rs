@@ -26,6 +26,8 @@ pub mod meta;
 pub mod milestones;
 pub mod overview;
 pub mod path_reservations;
+pub mod project_config;
+pub mod project_tasks;
 pub mod projects;
 pub mod push;
 pub mod questions;
@@ -65,6 +67,8 @@ pub fn routes() -> Router<Arc<AppState>> {
         .merge(milestones::routes())
         .merge(overview::routes())
         .merge(path_reservations::routes())
+        .merge(project_config::routes())
+        .merge(project_tasks::routes())
         .merge(projects::routes())
         .merge(push::routes())
         .merge(questions::routes())
