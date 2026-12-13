@@ -25,10 +25,10 @@ tokio-util.workspace = true
 bytes.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+futures-util = { version = "0.3", features = ["sink"] }
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"
-futures-util = { version = "0.3", features = ["sink"] }
 
 
 [lints]
