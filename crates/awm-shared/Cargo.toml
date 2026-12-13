@@ -10,6 +10,7 @@ publish.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
+indexmap.workspace = true
 regex.workspace = true
 # helpers: IANA time zones for cron (no Intl in Rust), look-around / backrefs for mentions + repoUrl, NFD for project keys
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
