@@ -619,12 +619,47 @@ fn color_of(c: Option<String>) -> Option<LabelColor> {
 // The parser
 // ---------------------------------------------------------------------------
 
+/// V8's `JSON.parse` wording for the two common failures (bad token, early end), so the 400 text matches Node;
+/// shortcut: other serde errors (trailing characters, ...) keep serde's own text.
+fn v8_json_message(src: &str, e: &serde_json::Error) -> String {
+    if e.is_eof() {
+        return "Unexpected end of JSON input".into();
+    }
+    let line_start: usize = src
+        .split_inclusive('\n')
+        .take(e.line().saturating_sub(1))
+        .map(str::len)
+        .sum();
+    let idx = line_start + e.column().saturating_sub(1);
+    let Some(tok) = src.get(idx..).and_then(|r| r.chars().next()) else {
+        return e.to_string();
+    };
+    if !e.is_syntax() || e.to_string().starts_with("trailing") {
+        return e.to_string();
+    }
+    let chars: Vec<char> = src.chars().collect();
+    let ci = src[..idx].chars().count();
+    let (a, b) = (ci.saturating_sub(10), (ci + 10).min(chars.len()));
+    let snippet = if chars.len() <= 40 {
+        format!("\"{src}\"")
+    } else {
+        let body: String = chars[a..b].iter().collect();
+        format!(
+            "{}\"{body}\"{}",
+            if a > 0 { "..." } else { "" },
+            if b < chars.len() { "..." } else { "" }
+        )
+    };
+    format!("Unexpected token '{tok}', {snippet} is not valid JSON")
+}
+
 /// Parses `content` as an AWM export. InvalidInput (400): not JSON, not an `awm-export` envelope, a `version` newer
 /// than `EXPORT_VERSION`, or no `tasks` array. A task that does not match the schema is a row error (`row` = index
 /// + 1); a task with a blank title is skipped with a warning.
 pub fn parse_awm_json(content: &str, _options: &ImportOptions) -> Result<ImportDraft, AwmError> {
-    let raw: Value = serde_json::from_str(content)
-        .map_err(|e| AwmError::InvalidInput(format!("Not valid JSON: {e}")))?;
+    let raw: Value = serde_json::from_str(content).map_err(|e| {
+        AwmError::InvalidInput(format!("Not valid JSON: {}", v8_json_message(content, &e)))
+    })?;
     let Some(obj) = raw
         .as_object()
         .filter(|o| o.get("format").and_then(Value::as_str) == Some(EXPORT_FORMAT))

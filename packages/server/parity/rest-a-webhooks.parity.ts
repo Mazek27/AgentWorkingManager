@@ -166,6 +166,12 @@ parity(
     st(await s.rest('GET', '/api/webhook-deliveries/nosuchdelivery'), 404);
     st(await s.rest('POST', `/api/webhook-deliveries/${delivery}/retry`), 409);
     st(await s.rest('POST', `/api/webhook-deliveries/${failed}/retry`), 200);
+    // The retry is delivered asynchronously (Node and Rust alike): wait, unrecorded, until it settles so the later list is not a race.
+    for (let i = 0; i < 100; i++) {
+      const d = await s.target.rest('GET', `/api/webhook-deliveries/${failed}`);
+      if (!['pending', 'sending'].includes((d.body as { status?: string }).status ?? '')) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
     st(await s.rest('POST', '/api/webhook-deliveries/nosuchdelivery/retry'), 404);
 
     st(await s.rest('DELETE', `/api/webhooks/${chat}`), 204);
