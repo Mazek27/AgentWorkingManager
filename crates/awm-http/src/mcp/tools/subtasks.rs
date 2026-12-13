@@ -107,7 +107,7 @@ async fn sync_subtasks(c: ToolCtx, a: Args) -> ToolResult {
         .filter(|s| !before.contains(&s.id) && obj(*s).get("model").is_none_or(Value::is_null))
         .map(|s| s.title.clone())
         .collect();
-    let mut out = trim_task(&obj(&detail));
+    let mut out = trim_task(&c, &obj(&detail)).await?;
     if let Some(w) = model_warning(&unmodelled) {
         out.insert("modelWarning".into(), json!(w));
     }

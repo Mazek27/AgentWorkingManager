@@ -69,7 +69,17 @@ function normalise(rows, result, keep) {
       }
     }
   }
-  const time = (s) => s.replace(ISO, (m) => (keep.has(m) ? m : 'T'));
+  // The importer defaults dates to today (+13 days for a sprint end, the next sprint +14 / +27): pin them so the golden does not age.
+  const day = (n) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const time = (s) =>
+    [0, 13, 14, 27].reduce(
+      (r, n) => r.split(day(n)).join(`D${n}`),
+      s.replace(ISO, (m) => (keep.has(m) ? m : 'T')),
+    );
   const cell = (c, v) => {
     if (typeof v !== 'string') return v;
     if (ids.has(v) && (c === 'id' || c.endsWith('_id'))) return ids.get(v);
