@@ -1,0 +1,1577 @@
+//! Port of `worker/runner.test.ts`: a fake board, fake git, a fake child driven by the test, manual watchdog ticks
+//! and a settable clock; plus real-process checks of `default_spawn` (process-group kill) and of the runner with
+//! `fixtures/fake-claude.mjs` (skipped when `node` is missing).
+
+use super::*;
+use crate::commands::worker::git::GitError;
+use crate::commands::worker::options::{WorkerFlags, parse_worker_options};
+use regex::Regex;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+
+const T0: i64 = 1_767_225_600_000; // 2026-01-01T00:00:00.000Z
+
+fn normal() -> AgentControl {
+    AgentControl {
+        paused: false,
+        pause_reason: None,
+        paused_by: None,
+        paused_at: None,
+        stop_requested: false,
+        stop_reason: None,
+        stop_requested_at: None,
+    }
+}
+
+fn paused() -> AgentControl {
+    AgentControl {
+        paused: true,
+        ..normal()
+    }
+}
+
+fn run_json(v: Value) -> WorkerRun {
+    let mut base = json!({
+        "id": "R1", "agentId": "A1", "projectId": "P1", "taskId": "T1", "attempt": 1, "phase": "claim",
+        "phaseAt": "2026-01-01T00:00:00.000Z", "lastOutputAt": null, "branch": null, "worktree": null,
+        "sessionId": null, "prUrl": null, "outcome": null, "exitCode": null, "error": null, "escalated": false,
+        "startedAt": "2026-01-01T00:00:00.000Z", "finishedAt": null,
+    });
+    for (k, val) in v.as_object().unwrap() {
+        base[k] = val.clone();
+    }
+    serde_json::from_value(base).expect("run json")
+}
+
+// ---- fake child ----
+
+struct FakeInner {
+    lines: Mutex<Option<mpsc::UnboundedSender<String>>>,
+    exit: Mutex<Option<oneshot::Sender<ChildExit>>>,
+    signals: Mutex<Vec<&'static str>>,
+    /// Exit on SIGTERM (default) or ignore it (then SIGKILL ends it).
+    ignore_term: AtomicBool,
+}
+
+#[derive(Clone)]
+struct FakeChild(Arc<FakeInner>);
+
+impl FakeChild {
+    fn new() -> (Self, SessionChild) {
+        let (ltx, lrx) = mpsc::unbounded_channel();
+        let (etx, erx) = oneshot::channel();
+        let c = FakeChild(Arc::new(FakeInner {
+            lines: Mutex::new(Some(ltx)),
+            exit: Mutex::new(Some(etx)),
+            signals: Mutex::default(),
+            ignore_term: AtomicBool::new(false),
+        }));
+        let k = c.clone();
+        let kill = Box::new(move |sig: Signal| {
+            k.0.signals.lock().unwrap().push(match sig {
+                Signal::Term => "SIGTERM",
+                Signal::Kill => "SIGKILL",
+            });
+            if sig == Signal::Kill || !k.0.ignore_term.load(Ordering::SeqCst) {
+                k.exit(None, "");
+            }
+        });
+        (
+            c,
+            SessionChild {
+                lines: lrx,
+                exit: erx,
+                kill,
+            },
+        )
+    }
+    fn signals(&self) -> Vec<&'static str> {
+        self.0.signals.lock().unwrap().clone()
+    }
+    fn line(&self, v: Value) {
+        if let Some(tx) = self.0.lines.lock().unwrap().as_ref() {
+            let _ = tx.send(v.to_string());
+        }
+    }
+    fn bash(&self, id: &str, command: &str, output: &str, is_error: bool) {
+        self.line(json!({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]}}));
+        self.line(json!({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error}]}}));
+    }
+    fn result(&self, text: &str, is_error: bool) {
+        self.line(json!({
+            "type": "result", "subtype": if is_error { "error_during_execution" } else { "success" },
+            "is_error": is_error, "result": text, "total_cost_usd": 0.5, "num_turns": 3,
+        }));
+    }
+    fn exit(&self, code: Option<i32>, stderr: &str) {
+        drop(self.0.lines.lock().unwrap().take());
+        if let Some(tx) = self.0.exit.lock().unwrap().take() {
+            let _ = tx.send(ChildExit {
+                code,
+                stderr: stderr.to_string(),
+            });
+        }
+    }
+}
+
+type Script = Box<dyn FnOnce(&FakeChild, &Arc<Mutex<Rec>>) + Send>;
+
+// ---- recordings + fakes ----
+
+struct Rec {
+    patches: Vec<Value>,
+    notes: Vec<String>,
+    task: TaskState,
+    attempt: i64,
+    runs: Vec<WorkerRun>,
+    releases: Vec<(String, String, String)>,
+    task_updates: Vec<Value>,
+    stop_acks: Vec<Vec<String>>,
+    git: Vec<(&'static str, Vec<String>)>,
+    add_worktree_error: Option<String>,
+    ahead: i64,
+    execs: Vec<(String, Vec<String>, ExecOptions)>,
+    exec_results: VecDeque<ExecResult>,
+    exec_fn: Option<ExecHook>,
+    spawns: Vec<SpawnRequest>,
+    children: Vec<FakeChild>,
+    scripts: VecDeque<Script>,
+    spawn_error: Option<String>,
+    tickers: Vec<mpsc::UnboundedSender<TickAck>>,
+    control: Option<AgentControl>,
+    polls: usize,
+    on_sleep: Option<SleepHook>,
+    sandbox_runs: Vec<SandboxRun>,
+}
+
+type Shared = Arc<Mutex<Rec>>;
+type ExecHook = Box<dyn Fn(&[String]) -> ExecResult + Send>;
+type SleepHook = Box<dyn FnMut(&mut Rec) + Send>;
+
+struct FakeApi(Shared);
+
+impl RunnerApi for FakeApi {
+    fn base_url(&self) -> &str {
+        "http://awm.test"
+    }
+    fn token(&self) -> Option<&str> {
+        Some("tok")
+    }
+    async fn start_run(&self, _a: &str, _t: &str) -> Result<WorkerRun, String> {
+        let attempt = self.0.lock().unwrap().attempt;
+        Ok(run_json(json!({ "attempt": attempt })))
+    }
+    async fn update_run(
+        &self,
+        _a: &str,
+        _r: &str,
+        patch: &UpdateWorkerRunInput,
+    ) -> Result<(), String> {
+        let v = serde_json::to_value(patch).unwrap();
+        self.0.lock().unwrap().patches.push(v);
+        Ok(())
+    }
+    async fn add_note(&self, _a: &str, _t: &str, text: &str) -> Result<(), String> {
+        self.0.lock().unwrap().notes.push(text.to_string());
+        Ok(())
+    }
+    async fn get_task(&self, _t: &str) -> Result<TaskState, String> {
+        Ok(self.0.lock().unwrap().task.clone())
+    }
+    async fn release(&self, a: &str, t: &str, note: &str) -> Result<(), String> {
+        let r = (a.to_string(), t.to_string(), note.to_string());
+        self.0.lock().unwrap().releases.push(r);
+        Ok(())
+    }
+    async fn update_task(&self, _a: &str, _t: &str, patch: Value) -> Result<(), String> {
+        self.0.lock().unwrap().task_updates.push(patch);
+        Ok(())
+    }
+    async fn runs_of(&self, _t: &str) -> Result<Vec<WorkerRun>, String> {
+        Ok(self.0.lock().unwrap().runs.clone())
+    }
+    async fn stop_ack(&self, _a: &str, released: &[String]) -> Result<(), String> {
+        self.0.lock().unwrap().stop_acks.push(released.to_vec());
+        Ok(())
+    }
+}
+
+struct FakeGit(Shared);
+
+fn s(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+
+impl FakeGit {
+    fn rec(&self, what: &'static str, args: Vec<String>) {
+        self.0.lock().unwrap().git.push((what, args));
+    }
+}
+
+impl WorkerGit for FakeGit {
+    async fn is_repo(&self, _: &Path) -> bool {
+        true
+    }
+    async fn objects_dir(&self, _: &Path) -> Option<PathBuf> {
+        None
+    }
+    async fn has_remote(&self, _: &Path, _: &str) -> bool {
+        true
+    }
+    async fn origin_url(&self, _: &Path) -> String {
+        String::new()
+    }
+    async fn remote_has_branch(&self, dir: &Path, branch: &str) -> Result<bool, GitError> {
+        self.rec("remote_has_branch", vec![s(dir), branch.into()]);
+        Ok(true)
+    }
+    async fn add_worktree(
+        &self,
+        root: &Path,
+        wt: &Path,
+        branch: &str,
+        base: &str,
+    ) -> Result<(), GitError> {
+        self.rec(
+            "add_worktree",
+            vec![s(root), s(wt), branch.into(), base.into()],
+        );
+        match self.0.lock().unwrap().add_worktree_error.take() {
+            Some(message) => Err(GitError {
+                message,
+                result: ExecResult::default(),
+            }),
+            None => Ok(()),
+        }
+    }
+    async fn remove_worktree(&self, root: &Path, wt: &Path) -> Result<(), GitError> {
+        self.rec("remove_worktree", vec![s(root), s(wt)]);
+        Ok(())
+    }
+    async fn add_clone(
+        &self,
+        root: &Path,
+        wt: &Path,
+        branch: &str,
+        base: &str,
+    ) -> Result<(), GitError> {
+        self.rec(
+            "add_clone",
+            vec![s(root), s(wt), branch.into(), base.into()],
+        );
+        Ok(())
+    }
+    async fn remove_clone(&self, root: &Path, wt: &Path) -> Result<(), GitError> {
+        self.rec("remove_clone", vec![s(root), s(wt)]);
+        Ok(())
+    }
+    async fn list_worker_dirs(&self, _: &Path) -> Vec<PathBuf> {
+        vec![]
+    }
+    async fn prune(&self, _: &Path) -> Result<(), GitError> {
+        Ok(())
+    }
+    async fn list_worktrees(
+        &self,
+        _: &Path,
+    ) -> Result<Vec<crate::commands::worker::git::WorktreeInfo>, GitError> {
+        Ok(vec![])
+    }
+    async fn ahead_count(&self, dir: &Path, base: &str) -> Result<i64, GitError> {
+        self.rec("ahead_count", vec![s(dir), base.into()]);
+        Ok(self.0.lock().unwrap().ahead)
+    }
+}
+
+struct NoFs;
+impl WorkerFs for NoFs {
+    fn exists(&self, _: &Path) -> bool {
+        false
+    }
+    fn read_text(&self, _: &Path) -> Option<String> {
+        None
+    }
+}
+
+/// Stands in for `sandbox.rs`: a recognisable `docker run` line, the env it was given, a real per-task dir.
+struct FakeSandbox {
+    home: PathBuf,
+    rec: Shared,
+}
+
+impl Sandbox for FakeSandbox {
+    fn dir(&self, task_id: &str) -> PathBuf {
+        self.home.join("worker").join("sandbox").join(task_id)
+    }
+    fn prepare_dir(&self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir.join("home"))
+    }
+    fn remove_dir(&self, dir: &Path) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    fn build_run(&self, i: &SandboxRun) -> SandboxCommand {
+        self.rec.lock().unwrap().sandbox_runs.push(i.clone());
+        let name = format!("awm-worker-{}-{}-{}", i.task_id, i.attempt, i.n);
+        let mut args: Vec<String> = ["run", "--rm", "--init", "--name", &name]
+            .map(String::from)
+            .into();
+        if i.kind == SandboxKind::Ahead {
+            args.extend(["--network".into(), "none".into()]);
+        }
+        args.push("awm-worker:local".into());
+        args.extend(i.command.iter().cloned());
+        let mut env = i.runner_env.clone().unwrap_or_default();
+        if let Some(t) = &i.gh_token {
+            env.insert("GH_TOKEN".into(), t.clone());
+        }
+        SandboxCommand { name, args, env }
+    }
+    fn resolve_plugin_dir(&self) -> Option<PathBuf> {
+        Some(PathBuf::from("/plugins/awm"))
+    }
+}
+
+// ---- harness ----
+
+static SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!(
+        "awm-runner-{tag}-{}-{}",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[derive(Default)]
+struct Setup {
+    attempt: Option<i64>,
+    runs: Vec<WorkerRun>,
+    ahead: i64,
+}
+
+struct H {
+    rec: Shared,
+    now: Arc<AtomicI64>,
+    abort: watch::Sender<bool>,
+    opts: WorkerOptions,
+    log_dir: PathBuf,
+    env: HashMap<String, String>,
+    gh_token: Option<String>,
+    sandbox: Option<Arc<FakeSandbox>>,
+    spawn: Option<SpawnFn>,
+    slot: Slot,
+}
+
+impl Drop for H {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.log_dir);
+    }
+}
+
+fn root() -> PathBuf {
+    PathBuf::from("/repo")
+}
+
+fn wt() -> String {
+    s(&root()
+        .join(".claude")
+        .join("worktrees")
+        .join("awm-worker-T1"))
+}
+
+fn slot() -> Slot {
+    Slot {
+        slot: 1,
+        agent_id: "A1".into(),
+        agent_name: "worker-box-1".into(),
+        project_id: "P1".into(),
+        label_id: "L1".into(),
+        agent_secret: None,
+    }
+}
+
+impl H {
+    fn new(setup: Setup) -> H {
+        let opts = parse_worker_options(
+            &WorkerFlags::default(),
+            &Value::Null,
+            &HashMap::new(),
+            &root(),
+        )
+        .unwrap();
+        let rec = Arc::new(Mutex::new(Rec {
+            patches: vec![],
+            notes: vec![],
+            task: TaskState {
+                status: Status::InProgress,
+                assigned_agent_id: Some("A1".into()),
+                open_questions: 0,
+                prs: vec![],
+            },
+            attempt: setup.attempt.unwrap_or(1),
+            runs: setup.runs,
+            releases: vec![],
+            task_updates: vec![],
+            stop_acks: vec![],
+            git: vec![],
+            add_worktree_error: None,
+            ahead: setup.ahead,
+            execs: vec![],
+            exec_results: VecDeque::new(),
+            exec_fn: None,
+            spawns: vec![],
+            children: vec![],
+            scripts: VecDeque::new(),
+            spawn_error: None,
+            tickers: vec![],
+            control: Some(normal()),
+            polls: 0,
+            on_sleep: None,
+            sandbox_runs: vec![],
+        }));
+        H {
+            rec,
+            now: Arc::new(AtomicI64::new(T0)),
+            abort: watch::channel(false).0,
+            opts,
+            log_dir: temp_dir("logs"),
+            env: HashMap::from([
+                ("PATH".to_string(), "/bin".to_string()),
+                ("CLAUDECODE".to_string(), "1".to_string()),
+            ]),
+            gh_token: None,
+            sandbox: None,
+            spawn: None,
+            slot: slot(),
+        }
+    }
+
+    /// The docker-sandbox harness of the Node suite.
+    fn docker(setup: Setup) -> H {
+        let mut h = H::new(setup);
+        h.opts.sandbox = "docker".into();
+        h.opts.plugin_dir = Some(PathBuf::from("/plugins/awm"));
+        h.opts.setup = None;
+        let home = h.log_dir.join("awm-home");
+        h.env.insert("AWM_HOME".into(), s(&home));
+        h.env
+            .insert("ANTHROPIC_API_KEY".into(), "sk-ant-secret".into());
+        h.gh_token = Some("ghp_resolved".into());
+        h.sandbox = Some(Arc::new(FakeSandbox {
+            home,
+            rec: h.rec.clone(),
+        }));
+        h
+    }
+
+    fn script(&self, f: impl FnOnce(&FakeChild, &Shared) + Send + 'static) {
+        self.rec.lock().unwrap().scripts.push_back(Box::new(f));
+    }
+
+    fn r(&self) -> std::sync::MutexGuard<'_, Rec> {
+        self.rec.lock().unwrap()
+    }
+
+    fn deps(&self) -> RunnerDeps<FakeApi, FakeGit> {
+        let rec = self.rec.clone();
+        let exec: ExecFn = Arc::new(move |cmd, args, o| {
+            let mut r = rec.lock().unwrap();
+            let res = if let Some(res) = r.exec_results.pop_front() {
+                res
+            } else if let Some(f) = &r.exec_fn {
+                f(&args)
+            } else {
+                ExecResult {
+                    code: Some(0),
+                    ..Default::default()
+                }
+            };
+            r.execs.push((cmd, args, o));
+            Box::pin(async move { res })
+        });
+        let rec = self.rec.clone();
+        let spawn: SpawnFn = self.spawn.clone().unwrap_or_else(|| {
+            Arc::new(move |req: SpawnRequest| {
+                let mut r = rec.lock().unwrap();
+                r.spawns.push(SpawnRequest {
+                    cmd: req.cmd.clone(),
+                    args: req.args.clone(),
+                    cwd: req.cwd.clone(),
+                    env: req.env.clone(),
+                });
+                if let Some(e) = r.spawn_error.clone() {
+                    return Err(e);
+                }
+                let (child, session) = FakeChild::new();
+                r.children.push(child.clone());
+                let script = r.scripts.pop_front();
+                drop(r);
+                if let Some(f) = script {
+                    f(&child, &rec);
+                }
+                Ok(session)
+            })
+        });
+        let rec = self.rec.clone();
+        let every: EveryFn = Arc::new(move |_ms| {
+            let (tx, rx) = mpsc::unbounded_channel();
+            rec.lock().unwrap().tickers.push(tx);
+            rx
+        });
+        let rec = self.rec.clone();
+        let sleep: SleepFn = Arc::new(move |_ms| {
+            let mut r = rec.lock().unwrap();
+            r.polls += 1;
+            if let Some(mut f) = r.on_sleep.take() {
+                f(&mut r);
+                r.on_sleep = Some(f);
+                return Box::pin(async {});
+            }
+            // A short real delay, so a child that exits on SIGTERM beats the SIGKILL grace.
+            Box::pin(tokio::time::sleep(std::time::Duration::from_millis(20)))
+        });
+        let now = self.now.clone();
+        RunnerDeps {
+            api: FakeApi(self.rec.clone()),
+            git: FakeGit(self.rec.clone()),
+            exec,
+            spawn,
+            clock: Arc::new(move || now.load(Ordering::SeqCst)),
+            sleep,
+            every,
+            log: Arc::new(|_| {}),
+            env: self.env.clone(),
+            homedir: PathBuf::from("/home/u"),
+            fs: Arc::new(NoFs),
+            sandbox: self.sandbox.clone().map(|s| s as Arc<dyn Sandbox>),
+        }
+    }
+
+    fn ctx(&self) -> RunTaskContext {
+        let (a, b) = (self.rec.clone(), self.rec.clone());
+        RunTaskContext {
+            opts: self.opts.clone(),
+            signal: self.abort.subscribe(),
+            control: Arc::new(move || a.lock().unwrap().control.clone()),
+            refresh_control: Arc::new(move || {
+                let c = b.lock().unwrap().control.clone();
+                Box::pin(async move { c })
+            }),
+            recover: false,
+            gh_token: self.gh_token.clone(),
+            git_objects: None,
+        }
+    }
+
+    async fn go(&self) -> RunTaskResult {
+        let config = RunnerConfig {
+            log_dir: Some(self.log_dir.clone()),
+            ..Default::default()
+        };
+        let task = RunnerTask {
+            id: "T1".into(),
+            key: None,
+            title: "Do it".into(),
+        };
+        run_task(&config, &self.deps(), &self.slot, &task, &self.ctx())
+            .await
+            .expect("run started")
+    }
+
+    fn advance(&self, ms: i64) {
+        self.now.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// One watchdog tick on every live session; returns once the runner handled it (pending lines first).
+    async fn tick(&self) {
+        let tickers = self.r().tickers.clone();
+        for t in tickers {
+            let (tx, rx) = oneshot::channel();
+            if t.send(Some(tx)).is_ok() {
+                let _ = rx.await;
+            }
+        }
+    }
+
+    /// `await flush()`: lets the runner handle what the child printed (a tick without time passing).
+    async fn flush(&self) {
+        self.tick().await;
+    }
+
+    async fn spawned(&self, n: usize) -> FakeChild {
+        loop {
+            {
+                let r = self.r();
+                // the session registers its ticker right after the spawn
+                if let (Some(c), true) = (r.children.get(n - 1), r.tickers.len() >= n) {
+                    return c.clone();
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    }
+
+    fn phases(&self) -> Vec<String> {
+        self.r()
+            .patches
+            .iter()
+            .filter_map(|p| p.get("phase").and_then(Value::as_str).map(str::to_string))
+            .collect()
+    }
+
+    fn last_patch(&self) -> Value {
+        self.r().patches.last().cloned().unwrap_or(Value::Null)
+    }
+
+    fn git_calls(&self, what: &str) -> Vec<Vec<String>> {
+        self.r()
+            .git
+            .iter()
+            .filter(|(w, _)| *w == what)
+            .map(|(_, a)| a.clone())
+            .collect()
+    }
+
+    fn rms(&self) -> Vec<Vec<String>> {
+        self.r()
+            .execs
+            .iter()
+            .filter(|(c, a, _)| c == "docker" && a.first().map(String::as_str) == Some("rm"))
+            .map(|(_, a, _)| a.clone())
+            .collect()
+    }
+}
+
+/// A session that does the whole job: commit, push, PR, in_review.
+fn success(c: &FakeChild, rec: &Shared) {
+    c.bash("c", "git commit -m \"x\"", "[awm/T1 abc] x", false);
+    c.bash(
+        "p",
+        "git push -u origin awm/T1",
+        "To origin\n * [new branch]",
+        false,
+    );
+    c.bash(
+        "g",
+        "gh pr create --base main --title \"x [awm:T1]\"",
+        "https://github.com/o/r/pull/7",
+        false,
+    );
+    rec.lock().unwrap().task.status = Status::InReview;
+    c.result("done", false);
+    c.exit(Some(0), "");
+}
+
+fn outcome(o: &str) -> WorkerOutcome {
+    serde_json::from_value(json!(o)).unwrap()
+}
+
+fn releases(h: &H) -> Vec<(String, String, String)> {
+    h.r().releases.clone()
+}
+
+// ---- runTask ----
+
+#[tokio::test]
+async fn hands_the_slot_credential_to_the_session() {
+    let mut h = H::new(Setup::default());
+    h.slot.agent_secret = Some("S".repeat(22));
+    h.script(success);
+    h.go().await;
+    let env = h.r().spawns[0].env.clone();
+    assert_eq!(env["AWM_AGENT_ID"], format!("A1.{}", "S".repeat(22)));
+    assert_eq!(env["AWM_AGENT_SECRET"], "S".repeat(22));
+}
+
+#[tokio::test]
+async fn success_run_note_worktree_args_env_phases_in_review_no_release() {
+    let h = H::new(Setup::default());
+    h.script(success);
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert_eq!(res.run_id.as_deref(), Some("R1"));
+    assert_eq!(res.pr_url.as_deref(), Some("https://github.com/o/r/pull/7"));
+    assert_eq!(
+        h.r().notes[0],
+        format!(
+            "Worker worker-box-1 started attempt 1/3 on `awm/T1` (worktree `{}`).",
+            wt()
+        )
+    );
+    assert_eq!(
+        h.git_calls("add_worktree"),
+        vec![vec![s(&root()), wt(), "awm/T1".into(), "main".into()]]
+    );
+    let r = h.r();
+    let sp = &r.spawns[0];
+    assert_eq!(sp.cmd, "claude");
+    assert_eq!(sp.args[0], "-p");
+    assert!(
+        sp.args[1].starts_with("AWM-Delegate: task=T1 role=implementer"),
+        "{}",
+        sp.args[1]
+    );
+    for a in [
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--session-id",
+        "--permission-mode",
+        "auto",
+    ] {
+        assert!(sp.args.iter().any(|x| x == a), "missing {a}");
+    }
+    assert!(sp.args.last().unwrap().contains("# AWM worker rules"));
+    assert_eq!(s(&sp.cwd), wt());
+    for (k, v) in [
+        ("AWM_AGENT_ID", "A1"),
+        ("AWM_PROJECT_ID", "P1"),
+        ("AWM_AGENT_NAME", "worker-box-1"),
+        ("AWM_URL", "http://awm.test"),
+        ("AWM_MCP_URL", "http://awm.test/mcp"),
+        ("AWM_TOKEN", "tok"),
+        ("AWM_WORKER_RUN", "R1"),
+        ("PATH", "/bin"),
+    ] {
+        assert_eq!(sp.env.get(k).map(String::as_str), Some(v), "{k}");
+    }
+    assert!(!sp.env.contains_key("CLAUDECODE"));
+    assert!(!sp.env.contains_key("AWM_AGENT_SECRET"));
+    drop(r);
+    assert_eq!(
+        h.phases(),
+        ["worktree", "agent", "gates", "push", "pr", "review"]
+    );
+    assert_eq!(h.r().patches[0]["branch"], "awm/T1");
+    let session = h
+        .r()
+        .patches
+        .iter()
+        .find(|p| p["phase"] == "agent")
+        .unwrap()["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        Regex::new(r"^[0-9a-f-]{36}$").unwrap().is_match(&session),
+        "{session}"
+    );
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "in_review", "phase": "review", "exitCode": 0, "prUrl": "https://github.com/o/r/pull/7"})
+    );
+    assert!(
+        h.r()
+            .patches
+            .iter()
+            .any(|p| p.get("lastOutputAt").is_some())
+    );
+    let last = h.r().notes.last().unwrap().clone();
+    assert!(
+        Regex::new(r"(?s)attempt 1/3: \*\*in_review\*\*.*\nPR: https://github.com/o/r/pull/7\nCost: \$0\.50, turns: 3\.\nLog: `.*T1-1\.jsonl`")
+            .unwrap()
+            .is_match(&last),
+        "{last}"
+    );
+    assert!(releases(&h).is_empty());
+    assert_eq!(h.git_calls("remove_worktree").len(), 1);
+    let log = std::fs::read_to_string(h.log_dir.join("T1-1.jsonl")).unwrap();
+    assert_eq!(log.split('\n').filter(|l| !l.is_empty()).count(), 7);
+}
+
+#[tokio::test]
+async fn setup_runs_in_the_worktree_and_a_failing_setup_fails_and_releases() {
+    let mut h = H::new(Setup::default());
+    h.opts.setup = Some("pnpm install".into());
+    h.r().exec_results.push_back(ExecResult {
+        code: Some(1),
+        stdout: String::new(),
+        stderr: "boom".into(),
+    });
+    let res = h.go().await;
+    {
+        let r = h.r();
+        let (cmd, args, o) = &r.execs[0];
+        assert_eq!(cmd, "sh");
+        assert_eq!(args, &["-c", "pnpm install"]);
+        assert_eq!(o.cwd.as_deref().map(s), Some(wt()));
+        assert!(r.spawns.is_empty());
+    }
+    let err = "setup \"pnpm install\" failed (exit 1): boom";
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(res.error.as_deref(), Some(err));
+    assert_eq!(h.last_patch(), json!({"outcome": "failed", "error": err}));
+    let rel = releases(&h);
+    assert_eq!((rel[0].0.as_str(), rel[0].1.as_str()), ("A1", "T1"));
+    assert!(
+        Regex::new(r"attempt 1/3 failed: setup .*; requeued")
+            .unwrap()
+            .is_match(&rel[0].2)
+    );
+}
+
+#[tokio::test]
+async fn step_timeout_sigterm_then_sigkill_after_the_grace() {
+    let h = H::new(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        let child = h.spawned(1).await;
+        child.0.ignore_term.store(true, Ordering::SeqCst);
+        h.advance(29 * 60_000);
+        h.tick().await;
+        assert!(child.signals().is_empty());
+        h.advance(60_000);
+        h.tick().await;
+    });
+    let child = h.r().children[0].clone();
+    assert_eq!(child.signals(), ["SIGTERM", "SIGKILL"]);
+    assert_eq!(res.outcome, WorkerOutcome::Timeout);
+    assert_eq!(
+        res.error.as_deref(),
+        Some("step timeout: no progress for 30 min")
+    );
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "timeout", "exitCode": null, "error": "step timeout: no progress for 30 min"})
+    );
+    assert!(releases(&h)[0].2.contains("attempt 1/3 timeout"));
+}
+
+#[tokio::test]
+async fn progress_resets_the_step_timer_and_the_run_timeout_excludes_paused_time() {
+    let h = H::new(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        let child = h.spawned(1).await;
+        h.advance(25 * 60_000);
+        h.tick().await;
+        child.bash("c", "git commit -m x", "ok", false);
+        h.flush().await;
+        h.advance(25 * 60_000);
+        h.tick().await;
+        assert!(child.signals().is_empty());
+        h.r().control = Some(paused());
+        h.advance(5 * 60 * 60_000);
+        h.tick().await;
+        assert!(child.signals().is_empty());
+        assert_eq!(h.last_patch(), json!({"phase": "paused"}));
+        h.r().control = Some(normal());
+        h.tick().await;
+        assert_eq!(h.last_patch(), json!({"phase": "agent"}));
+        // Active time so far: 50 min of the 90; 20 more without progress hits the step timeout first (30), so commit again.
+        child.bash("c2", "git commit -m y", "ok", false);
+        h.flush().await;
+        h.advance(29 * 60_000);
+        h.tick().await;
+        child.bash("c3", "git commit -m z", "ok", false);
+        h.flush().await;
+        h.advance(12 * 60_000);
+        h.tick().await;
+    });
+    assert_eq!(res.outcome, WorkerOutcome::Timeout);
+    assert_eq!(res.error.as_deref(), Some("run timeout: 90 min of work"));
+}
+
+#[tokio::test]
+async fn retry_gets_the_previous_error_and_a_suffixed_branch() {
+    let h = H::new(Setup {
+        attempt: Some(2),
+        runs: vec![run_json(
+            json!({"id": "R0", "attempt": 1, "outcome": "timeout", "error": "step timeout: no progress for 30 min"}),
+        )],
+        ..Default::default()
+    });
+    h.script(|c, _| {
+        c.result("nope", true);
+        c.exit(Some(1), "");
+    });
+    let res = h.go().await;
+    assert!(
+        h.r().spawns[0].args[1]
+            .contains("The previous attempt failed with:\nstep timeout: no progress for 30 min")
+    );
+    assert_eq!(h.git_calls("add_worktree")[0][2], "awm/T1-2");
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(
+        res.error.as_deref(),
+        Some("claude error_during_execution: nope")
+    );
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "failed", "exitCode": 1, "error": "claude error_during_execution: nope"})
+    );
+    assert!(h.r().task_updates.is_empty());
+}
+
+#[tokio::test]
+async fn escalation_on_the_last_attempt_blocks_lists_errors_keeps_the_worktree() {
+    let runs = vec![
+        run_json(
+            json!({"id": "R1", "attempt": 3, "outcome": "failed", "error": "claude exited with code 2: bad"}),
+        ),
+        run_json(json!({"id": "R0b", "attempt": 2, "outcome": "timeout", "error": "step timeout"})),
+        run_json(json!({"id": "R0a", "attempt": 1, "outcome": "failed", "error": "first"})),
+    ];
+    let h = H::new(Setup {
+        attempt: Some(3),
+        runs,
+        ..Default::default()
+    });
+    h.script(|c, _| c.exit(Some(2), "bad"));
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(res.error.as_deref(), Some("claude exited with code 2: bad"));
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "failed", "exitCode": 2, "error": "claude exited with code 2: bad", "escalated": true})
+    );
+    assert_eq!(h.r().task_updates, vec![json!({"status": "blocked"})]);
+    let esc = h
+        .r()
+        .notes
+        .iter()
+        .find(|n| n.starts_with("**Escalated:**"))
+        .cloned()
+        .unwrap();
+    assert!(esc.contains(
+        "- attempt 1 (failed): first\n- attempt 2 (timeout): step timeout\n- attempt 3 (failed): claude exited with code 2: bad"
+    ));
+    assert!(esc.contains("awm-worker-T1"));
+    assert_eq!(
+        releases(&h)[0].2,
+        "awm worker worker-box-1: escalated after 3 attempts; blocked for a human"
+    );
+    assert!(h.git_calls("remove_worktree").is_empty());
+}
+
+#[tokio::test]
+async fn usage_limit_releases_and_sleeps_until_the_reset_time() {
+    let h = H::new(Setup::default());
+    h.script(|c, _| {
+        c.result("Claude AI usage limit reached|1767232800", true);
+        c.exit(Some(1), "");
+    });
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::UsageLimit);
+    assert_eq!(
+        res.sleep_until.map(awm_core::leader::iso).as_deref(),
+        Some("2026-01-01T02:00:00.000Z")
+    );
+    assert!(h.last_patch().get("escalated").is_none());
+    assert!(releases(&h)[0].2.contains("usage limit reached; requeued"));
+}
+
+#[tokio::test]
+async fn usage_limit_without_a_reset_time_sleeps_the_default_30_min() {
+    let h = H::new(Setup::default());
+    h.script(|c, _| c.exit(Some(1), "API Error: 429 Too Many Requests"));
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::UsageLimit);
+    assert_eq!(res.sleep_until, Some(T0 + 30 * 60_000));
+}
+
+#[tokio::test]
+async fn waiting_after_the_session_until_answered_then_resume_then_in_review() {
+    let h = H::new(Setup::default());
+    h.script(|c, rec| {
+        rec.lock().unwrap().task.open_questions = 1;
+        c.result("waiting for the human", false);
+        c.exit(Some(0), "");
+    });
+    h.script(success);
+    h.r().on_sleep = Some(Box::new(|r: &mut Rec| {
+        if r.polls == 2 {
+            r.task.open_questions = 0;
+        }
+    }));
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert_eq!(h.r().polls, 2);
+    let r = h.r();
+    assert_eq!(r.spawns.len(), 2);
+    let second = &r.spawns[1].args;
+    assert!(second[1].contains("question was answered"));
+    assert_eq!(
+        second[5..7],
+        ["--resume".to_string(), r.spawns[0].args[6].clone()]
+    );
+    drop(r);
+    assert_eq!(
+        h.phases(),
+        [
+            "worktree", "agent", "waiting", "agent", "gates", "push", "pr", "review"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn wait_for_answer_inside_the_session_sets_waiting_and_stops_the_clocks() {
+    let h = H::new(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        let child = h.spawned(1).await;
+        child.line(json!({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "w", "name": "mcp__awm__wait_for_answer", "input": {}}]}}));
+        h.flush().await;
+        assert_eq!(h.last_patch(), json!({"phase": "waiting"}));
+        h.advance(10 * 60 * 60_000);
+        h.tick().await;
+        assert!(child.signals().is_empty());
+        child.line(json!({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "w", "content": "answered"}]}}));
+        h.flush().await;
+        assert_eq!(h.last_patch(), json!({"phase": "agent"}));
+        {
+            let mut r = h.r();
+            r.task.status = Status::InReview;
+            r.task.prs = vec!["https://github.com/o/r/pull/9".into()];
+        }
+        child.exit(Some(0), "");
+    });
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert_eq!(res.pr_url.as_deref(), Some("https://github.com/o/r/pull/9"));
+}
+
+#[tokio::test]
+async fn paused_after_the_session_until_resumed_then_resume() {
+    let h = H::new(Setup::default());
+    h.script(|c, rec| {
+        rec.lock().unwrap().control = Some(paused());
+        c.exit(Some(0), "");
+    });
+    h.script(success);
+    h.r().on_sleep = Some(Box::new(|r: &mut Rec| r.control = Some(normal())));
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert!(h.r().spawns[1].args[1].contains("resumed you after a pause"));
+    assert!(h.phases().iter().any(|p| p == "paused"));
+}
+
+#[tokio::test]
+async fn nudge_commits_ahead_but_not_handed_off_gets_one_resume() {
+    let h = H::new(Setup {
+        ahead: 2,
+        ..Default::default()
+    });
+    h.script(|c, _| {
+        c.result("done?", false);
+        c.exit(Some(0), "");
+    });
+    h.script(success);
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert!(h.r().spawns[1].args[1].starts_with("Finish now: commit, push the branch"));
+}
+
+#[tokio::test]
+async fn only_one_nudge_then_failed() {
+    let h = H::new(Setup {
+        ahead: 1,
+        ..Default::default()
+    });
+    for t in ["a", "b"] {
+        h.script(move |c, _| {
+            c.result(t, false);
+            c.exit(Some(0), "");
+        });
+    }
+    let res = h.go().await;
+    assert_eq!(h.r().spawns.len(), 2);
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(
+        res.error.as_deref(),
+        Some("the session ended without setting the task in_review: b")
+    );
+}
+
+#[tokio::test]
+async fn in_review_without_a_pr_is_nudged_then_fails() {
+    let h = H::new(Setup::default());
+    h.script(|c, rec| {
+        rec.lock().unwrap().task.status = Status::InReview;
+        c.exit(Some(0), "");
+    });
+    h.script(|c, _| c.exit(Some(0), ""));
+    let res = h.go().await;
+    assert_eq!(h.r().spawns.len(), 2);
+    assert_eq!(res.outcome, outcome("failed"));
+    assert_eq!(
+        res.error.as_deref(),
+        Some("the task is in_review but no pull request was opened")
+    );
+}
+
+#[tokio::test]
+async fn pr_none_counts_in_review_once_the_branch_is_on_origin() {
+    let mut h = H::new(Setup::default());
+    h.opts.pr = "none".into();
+    h.script(|c, rec| {
+        rec.lock().unwrap().task.status = Status::InReview;
+        c.exit(Some(0), "");
+    });
+    assert_eq!(h.go().await.outcome, WorkerOutcome::InReview);
+    assert_eq!(
+        h.git_calls("remote_has_branch"),
+        vec![vec![wt(), "awm/T1".to_string()]]
+    );
+}
+
+#[tokio::test]
+async fn stop_requested_during_the_session() {
+    let h = H::new(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        h.spawned(1).await;
+        h.r().control = Some(AgentControl {
+            stop_requested: true,
+            stop_reason: Some("enough".into()),
+            ..normal()
+        });
+        h.tick().await;
+    });
+    assert_eq!(h.r().children[0].signals(), ["SIGTERM"]);
+    assert_eq!(res.outcome, WorkerOutcome::Stopped);
+    assert!(res.exit_worker);
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "stopped", "exitCode": null})
+    );
+    assert_eq!(
+        releases(&h)[0].2,
+        "awm worker worker-box-1: stopped from the board: enough"
+    );
+    assert_eq!(h.r().stop_acks, vec![vec!["T1".to_string()]]);
+}
+
+#[tokio::test]
+async fn sigterm_of_the_worker_interrupts_and_requeues() {
+    let h = H::new(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        h.spawned(1).await;
+        h.abort.send_replace(true);
+    });
+    assert_eq!(h.r().children[0].signals(), ["SIGTERM"]);
+    assert_eq!(res.outcome, WorkerOutcome::Interrupted);
+    assert_eq!(
+        releases(&h)[0].2,
+        "awm worker worker-box-1: worker shut down; requeued"
+    );
+    assert_eq!(h.git_calls("remove_worktree").len(), 1);
+}
+
+#[tokio::test]
+async fn a_gates_rejection_becomes_a_note_and_a_missing_claude_fails() {
+    let h = H::new(Setup::default());
+    h.script(|c, _| {
+        c.bash("p", "git push", "push gate: lint failed", true);
+        c.exit(Some(0), "");
+    });
+    let res = h.go().await;
+    assert!(
+        h.r()
+            .notes
+            .iter()
+            .any(|n| n.contains("gates rejected push: push gate: lint failed"))
+    );
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+
+    let h2 = H::new(Setup::default());
+    h2.r().spawn_error = Some("spawn claude ENOENT".into());
+    let res2 = h2.go().await;
+    assert_eq!(res2.outcome, WorkerOutcome::Failed);
+    assert_eq!(
+        res2.error.as_deref(),
+        Some("cannot start claude: spawn claude ENOENT")
+    );
+}
+
+#[tokio::test]
+async fn a_worktree_failure_fails_before_any_session() {
+    let h = H::new(Setup::default());
+    h.r().add_worktree_error = Some("git fetch failed".into());
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(res.error.as_deref(), Some("worktree: git fetch failed"));
+    assert!(h.r().spawns.is_empty());
+}
+
+// ---- runTask in the docker sandbox ----
+
+#[tokio::test]
+async fn sandbox_none_spawns_claude_directly_without_docker_calls() {
+    let h = H::new(Setup::default());
+    h.script(success);
+    h.go().await;
+    assert_eq!(h.r().spawns[0].cmd, "claude");
+    assert!(h.r().execs.is_empty());
+}
+
+#[tokio::test]
+async fn docker_spawns_docker_run_with_the_session_env_and_removes_the_container() {
+    let h = H::docker(Setup::default());
+    h.script(success);
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    let r = h.r();
+    let sp = &r.spawns[0];
+    assert_eq!(sp.cmd, "docker");
+    assert_eq!(
+        sp.args[..5],
+        ["run", "--rm", "--init", "--name", "awm-worker-T1-1-1"]
+    );
+    let image = sp
+        .args
+        .iter()
+        .position(|a| a == "awm-worker:local")
+        .unwrap();
+    assert_eq!(sp.args[image + 1], "claude");
+    assert_eq!(sp.args[image + 2], "-p");
+    assert!(sp.args[image + 3].starts_with("AWM-Delegate: task=T1"));
+    let pd = sp.args.iter().position(|a| a == "--plugin-dir").unwrap();
+    assert_eq!(sp.args[pd + 1], "/plugins/awm");
+    let run = &r.sandbox_runs[0];
+    assert_eq!(run.kind, SandboxKind::Session);
+    assert_eq!(s(&run.worktree), wt());
+    assert_eq!(run.plugin_dir.as_deref(), Some(Path::new("/plugins/awm")));
+    assert_eq!(run.gh_token.as_deref(), Some("ghp_resolved"));
+    assert_eq!(
+        run.runner_env.as_ref().unwrap()["AWM_TOKEN"],
+        "tok".to_string()
+    );
+    assert_eq!(sp.env["GH_TOKEN"], "ghp_resolved");
+    assert_eq!(sp.env["AWM_TOKEN"], "tok");
+    drop(r);
+    assert_eq!(h.rms(), vec![vec!["rm", "-f", "awm-worker-T1-1-1"]]);
+}
+
+#[tokio::test]
+async fn docker_setup_runs_through_docker_run_and_the_container_is_removed() {
+    let mut h = H::docker(Setup::default());
+    h.opts.setup = Some("pnpm install".into());
+    h.r().exec_results.push_back(ExecResult {
+        code: Some(1),
+        stdout: String::new(),
+        stderr: "boom".into(),
+    });
+    let res = h.go().await;
+    {
+        let r = h.r();
+        let (bin, args, o) = &r.execs[0];
+        assert_eq!(bin, "docker");
+        assert_eq!(args[args.len() - 3..], ["sh", "-c", "pnpm install"]);
+        assert!(args.iter().any(|a| a == "awm-worker-T1-1-0"));
+        assert_eq!(r.sandbox_runs[0].kind, SandboxKind::Setup);
+        assert!(r.sandbox_runs[0].runner_env.is_none());
+        assert_eq!(o.cwd.as_deref().map(s), Some(wt()));
+        assert!(r.spawns.is_empty());
+    }
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(
+        res.error.as_deref(),
+        Some("setup \"pnpm install\" failed (exit 1): boom")
+    );
+    assert_eq!(h.rms(), vec![vec!["rm", "-f", "awm-worker-T1-1-0"]]);
+}
+
+#[tokio::test]
+async fn docker_a_killed_session_still_gets_docker_rm() {
+    let h = H::docker(Setup::default());
+    h.script(|_, _| {});
+    let (res, ()) = tokio::join!(h.go(), async {
+        h.spawned(1).await;
+        h.advance(31 * 60_000);
+        h.tick().await;
+    });
+    assert!(h.r().children[0].signals().contains(&"SIGTERM"));
+    assert_eq!(res.outcome, WorkerOutcome::Timeout);
+    assert_eq!(h.rms(), vec![vec!["rm", "-f", "awm-worker-T1-1-1"]]);
+}
+
+#[tokio::test]
+async fn docker_removes_the_sandbox_dir_on_finish_and_keeps_it_on_escalation() {
+    let ok = H::docker(Setup {
+        attempt: Some(1),
+        ..Default::default()
+    });
+    let dir = ok.sandbox.as_ref().unwrap().dir("T1");
+    ok.script(|c, _| c.exit(Some(2), "bad"));
+    ok.go().await;
+    assert_eq!(ok.git_calls("remove_clone"), vec![vec![s(&root()), wt()]]);
+    assert!(ok.git_calls("remove_worktree").is_empty());
+    assert!(!dir.exists());
+
+    let esc = H::docker(Setup {
+        attempt: Some(3),
+        ..Default::default()
+    });
+    let dir = esc.sandbox.as_ref().unwrap().dir("T1");
+    esc.script(|c, _| c.exit(Some(2), "bad"));
+    esc.go().await;
+    assert!(esc.git_calls("remove_clone").is_empty());
+    assert!(dir.join("home").exists());
+}
+
+#[tokio::test]
+async fn docker_uses_a_clone_and_checks_the_remote_branch_from_root() {
+    let mut h = H::docker(Setup {
+        ahead: 5,
+        ..Default::default()
+    });
+    h.opts.pr = "none".into();
+    h.r().exec_fn = Some(Box::new(|args: &[String]| ExecResult {
+        code: Some(0),
+        stdout: if args[0] == "run" {
+            "2\n".into()
+        } else {
+            String::new()
+        },
+        stderr: String::new(),
+    }));
+    h.r().task.status = Status::InReview;
+    h.script(|c, _| c.exit(Some(0), ""));
+    h.script(|c, _| c.exit(Some(0), ""));
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert_eq!(
+        h.git_calls("add_clone"),
+        vec![vec![s(&root()), wt(), "awm/T1".into(), "main".into()]]
+    );
+    assert!(h.git_calls("add_worktree").is_empty());
+    assert_eq!(
+        h.git_calls("remote_has_branch"),
+        vec![vec![s(&root()), "awm/T1".to_string()]]
+    );
+    assert!(h.git_calls("ahead_count").is_empty());
+}
+
+#[tokio::test]
+async fn docker_ahead_count_runs_in_a_container_and_feeds_the_nudge() {
+    let h = H::docker(Setup::default());
+    h.r().exec_fn = Some(Box::new(|args: &[String]| ExecResult {
+        code: Some(0),
+        stdout: if args[0] == "run" {
+            "3\n".into()
+        } else {
+            String::new()
+        },
+        stderr: String::new(),
+    }));
+    h.script(|c, _| c.exit(Some(0), ""));
+    h.script(|c, _| c.exit(Some(1), ""));
+    h.go().await;
+    let r = h.r();
+    let run = r
+        .execs
+        .iter()
+        .find(|(_, a, _)| a[0] == "run")
+        .unwrap()
+        .1
+        .clone();
+    assert!(run.iter().any(|a| a == "none"));
+    assert_eq!(
+        run[run.len() - 4..],
+        ["git", "rev-list", "--count", "origin/main..HEAD"]
+    );
+    assert_eq!(r.spawns.len(), 2);
+    drop(r);
+    assert!(h.git_calls("ahead_count").is_empty());
+    assert!(h.rms().len() >= 3);
+}
+
+#[tokio::test]
+async fn docker_without_a_sandbox_implementation_fails_the_attempt() {
+    let mut h = H::new(Setup::default());
+    h.opts.sandbox = "docker".into();
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert!(res.error.unwrap().starts_with("sandbox: "));
+    assert!(h.r().spawns.is_empty());
+}
+
+// ---- real processes ----
+
+fn has(bin: &str, arg: &str) -> bool {
+    std::process::Command::new(bin)
+        .arg(arg)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(unix)]
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", pid])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[cfg(unix)]
+fn spawn_sh(script: &str) -> SessionChild {
+    default_spawn()(SpawnRequest {
+        cmd: "sh".into(),
+        args: vec!["-c".into(), script.into()],
+        cwd: std::env::temp_dir(),
+        env: std::env::vars().collect(),
+    })
+    .expect("sh starts")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn default_spawn_sigterm_reaches_the_whole_process_group() {
+    let mut child = spawn_sh("sleep 30 & echo $!; wait");
+    let grandchild = child.lines.recv().await.expect("pid line");
+    assert!(alive(&grandchild));
+    (child.kill)(Signal::Term);
+    let exit = tokio::time::timeout(std::time::Duration::from_secs(10), child.exit)
+        .await
+        .expect("exits after SIGTERM")
+        .unwrap();
+    assert_eq!(exit.code, None);
+    // the background `sleep` was in the group too
+    for _ in 0..100 {
+        if !alive(&grandchild) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("grandchild {grandchild} survived");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn default_spawn_sigkill_ends_a_child_that_ignores_sigterm() {
+    let mut child = spawn_sh("trap '' TERM; echo ready; while :; do sleep 0.05; done");
+    assert_eq!(child.lines.recv().await.as_deref(), Some("ready"));
+    (child.kill)(Signal::Term);
+    let mut exit = child.exit;
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(300), &mut exit)
+            .await
+            .is_err(),
+        "SIGTERM was ignored"
+    );
+    (child.kill)(Signal::Kill);
+    let e = tokio::time::timeout(std::time::Duration::from_secs(10), exit)
+        .await
+        .expect("exits after SIGKILL")
+        .unwrap();
+    assert_eq!(e.code, None);
+}
+
+#[tokio::test]
+async fn default_spawn_reports_lines_stderr_exit_code_and_a_missing_binary() {
+    let mut child = default_spawn()(SpawnRequest {
+        cmd: "sh".into(),
+        args: vec![
+            "-c".into(),
+            "printf 'a\\r\\nb\\n'; echo oops >&2; exit 3".into(),
+        ],
+        cwd: std::env::temp_dir(),
+        env: std::env::vars().collect(),
+    })
+    .unwrap();
+    let mut lines = vec![];
+    while let Some(l) = child.lines.recv().await {
+        lines.push(l);
+    }
+    assert_eq!(lines, ["a", "b"]);
+    let exit = child.exit.await.unwrap();
+    assert_eq!((exit.code, exit.stderr.as_str()), (Some(3), "oops\n"));
+    let missing = default_spawn()(SpawnRequest {
+        cmd: "/nonexistent/claude".into(),
+        args: vec![],
+        cwd: std::env::temp_dir(),
+        env: HashMap::new(),
+    });
+    assert!(missing.is_err());
+}
+
+/// The runner on a real `claude` stand-in (`fixtures/fake-claude.mjs` behind a sh wrapper, as worker.it.test.ts).
+#[cfg(unix)]
+fn fake_claude_harness(mode: &str) -> Option<H> {
+    if !has("node", "--version") {
+        eprintln!("skipped: node is not installed");
+        return None;
+    }
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/server/src/worker/fixtures/fake-claude.mjs");
+    let mut h = H::new(Setup::default());
+    let bin = h.log_dir.join("fake-claude");
+    std::fs::write(
+        &bin,
+        format!("#!/bin/sh\nexec node \"{}\" \"$@\"\n", s(&fixture)),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = h.log_dir.join("repo");
+    std::fs::create_dir_all(worktree_path(&repo, "T1")).unwrap();
+    h.opts.root = repo;
+    h.opts.claude_bin = s(&bin);
+    h.env = std::env::vars().collect();
+    h.env.insert("FAKE_CLAUDE_MODE".into(), mode.into());
+    h.spawn = Some(default_spawn());
+    Some(h)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn fake_claude_fail_mode_fails_the_attempt_with_its_error_result() {
+    let Some(h) = fake_claude_harness("fail") else {
+        return;
+    };
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    assert_eq!(
+        res.error.as_deref(),
+        Some("claude error_during_execution: something broke")
+    );
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "failed", "exitCode": 1, "error": "claude error_during_execution: something broke"})
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn fake_claude_hang_mode_is_stopped_through_its_process_group() {
+    let Some(h) = fake_claude_harness("hang") else {
+        return;
+    };
+    let (res, ()) = tokio::join!(h.go(), async {
+        while h.r().tickers.is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        // wait for the init line, so node is running
+        while !h
+            .r()
+            .patches
+            .iter()
+            .any(|p| p.get("lastOutputAt").is_some())
+        {
+            h.flush().await;
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        h.r().control = Some(AgentControl {
+            stop_requested: true,
+            ..normal()
+        });
+        h.tick().await;
+    });
+    assert_eq!(res.outcome, WorkerOutcome::Stopped);
+    assert_eq!(
+        h.last_patch(),
+        json!({"outcome": "stopped", "exitCode": null})
+    );
+}
