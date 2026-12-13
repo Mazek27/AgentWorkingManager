@@ -25,7 +25,13 @@ use std::sync::Arc;
 type App = State<Arc<AppState>>;
 
 /// The boolean query params of the task filters (`z.stringbool()`).
-const FILTER_BOOLS: [&str; 5] = ["includeArchived", "deleted", "epic", "orphaned", "needsInput"];
+const FILTER_BOOLS: [&str; 5] = [
+    "includeArchived",
+    "deleted",
+    "epic",
+    "orphaned",
+    "needsInput",
+];
 
 /// `splitCommaList` + dedupe: non-empty trimmed parts in first-seen order; none = absent.
 fn comma_list(v: &str) -> Option<Vec<String>> {
@@ -290,10 +296,7 @@ async fn trash(State(app): App, Path(id): Path<String>) -> Result<Json<Value>, A
 }
 
 /// `GET /api/projects/{id}/counts`: trash, archived and live tasks per status.
-async fn counts(
-    State(app): App,
-    Path(id): Path<String>,
-) -> Result<Json<ProjectCounts>, ApiError> {
+async fn counts(State(app): App, Path(id): Path<String>) -> Result<Json<ProjectCounts>, ApiError> {
     Ok(Json(app.services.get::<TasksService>().counts(&id).await?))
 }
 

@@ -16,7 +16,7 @@ use awm_shared::helpers::notify::{
     NOTIFICATION_FEED_LIMIT_MAX, NotificationFeed, NotificationSettings, NotifyKind,
     ProjectNotificationOverride, UnreadCount, kind_allows_channel, notify_kind_meta,
 };
-use awm_shared::model_d::{SetMyEmailInput, User, validate_set_my_email};
+use awm_shared::model_d::{SetMyEmailInput, User, normalize_email, validate_set_my_email};
 use axum::extract::{Path, Request, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -40,7 +40,7 @@ async fn set_email(State(app): State<Arc<AppState>>, req: Request) -> Result<Jso
     let user = app
         .services
         .get::<UsersService>()
-        .set_email(&id, email)
+        .set_email(&id, email.as_deref().map(normalize_email))
         .await?;
     Ok(Json(mask_user(user, current_user().as_ref())))
 }

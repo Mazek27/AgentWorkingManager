@@ -54,6 +54,15 @@ pub(crate) fn milestone_json<T: Serialize>(v: &T) -> Value {
     out
 }
 
+/// Node writes a template's `appType` as `null` when unset.
+pub(crate) fn template_json<T: Serialize>(v: &T) -> Value {
+    let mut out = serde_json::to_value(v).unwrap_or(Value::Null);
+    if let Some(o) = out.as_object_mut() {
+        o.entry("appType").or_insert(Value::Null);
+    }
+    out
+}
+
 fn plain_json<T: Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
@@ -76,7 +85,11 @@ macro_rules! list_create {
             req: Request,
         ) -> Result<Response, ApiError> {
             let input: $input = parse_body(req, $check).await?;
-            let out = app.services.get::<$svc>().create(&id, input, &actor).await?;
+            let out = app
+                .services
+                .get::<$svc>()
+                .create(&id, input, &actor)
+                .await?;
             Ok((StatusCode::CREATED, Json($map(&out))).into_response())
         }
     };
@@ -87,7 +100,8 @@ list_create!(
     create_template,
     TemplatesService,
     CreateTemplateInput,
-    validate_create_template_input
+    validate_create_template_input,
+    template_json
 );
 list_create!(
     milestones,
@@ -215,8 +229,12 @@ async fn flaky_tests(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let q: ListFlakyTestsQuery =
-        query(q.as_deref(), &["limit"], &[], validate_list_flaky_tests_query)?;
+    let q: ListFlakyTestsQuery = query(
+        q.as_deref(),
+        &["limit"],
+        &[],
+        validate_list_flaky_tests_query,
+    )?;
     let out = app
         .services
         .get::<ChecksService>()
@@ -227,7 +245,13 @@ async fn flaky_tests(
 
 /// `GET /api/projects/{id}/mentionables`: who can be @mentioned (CONTRACT "Comments").
 async fn mentionables(State(app): App, Path(id): Path<String>) -> Result<Response, ApiError> {
-    Ok(Json(app.services.get::<CommentsService>().mentionables(&id).await?).into_response())
+    Ok(Json(
+        app.services
+            .get::<CommentsService>()
+            .mentionables(&id)
+            .await?,
+    )
+    .into_response())
 }
 
 async fn update_view(

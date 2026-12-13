@@ -12,7 +12,7 @@ use crate::routes::project_config::check_cron_tz;
 use crate::routes::projects::{bad, no_check, query};
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
-use awm_core::services::changelog::{ChangelogService, ChangelogOptions, resolve_changelog_range};
+use awm_core::services::changelog::{ChangelogOptions, ChangelogService, resolve_changelog_range};
 use awm_core::services::changelog_markdown::render_changelog_markdown;
 use awm_core::services::digest::{DigestService, DigestWindow};
 use awm_core::services::digest_markdown::render_digest_markdown;
@@ -294,7 +294,12 @@ async fn export_tasks(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let q: ExportTasksQuery = query(q.as_deref(), &[], &["includeArchived", "documents"], no_check)?;
+    let q: ExportTasksQuery = query(
+        q.as_deref(),
+        &[],
+        &["includeArchived", "documents"],
+        no_check,
+    )?;
     let opts = ProjectExportOptions {
         scope: q.scope,
         include_archived: q.include_archived,
@@ -362,10 +367,9 @@ async fn import_remote(
     req: Request,
 ) -> Result<Response, ApiError> {
     if !can_admin_request(&headers, &client) {
-        return Err(AwmError::Forbidden(
-            "Forbidden: only an admin can run a remote import".into(),
-        )
-        .into());
+        return Err(
+            AwmError::Forbidden("Forbidden: only an admin can run a remote import".into()).into(),
+        );
     }
     let input: RemoteImportRequest = parse_body(req, validate_remote_import_request).await?;
     let out = app
@@ -439,7 +443,13 @@ async fn tips(
 }
 
 async fn digest_settings(State(app): App, Path(id): Path<String>) -> Result<Response, ApiError> {
-    Ok(Json(app.services.get::<DigestService>().get_settings(&id).await?).into_response())
+    Ok(Json(
+        app.services
+            .get::<DigestService>()
+            .get_settings(&id)
+            .await?,
+    )
+    .into_response())
 }
 
 async fn set_digest_settings(
@@ -522,7 +532,12 @@ async fn review(
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
     let mut m: Map<String, Value> = query(q.as_deref(), &[], &[], no_check)?;
-    for key in ["staleDays", "questionDays", "minSteps", "duplicateThreshold"] {
+    for key in [
+        "staleDays",
+        "questionDays",
+        "minSteps",
+        "duplicateThreshold",
+    ] {
         if let Some(Value::String(s)) = m.get(key)
             && let Ok(n) = s.trim().parse::<f64>()
         {
@@ -549,7 +564,13 @@ async fn review(
 }
 
 async fn review_settings(State(app): App, Path(id): Path<String>) -> Result<Response, ApiError> {
-    Ok(Json(app.services.get::<ReviewService>().get_settings(&id).await?).into_response())
+    Ok(Json(
+        app.services
+            .get::<ReviewService>()
+            .get_settings(&id)
+            .await?,
+    )
+    .into_response())
 }
 
 async fn set_review_settings(
@@ -642,7 +663,8 @@ mod tests {
     #[test]
     fn windows_resolve_like_node() {
         let now = 1_767_225_600_000; // 2026-01-01T00:00:00Z
-        let (f, t) = resolve_window(None, None, now, 86_400_000, 31 * 86_400_000, "31 days").unwrap();
+        let (f, t) =
+            resolve_window(None, None, now, 86_400_000, 31 * 86_400_000, "31 days").unwrap();
         assert_eq!(
             (f.as_str(), t.as_str()),
             ("2025-12-31T00:00:00.000Z", "2026-01-01T00:00:00.000Z")
