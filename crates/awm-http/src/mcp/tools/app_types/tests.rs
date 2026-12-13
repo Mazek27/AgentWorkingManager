@@ -116,3 +116,79 @@ async fn set_list_delete() {
     .await;
     assert!(err && t.contains("validation"), "{t}");
 }
+
+/// register_agent's claimableTasks carry `appType`, `appTypeId` and `budgetUsd` as `null` when unset, as Node's
+/// (found by the shadow run on a copy of the live database).
+#[tokio::test]
+async fn register_agent_claimable_tasks_keep_null_app_type() {
+    let s = services().await;
+    let (a, _) = register(&s, "at-claim").await;
+    let (err, _, _) = call(&s, "create_task", json!({"agentId": a, "title": "open"})).await;
+    assert!(!err);
+    let (err, r, _) = call(
+        &s,
+        "register_agent",
+        json!({"name": "at-claim", "project": "p"}),
+    )
+    .await;
+    assert!(!err);
+    let t = &r["claimableTasks"][0];
+    for k in ["appType", "appTypeId", "budgetUsd"] {
+        assert_eq!(t.get(k), Some(&Value::Null), "{k} in {t}");
+    }
+    assert!(t.get("fields").is_none());
+}
+
+/// register_agent lists the project's milestones, labels, app types and live custom fields (Node `register`; the
+/// Rust tail left them empty until the shadow run found it on a copy of the live database).
+#[tokio::test]
+async fn register_agent_lists_project_names() {
+    let s = services().await;
+    let (a, p) = register(&s, "names").await;
+    for (tool, args) in [
+        (
+            "set_milestone",
+            json!({"projectId": p, "agentId": a, "name": "v2"}),
+        ),
+        (
+            "set_milestone",
+            json!({"projectId": p, "agentId": a, "name": "v1"}),
+        ),
+        (
+            "set_label",
+            json!({"projectId": p, "agentId": a, "name": "bug", "color": "red"}),
+        ),
+        (
+            "set_app_type",
+            json!({"projectId": p, "agentId": a, "name": "UI"}),
+        ),
+        (
+            "define_field",
+            json!({"projectId": p, "agentId": a, "name": "Severity", "type": "choice", "options": ["low", "high"]}),
+        ),
+        (
+            "define_field",
+            json!({"projectId": p, "agentId": a, "name": "Effort", "type": "number"}),
+        ),
+    ] {
+        let (err, _, text) = call(&s, tool, args).await;
+        assert!(!err, "{tool}: {text}");
+    }
+    let (err, r, _) = call(
+        &s,
+        "register_agent",
+        json!({"name": "names", "project": "p"}),
+    )
+    .await;
+    assert!(!err);
+    assert_eq!(r["milestones"], json!(["v1", "v2"]));
+    assert_eq!(r["labels"], json!(["bug"]));
+    assert_eq!(r["appTypes"], json!(["UI"]));
+    assert_eq!(
+        r["fields"],
+        json!([
+            {"name": "Severity", "type": "choice", "required": false, "options": ["low", "high"]},
+            {"name": "Effort", "type": "number", "required": false}
+        ])
+    );
+}

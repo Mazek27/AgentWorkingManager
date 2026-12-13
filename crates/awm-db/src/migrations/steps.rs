@@ -478,3 +478,53 @@ CREATE TABLE task_templates_rebuild (
         Ok(())
     })
 }
+
+// --- 0091: drop the vec0 table without the module ----------------------------------------------------------------
+
+/// Before the SQL of `0091_drop_search_vec`: on a file a Node server wrote, `search_vec` is a vec0 virtual table, and
+/// `DROP TABLE` on it needs the module, which this build does not load (ADR-8): SQLite answers `no such module: vec0`
+/// and the server cannot start. So its schema row is removed by hand (`writable_schema`, schema cookie bumped so every
+/// connection re-reads the schema) and its shadow tables (`search_vec_*`, plain tables) are dropped; the migration's
+/// `DROP TABLE IF EXISTS search_vec` is then a no-op. A file without the table is left alone.
+pub(super) fn forget_vec0_search_vec(conn: &mut SqliteConnection) -> BoxFut<'_, R> {
+    Box::pin(async move {
+        let sql: Option<Option<String>> = sqlx::query_scalar(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_vec'",
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        let is_vec0 = sql
+            .flatten()
+            .is_some_and(|s| s.to_ascii_lowercase().contains("using vec0"));
+        if !is_vec0 {
+            return Ok(());
+        }
+        let version: i64 = sqlx::query_scalar("PRAGMA schema_version")
+            .fetch_one(&mut *conn)
+            .await?;
+        exec(conn, "PRAGMA writable_schema = ON").await?;
+        let removed = exec(
+            conn,
+            "DELETE FROM sqlite_master WHERE type = 'table' AND name = 'search_vec'",
+        )
+        .await;
+        if removed.is_ok() {
+            exec(conn, &format!("PRAGMA schema_version = {}", version + 1)).await?;
+        }
+        exec(conn, "PRAGMA writable_schema = OFF").await?;
+        removed?;
+        let shadow: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'search\\_vec\\_%' ESCAPE '\\'",
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for name in shadow {
+            exec(
+                conn,
+                &format!("DROP TABLE \"{}\"", name.replace('"', "\"\"")),
+            )
+            .await?;
+        }
+        Ok(())
+    })
+}

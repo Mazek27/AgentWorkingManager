@@ -23,7 +23,7 @@ use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, Agent, Project, Status, TaskWithCounts};
 use awm_shared::model_b::{
-    CLAIM_DEPENDENCY_HANDOFF_LIMIT, HandoffBrief, HandoffEventType, OverlapWarning,
+    CLAIM_DEPENDENCY_HANDOFF_LIMIT, FieldBrief, HandoffBrief, HandoffEventType, OverlapWarning,
     REGISTER_HANDOFF_LIMIT, Retro, TaskDetail, TaskHandoff, TaskHandoffEvent, TaskHandoffHistory,
     validate_retro,
 };
@@ -589,6 +589,24 @@ impl TasksService {
                 REGISTER_HANDOFF_LIMIT as i64,
             )
             .await?,
+            // Name lists agents pass back as create_task / list_tasks arguments (Node `register`).
+            templates: task_queries::template_names_of(&mut c, &project.id).await?,
+            milestones: task_queries::milestone_names_of(&mut c, &project.id).await?,
+            labels: task_queries::label_names_of(&mut c, &project.id).await?,
+            app_types: task_queries::app_type_names_of(&mut c, &project.id).await?,
+            fields: crate::services::fields::FieldsService::live_of_in(&mut c, &project.id)
+                .await?
+                .into_iter()
+                .map(|f| FieldBrief {
+                    options: f
+                        .field_type
+                        .is_choice()
+                        .then(|| f.options.into_iter().map(|o| o.name).collect()),
+                    name: f.name,
+                    field_type: f.field_type,
+                    required: f.required,
+                })
+                .collect(),
             ..RegisterTail::default()
         })
     }

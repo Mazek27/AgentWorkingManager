@@ -480,3 +480,52 @@ async fn live_copy_opens_with_zero_pending_migrations() {
     drop(db);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// 0091 on a file a Node server wrote: `search_vec` is a vec0 virtual table and the module is not loaded here, so a
+/// plain `DROP TABLE` fails; the migration still applies and removes the table and its shadow tables.
+#[tokio::test]
+async fn drop_search_vec_without_the_vec0_module() {
+    let pool = memory().await;
+    run_list(&pool, before("0091_drop_search_vec"))
+        .await
+        .unwrap();
+    sql(
+        &pool,
+        "CREATE TABLE search_vec_info (key TEXT PRIMARY KEY, value ANY);
+         CREATE TABLE search_vec_chunks (chunk_id INTEGER PRIMARY KEY, size INTEGER NOT NULL);
+         CREATE TABLE search_vec_rowids (rowid INTEGER PRIMARY KEY, id, chunk_id INTEGER, chunk_offset INTEGER);
+         CREATE TABLE search_vec_vector_chunks00 (rowid PRIMARY KEY, vectors BLOB NOT NULL);
+         INSERT INTO search_vec_info VALUES ('CREATE_VERSION', 'v0.1.6');",
+    )
+    .await;
+    let v = scalar::<i64>(&pool, "PRAGMA schema_version").await;
+    sql(
+        &pool,
+        &format!(
+            "PRAGMA writable_schema = ON;
+             INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql) VALUES ('table', 'search_vec', \
+             'search_vec', 0, 'CREATE VIRTUAL TABLE search_vec USING vec0(embedding float[4])');
+             PRAGMA schema_version = {};
+             PRAGMA writable_schema = OFF;",
+            v + 1
+        ),
+    )
+    .await;
+    let err = sqlx::raw_sql("DROP TABLE IF EXISTS search_vec")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("vec0"), "{err}");
+    let ran = run_list(&pool, upto("0091_drop_search_vec")).await.unwrap();
+    assert_eq!(ran, vec!["0091_drop_search_vec".to_string()]);
+    let left = scalar::<i64>(
+        &pool,
+        "SELECT count(*) FROM sqlite_master WHERE name LIKE 'search_vec%' OR name = 'search_embeddings'",
+    )
+    .await;
+    assert_eq!(left, 0);
+    assert_eq!(
+        scalar::<String>(&pool, "PRAGMA integrity_check").await,
+        "ok"
+    );
+}
