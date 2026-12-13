@@ -13,10 +13,11 @@ awm-shared.workspace = true
 base64.workspace = true
 chrono.workspace = true
 hmac.workspace = true
+lettre.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["process"] }
+tokio = { workspace = true, features = ["process", "sync"] }
 url.workspace = true
 web-push-native.workspace = true
 
