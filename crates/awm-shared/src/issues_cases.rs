@@ -33,16 +33,8 @@ const KNOWN_GAPS: &[(&str, &str)] = &[
         "no validate_* fn: `since` datetime pattern",
     ),
     (
-        "CreateViewInput",
-        "`query` missing: serde field default hides the missing field",
-    ),
-    (
         "SetFieldValueInput",
         "`value` missing: Option<Value> cannot tell absent from null",
-    ),
-    (
-        "SetMyEmailInput",
-        "`email` missing: Option<String> accepts absent",
     ),
     ("AttachDocumentMcpInput", "no Rust type in awm-shared"),
     ("NotificationFeedQuery", "no Rust type in awm-shared"),
