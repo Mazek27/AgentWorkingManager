@@ -45,7 +45,7 @@ async fn set_email(State(app): State<Arc<AppState>>, req: Request) -> Result<Jso
     Ok(Json(mask_user(user, current_user().as_ref())))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 struct FeedParams {
     unread: Option<String>,
     limit: Option<i64>,
@@ -69,7 +69,7 @@ async fn feed(
     req: Request,
 ) -> Result<Json<NotificationFeed>, ApiError> {
     let id = user_id()?;
-    let p: FeedParams = parse_query_nums(req.uri().query(), &["limit"])?;
+    let p: FeedParams = parse_query_nums(req.uri().query(), &["limit"], |_| Ok(()))?;
     let limit = p.limit.unwrap_or(50);
     if !(1..=i64::from(NOTIFICATION_FEED_LIMIT_MAX)).contains(&limit) {
         return Err(invalid(format!(

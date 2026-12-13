@@ -1,7 +1,6 @@
 //! REST routes of `leases` (`http/routes/leases.ts`, CONTRACT "Project leases"): `/api/projects/:id/leases...`. Acquire /
 //! renew / release act as the agent named by `x-awm-agent-id` (required, of this project); force release is for UI admins.
 
-use super::projects::bad;
 use crate::AppState;
 use crate::actor::{AGENT_HEADER, ActingAgent};
 use crate::auth::can_manage_users;
@@ -114,7 +113,7 @@ async fn acquire(
         task_id: b.task_id,
         note: b.note,
     };
-    validate_acquire_lease(&input).map_err(bad)?;
+    validate_acquire_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     let opts = AcquireOptions {
         signal: Some(drain_signal(app.clone())),
     };
@@ -141,7 +140,7 @@ async fn renew(
         name,
         ttl_seconds: b.ttl_seconds,
     };
-    validate_renew_lease(&input).map_err(bad)?;
+    validate_renew_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     Ok(Json(
         app.services
             .get::<LeasesService>()
@@ -160,7 +159,7 @@ async fn release(
     let input = ReleaseLeaseInput {
         name: name_of(&name)?,
     };
-    validate_release_lease(&input).map_err(bad)?;
+    validate_release_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     let agent_id = agent_of(&app, &actor, &id).await?;
     Ok(Json(
         app.services

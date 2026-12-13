@@ -7,7 +7,8 @@
 //! also accept `null` (the derive cannot tell `.optional()` from `.nullable()`); upgrade when a parity case needs it.
 use crate::errors::{Issue, PathSeg};
 use crate::issues::{
-    Check, ValidationError, invalid_nan, invalid_option, invalid_type, invalid_union, received,
+    Check, ValidationError, invalid_nan, invalid_option, invalid_stringbool, invalid_type,
+    invalid_union, received,
 };
 use schemars::{JsonSchema, schema_for};
 use serde::de::DeserializeOwned;
@@ -216,7 +217,14 @@ fn walk(
     let [t] = ts.as_slice() else { return };
     match *t {
         "string" if !v.is_string() => push(out, path, invalid_type("string", received(Some(v)))),
-        "boolean" if !v.is_boolean() => push(out, path, invalid_type("boolean", received(Some(v)))),
+        "boolean" if !v.is_boolean() => {
+            let e = if q && v.is_string() {
+                invalid_stringbool()
+            } else {
+                invalid_type("boolean", received(Some(v)))
+            };
+            push(out, path, e);
+        }
         "integer" | "number" if !v.is_number() => {
             let mut e = invalid_type("number", received(Some(v)));
             if q && v.is_string() {

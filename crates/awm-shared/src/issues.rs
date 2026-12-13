@@ -356,6 +356,17 @@ pub fn invalid_nan() -> ValidationError {
     e.issues[0].extra.insert("received".into(), json!("NaN"));
     e
 }
+/// `z.stringbool()` of a string that is none of its words.
+pub fn invalid_stringbool() -> ValidationError {
+    let values = [
+        "true", "1", "yes", "on", "y", "enabled", "false", "0", "no", "off", "n", "disabled",
+    ];
+    let mut e = invalid_option(&values);
+    e.issues[0]
+        .extra
+        .insert("expected".into(), json!("stringbool"));
+    e
+}
 /// zod's `received` word for a JSON value.
 pub fn received(v: Option<&Value>) -> &'static str {
     match v {

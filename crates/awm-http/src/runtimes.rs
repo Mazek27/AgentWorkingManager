@@ -102,12 +102,12 @@ impl Runtimes {
 
 /// `parse_query` for a struct with numeric fields: the query values are strings, so the named keys that parse as a
 /// number become JSON numbers; blank values count as absent (`blankAsAbsent`).
-pub fn parse_query_nums<T: DeserializeOwned>(
+pub fn parse_query_nums<T: DeserializeOwned + schemars::JsonSchema + 'static>(
     query: Option<&str>,
     numeric: &[&str],
+    check: impl FnOnce(&T) -> awm_shared::issues::Check,
 ) -> Result<T, crate::ApiError> {
     use crate::validate::percent_decode;
-    use awm_shared::errors::Issue;
     let mut map = serde_json::Map::new();
     for p in query.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
         let (k, v) = p.split_once('=').unwrap_or((p, ""));
@@ -121,6 +121,6 @@ pub fn parse_query_nums<T: DeserializeOwned>(
         };
         map.insert(k, val);
     }
-    serde_json::from_value(serde_json::Value::Object(map))
-        .map_err(|e| crate::ApiError::Validation(vec![Issue::custom(Vec::new(), e.to_string())]))
+    awm_shared::check::parse_checked_query(serde_json::Value::Object(map), check)
+        .map_err(|e| crate::ApiError::Validation(e.issues))
 }

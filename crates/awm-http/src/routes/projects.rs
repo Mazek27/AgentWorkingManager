@@ -10,7 +10,7 @@ use crate::AppState;
 use crate::actor::{AGENT_HEADER, ActingAgent};
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
-use crate::validate::{parse_body, percent_decode};
+use crate::validate::parse_body;
 use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::activity::ActivityService;
@@ -40,8 +40,6 @@ use axum::extract::{Extension, Path, RawQuery, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
 use std::sync::Arc;
 
 pub(crate) use super::tasks::{no_check, query};
