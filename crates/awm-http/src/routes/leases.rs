@@ -28,7 +28,7 @@ use std::time::Duration;
 
 type App = State<Arc<AppState>>;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct AcquireBody {
     #[serde(default)]
@@ -43,7 +43,7 @@ struct AcquireBody {
     note: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct RenewBody {
     #[serde(default)]

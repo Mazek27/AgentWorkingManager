@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 type App = State<Arc<AppState>>;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ReserveBody {
     task_id: String,
