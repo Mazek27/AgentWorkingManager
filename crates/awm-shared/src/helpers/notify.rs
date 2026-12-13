@@ -588,6 +588,7 @@ pub struct NotificationKindSetting {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationSettings {
+    #[schemars(extend("x-record" = true))]
     pub kinds: BTreeMap<NotifyKind, NotificationKindSetting>,
 }
 
@@ -595,6 +596,7 @@ pub struct NotificationSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectNotificationOverride {
+    #[schemars(extend("x-record" = true))]
     pub kinds: BTreeMap<NotifyKind, NotificationKindSetting>,
     #[serde(default)]
     pub muted: bool,

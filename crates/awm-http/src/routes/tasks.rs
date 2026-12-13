@@ -21,7 +21,6 @@ use awm_core::services::subtasks::{SubtaskOpts, SubtasksService};
 use awm_core::services::tasks::{AddLinksOptions, CreateOpts, GetTaskOptions, TasksService};
 use awm_core::services::watchers::WatchersService;
 use awm_shared::check::parse_checked_query;
-use awm_shared::errors::Issue;
 use awm_shared::helpers::notify::TaskWatchers;
 use awm_shared::issues::Check;
 use awm_shared::model_a::*;
@@ -47,8 +46,8 @@ pub(crate) fn no_check<T>(_: &T) -> Check {
     Ok(())
 }
 
-fn bad(msg: impl Into<String>) -> ApiError {
-    ApiError::Validation(vec![Issue::custom(Vec::new(), msg.into())])
+fn bad(e: impl Into<awm_shared::issues::ValidationError>) -> ApiError {
+    ApiError::Validation(e.into().issues)
 }
 
 /// `?a=1&b=2` as a `T` the way zod does it over `c.req.query()`: the first value of a key wins, an empty value is
@@ -69,9 +68,13 @@ pub(crate) fn query<T: DeserializeOwned + JsonSchema + 'static>(
             continue;
         }
         let value = if ints.contains(&k.as_str()) {
-            v.trim()
-                .parse::<i64>()
-                .map_or(Value::String(v), Value::from)
+            let t = v.trim();
+            t.parse::<i64>().map(Value::from).unwrap_or_else(|_| {
+                t.parse::<f64>()
+                    .ok()
+                    .and_then(serde_json::Number::from_f64)
+                    .map_or_else(|| Value::String(v.clone()), Value::Number)
+            })
         } else if bools.contains(&k.as_str()) {
             match v.trim().to_ascii_lowercase().as_str() {
                 "true" | "1" | "yes" | "on" | "y" | "enabled" => Value::Bool(true),
@@ -777,12 +780,17 @@ async fn links_add(
 ) -> Result<Json<Value>, ApiError> {
     let input: AddLinksInput = parse_body(req, |v: &AddLinksInput| {
         // zod checks the elements (FilePath, CommitSha, PrUrl) before the object refinements.
-        let each = |a: &Option<Vec<String>>, f: fn(&str) -> awm_shared::issues::Check| {
-            a.iter().flatten().try_for_each(|x| f(x))
-        };
-        each(&v.files, validate_file_path)?;
-        each(&v.commits, validate_commit_sha)?;
-        each(&v.prs, validate_pr_url)?;
+        let mut acc = awm_shared::issues::Acc::new();
+        for (key, a, f) in [
+            ("files", &v.files, validate_file_path as fn(&str) -> Check),
+            ("commits", &v.commits, validate_commit_sha),
+            ("prs", &v.prs, validate_pr_url),
+        ] {
+            for (i, x) in a.iter().flatten().enumerate() {
+                acc.add(key, awm_shared::issues::At::at(f(x), i as u64));
+            }
+        }
+        acc.finish()?;
         validate_add_links_input(v)
     })
     .await?;

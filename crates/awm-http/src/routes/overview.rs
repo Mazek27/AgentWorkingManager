@@ -3,7 +3,6 @@
 
 use crate::AppState;
 use crate::errors::ApiError;
-use crate::validate::parse_query;
 use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::overview::{OverviewService, summarize_overview};
@@ -18,7 +17,8 @@ async fn overview(
     State(app): State<Arc<AppState>>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let q: OverviewQuery = parse_query(q.as_deref())?;
+    let q: OverviewQuery =
+        crate::routes::projects::query(q.as_deref(), &[], &[], crate::routes::projects::no_check)?;
     let mut conn = app
         .services
         .ctx()

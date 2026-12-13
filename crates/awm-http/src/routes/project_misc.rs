@@ -9,7 +9,7 @@ use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
 use crate::routes::documents::content_disposition;
 use crate::routes::project_config::check_cron_tz;
-use crate::routes::projects::{bad, no_check, query};
+use crate::routes::projects::{bad, bad_at, no_check, query};
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
 use awm_core::services::changelog::{ChangelogOptions, ChangelogService, resolve_changelog_range};
@@ -24,7 +24,6 @@ use awm_core::services::review_markdown::render_review_markdown;
 use awm_core::services::time_travel::{RestoreOptions, TimeTravelService};
 use awm_core::services::timeline::{TimelineService, TimelineWindow};
 use awm_core::services::tips::TipsService;
-use awm_shared::model_b::{validate_cron_expression, validate_time_zone_name};
 use awm_shared::model_c::*;
 use awm_shared::model_d::*;
 use axum::body::Body;
@@ -34,7 +33,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use std::sync::Arc;
 
 type App = State<Arc<AppState>>;
@@ -60,30 +59,18 @@ fn filter_datetime(v: &str) -> Result<String, ApiError> {
         .map_err(|_| bad("Invalid ISO datetime"))
 }
 
-/// `z.iso.datetime({offset: true})` without the normalisation.
-fn check_datetime(v: &Option<String>) -> Result<(), ApiError> {
-    match v {
-        Some(s) if chrono::DateTime::parse_from_rfc3339(s).is_err() => {
-            Err(bad("Invalid ISO datetime"))
-        }
-        _ => Ok(()),
-    }
-}
-
-/// `DateOrDatetime` for `since` / `until` plus the "since must not be after until" refinement.
+/// The "since must not be after until" refinement (the formats are checked by `validate_export_query`).
 fn check_range(since: &Option<String>, until: &Option<String>) -> Result<(), ApiError> {
-    for v in [since, until].into_iter().flatten() {
-        let date = v.len() == 10 && chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").is_ok();
-        if !date && chrono::DateTime::parse_from_rfc3339(v).is_err() {
-            return Err(bad("Invalid input"));
-        }
-    }
     if let Ok((Some(s), Some(u))) = resolve_changelog_range(since.as_deref(), until.as_deref())
         && s > u
     {
-        return Err(bad("since must not be after until"));
+        return Err(bad_at("since", "since must not be after until"));
     }
     Ok(())
+}
+
+fn window_err(e: String) -> ApiError {
+    bad_at("from", e)
 }
 
 /// `resolveMetricsWindow` / `resolveTimelineWindow`: `to` defaults to now, `from` to `to - default_ms`.
@@ -109,19 +96,12 @@ fn resolve_window(
     Ok((iso(from_ms), iso(to_ms)))
 }
 
-/// `?from=&to=` normalised like `FilterDatetime`.
-fn window_query(m: &mut Map<String, Value>) -> Result<(), ApiError> {
-    for key in ["from", "to"] {
-        if let Some(Value::String(s)) = m.get(key) {
-            let v = filter_datetime(s)?;
-            m.insert(key.into(), Value::String(v));
-        }
+/// `?from=&to=` normalised like `FilterDatetime` (already validated).
+fn window_query(from: &mut Option<String>, to: &mut Option<String>) -> Result<(), ApiError> {
+    for v in [from, to].into_iter().flatten() {
+        *v = filter_datetime(v)?;
     }
     Ok(())
-}
-
-fn from_map<T: serde::de::DeserializeOwned>(m: Map<String, Value>) -> Result<T, ApiError> {
-    serde_json::from_value(Value::Object(m)).map_err(|e| bad(e.to_string()))
 }
 
 fn json_no_store<T: Serialize>(v: &T) -> Response {
@@ -134,15 +114,13 @@ async fn metrics(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let mut m: Map<String, Value> = query(
+    let mut q: MetricsQuery = query(
         q.as_deref(),
         &["weeks"],
         &["includeSubtasks", "includeArchived"],
-        no_check,
+        validate_metrics_query,
     )?;
-    window_query(&mut m)?;
-    let q: MetricsQuery = from_map(m)?;
-    validate_metrics_query(&q).map_err(bad)?;
+    window_query(&mut q.from, &mut q.to)?;
     let now = now_ms();
     let (from, to) = resolve_window(
         q.from.as_deref(),
@@ -152,7 +130,7 @@ async fn metrics(
         METRICS_MAX_WINDOW_MS,
         "366 days",
     )
-    .map_err(bad)?;
+    .map_err(window_err)?;
     let opts = MetricsOptions {
         from,
         to,
@@ -174,10 +152,8 @@ async fn timeline(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let mut m: Map<String, Value> = query(q.as_deref(), &["gapMin"], &[], no_check)?;
-    window_query(&mut m)?;
-    let q: TimelineQuery = from_map(m)?;
-    validate_timeline_query(&q).map_err(bad)?;
+    let mut q: TimelineQuery = query(q.as_deref(), &["gapMin"], &[], validate_timeline_query)?;
+    window_query(&mut q.from, &mut q.to)?;
     let now = now_ms();
     let (from, to) = resolve_window(
         q.from.as_deref(),
@@ -187,7 +163,7 @@ async fn timeline(
         TIMELINE_MAX_WINDOW_MS,
         "31 days",
     )
-    .map_err(bad)?;
+    .map_err(window_err)?;
     let gap_ms = q.gap_min.map_or(SESSION_GAP_MS as i64, |g| g * 60_000);
     let window = TimelineWindow { from, to, gap_ms };
     let out = app
@@ -200,7 +176,7 @@ async fn timeline(
 
 /// The required `?at=` of the time travel routes, normalised to UTC.
 fn at_query(raw: Option<&str>) -> Result<String, ApiError> {
-    let q: TimeTravelQuery = query(raw, &[], &[], no_check)?;
+    let q: TimeTravelQuery = query(raw, &[], &[], validate_time_travel_query)?;
     filter_datetime(&q.at)
 }
 
@@ -246,7 +222,7 @@ async fn export_changelog(
         q.as_deref(),
         &[],
         &["includeSubtasks", "includeArchived"],
-        no_check,
+        validate_export_query,
     )?;
     check_range(&q.since, &q.until)?;
     let opts = ChangelogOptions {
@@ -386,7 +362,9 @@ async fn digest(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let q: DigestQuery = query(q.as_deref(), &[], &[], no_check)?;
+    let q: DigestQuery = query(q.as_deref(), &[], &[], |v: &DigestQuery| {
+        validate_since_until(&v.since, &v.until)
+    })?;
     check_range(&q.since, &q.until)?;
     let window = DigestWindow {
         since: q.since,
@@ -409,8 +387,7 @@ async fn changes(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let q: ChangesQuery = query(q.as_deref(), &[], &[], no_check)?;
-    check_datetime(&q.since)?;
+    let q: ChangesQuery = query(q.as_deref(), &[], &[], validate_changes_query)?;
     let out = app
         .services
         .get::<DigestService>()
@@ -459,10 +436,7 @@ async fn set_digest_settings(
     req: Request,
 ) -> Result<Response, ApiError> {
     let input: SetProjectDigestInput = parse_body(req, |v: &SetProjectDigestInput| {
-        validate_cron_expression(&v.cron)?;
-        v.timezone
-            .as_deref()
-            .map_or(Ok(()), validate_time_zone_name)?;
+        validate_set_project_digest(v)?;
         check_cron_tz(Some(&v.cron), v.timezone.as_deref())
     })
     .await?;
@@ -531,21 +505,17 @@ async fn review(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
-    let mut m: Map<String, Value> = query(q.as_deref(), &[], &[], no_check)?;
-    for key in [
-        "staleDays",
-        "questionDays",
-        "minSteps",
-        "duplicateThreshold",
-    ] {
-        if let Some(Value::String(s)) = m.get(key)
-            && let Ok(n) = s.trim().parse::<f64>()
-        {
-            m.insert(key.into(), json!(n));
-        }
-    }
-    let q: ReviewQuery = from_map(m)?;
-    validate_review_query(&q).map_err(bad)?;
+    let q: ReviewQuery = query(
+        q.as_deref(),
+        &[
+            "staleDays",
+            "questionDays",
+            "minSteps",
+            "duplicateThreshold",
+        ],
+        &[],
+        validate_review_query,
+    )?;
     let overrides = ThresholdOverrides {
         stale_days: q.stale_days.map(|n| n as u32),
         question_days: q.question_days.map(|n| n as u32),
@@ -581,10 +551,7 @@ async fn set_review_settings(
 ) -> Result<Response, ApiError> {
     let input: SetReviewSettingsInput = parse_body(req, |v: &SetReviewSettingsInput| {
         validate_set_review_settings(v)?;
-        validate_cron_expression(&v.cron)?;
-        v.timezone
-            .as_deref()
-            .map_or(Ok(()), validate_time_zone_name)?;
+        validate_set_review_settings(v)?;
         check_cron_tz(Some(&v.cron), v.timezone.as_deref())
     })
     .await?;

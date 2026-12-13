@@ -44,8 +44,13 @@ use std::sync::Arc;
 
 pub(crate) use super::tasks::{no_check, query};
 
-pub(crate) fn bad(msg: impl Into<String>) -> ApiError {
-    ApiError::Validation(vec![Issue::custom(Vec::new(), msg.into())])
+pub(crate) fn bad(e: impl Into<awm_shared::issues::ValidationError>) -> ApiError {
+    ApiError::Validation(e.into().issues)
+}
+
+/// A custom issue under `field` (a zod `.refine` with a `path`).
+pub(crate) fn bad_at(field: &str, msg: impl Into<String>) -> ApiError {
+    ApiError::Validation(vec![Issue::custom(vec![field.into()], msg.into())])
 }
 
 /// A pooled connection for the services that read on the caller's connection.

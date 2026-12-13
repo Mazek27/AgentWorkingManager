@@ -17,7 +17,7 @@ use awm_shared::model_d::{
     ApproveDeviceInput, CreateDeviceRequestInput, DEVICE_CLIENT_IP_HEADER, DEVICE_COOKIE,
     DEVICE_COOKIE_MAX_AGE_S, DEVICE_HOST_HEADER, DEVICE_REQUEST_COOKIE,
     DEVICE_REQUEST_COOKIE_MAX_AGE_S, DEVICE_SESSION_COOKIE, UpdateDeviceInput, UserRole,
-    validate_device_name,
+    validate_create_device_request, validate_update_device,
 };
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -274,10 +274,7 @@ async fn create_request(
     let (h, client) = (req.headers().clone(), client_of(&req));
     let user_agent = header_text(&h, "user-agent");
     let current_device_token = get_cookie(&h, DEVICE_COOKIE);
-    let input: CreateDeviceRequestInput = parse_body(req, |i: &CreateDeviceRequestInput| {
-        validate_device_name(&i.name)
-    })
-    .await?;
+    let input: CreateDeviceRequestInput = parse_body(req, validate_create_device_request).await?;
     let created = app
         .services
         .get::<DevicesService>()
@@ -384,8 +381,7 @@ async fn rename(
     req: Request,
 ) -> Result<Response, ApiError> {
     guard(&app, &req)?;
-    let input: UpdateDeviceInput =
-        parse_body(req, |i: &UpdateDeviceInput| validate_device_name(&i.name)).await?;
+    let input: UpdateDeviceInput = parse_body(req, validate_update_device).await?;
     Ok(Json(
         app.services
             .get::<DevicesService>()

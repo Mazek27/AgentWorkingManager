@@ -123,7 +123,10 @@ fn filter_datetime(v: &str) -> Result<String, String> {
 
 /// The task filter query (`TaskFilterBaseSchema` + extras) the way zod preprocesses it: comma lists split and
 /// deduplicated, `label` / `appType` `none` folded, `fields` parsed into clauses, datetimes normalised, `q` trimmed.
-fn task_query<T: DeserializeOwned>(raw: Option<&str>, ints: &[&str]) -> Result<T, ApiError> {
+fn task_query<T: DeserializeOwned + schemars::JsonSchema + 'static>(
+    raw: Option<&str>,
+    ints: &[&str],
+) -> Result<T, ApiError> {
     let mut m: Map<String, Value> = query(raw, ints, &FILTER_BOOLS, no_check)?;
     for key in ["status", "priority"] {
         if let Some(Value::String(s)) = m.get(key) {
@@ -163,7 +166,8 @@ fn task_query<T: DeserializeOwned>(raw: Option<&str>, ints: &[&str]) -> Result<T
         let t = s.trim().to_string();
         m.insert("q".into(), Value::String(t));
     }
-    serde_json::from_value(Value::Object(m)).map_err(|e| bad(e.to_string()))
+    awm_shared::check::parse_checked_query(Value::Object(m), no_check)
+        .map_err(|e| ApiError::Validation(e.issues))
 }
 
 /// Task list items as Node writes them: `appType`, `appTypeId` and `budgetUsd` are `null` when unset.

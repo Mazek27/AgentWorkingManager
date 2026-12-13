@@ -7,8 +7,8 @@
 //! also accept `null` (the derive cannot tell `.optional()` from `.nullable()`); upgrade when a parity case needs it.
 use crate::errors::{Issue, PathSeg};
 use crate::issues::{
-    Check, ValidationError, invalid_nan, invalid_option, invalid_stringbool, invalid_type,
-    invalid_union, received,
+    Check, ValidationError, int_range, invalid_nan, invalid_option, invalid_stringbool,
+    invalid_type, invalid_union, received,
 };
 use schemars::{JsonSchema, schema_for};
 use serde::de::DeserializeOwned;
@@ -132,6 +132,12 @@ fn nullable(root: &Value, s: &Value) -> bool {
             .is_some_and(|a| a.iter().any(|x| nullable(root, x)))
 }
 
+/// A `z.record`: a map schema, or an enum-keyed one (`x-record`, which schemars writes as `properties`).
+fn is_record(s: &Value) -> bool {
+    s.get("x-record").is_some()
+        || (s.get("properties").is_none() && s.get("additionalProperties").is_some())
+}
+
 /// zod's `expected` for a schema, `None` when unknown (a union, a free-form value).
 fn expected_of(root: &Value, s: &Value) -> Option<&'static str> {
     let s = resolve(root, s);
@@ -148,9 +154,7 @@ fn expected_of(root: &Value, s: &Value) -> Option<&'static str> {
         "integer" | "number" => Some("number"),
         "boolean" => Some("boolean"),
         "array" => Some("array"),
-        "object" if s.get("properties").is_none() && s.get("additionalProperties").is_some() => {
-            Some("record")
-        }
+        "object" if is_record(s) => Some("record"),
         "object" => Some("object"),
         _ => None,
     }
@@ -238,6 +242,14 @@ fn walk(
         "integer" if v.as_f64().is_some_and(|f| f.fract() != 0.0) => {
             push(out, path, invalid_type("int", "number"));
         }
+        // An unsigned field: serde would refuse a negative number with a text, zod's `.min(0)` has an issue.
+        "integer"
+            if s.get("minimum") == Some(&Value::from(0)) && v.as_i64().is_some_and(|n| n < 0) =>
+        {
+            if let Err(e) = int_range(v.as_i64().unwrap_or(0), 0, i64::MAX) {
+                push(out, path, e);
+            }
+        }
         "array" => match v.as_array() {
             None if q && v.is_string() => {
                 if let Some(is) = s.get("items") {
@@ -259,12 +271,39 @@ fn walk(
         },
         "object" => match v.as_object() {
             None => {
-                let record =
-                    s.get("properties").is_none() && s.get("additionalProperties").is_some();
+                let record = is_record(s);
                 let expected = if record { "record" } else { "object" };
                 push(out, path, invalid_type(expected, received(Some(v))));
             }
             Some(map) => {
+                if let Some(d) = s.get("x-discriminator")
+                    && let Some(key) = d.get("key").and_then(Value::as_str)
+                {
+                    let opts: Vec<&str> = d
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(Value::as_str).collect())
+                        .unwrap_or_default();
+                    if !map
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .is_some_and(|t| opts.contains(&t))
+                    {
+                        let list: Vec<String> = opts.iter().map(|o| format!("'{o}'")).collect();
+                        let mut i = Issue::custom(
+                            path.iter().cloned().chain([PathSeg::from(key)]).collect(),
+                            format!("Invalid discriminator value. Expected {}", list.join(" | ")),
+                        );
+                        i.code = "invalid_union".into();
+                        i.extra.insert("discriminator".into(), key.into());
+                        i.extra.insert("errors".into(), Value::Array(Vec::new()));
+                        i.extra
+                            .insert("note".into(), "No matching discriminator".into());
+                        i.extra.insert("options".into(), opts.into());
+                        out.push(i);
+                        return;
+                    }
+                }
                 if let Some(props) = s.get("properties").and_then(Value::as_object) {
                     let required: Vec<&str> = s
                         .get("required")
@@ -279,6 +318,25 @@ fn walk(
                             None => {}
                         }
                         path.pop();
+                    }
+                    if s.get("additionalProperties") == Some(&Value::Bool(false)) && !is_record(s) {
+                        let keys: Vec<&String> =
+                            map.keys().filter(|k| !props.contains_key(*k)).collect();
+                        if !keys.is_empty() {
+                            let list: Vec<String> = keys.iter().map(|k| format!("{k:?}")).collect();
+                            let msg = if keys.len() == 1 {
+                                format!("Unrecognized key: {}", list[0])
+                            } else {
+                                format!("Unrecognized keys: {}", list.join(", "))
+                            };
+                            let mut i = Issue::custom(path.clone(), msg);
+                            i.code = "unrecognized_keys".into();
+                            i.extra.insert(
+                                "keys".into(),
+                                keys.iter().map(|k| k.as_str()).collect::<Vec<_>>().into(),
+                            );
+                            out.push(i);
+                        }
                     }
                 } else if let Some(ap) = s.get("additionalProperties").filter(|a| a.is_object()) {
                     for (k, x) in map {

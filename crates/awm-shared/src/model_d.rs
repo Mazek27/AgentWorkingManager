@@ -2034,7 +2034,7 @@ m! {
     }
     /// `PUT /api/me/email`; null clears it.
     pub struct SetMyEmailInput {
-        #[schemars(required)]
+        #[schemars(required, schema_with = "nullable_string_schema")]
         pub email: Option<String>,
     }
     /// `POST /api/users` and `POST /api/users/:id/token`.
@@ -2230,6 +2230,9 @@ m! {
     }
     /// `PATCH /api/devices/:id`.
     pub struct UpdateDeviceInput { pub name: String }
+}
+fn nullable_string_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({"type": ["string", "null"]})
 }
 /// `DeviceNameSchema` (trimmed, 1..60).
 pub fn validate_device_name(s: &str) -> Check {
