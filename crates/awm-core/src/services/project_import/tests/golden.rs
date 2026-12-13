@@ -151,9 +151,9 @@ fn normalise(dumped: &Dumped, result: &Value, keep: &HashSet<String>) -> (Value,
             }
         }
     }
-    // The importer defaults dates to today (+13 days for a sprint end): pinned like the recorder does.
+    // The importer defaults dates to today (+13 days for a sprint end): pinned like the recorder does, in UTC like the importer.
     let day = |n: i64| {
-        (chrono::Local::now() + chrono::Duration::days(n))
+        (chrono::Utc::now() + chrono::Duration::days(n))
             .format("%Y-%m-%d")
             .to_string()
     };
