@@ -36,7 +36,11 @@ async fn list_issues(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Response, ApiError> {
-    let q: ListGithubIssuesQuery = parse_query_nums(req.uri().query(), &["limit"])?;
+    let q: ListGithubIssuesQuery = parse_query_nums(
+        req.uri().query(),
+        &["limit"],
+        awm_shared::model_d::validate_list_github_issues_query,
+    )?;
     validate_list_github_issues_query(&q).map_err(|m| {
         ApiError::Validation(vec![awm_shared::errors::Issue::custom(Vec::new(), m)])
     })?;

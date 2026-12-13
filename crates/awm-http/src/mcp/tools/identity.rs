@@ -4,7 +4,7 @@
 //! The pattern: an `async fn(ToolCtx, Args) -> ToolResult` per tool, registered by name in `tools()`; the arguments come
 //! in as a serde input struct (`input`), the services from `ctx.services`, the result is the tool's JSON object.
 
-use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
+use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
 use awm_core::services::access::AccessService;
 use awm_core::services::agents::{AgentsService, RegisterOptions, register_agent_result};
 use awm_core::services::projects::ProjectsService;
@@ -74,8 +74,7 @@ async fn set_agent_description(c: ToolCtx, a: Args) -> ToolResult {
     let i: SetDescription = input(&a)?;
     let description = i.description.map(|d| d.trim().to_owned());
     if let Some(d) = &description {
-        validate_agent_description(d)
-            .map_err(|m| ToolError::Invalid(format!("{m} at description")))?;
+        validate_agent_description(d).map_err(|e| e.at("description"))?;
     }
     let agent = c
         .services

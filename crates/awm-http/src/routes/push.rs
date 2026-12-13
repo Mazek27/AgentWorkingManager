@@ -33,24 +33,33 @@ fn require_on(app: &AppState) -> Result<&PushRuntime, ApiError> {
 
 /// `z.url({ protocol: /^https$/ }).max(2000)`.
 // shortcut: https prefix + no whitespace instead of the WHATWG URL parser; upgrade when `url` is a dependency here.
-fn check_endpoint(e: &str) -> Result<(), String> {
+fn check_endpoint(e: &str) -> awm_shared::issues::Check {
+    use awm_shared::issues::At;
     let ok = e.len() <= PUSH_ENDPOINT_MAX
         && e.to_ascii_lowercase().starts_with("https://")
         && e.len() > "https://".len()
         && !e.contains(char::is_whitespace);
-    ok.then_some(())
-        .ok_or_else(|| "Invalid URL at endpoint".to_string())
+    if ok {
+        Ok(())
+    } else {
+        Err::<(), _>(awm_shared::issues::format_fail(
+            "url",
+            "Invalid URL",
+            serde_json::json!({}),
+        ))
+        .at("endpoint")
+    }
 }
 
-fn check_subscribe(v: &PushSubscribeInput) -> Result<(), String> {
-    check_endpoint(&v.endpoint)?;
-    if v.keys.p256dh.is_empty() || v.keys.p256dh.len() > 200 {
-        return Err("Invalid keys.p256dh".into());
-    }
-    if v.keys.auth.is_empty() || v.keys.auth.len() > 100 {
-        return Err("Invalid keys.auth".into());
-    }
-    Ok(())
+fn check_subscribe(v: &PushSubscribeInput) -> awm_shared::issues::Check {
+    use awm_shared::issues::{Acc, str_len};
+    let mut acc = Acc::new();
+    acc.add_root(check_endpoint(&v.endpoint));
+    let mut keys = Acc::new();
+    keys.add("p256dh", str_len(v.keys.p256dh.len(), 1, 200));
+    keys.add("auth", str_len(v.keys.auth.len(), 1, 100));
+    acc.add("keys", keys.finish());
+    acc.finish()
 }
 
 async fn config(State(app): State<Arc<AppState>>) -> Json<PushConfig> {

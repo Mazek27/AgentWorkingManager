@@ -49,14 +49,7 @@ async fn read_messages(c: ToolCtx, a: Args) -> ToolResult {
     {
         return Err(ToolError::Invalid("Invalid ISO datetime at since".into()));
     }
-    validate_read_messages_input(&i).map_err(|m| {
-        let field = if m.contains("number") {
-            " at limit"
-        } else {
-            " at cursor"
-        };
-        ToolError::Invalid(format!("{m}{field}"))
-    })?;
+    validate_read_messages_input(&i)?;
     Ok(json!(c.services.get::<MessagesService>().read(i).await?))
 }
 

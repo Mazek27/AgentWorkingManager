@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 /// One path segment of an issue: an object key or an array index.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum PathSeg {
     Index(u64),
@@ -28,7 +28,7 @@ impl From<u64> for PathSeg {
 
 /// A zod issue as serialised in `details`: `code`, `path`, `message` plus code specific extras
 /// (`origin`, `minimum`, `expected`, ...), which are kept verbatim in `extra`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Issue {
     pub code: String,
     pub path: Vec<PathSeg>,
@@ -99,6 +99,30 @@ pub fn validation_body(issues: &[Issue]) -> Value {
 /// MCP `isError` text of a failed tool input (`mcp/tools.ts`).
 pub fn mcp_invalid_input_text(issues: &[Issue]) -> String {
     format!("Invalid input:\n{}", prettify_error(issues))
+}
+
+/// Message of an MCP SDK input validation error (`getParseErrorMessage` of `@modelcontextprotocol/sdk`): one line per
+/// issue, `<message> at <path>` (`a.b[0]`), the bare message for an issue at the root.
+pub fn mcp_arguments_message(issues: &[Issue]) -> String {
+    issues
+        .iter()
+        .map(|i| {
+            if i.path.is_empty() {
+                return i.message.clone();
+            }
+            let mut p = String::new();
+            for (n, seg) in i.path.iter().enumerate() {
+                match seg {
+                    PathSeg::Index(x) if n > 0 => p.push_str(&format!("[{x}]")),
+                    PathSeg::Index(x) => p.push_str(&x.to_string()),
+                    PathSeg::Key(k) if n > 0 => p.push_str(&format!(".{k}")),
+                    PathSeg::Key(k) => p.push_str(k),
+                }
+            }
+            format!("{} at {p}", i.message)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// WebSocket `error` frame of an unparseable client message (`http/ws.ts`).

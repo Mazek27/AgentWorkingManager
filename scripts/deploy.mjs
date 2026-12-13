@@ -2,13 +2,17 @@
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
 //   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]]
-//                           [--no-prune] [--skip-disk-check]
+//                           [--rust] [--no-prune] [--skip-disk-check]
 //
 // --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
 // and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
 // AWM_LLM_PORT (publish on 127.0.0.1), AWM_LLM_VOLUME, AWM_LLM_PULL_TIMEOUT_S (default 1800). Plain deploys never touch it.
 // --llm --cpu runs the same service on the CPU (deploy/docker-compose.llm-cpu.yml drops `runtime: nvidia`) and skips the
 // nvidia runtime check: for hosts without a GPU or without nvidia-container-toolkit.
+// --rust builds and starts the Rust server image (Dockerfile.rust, tag awm-rust:local, deploy/docker-compose.rust.yml
+// on top of docker-compose.yml) instead of the Node one; backup and prune run the Rust `awm` binary. Only on a throwaway
+// stack: it needs --project <name> other than the real board's and an AWM_PORT other than 4000 (AWM_VOLUME: a new
+// volume). The live board never runs it before the cutover; without --rust nothing changes.
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
@@ -35,15 +39,16 @@ const HEALTHY_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_S = 40;
 const LLM_SERVICE = 'llm';
 const LLM_HEALTHY_TIMEOUT_MS = 180_000; // first start: image just built, GPU runtime init
-const CLI = 'packages/server/dist/cli.js';
 const DEFAULT_PROJECT = 'agentworkingmanager'; // pinned `name:` in docker-compose.yml
-const PREVIOUS_TAG = 'awm:previous';
 const GB = 1024 ** 3;
 const minFreeGb = Number(process.env.AWM_DEPLOY_MIN_FREE_GB || 3);
 const warnFreeGb = Number(process.env.AWM_DEPLOY_WARN_FREE_GB || 10);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
+const IMAGE = opts.rust ? 'awm-rust:local' : 'awm:local';
+const PREVIOUS_TAG = opts.rust ? 'awm-rust:previous' : 'awm:previous';
+const CLI = opts.rust ? ['awm'] : ['node', 'packages/server/dist/cli.js'];
 const envFile = resolveEnvFile(repoRoot);
 const envFileVars = readEnvFile(envFile.path);
 // the shell wins; otherwise the value compose reads from the same env file (so `.env` alone is enough)
@@ -65,6 +70,7 @@ const composeBase = [
   'compose',
   ...(envFile.pass ? ['--env-file', envFile.path] : []),
   ...(opts.project ? ['-p', opts.project] : []),
+  ...(opts.rust ? ['-f', 'docker-compose.yml', '-f', 'deploy/docker-compose.rust.yml'] : []),
   ...(opts.llm ? llmComposeArgs : []),
 ];
 const started = Date.now();
@@ -82,6 +88,7 @@ function parseArgs(argv) {
     proxy: false,
     llm: false,
     cpu: false,
+    rust: false,
     prune: true,
     diskCheck: true,
   };
@@ -95,11 +102,18 @@ function parseArgs(argv) {
     else if (a === '--proxy') o.proxy = true;
     else if (a === '--llm') o.llm = true;
     else if (a === '--cpu') o.cpu = true;
+    else if (a === '--rust') o.rust = true;
     else if (a === '--no-prune') o.prune = false;
     else if (a === '--skip-disk-check') o.diskCheck = false;
     else usage(`unknown argument ${a}`);
   }
   if (o.cpu && !o.llm) usage('--cpu only applies to --llm');
+  if (o.rust && (o.llm || o.proxy || o.migrateLegacy))
+    usage('--rust cannot be combined with --llm, --proxy or --migrate-legacy');
+  if (o.rust && (!o.project || o.project === DEFAULT_PROJECT))
+    usage(
+      '--rust needs --project <throwaway name> (never the live project); the Rust image replaces the Node one only at the cutover',
+    );
   return o;
 }
 
@@ -169,7 +183,7 @@ function logEnvFile() {
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
   console.error(
-    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--no-prune] [--skip-disk-check]',
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--rust] [--no-prune] [--skip-disk-check]',
   );
   process.exit(2);
 }
@@ -301,7 +315,7 @@ function backup(execTarget) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
   // `.db.gz`: `awm backup` gzips an output ending in `.gz` (AWM-525); retention prunes it with the older raw `.db` files.
   const path = `/data/backups/awm-deploy-${stamp}.db.gz`;
-  const cmd = ['node', CLI, 'backup', '--out', path, '--force'];
+  const cmd = [...CLI, 'backup', '--out', path, '--force'];
   // Piped, not inherited: `docker compose exec -T` exits 1 without output when its stdout is a regular file
   // (`node scripts/deploy.mjs > deploy.log`), although the backup itself is written.
   const r =
@@ -320,7 +334,7 @@ function backup(execTarget) {
  * command rejects it ("unknown command"), so it is a separate best-effort exec (allowFail) and never fails the deploy.
  */
 function pruneBackups(execTarget) {
-  const cmd = ['node', CLI, 'backup-prune', '--dir', '/data/backups'];
+  const cmd = [...CLI, 'backup-prune', '--dir', '/data/backups'];
   const r =
     execTarget === LEGACY_CONTAINER
       ? docker(['exec', LEGACY_CONTAINER, ...cmd], { allowFail: true })
@@ -359,8 +373,7 @@ function proxyImageExists() {
 function imageId() {
   if (opts.dryRun) return '(dry-run)';
   return (
-    docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() ||
-    '?'
+    docker(['image', 'inspect', IMAGE, '-f', '{{.Id}}'], { mutating: false, allowFail: true }).stdout.trim() || '?'
   );
 }
 
@@ -450,7 +463,7 @@ function tagPrevious(old) {
 
 /** Id of the image awm:local points at right now ('' when none). Read-only, so it runs under --dry-run too. */
 function localImageId() {
-  const r = docker(['image', 'inspect', 'awm:local', '-f', '{{.Id}}'], { mutating: false, allowFail: true });
+  const r = docker(['image', 'inspect', IMAGE, '-f', '{{.Id}}'], { mutating: false, allowFail: true });
   return r.status === 0 ? r.stdout.trim() : '';
 }
 
@@ -570,6 +583,8 @@ async function deployLlm() {
 async function main() {
   logEnvFile();
   if (opts.llm) return deployLlm();
+  if (opts.rust && port === '4000')
+    fail("--rust needs AWM_PORT other than 4000 (the live board's port); use a free port for the test stack");
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
   if (legacy && !opts.migrateLegacy) {
