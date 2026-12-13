@@ -1,0 +1,307 @@
+//! Route-level checks of the AWM-743 groups (projects, agents, workers, leases, paths, counters, messages, questions,
+//! decisions) through the real router over an in-memory database: status codes and the Node JSON shapes.
+
+use crate::{AppOptions, AppState, router};
+use awm_core::config::Config;
+use awm_core::events::EventBus;
+use awm_core::services::Services;
+use awm_core::services::context::ServiceContext;
+use awm_db::Db;
+use awm_shared::model_d::ServerEvent;
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::ConnectInfo;
+use axum::http::{Method, Request};
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct Fx {
+    app: Router,
+}
+
+async fn fx() -> Fx {
+    let cfg = Config::from_env(|_: &str| None, None).unwrap();
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
+    let state = Arc::new(AppState::new(services, &cfg, AppOptions::default()));
+    Fx { app: router(state) }
+}
+
+impl Fx {
+    async fn call(
+        &self,
+        m: Method,
+        uri: &str,
+        agent: Option<&str>,
+        body: Option<Value>,
+    ) -> (u16, Value) {
+        let mut b = Request::builder()
+            .method(m)
+            .uri(uri)
+            .header("host", "localhost:4000");
+        if let Some(a) = agent {
+            b = b.header("x-awm-agent-id", a);
+        }
+        let mut req = match body {
+            Some(j) => b
+                .header("content-type", "application/json")
+                .body(Body::from(j.to_string()))
+                .unwrap(),
+            None => b.body(Body::empty()).unwrap(),
+        };
+        let addr: SocketAddr = "127.0.0.1:50000".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(addr));
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status().as_u16();
+        let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+}
+
+#[tokio::test]
+async fn project_agent_lease_counter_message_decision_worker_flow() {
+    let f = fx().await;
+    let (s, reg) = f
+        .call(
+            Method::POST,
+            "/api/agents/register",
+            None,
+            Some(json!({"name": "a1", "project": "P1"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{reg}");
+    let (agent, project) = (
+        reg["agentId"].as_str().unwrap().to_string(),
+        reg["projectId"].as_str().unwrap().to_string(),
+    );
+
+    // projects, notes, agents
+    assert_eq!(
+        f.call(Method::GET, &format!("/api/projects/{project}"), None, None)
+            .await
+            .0,
+        200
+    );
+    let (s, n) = f
+        .call(
+            Method::PUT,
+            &format!("/api/projects/{project}/notes"),
+            Some(&agent),
+            Some(json!({"text": "hello"})),
+        )
+        .await;
+    assert_eq!((s, n["version"].clone()), (200, json!(1)));
+    let (s, list) = f.call(Method::GET, "/api/agents", None, None).await;
+    assert_eq!((s, list.as_array().unwrap().len()), (200, 1));
+    let (s, ctl) = f
+        .call(
+            Method::POST,
+            &format!("/api/agents/{agent}/heartbeat"),
+            Some(&agent),
+            None,
+        )
+        .await;
+    assert_eq!((s, ctl["paused"].clone()), (200, json!(false)));
+    assert_eq!(
+        f.call(Method::GET, "/api/agents/nope", None, None).await.0,
+        404
+    );
+
+    // leases: acquire, list, validation in Node's shape, release
+    let base = format!("/api/projects/{project}/leases");
+    let (s, acq) = f
+        .call(
+            Method::POST,
+            &format!("{base}/merge-deploy/acquire"),
+            Some(&agent),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!((s, acq["acquired"].clone()), (200, json!(true)), "{acq}");
+    let (s, bad) = f
+        .call(
+            Method::POST,
+            &format!("{base}/merge-deploy/acquire"),
+            Some(&agent),
+            Some(json!({"ttlSeconds": 1})),
+        )
+        .await;
+    assert_eq!((s, bad["error"].clone()), (400, json!("Validation failed")));
+    assert_eq!(
+        f.call(
+            Method::POST,
+            &format!("{base}/BAD%20NAME/acquire"),
+            Some(&agent),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        400
+    );
+    assert_eq!(
+        f.call(
+            Method::POST,
+            &format!("{base}/x/acquire"),
+            None,
+            Some(json!({}))
+        )
+        .await
+        .0,
+        400
+    );
+    let (_, l) = f.call(Method::GET, &base, None, None).await;
+    assert_eq!(l["leases"].as_array().unwrap().len(), 1);
+    let (_, rel) = f
+        .call(
+            Method::POST,
+            &format!("{base}/merge-deploy/release"),
+            Some(&agent),
+            None,
+        )
+        .await;
+    assert_eq!(rel["released"], json!(true));
+
+    // a task, then counters and path reservations
+    let (s, t) = f
+        .call(
+            Method::POST,
+            "/api/tasks",
+            Some(&agent),
+            Some(json!({"projectId": project, "title": "T"})),
+        )
+        .await;
+    if s == 201 || s == 200 {
+        let tid = t["id"].as_str().unwrap();
+        let (s, r) = f
+            .call(
+                Method::POST,
+                &format!("/api/projects/{project}/counters/migration/reserve"),
+                Some(&agent),
+                Some(json!({"taskId": tid, "floor": "3"})),
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let (s, c) = f
+            .call(
+                Method::GET,
+                &format!("/api/projects/{project}/counters"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!((s, c["counters"].as_array().unwrap().len()), (200, 1));
+    }
+    assert_eq!(
+        f.call(
+            Method::GET,
+            &format!("/api/projects/{project}/counters?counter=BAD"),
+            None,
+            None
+        )
+        .await
+        .0,
+        400
+    );
+    assert_eq!(
+        f.call(
+            Method::GET,
+            &format!("/api/projects/{project}/paths"),
+            None,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+
+    // messages and decisions
+    let (s, m) = f
+        .call(
+            Method::POST,
+            "/api/messages",
+            Some(&agent),
+            Some(json!({"projectId": project, "text": "hi"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{m}");
+    let (s, msgs) = f
+        .call(
+            Method::GET,
+            &format!("/api/projects/{project}/messages"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!((s, msgs.as_array().unwrap().len()), (200, 1));
+    let (s, d) = f
+        .call(
+            Method::POST,
+            &format!("/api/projects/{project}/decisions"),
+            Some(&agent),
+            Some(json!({"title": "Use X", "decision": "X", "context": "c"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{d}");
+    let did = d["id"].as_str().unwrap();
+    assert_eq!(
+        f.call(
+            Method::GET,
+            &format!("/api/decisions/{did}/votes"),
+            None,
+            None
+        )
+        .await
+        .0,
+        200
+    );
+    assert_eq!(
+        f.call(Method::GET, "/api/questions", None, None).await.0,
+        200
+    );
+
+    // workers
+    let (s, w) = f
+        .call(
+            Method::POST,
+            "/api/workers/register",
+            None,
+            Some(json!({"project": "P1", "host": "H", "slot": 1, "version": "1"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{w}");
+    let wid = w["agentId"].as_str().unwrap_or_else(|| panic!("{w}"));
+    let (s, ws) = f.call(Method::GET, "/api/workers", None, None).await;
+    assert_eq!(
+        (s, ws.as_array().unwrap_or_else(|| panic!("{ws}")).len()),
+        (200, 1)
+    );
+    // the header must name the worker itself
+    assert_eq!(
+        f.call(
+            Method::POST,
+            &format!("/api/workers/{wid}/stopped"),
+            None,
+            Some(json!({"reason": "x"}))
+        )
+        .await
+        .0,
+        409
+    );
+    assert_eq!(
+        f.call(
+            Method::POST,
+            &format!("/api/workers/{wid}/stopped"),
+            Some(wid),
+            Some(json!({"reason": "x"}))
+        )
+        .await
+        .0,
+        204
+    );
+}
