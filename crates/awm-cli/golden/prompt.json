@@ -1,0 +1,457 @@
+{
+  "frontmatter": [
+    {
+      "text": "---\nname: orchestrator\nmodel: opus\n---\n\nYou are the orchestrator.\n",
+      "expected": "You are the orchestrator."
+    },
+    {
+      "text": "﻿---\r\na: b\r\n---\r\nBOM and CRLF body  \r\n",
+      "expected": "BOM and CRLF body"
+    },
+    {
+      "text": "no frontmatter\n---\nx",
+      "expected": "no frontmatter\n---\nx"
+    },
+    {
+      "text": "---\nunterminated\n",
+      "expected": "---\nunterminated"
+    },
+    {
+      "text": "---\n---\nempty block",
+      "expected": "---\n---\nempty block"
+    },
+    {
+      "text": "---\na: b\n---   \nspaces after fence",
+      "expected": "spaces after fence"
+    },
+    {
+      "text": "---\na: b\n----\nnot a fence\n---\nreal body",
+      "expected": "real body"
+    },
+    {
+      "text": "---\na: b\n---",
+      "expected": ""
+    },
+    {
+      "text": "  \n---\na\n---\nleading blank",
+      "expected": "---\na\n---\nleading blank"
+    },
+    {
+      "text": "---\nx\n---\n\n\n  padded \n\n",
+      "expected": "padded"
+    }
+  ],
+  "prompts": [
+    {
+      "input": {
+        "task": {
+          "id": "t1",
+          "title": "X"
+        },
+        "attempt": 1,
+        "maxAttempts": 2
+      },
+      "expected": "AWM-Delegate: task=t1 role=implementer\n\nTask: X\nAttempt 1 of 2 by an awm worker (headless).\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it",
+          "key": "AWM-3"
+        },
+        "attempt": 1,
+        "maxAttempts": 3,
+        "previousError": "ignored"
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask AWM-3: Fix it\nAttempt 1 of 3 by an awm worker (headless).\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it",
+          "key": null
+        },
+        "attempt": 2,
+        "maxAttempts": 3,
+        "previousError": "  step timeout \n"
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask: Fix it\nAttempt 2 of 3 by an awm worker (headless).\n\nThe previous attempt failed with:\nstep timeout\nAvoid repeating that failure.\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it",
+          "key": "AWM-3"
+        },
+        "attempt": 3,
+        "maxAttempts": 3,
+        "previousError": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "recover": true
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask AWM-3: Fix it\nAttempt 3 of 3 by an awm worker (headless).\n\nThe previous attempt failed with:\nééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nAvoid repeating that failure.\n\nThis task was taken over from a stale agent. Start with `/awm:awm-resume --recover` (commit any uncommitted work of the previous agent, then rebuild the context), and continue the existing plan instead of starting from scratch.\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it"
+        },
+        "attempt": 2,
+        "maxAttempts": 3,
+        "previousError": "   "
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask: Fix it\nAttempt 2 of 3 by an awm worker (headless).\n\nThe previous attempt failed with:\n\nAvoid repeating that failure.\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it"
+        },
+        "attempt": 2,
+        "maxAttempts": 3,
+        "previousError": null,
+        "recover": false
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask: Fix it\nAttempt 2 of 3 by an awm worker (headless).\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    },
+    {
+      "input": {
+        "task": {
+          "id": "T1",
+          "title": "Fix it"
+        },
+        "attempt": 1,
+        "maxAttempts": 1,
+        "recover": true
+      },
+      "expected": "AWM-Delegate: task=T1 role=implementer\n\nTask: Fix it\nAttempt 1 of 1 by an awm worker (headless).\n\nThis task was taken over from a stale agent. Start with `/awm:awm-resume --recover` (commit any uncommitted work of the previous agent, then rebuild the context), and continue the existing plan instead of starting from scratch.\n\nRead the task with get_task, then work through its plan as the system prompt describes."
+    }
+  ],
+  "rules": [
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "github"
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1`, then `gh pr create --base main` with `[awm:T1]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "none"
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1` (no pull request in this setup), then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "x9",
+        "branch": "feat/x",
+        "worktree": "/a b/c",
+        "base": "develop",
+        "pr": "github"
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/a b/c` on branch `feat/x` (from `origin/develop`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin feat/x`, then `gh pr create --base develop` with `[awm:x9]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    }
+  ],
+  "system": [
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "github",
+        "orchestrator": null
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1`, then `gh pr create --base main` with `[awm:T1]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "github",
+        "orchestrator": "  ORCH body \n\n"
+      },
+      "expected": "ORCH body\n\n# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1`, then `gh pr create --base main` with `[awm:T1]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "github",
+        "orchestrator": ""
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1`, then `gh pr create --base main` with `[awm:T1]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "none",
+        "orchestrator": null
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1` (no pull request in this setup), then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "none",
+        "orchestrator": "  ORCH body \n\n"
+      },
+      "expected": "ORCH body\n\n# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1` (no pull request in this setup), then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "T1",
+        "branch": "awm/T1",
+        "worktree": "/w",
+        "base": "main",
+        "pr": "none",
+        "orchestrator": ""
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/w` on branch `awm/T1` (from `origin/main`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin awm/T1` (no pull request in this setup), then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "x9",
+        "branch": "feat/x",
+        "worktree": "/a b/c",
+        "base": "develop",
+        "pr": "github",
+        "orchestrator": null
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/a b/c` on branch `feat/x` (from `origin/develop`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin feat/x`, then `gh pr create --base develop` with `[awm:x9]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "x9",
+        "branch": "feat/x",
+        "worktree": "/a b/c",
+        "base": "develop",
+        "pr": "github",
+        "orchestrator": "  ORCH body \n\n"
+      },
+      "expected": "ORCH body\n\n# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/a b/c` on branch `feat/x` (from `origin/develop`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin feat/x`, then `gh pr create --base develop` with `[awm:x9]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    },
+    {
+      "input": {
+        "taskId": "x9",
+        "branch": "feat/x",
+        "worktree": "/a b/c",
+        "base": "develop",
+        "pr": "github",
+        "orchestrator": ""
+      },
+      "expected": "# AWM worker rules (these override the repository CLAUDE.md where they differ)\n\nYou run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).\n\n- Workspace: the git worktree `/a b/c` on branch `feat/x` (from `origin/develop`). Work and commit only there; never touch the main checkout or other branches.\n- You already hold the task: the worker claimed it for your agent. `claim_task` is a no-op; do not `release_task`.\n- Finish: run the related tests, commit, `git push -u origin feat/x`, then `gh pr create --base develop` with `[awm:x9]` in the title, then `update_task` status \"in_review\" with `summary` {changed, files, remaining} and `dodConfirmed`.\n- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.\n- If the push gate denies a push, fix what it found and push again.\n- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.\n- If you are stuck, `add_note` on the task saying why, then end your turn."
+    }
+  ],
+  "args": [
+    {
+      "options": {
+        "permissionMode": "auto",
+        "allowedTools": [],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
+        "maxTurns": 200
+      },
+      "inv": {
+        "prompt": "P",
+        "system": "S",
+        "sessionId": "sid",
+        "resume": false
+      },
+      "expected": [
+        "-p",
+        "P",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--session-id",
+        "sid",
+        "--permission-mode",
+        "auto",
+        "--disallowedTools",
+        "Bash(gh pr merge:*)",
+        "Bash(node scripts/deploy.mjs:*)",
+        "--max-turns",
+        "200",
+        "--append-system-prompt",
+        "S"
+      ]
+    },
+    {
+      "options": {
+        "permissionMode": "acceptEdits",
+        "allowedTools": ["Read", "Edit"],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
+        "maxTurns": 50,
+        "model": "opus",
+        "pluginDir": "/pd",
+        "maxBudgetUsd": 5
+      },
+      "inv": {
+        "prompt": "P",
+        "system": "S",
+        "sessionId": "sid",
+        "resume": true
+      },
+      "expected": [
+        "-p",
+        "P",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--resume",
+        "sid",
+        "--permission-mode",
+        "acceptEdits",
+        "--allowedTools",
+        "Read",
+        "Edit",
+        "--disallowedTools",
+        "Bash(gh pr merge:*)",
+        "Bash(node scripts/deploy.mjs:*)",
+        "--max-turns",
+        "50",
+        "--model",
+        "opus",
+        "--plugin-dir",
+        "/pd",
+        "--max-budget-usd",
+        "5",
+        "--append-system-prompt",
+        "S"
+      ]
+    },
+    {
+      "options": {
+        "permissionMode": "auto",
+        "allowedTools": [],
+        "disallowedTools": [],
+        "maxTurns": 200,
+        "maxBudgetUsd": 0.5,
+        "model": "sonnet"
+      },
+      "inv": {
+        "prompt": "a\nb",
+        "system": "",
+        "sessionId": "s",
+        "resume": true
+      },
+      "expected": [
+        "-p",
+        "a\nb",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--resume",
+        "s",
+        "--permission-mode",
+        "auto",
+        "--max-turns",
+        "200",
+        "--model",
+        "sonnet",
+        "--max-budget-usd",
+        "0.5",
+        "--append-system-prompt",
+        ""
+      ]
+    },
+    {
+      "options": {
+        "permissionMode": "auto",
+        "allowedTools": [],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
+        "maxTurns": 200,
+        "maxBudgetUsd": 0
+      },
+      "inv": {
+        "prompt": "P",
+        "system": "S",
+        "sessionId": "sid",
+        "resume": false
+      },
+      "expected": [
+        "-p",
+        "P",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--session-id",
+        "sid",
+        "--permission-mode",
+        "auto",
+        "--disallowedTools",
+        "Bash(gh pr merge:*)",
+        "Bash(node scripts/deploy.mjs:*)",
+        "--max-turns",
+        "200",
+        "--max-budget-usd",
+        "0",
+        "--append-system-prompt",
+        "S"
+      ]
+    }
+  ],
+  "registries": [
+    {
+      "text": null,
+      "expected": null
+    },
+    {
+      "text": "",
+      "expected": null
+    },
+    {
+      "text": "not json",
+      "expected": null
+    },
+    {
+      "text": "{}",
+      "expected": null
+    },
+    {
+      "text": "{\"plugins\":{\"awm@awm\":[{\"installPath\":\"/inst\"}]}}",
+      "expected": "/inst"
+    },
+    {
+      "text": "{\"plugins\":{\"awm@awm\":{\"installPath\":\"/obj\"}}}",
+      "expected": "/obj"
+    },
+    {
+      "text": "{\"plugins\":{\"awm@awm\":[{\"installPath\":\"\"}]}}",
+      "expected": null
+    },
+    {
+      "text": "{\"plugins\":{\"awm@awm\":[{\"installPath\":5}]}}",
+      "expected": null
+    },
+    {
+      "text": "{\"plugins\":{\"awm@awm\":[]}}",
+      "expected": null
+    },
+    {
+      "text": "{\"plugins\":{\"other\":[{\"installPath\":\"/x\"}]}}",
+      "expected": null
+    }
+  ]
+}
