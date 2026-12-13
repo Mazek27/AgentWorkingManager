@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 struct TipsQuery {
     days: Option<i64>,
 }
@@ -24,8 +24,8 @@ async fn list(
     RawQuery(q): RawQuery,
 ) -> Result<Json<TipsReportList>, ApiError> {
     let q: TipsQuery = query(q.as_deref(), &["days"], &[], |q: &TipsQuery| match q.days {
-        Some(d) if !(1..=90).contains(&d) => Err("days must be between 1 and 90".to_string()),
-        _ => Ok(()),
+        Some(d) => awm_shared::issues::int_range(d, 1, 90).map_err(|e| e.at("days")),
+        None => Ok(()),
     })?;
     let mut conn = app
         .services
