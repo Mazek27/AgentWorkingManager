@@ -10,7 +10,7 @@ use crate::AppState;
 use crate::actor::{AGENT_HEADER, ActingAgent};
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
-use crate::validate::{parse_body, percent_decode};
+use crate::validate::parse_body;
 use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::activity::ActivityService;
@@ -40,54 +40,12 @@ use axum::extract::{Extension, Path, RawQuery, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
 use std::sync::Arc;
 
-/// Validator for an input without constraints beyond its shape.
-pub(crate) fn no_check<T>(_: &T) -> Result<(), String> {
-    Ok(())
-}
+pub(crate) use super::tasks::{no_check, query};
 
 pub(crate) fn bad(msg: impl Into<String>) -> ApiError {
     ApiError::Validation(vec![Issue::custom(Vec::new(), msg.into())])
-}
-
-/// `?a=1&b=2` as a `T` the way zod does it over `c.req.query()`: the first value of a key wins, an empty value is
-/// absent, `ints` are coerced to numbers and `bools` through `z.stringbool()`.
-///
-/// shortcut: a failure is one `custom` issue with serde's message, not zod's issue list; the status matches Node.
-pub(crate) fn query<T: DeserializeOwned>(
-    raw: Option<&str>,
-    ints: &[&str],
-    bools: &[&str],
-    check: impl FnOnce(&T) -> Result<(), String>,
-) -> Result<T, ApiError> {
-    let mut map = Map::new();
-    for pair in raw.unwrap_or("").split('&').filter(|p| !p.is_empty()) {
-        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-        let (k, v) = (percent_decode(k, true), percent_decode(v, true));
-        if v.trim().is_empty() || map.contains_key(&k) {
-            continue;
-        }
-        let value = if ints.contains(&k.as_str()) {
-            v.trim()
-                .parse::<i64>()
-                .map_or(Value::String(v), Value::from)
-        } else if bools.contains(&k.as_str()) {
-            match v.trim().to_ascii_lowercase().as_str() {
-                "true" | "1" | "yes" | "on" | "y" | "enabled" => Value::Bool(true),
-                "false" | "0" | "no" | "off" | "n" | "disabled" => Value::Bool(false),
-                _ => Value::String(v),
-            }
-        } else {
-            Value::String(v)
-        };
-        map.insert(k, value);
-    }
-    let value: T = serde_json::from_value(Value::Object(map)).map_err(|e| bad(e.to_string()))?;
-    check(&value).map_err(bad)?;
-    Ok(value)
 }
 
 /// A pooled connection for the services that read on the caller's connection.
