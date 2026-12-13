@@ -241,6 +241,18 @@ async fn prune_returns_the_number_deleted() {
     assert_eq!(prune_server_events(&db, 5 * 60_000, t0).await.unwrap(), 1);
 }
 
+/// Waits for `cond` with a generous bound, so the result does not depend on how long a loaded host takes.
+async fn wait_until(cond: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !cond() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "condition not reached in 30 s"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 // Ported from "stop() clears the timer"
 #[tokio::test]
 async fn stop_ends_the_timer() {
@@ -260,11 +272,12 @@ async fn stop_ends_the_timer() {
     .await;
     let e = ev(ServerEventType::TaskChanged, "t1");
     insert_server_event(&other, &e, "other", 1).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(seen.lock().unwrap().len(), 1);
+    wait_until(|| seen.lock().unwrap().len() == 1).await;
+    let timer = relay.task.as_ref().unwrap().abort_handle();
     relay.stop();
+    wait_until(|| timer.is_finished()).await; // a finished timer cannot poll again
     insert_server_event(&other, &e, "other", 2).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
 

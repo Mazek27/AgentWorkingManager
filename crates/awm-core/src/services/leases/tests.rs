@@ -1063,11 +1063,21 @@ async fn two_processes_race_for_the_queue() {
     let b = s1.agent("bob").await;
     let c = s2.agent("carol").await;
     s1.acq(&a.id, json!({"name": NAME})).await;
-    let wait = json!({"name": NAME, "wait": true, "timeoutSec": 2});
+    let wait = json!({"name": NAME, "wait": true, "timeoutSec": 5});
     let pb = s1.spawn_acq(&b.id, wait.clone(), AcquireOptions::default());
     let pc = s2.spawn_acq(&c.id, wait.clone(), AcquireOptions::default());
-    sleep_ms(200).await;
-    let q = s1.leases.get(&a.project_id, NAME).await.unwrap();
+    // Wait for both to be queued (a fixed sleep misses on a loaded host).
+    let q = tokio::time::timeout(Duration::from_secs(4), async {
+        loop {
+            let q = s1.leases.get(&a.project_id, NAME).await.unwrap();
+            if q.queue.len() == 2 {
+                return q;
+            }
+            sleep_ms(10).await;
+        }
+    })
+    .await
+    .expect("both queued");
     let mut queued = queue_ids(&q);
     let head = queued[0].clone();
     queued.sort();
