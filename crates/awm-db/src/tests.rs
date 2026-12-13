@@ -56,7 +56,10 @@ async fn sqlite_is_built_without_memory_statistics() {
         .fetch_one(db.pool())
         .await
         .unwrap();
-    assert_eq!(off, 1, "SQLite was built with memory statistics (LIBSQLITE3_FLAGS not applied)");
+    assert_eq!(
+        off, 1,
+        "SQLite was built with memory statistics (LIBSQLITE3_FLAGS not applied)"
+    );
 }
 
 #[tokio::test]
