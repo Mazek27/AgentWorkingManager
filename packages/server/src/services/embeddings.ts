@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ServerEvent } from '@awm/shared';
+import type Database from 'better-sqlite3';
 import { ensureVecTable, vecDims, vecLoaded } from '../db/vec.js';
 import type { ServiceContext } from './context.js';
 import {
@@ -178,21 +179,34 @@ export function createEmbeddingsService(
   const docSelect = `
     SELECT d.id AS id, d.kind AS kind, d.ref_id AS refId, d.title AS title, d.body AS body, e.content_hash AS hash
     FROM search_docs d LEFT JOIN search_embeddings e ON e.doc_id = d.kind || ':' || d.ref_id`;
-  const missingStmt = sqlite.prepare(`${docSelect} WHERE e.doc_id IS NULL ORDER BY d.id DESC LIMIT ?`);
-  const byDocIdStmt = sqlite.prepare(`${docSelect} WHERE d.kind = ? AND d.ref_id = ?`);
-  const byTaskStmt = sqlite.prepare(`${docSelect} WHERE d.task_id = ?`);
-  const byKindProjectStmt = sqlite.prepare(`${docSelect} WHERE d.kind = ? AND d.project_id = ?`);
-  const projectNotesStmt = sqlite.prepare(`${docSelect} WHERE d.kind = 'project_notes' AND d.ref_id = ?`);
-  const chunkStmt = sqlite.prepare(`${docSelect} WHERE d.id > ? ORDER BY d.id LIMIT ?`);
-  const missingCountStmt = sqlite
-    .prepare(
-      "SELECT count(*) FROM search_docs d LEFT JOIN search_embeddings e ON e.doc_id = d.kind || ':' || d.ref_id WHERE e.doc_id IS NULL",
-    )
-    .pluck();
-  const embeddedCountStmt = sqlite.prepare('SELECT count(*) FROM search_embeddings WHERE model <> ?').pluck();
+  // Prepared on first use: the migration that drops `search_embeddings` (AWM-783) leaves a database without the table,
+  // and a disabled service must still start on it.
+  const lazy = (sql: string, pluck = false) => {
+    let st: Database.Statement<unknown[]> | undefined;
+    const get = () => {
+      st ??= pluck ? sqlite.prepare(sql).pluck() : sqlite.prepare(sql);
+      return st;
+    };
+    return {
+      get: (...a: unknown[]) => get().get(...a),
+      all: (...a: unknown[]) => get().all(...a),
+      run: (...a: unknown[]) => get().run(...a),
+    };
+  };
+  const missingStmt = lazy(`${docSelect} WHERE e.doc_id IS NULL ORDER BY d.id DESC LIMIT ?`);
+  const byDocIdStmt = lazy(`${docSelect} WHERE d.kind = ? AND d.ref_id = ?`);
+  const byTaskStmt = lazy(`${docSelect} WHERE d.task_id = ?`);
+  const byKindProjectStmt = lazy(`${docSelect} WHERE d.kind = ? AND d.project_id = ?`);
+  const projectNotesStmt = lazy(`${docSelect} WHERE d.kind = 'project_notes' AND d.ref_id = ?`);
+  const chunkStmt = lazy(`${docSelect} WHERE d.id > ? ORDER BY d.id LIMIT ?`);
+  const missingCountStmt = lazy(
+    "SELECT count(*) FROM search_docs d LEFT JOIN search_embeddings e ON e.doc_id = d.kind || ':' || d.ref_id WHERE e.doc_id IS NULL",
+    true,
+  );
+  const embeddedCountStmt = lazy('SELECT count(*) FROM search_embeddings WHERE model <> ?', true);
   const docExistsStmt = sqlite.prepare('SELECT 1 FROM search_docs WHERE kind = ? AND ref_id = ?').pluck();
   const docKeysStmt = sqlite.prepare("SELECT kind || ':' || ref_id FROM search_docs").pluck();
-  const upsertStateStmt = sqlite.prepare(`
+  const upsertStateStmt = lazy(`
     INSERT INTO search_embeddings (doc_id, model, content_hash, embedded_at) VALUES (?, ?, ?, ?)
     ON CONFLICT (doc_id) DO UPDATE SET model = excluded.model, content_hash = excluded.content_hash, embedded_at = excluded.embedded_at`);
 
