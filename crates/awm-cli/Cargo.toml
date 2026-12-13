@@ -24,6 +24,7 @@ serde.workspace = true
 clap.workspace = true
 reqwest.workspace = true
 regex.workspace = true
+chrono.workspace = true
 
 [lints]
 workspace = true

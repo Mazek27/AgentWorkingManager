@@ -45,7 +45,7 @@ async fn set_email(State(app): State<Arc<AppState>>, req: Request) -> Result<Jso
     Ok(Json(mask_user(user, current_user().as_ref())))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 struct FeedParams {
     unread: Option<String>,
     limit: Option<i64>,
@@ -69,7 +69,7 @@ async fn feed(
     req: Request,
 ) -> Result<Json<NotificationFeed>, ApiError> {
     let id = user_id()?;
-    let p: FeedParams = parse_query_nums(req.uri().query(), &["limit"])?;
+    let p: FeedParams = parse_query_nums(req.uri().query(), &["limit"], |_| Ok(()))?;
     let limit = p.limit.unwrap_or(50);
     if !(1..=i64::from(NOTIFICATION_FEED_LIMIT_MAX)).contains(&limit) {
         return Err(invalid(format!(
@@ -105,22 +105,27 @@ async fn unread_count(State(app): State<Arc<AppState>>) -> Result<Json<UnreadCou
     Ok(Json(UnreadCount { unread_count }))
 }
 
-fn check_read(v: &MarkNotificationsReadInput) -> Result<(), String> {
+fn check_read(v: &MarkNotificationsReadInput) -> awm_shared::issues::Check {
+    use awm_shared::issues::{Acc, At, arr_len, custom, str_len};
     match v {
         MarkNotificationsReadInput::Ids { ids } => {
-            if ids.is_empty() || ids.len() > MARK_NOTIFICATIONS_READ_MAX {
-                return Err(format!(
-                    "Expected 1 to {MARK_NOTIFICATIONS_READ_MAX} ids at ids"
-                ));
+            let mut acc = Acc::new();
+            acc.add("ids", arr_len(ids.len(), 1, MARK_NOTIFICATIONS_READ_MAX));
+            for (i, id) in ids.iter().enumerate() {
+                acc.add(
+                    "ids",
+                    str_len(id.chars().count(), 1, usize::MAX).at(i as u64),
+                );
             }
-            ids.iter()
-                .all(|i| !i.is_empty())
-                .then_some(())
-                .ok_or_else(|| "Too small: expected string to have >=1 characters at ids".into())
+            acc.finish()
         }
-        MarkNotificationsReadInput::All { all } => all
-            .then_some(())
-            .ok_or_else(|| "Invalid input: expected true at all".into()),
+        MarkNotificationsReadInput::All { all } => {
+            if *all {
+                Ok(())
+            } else {
+                Err::<(), _>(custom("Invalid input: expected true")).at("all")
+            }
+        }
     }
 }
 

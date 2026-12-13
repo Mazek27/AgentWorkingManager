@@ -1,11 +1,12 @@
 //! The jobs of `scheduler.ts` (CONTRACT "Recurring tasks"): cyclic tasks from schedules, due notifications, orphan
 //! auto-resume and the GitHub pollers. Node runs them in one 60 s loop; here every job is its own loop (`Jobs::start`),
-//! which never overlaps itself. Digest, tips and board-review jobs wait for their services (empty in `awm-core`).
+//! which never overlaps itself. Tips and board-review jobs wait for their services (empty in `awm-core`).
 
 use awm_core::log::{Logger, logger};
 use awm_core::services::Services;
 use awm_core::services::auto_resume::AutoResumeService;
 use awm_core::services::commit_meta::{CommitMetaService, RatePause};
+use awm_core::services::digest::{DigestRunResult, DigestService};
 use awm_core::services::due_notifications::DueNotificationsService;
 use awm_core::services::pr_key_sync::PrKeySyncService;
 use awm_core::services::pr_status::PrStatusService;
@@ -106,6 +107,52 @@ pub async fn orphan_resume_tick(svc: &Services, now_ms: i64) {
         }
         Err(e) => err("scheduler job orphan-resume failed", e),
     }
+}
+
+/// Queues the digest of every project whose schedule is due, as a webhook delivery and as mails to the users who opted
+/// in (`digest.run_due`, `projectDigestJob`). A digest that failed is reported and retried after a backoff.
+pub async fn project_digest_tick(svc: &Services, now_ms: i64) -> Option<DigestRunResult> {
+    let at = DateTime::from_timestamp_millis(now_ms)?;
+    let r = match svc.get::<DigestService>().run_due(Some(at)).await {
+        Ok(r) => r,
+        Err(e) => {
+            err("scheduler job project-digest failed", e);
+            return None;
+        }
+    };
+    if !r.sent.is_empty() {
+        log().info(
+            &format!("queued {} project digest(s)", r.sent.len()),
+            json!({}),
+        );
+    }
+    let mails: usize = r.mailed.iter().map(|m| m.delivery_ids.len()).sum();
+    if mails > 0 {
+        log().info(&format!("queued {mails} project digest mail(s)"), json!({}));
+    }
+    for s in &r.skipped {
+        log().info(
+            &format!("project digest of {} skipped: {}", s.project_id, s.reason),
+            json!({}),
+        );
+    }
+    for f in &r.failed {
+        let state = if f.disabled {
+            format!("; turned off after {} failures in a row", f.failures)
+        } else if f.failures > 0 {
+            format!(
+                " (failure {} in a row; retried after a backoff)",
+                f.failures
+            )
+        } else {
+            String::new()
+        };
+        err(
+            &format!("project digest of {} failed{state}", f.project_id),
+            &f.error,
+        );
+    }
+    Some(r)
 }
 
 /// Links PRs by task key for every project with `prKeyMatch` on.

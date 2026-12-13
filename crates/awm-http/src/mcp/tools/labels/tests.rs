@@ -1,0 +1,104 @@
+//! set_label / list_labels / delete_label through the real registry (`mcp.test.ts`).
+
+use crate::mcp::McpCaller;
+use crate::mcp::registry::registry;
+use crate::mcp::wrapper::call_tool;
+use awm_core::services::Services;
+use awm_core::services::agents::{AgentsService, RegisterOptions};
+use awm_core::services::context::ServiceContext;
+use awm_db::Db;
+use awm_shared::model_b::RegisterAgentInput;
+use awm_shared::model_d::ServerEvent;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
+
+async fn services() -> Arc<Services> {
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start()
+}
+
+/// (isError, structured result, first text)
+async fn call(s: &Arc<Services>, name: &str, args: Value) -> (bool, Value, String) {
+    let r = call_tool(
+        s.clone(),
+        McpCaller::default(),
+        registry().get(name).cloned(),
+        name,
+        args.as_object().cloned(),
+        CancellationToken::new(),
+    )
+    .await;
+    let text = r
+        .content
+        .first()
+        .and_then(|c| c.as_text().map(|t| t.text.clone()))
+        .unwrap_or_default();
+    (
+        r.is_error == Some(true),
+        r.structured_content.unwrap_or(Value::Null),
+        text,
+    )
+}
+
+async fn register(s: &Arc<Services>, name: &str) -> (String, String) {
+    let input: RegisterAgentInput =
+        serde_json::from_value(json!({"name": name, "project": "p"})).unwrap();
+    let a = s
+        .get::<AgentsService>()
+        .register(input, RegisterOptions::default())
+        .await
+        .unwrap()
+        .agent;
+    (a.id, a.project_id)
+}
+
+#[tokio::test]
+async fn upsert_list_delete_and_errors() {
+    let s = services().await;
+    let (a, p) = register(&s, "l1").await;
+
+    let (_, r, _) = call(
+        &s,
+        "set_label",
+        json!({"projectId": p, "agentId": a, "name": "bug"}),
+    )
+    .await;
+    assert_eq!(r["name"], "bug");
+    assert_eq!(r["created"], true);
+    let (_, r, _) = call(
+        &s,
+        "set_label",
+        json!({"projectId": p, "agentId": a, "name": "BUG", "color": "red"}),
+    )
+    .await;
+    assert_eq!(r, json!({"name": "bug", "color": "red", "created": false}));
+    call(&s, "set_label", json!({"projectId": p, "name": "alpha"})).await;
+
+    let (_, r, _) = call(&s, "list_labels", json!({"projectId": p, "agentId": a})).await;
+    let names: Vec<_> = r["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["alpha", "bug"]);
+    assert_eq!(r["labels"][1]["taskCount"], 0);
+
+    let (_, r, _) = call(&s, "delete_label", json!({"projectId": p, "name": "BUG"})).await;
+    assert_eq!(r, json!({"deleted": "bug"}));
+    let (err, _, t) = call(&s, "delete_label", json!({"projectId": p, "name": "nope"})).await;
+    assert!(err);
+    assert_eq!(t, "Label not found: nope (available: alpha)");
+    let (err, _, t) = call(
+        &s,
+        "set_label",
+        json!({"projectId": p, "name": "x", "color": "mauve"}),
+    )
+    .await;
+    assert!(err && t.contains("validation"), "{t}");
+    let (err, _, t) = call(&s, "list_labels", json!({"projectId": "nope"})).await;
+    assert!(err);
+    assert_eq!(t, "Project not found: nope");
+}

@@ -1,7 +1,7 @@
 //! MCP tools of the `comments` group (AWM-751): add_comment, list_comments, edit_comment, delete_comment.
 //! (`react` lives in `messages.rs`.)
 
-use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
+use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
 use awm_core::services::agents::AgentsService;
 use awm_core::services::comments::CommentsService;
 use awm_core::services::context::Actor;
@@ -43,7 +43,7 @@ async fn add_comment(c: ToolCtx, a: Args) -> ToolResult {
         body: i.body,
         parent_comment_id: i.reply_to,
     };
-    validate_add_comment_input(&input).map_err(ToolError::Invalid)?;
+    validate_add_comment_input(&input)?;
     let r = c
         .services
         .get::<CommentsService>()
@@ -70,7 +70,7 @@ async fn list_comments(c: ToolCtx, a: Args) -> ToolResult {
         q.limit = l;
     }
     q.before_id = i.before_id;
-    validate_list_comments_query(&q).map_err(ToolError::Invalid)?;
+    validate_list_comments_query(&q)?;
     let r = c
         .services
         .get::<CommentsService>()
@@ -89,7 +89,7 @@ struct Edit {
 async fn edit_comment(c: ToolCtx, a: Args) -> ToolResult {
     let i: Edit = input(&a)?;
     let input = EditCommentInput { body: i.body };
-    validate_edit_comment_input(&input).map_err(ToolError::Invalid)?;
+    validate_edit_comment_input(&input)?;
     let r = c
         .services
         .get::<CommentsService>()

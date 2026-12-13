@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../db/index.js';
 import { searchVecDims } from '../db/vec.js';
 import { EventBus } from '../events.js';
+import { restoreEmbeddingTables } from '../testing/embeddings-schema.js';
 import {
   contentHash,
   EMBED_MAX_CHARS,
@@ -57,6 +58,7 @@ let clock: number;
 function boot(mode: EmbedConfig['enabled'] = 'auto') {
   const opened = openDb(':memory:');
   sqlite = opened.sqlite;
+  restoreEmbeddingTables(sqlite);
   client = new FakeClient();
   clock = Date.parse('2026-10-13T10:00:00Z');
   svc = createServices(opened.db, new EventBus(), {
@@ -363,6 +365,7 @@ describe('embeddings service', () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-embed-'));
     const file = join(dir, 'awm.db');
     const leaderDb = openDb(file);
+    restoreEmbeddingTables(leaderDb.sqlite);
     const followerDb = openDb(file); // caches the 1024-wide table of openDb
     try {
       const leaderClient = new FakeClient();

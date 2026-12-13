@@ -7,27 +7,39 @@
 //! message text). Query-string coercion (`z.coerce`, `stringbool`, `emptyAsAbsent`) is the HTTP layer's job: the query
 //! structs here hold the already-coerced values. Pure functions of index.ts (`overviewGroupOf`, `resolve*Window`,
 //! `subtaskSpecOf`, ...) live in `helpers.rs`.
+use crate::errors::Issue;
+use crate::issues::{
+    Acc, Check, ValidationError, arr_len, custom, format_fail, int_range, invalid_type, received,
+    regex_fail, str_len,
+};
+use regex::{Regex, RegexBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 type Id = String;
 type Timestamp = String;
 type Obj = BTreeMap<String, Value>;
-type R = Result<(), String>;
 
 use crate::model_a::{
     Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES,
     MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority,
     Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts,
     SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort,
-    TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX,
+    TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX, validate_app_type_name,
+    validate_budget_usd, validate_commit_meta_input, validate_commit_sha, validate_criteria_texts,
+    validate_due_date, validate_effort_input, validate_field_values_by_id,
+    validate_field_values_by_name, validate_file_path, validate_label_ids, validate_label_name,
+    validate_label_names, validate_pr_url,
 };
 use crate::model_b::{
     AgentCredentialFields, HandoffFeedbackStats, MilestoneForecastSummary, MilestoneWithCounts,
     NOTE_ENTRIES_PAGE_DEFAULT, NOTE_ENTRIES_PAGE_MAX, NoteEntry, OverlapWarning, PrMatchedIn,
-    SummaryInput, TaskFilter, TaskListView,
+    SummaryInput, TaskFilter, TaskListView, TemplateParamValues, validate_milestone_name,
+    validate_sprint_ref, validate_summary_input, validate_task_filter, validate_template_name,
+    validate_template_param_values,
 };
 const LINK_FILES_PER_ENTITY: usize = LINK_LIMITS.files_per_entity;
 const LINK_COMMITS_PER_ENTITY: usize = 100;
@@ -63,67 +75,169 @@ mod dopt {
     }
 }
 
-// ---- zod-style limit checks (message text of zod v4) ----
-fn s_len(n: usize, min: usize, max: usize) -> R {
-    if n < min {
-        Err(format!(
-            "Too small: expected string to have >={min} characters"
-        ))
-    } else if n > max {
-        Err(format!(
-            "Too big: expected string to have <={max} characters"
-        ))
-    } else {
-        Ok(())
-    }
+// ---- zod-style limit checks: the issues come from `crate::issues` (path, code and extras as zod makes them) ----
+const SAFE_INT_MAX: i64 = 9_007_199_254_740_991;
+
+fn s_len(n: usize, min: usize, max: usize) -> Check {
+    str_len(n, min, max)
 }
-fn a_len(n: usize, min: usize, max: usize) -> R {
-    if n < min {
-        Err(format!("Too small: expected array to have >={min} items"))
-    } else if n > max {
-        Err(format!("Too big: expected array to have <={max} items"))
-    } else {
-        Ok(())
-    }
+fn a_len(n: usize, min: usize, max: usize) -> Check {
+    arr_len(n, min, max)
 }
-fn i_rng(n: i64, min: i64, max: i64) -> R {
-    if n < min {
-        Err(format!("Too small: expected number to be >={min}"))
-    } else if n > max {
-        Err(format!("Too big: expected number to be <={max}"))
+/// `z.number().int()`: the safe integer range (`origin: "int"` issue with the zod note).
+fn safe_int(n: i64) -> Check {
+    let (code, key, lim, text) = if n > SAFE_INT_MAX {
+        (
+            "too_big",
+            "maximum",
+            SAFE_INT_MAX,
+            "Too big: expected int to be <=",
+        )
+    } else if n < -SAFE_INT_MAX {
+        (
+            "too_small",
+            "minimum",
+            -SAFE_INT_MAX,
+            "Too small: expected int to be >=",
+        )
     } else {
-        Ok(())
-    }
+        return Ok(());
+    };
+    let extra: Map<String, Value> = Map::from_iter([
+        (key.to_string(), json!(lim)),
+        (
+            "note".to_string(),
+            json!("Integers must be within the safe integer range."),
+        ),
+        ("origin".to_string(), json!("int")),
+        ("inclusive".to_string(), json!(true)),
+    ]);
+    Err(ValidationError::one(Issue {
+        code: code.to_string(),
+        path: Vec::new(),
+        message: format!("{text}{lim}"),
+        extra,
+    }))
 }
+/// `z.number().int().min(min).max(max)`; `max == i64::MAX` means no upper limit.
+fn i_rng(n: i64, min: i64, max: i64) -> Check {
+    let mut acc = Acc::new();
+    acc.add_root(safe_int(n));
+    acc.add_root(int_range(n, min, max));
+    acc.finish()
+}
+/// JS `String.prototype.length`: UTF-16 units.
 fn chars(s: &str) -> usize {
-    s.chars().count()
+    s.encode_utf16().count()
+}
+/// JS `String.prototype.trim` (Rust also trims U+0085, JS also trims the BOM).
+fn js_trim(s: &str) -> &str {
+    s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{FEFF}')
 }
 fn trimmed(s: &str) -> usize {
-    s.trim().chars().count()
+    chars(js_trim(s))
 }
-fn opt_s(s: &Option<String>, min: usize, max: usize) -> R {
-    s.as_deref().map_or(Ok(()), |s| s_len(chars(s), min, max))
+/// A one-field object: the check under `field`.
+fn one(field: &str, c: Check) -> Check {
+    let mut acc = Acc::new();
+    acc.add(field, c);
+    acc.finish()
 }
-fn opt_a<T>(a: &Option<Vec<T>>, min: usize, max: usize) -> R {
-    a.as_ref().map_or(Ok(()), |a| a_len(a.len(), min, max))
+fn opt<T>(v: &Option<T>, f: impl FnOnce(&T) -> Check) -> Check {
+    v.as_ref().map_or(Ok(()), f)
 }
-fn dopt_s(s: &Option<Option<String>>, max: usize) -> R {
-    match s {
-        Some(Some(s)) => s_len(chars(s), 0, max),
+fn dopt<T>(v: &Option<Option<T>>, f: impl FnOnce(&T) -> Check) -> Check {
+    match v {
+        Some(Some(x)) => f(x),
         _ => Ok(()),
     }
 }
-use crate::helpers::commit_meta::sha_matches;
-fn is_date(s: &str) -> bool {
-    s.len() == 10
-        && s.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
+fn opt_s(s: &Option<String>, min: usize, max: usize) -> Check {
+    opt(s, |s| s_len(chars(s), min, max))
 }
+fn dopt_s(s: &Option<Option<String>>, max: usize) -> Check {
+    dopt(s, |s| s_len(chars(s), 0, max))
+}
+/// `Id`: a non-empty string.
+fn id(s: &str) -> Check {
+    s_len(chars(s), 1, usize::MAX)
+}
+fn opt_id(s: &Option<String>) -> Check {
+    opt(s, |s| id(s))
+}
+fn dopt_id(s: &Option<Option<String>>) -> Check {
+    dopt(s, |s| id(s))
+}
+/// The element checks of an array, each under its index (zod reports them before the array's own length).
+fn each<T>(items: &[T], f: impl Fn(&T) -> Check) -> Check {
+    let mut acc = Acc::new();
+    for (i, x) in items.iter().enumerate() {
+        acc.add(i as u64, f(x));
+    }
+    acc.finish()
+}
+/// `z.array(item).min(min).max(max)`.
+fn arr_of<T>(items: &[T], min: usize, max: usize, f: impl Fn(&T) -> Check) -> Check {
+    let mut acc = Acc::new();
+    acc.add_root(each(items, f));
+    acc.add_root(a_len(items.len(), min, max));
+    acc.finish()
+}
+fn opt_arr<T>(a: &Option<Vec<T>>, min: usize, max: usize, f: impl Fn(&T) -> Check) -> Check {
+    opt(a, |a| arr_of(a, min, max, f))
+}
+fn strs(a: &Option<Vec<String>>, min: usize, max: usize, f: fn(&str) -> Check) -> Check {
+    opt_arr(a, min, max, |s| f(s))
+}
+/// zod's `invalid_union` issue: the issues of every alternative.
+fn union_fail(errors: Vec<Vec<Issue>>) -> ValidationError {
+    ValidationError::one(Issue {
+        code: "invalid_union".into(),
+        path: Vec::new(),
+        message: "Invalid input".into(),
+        extra: Map::from_iter([("errors".to_string(), json!(errors))]),
+    })
+}
+
+// `z.iso.datetime()` pattern: zod's date pattern, `T`, the time and the offset (`Z` only without `offset: true`).
+const DATE_PAT: &str = r"(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))";
+const TIME_PAT: &str = r"(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?";
+const OFFSET_PAT: &str = r"(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d))";
+const UTC_PAT: &str = r"(?:Z)";
+static DATETIME_RX: LazyLock<[(String, Regex); 2]> = LazyLock::new(|| {
+    [OFFSET_PAT, UTC_PAT].map(|off| {
+        let pat = format!("^{DATE_PAT}T(?:{TIME_PAT}{off})$");
+        let rx = RegexBuilder::new(&pat)
+            .unicode(false)
+            .build()
+            .expect("valid datetime pattern");
+        (format!("/{pat}/"), rx)
+    })
+});
+/// `z.iso.datetime({ offset })`.
+fn iso_datetime(s: &str, offset: bool) -> Check {
+    let (source, rx) = &DATETIME_RX[usize::from(!offset)];
+    if rx.is_match(s) {
+        Ok(())
+    } else {
+        Err(format_fail(
+            "datetime",
+            "Invalid ISO datetime",
+            json!({"origin": "string", "pattern": source}),
+        ))
+    }
+}
+/// A datetime field after `preprocess(emptyAsAbsent, ..)`: blank = absent.
+fn pre_datetime(s: &Option<String>) -> Check {
+    opt(s, |s| {
+        if s.trim().is_empty() {
+            Ok(())
+        } else {
+            iso_datetime(s, true)
+        }
+    })
+}
+use crate::helpers::commit_meta::sha_matches;
 
 // ===========================================================================
 // Pagination
@@ -182,9 +296,12 @@ pub type TaskPage = TaskPageOf<TaskWithCounts>;
 pub type TaskCardPage = TaskPageOf<TaskCard>;
 pub type TaskGraphPage = TaskPageOf<TaskGraphNode>;
 
-pub fn validate_task_page_query(v: &TaskPageQuery) -> R {
-    i_rng(v.limit, 1, TASK_PAGE_MAX_LIMIT)?;
-    opt_s(&v.cursor, 0, 1000)
+pub fn validate_task_page_query(v: &TaskPageQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add_root(validate_task_filter(&v.filter));
+    acc.add("limit", i_rng(v.limit, 1, TASK_PAGE_MAX_LIMIT));
+    acc.add("cursor", opt_s(&v.cursor, 0, 1000));
+    acc.finish()
 }
 
 // ===========================================================================
@@ -445,32 +562,37 @@ fn d_10() -> i64 {
     10
 }
 
-pub fn validate_register_worker_input(v: &RegisterWorkerInput) -> R {
-    s_len(chars(&v.project), 1, 200)?;
-    s_len(trimmed(&v.host), 1, 100)?;
-    i_rng(v.slot, 1, WORKER_MAX_CONCURRENCY)?;
-    if let Some(p) = v.pid {
-        i_rng(p, 0, i64::MAX)?;
-    }
-    s_len(chars(&v.version), 1, 100)?;
-    opt_s(&v.root_path, 0, 1000)?;
-    if let Some(p) = v.protocol_version {
-        i_rng(p, 0, 1000)?;
-    }
-    v.repo_url
-        .as_deref()
-        .map_or(Ok(()), |s| s_len(trimmed(s), 0, 500))
+pub fn validate_register_worker_input(v: &RegisterWorkerInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("project", s_len(chars(&v.project), 1, 200));
+    acc.add("host", s_len(trimmed(&v.host), 1, 100));
+    acc.add("slot", i_rng(v.slot, 1, WORKER_MAX_CONCURRENCY));
+    acc.add("pid", opt(&v.pid, |p| i_rng(*p, 0, i64::MAX)));
+    acc.add("version", s_len(chars(&v.version), 1, 100));
+    acc.add("label", opt(&v.label, |s| validate_label_name(s)));
+    acc.add("rootPath", opt_s(&v.root_path, 0, 1000));
+    acc.add(
+        "protocolVersion",
+        opt(&v.protocol_version, |p| i_rng(*p, 0, 1000)),
+    );
+    acc.add("repoUrl", opt(&v.repo_url, |s| s_len(trimmed(s), 0, 500)));
+    acc.finish()
 }
-pub fn validate_start_worker_run_input(v: &StartWorkerRunInput) -> R {
-    opt_s(&v.branch, 1, 500)?;
-    opt_s(&v.worktree, 1, 1000)
+pub fn validate_start_worker_run_input(v: &StartWorkerRunInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("taskId", id(&v.task_id));
+    acc.add("branch", opt_s(&v.branch, 1, 500));
+    acc.add("worktree", opt_s(&v.worktree, 1, 1000));
+    acc.finish()
 }
-pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> R {
-    opt_s(&v.session_id, 1, 200)?;
-    opt_s(&v.branch, 1, 500)?;
-    opt_s(&v.worktree, 1, 1000)?;
-    opt_s(&v.pr_url, 1, 500)?;
-    opt_s(&v.error, 0, WORKER_ERROR_MAX)?;
+pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("sessionId", opt_s(&v.session_id, 1, 200));
+    acc.add("branch", opt_s(&v.branch, 1, 500));
+    acc.add("worktree", opt_s(&v.worktree, 1, 1000));
+    acc.add("prUrl", opt_s(&v.pr_url, 1, 500));
+    acc.add("error", opt_s(&v.error, 0, WORKER_ERROR_MAX));
+    acc.add("exitCode", dopt(&v.exit_code, |n| safe_int(*n)));
     let any = v.phase.is_some()
         || v.last_output_at.is_some()
         || v.session_id.is_some()
@@ -481,24 +603,25 @@ pub fn validate_update_worker_run_input(v: &UpdateWorkerRunInput) -> R {
         || v.error.is_some()
         || v.escalated.is_some()
         || v.exit_code.is_some();
-    if any {
-        Ok(())
-    } else {
-        Err("At least one field is required".into())
+    if !any && acc.is_empty() {
+        acc.add_root(Err(custom("At least one field is required")));
     }
+    acc.finish()
 }
-pub fn validate_worker_stopped_input(v: &WorkerStoppedInput) -> R {
-    s_len(chars(&v.reason), 1, 500)
+pub fn validate_worker_stopped_input(v: &WorkerStoppedInput) -> Check {
+    one("reason", s_len(chars(&v.reason), 1, 500))
 }
-pub fn validate_project_activity_query(v: &ProjectActivityQuery) -> R {
-    i_rng(v.limit, 1, 500)
+pub fn validate_project_activity_query(v: &ProjectActivityQuery) -> Check {
+    one("limit", i_rng(v.limit, 1, 500))
 }
-pub fn validate_task_activity_query(v: &TaskActivityQuery) -> R {
-    i_rng(v.limit, 1, 200)
+pub fn validate_task_activity_query(v: &TaskActivityQuery) -> Check {
+    one("limit", i_rng(v.limit, 1, 200))
 }
-pub fn validate_milestones_page_query(v: &MilestonesPageQuery) -> R {
-    i_rng(v.limit, 1, 100)?;
-    i_rng(v.offset, 0, 9_007_199_254_740_991)
+pub fn validate_milestones_page_query(v: &MilestonesPageQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("limit", i_rng(v.limit, 1, 100));
+    acc.add("offset", i_rng(v.offset, 0, SAFE_INT_MAX));
+    acc.finish()
 }
 
 // ===========================================================================
@@ -1024,82 +1147,189 @@ pub enum AddLinksSource {
     Plugin,
 }
 
-fn subtask_title(s: &str) -> R {
+fn subtask_title(s: &str) -> Check {
     s_len(chars(s), 1, 300)
 }
-fn spec_ok(s: &SubtaskSpec) -> R {
+/// `SubtaskSpecSchema` = `z.union([SubtaskTitle, z.object({ title, estimate, model })])`.
+fn spec_ok(s: &SubtaskSpec) -> Check {
     match s {
-        SubtaskSpec::Title(t) => subtask_title(t),
-        SubtaskSpec::Full(f) => subtask_title(&f.title),
+        SubtaskSpec::Title(t) => subtask_title(t)
+            .map_err(|e| union_fail(vec![e.issues, invalid_type("object", "string").issues])),
+        SubtaskSpec::Full(f) => one("title", subtask_title(&f.title))
+            .map_err(|e| union_fail(vec![invalid_type("string", "object").issues, e.issues])),
     }
 }
-fn specs_ok(a: &[SubtaskSpec], min: usize, max: usize) -> R {
-    a_len(a.len(), min, max)?;
-    a.iter().try_for_each(spec_ok)
+fn specs_ok(a: &[SubtaskSpec], min: usize, max: usize) -> Check {
+    arr_of(a, min, max, spec_ok)
 }
-fn deps_ok(a: &Option<Vec<Id>>) -> R {
-    opt_a(a, 0, MAX_DEPENDENCIES)
+fn deps_ok(a: &Option<Vec<Id>>) -> Check {
+    opt_arr(a, 0, MAX_DEPENDENCIES, |s| id(s))
+}
+fn file_paths(a: &Option<Vec<String>>, max: usize) -> Check {
+    strs(a, 0, max, validate_file_path)
+}
+fn commit_shas(a: &Option<Vec<String>>, max: usize) -> Check {
+    strs(a, 0, max, validate_commit_sha)
+}
+fn pr_urls(a: &Option<Vec<String>>, max: usize) -> Check {
+    strs(a, 0, max, validate_pr_url)
+}
+fn id_list(a: &Option<Vec<String>>, min: usize, max: usize) -> Check {
+    strs(a, min, max, id)
+}
+/// `templateParams` is a string to string record (`TemplateParamValues`).
+fn template_params(p: &Obj) -> Check {
+    let mut acc = Acc::new();
+    let mut values = TemplateParamValues::new();
+    for (k, v) in p {
+        match v {
+            Value::String(s) => {
+                values.insert(k.clone(), s.clone());
+            }
+            _ => acc.add(k.as_str(), Err(invalid_type("string", received(Some(v))))),
+        }
+    }
+    acc.add_root(validate_template_param_values(&values));
+    acc.finish()
 }
 
-pub fn validate_create_task_fields(v: &CreateTaskFields) -> R {
-    s_len(chars(&v.title), 1, 300)?;
-    opt_s(&v.description, 0, 10000)?;
-    if let Some(s) = &v.subtasks {
-        specs_ok(s, 0, 100)?;
-    }
-    deps_ok(&v.blocked_by)?;
-    if matches!(v.budget_usd, Some(b) if !(b > 0.0 && b.is_finite())) {
-        return Err("Too small: expected number to be >0".into());
-    }
-    Ok(())
+/// The leading fields of `CreateTaskInput` (up to `criteria`), then `agentId`, then the rest: `CreateTaskInput` has
+/// `agentId` between the two halves, a bulk item has `key` after them.
+fn create_head(acc: &mut Acc, v: &CreateTaskFields) {
+    acc.add("title", s_len(chars(&v.title), 1, 300));
+    acc.add("description", opt_s(&v.description, 0, 10000));
+    acc.add("subtasks", opt(&v.subtasks, |s| specs_ok(s, 0, 100)));
+    acc.add("criteria", opt(&v.criteria, |c| validate_criteria_texts(c)));
 }
-pub fn validate_create_task_input(v: &CreateTaskInput) -> R {
-    validate_create_task_fields(&v.task)
+fn create_tail(acc: &mut Acc, v: &CreateTaskFields) {
+    acc.add("blockedBy", deps_ok(&v.blocked_by));
+    acc.add("template", opt(&v.template, |s| validate_template_name(s)));
+    acc.add("templateParams", opt(&v.template_params, template_params));
+    acc.add("milestoneId", opt_id(&v.milestone_id));
+    acc.add(
+        "milestone",
+        opt(&v.milestone, |s| validate_milestone_name(s)),
+    );
+    acc.add("sprintId", opt_id(&v.sprint_id));
+    acc.add("sprint", opt(&v.sprint, |s| validate_sprint_ref(s)));
+    acc.add("labels", opt(&v.labels, |l| validate_label_names(l)));
+    acc.add("labelIds", opt(&v.label_ids, |l| validate_label_ids(l)));
+    acc.add("appTypeId", opt_id(&v.app_type_id));
+    acc.add("appType", opt(&v.app_type, |s| validate_app_type_name(s)));
+    acc.add(
+        "fieldValues",
+        opt(&v.field_values, validate_field_values_by_id),
+    );
+    acc.add("fields", opt(&v.fields, validate_field_values_by_name));
+    acc.add("parentId", opt_id(&v.parent_id));
+    acc.add("dueDate", opt(&v.due_date, |s| validate_due_date(s)));
+    acc.add("budgetUsd", opt(&v.budget_usd, |b| validate_budget_usd(*b)));
 }
-pub fn validate_create_tasks_input(v: &CreateTasksInput) -> R {
-    validate_create_tasks_items(&v.tasks)
+
+pub fn validate_create_task_fields(v: &CreateTaskFields) -> Check {
+    let mut acc = Acc::new();
+    create_head(&mut acc, v);
+    create_tail(&mut acc, v);
+    acc.finish()
 }
-pub fn validate_create_tasks_body(v: &CreateTasksBody) -> R {
-    validate_create_tasks_items(&v.tasks)
+pub fn validate_create_task_input(v: &CreateTaskInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("projectId", id(&v.project_id));
+    create_head(&mut acc, &v.task);
+    acc.add("agentId", opt_id(&v.agent_id));
+    create_tail(&mut acc, &v.task);
+    acc.finish()
 }
-fn validate_create_tasks_items(items: &[CreateTasksItem]) -> R {
-    a_len(items.len(), 1, MAX_BULK_TASKS)?;
-    for i in items {
-        opt_s(
-            &i.key.as_ref().map(|k| k.trim().to_string()),
-            1,
-            BULK_TASK_KEY_MAX,
-        )?;
-        validate_create_tasks_item_task(&i.task)?;
-    }
+pub fn validate_create_tasks_input(v: &CreateTasksInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("projectId", id(&v.project_id));
+    acc.add("agentId", opt_id(&v.agent_id));
+    acc.add("tasks", validate_create_tasks_items(&v.tasks));
+    acc.finish()
+}
+pub fn validate_create_tasks_body(v: &CreateTasksBody) -> Check {
+    one("tasks", validate_create_tasks_items(&v.tasks))
+}
+/// The `tasks` array of a bulk create: items, length, then the unique-keys `.refine`.
+fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
+    let mut acc = Acc::new();
+    acc.add_root(each(items, |i| {
+        let mut acc = Acc::new();
+        create_head(&mut acc, &i.task);
+        create_tail(&mut acc, &i.task);
+        acc.add(
+            "key",
+            opt(&i.key, |k| s_len(trimmed(k), 1, BULK_TASK_KEY_MAX)),
+        );
+        acc.finish()
+    }));
+    acc.add_root(a_len(items.len(), 1, MAX_BULK_TASKS));
     let mut keys: Vec<&str> = items.iter().filter_map(|i| i.key.as_deref()).collect();
     let n = keys.len();
     keys.sort_unstable();
     keys.dedup();
-    if keys.len() == n {
-        Ok(())
-    } else {
-        Err("task keys must be unique within the batch".into())
+    if keys.len() != n && acc.is_empty() {
+        acc.add_root(Err(custom("task keys must be unique within the batch")));
     }
+    acc.finish()
 }
-fn validate_create_tasks_item_task(t: &CreateTaskFields) -> R {
-    validate_create_task_fields(t)
+pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("title", opt_s(&v.title, 1, 300));
+    acc.add("description", dopt_s(&v.description, 10000));
+    acc.add("notes", dopt_s(&v.notes, 20000));
+    acc.add("assignedAgentId", dopt_id(&v.assigned_agent_id));
+    acc.add("position", opt(&v.position, |n| safe_int(*n)));
+    acc.add("blockedBy", deps_ok(&v.blocked_by));
+    acc.add("summary", dopt(&v.summary, validate_summary_input));
+    acc.add("files", file_paths(&v.files, LINK_FILES_PER_ENTITY));
+    acc.add("commits", commit_shas(&v.commits, LINK_COMMITS_PER_ENTITY));
+    acc.add("prs", pr_urls(&v.prs, LINK_PRS_PER_ENTITY));
+    acc.add("dodConfirmed", id_list(&v.dod_confirmed, 0, MAX_DOD_ITEMS));
+    acc.add("milestoneId", dopt_id(&v.milestone_id));
+    acc.add(
+        "milestone",
+        dopt(&v.milestone, |s| validate_milestone_name(s)),
+    );
+    acc.add("sprintId", dopt_id(&v.sprint_id));
+    acc.add("sprint", dopt(&v.sprint, |s| validate_sprint_ref(s)));
+    acc.add("labels", opt(&v.labels, |l| validate_label_names(l)));
+    acc.add("labelIds", opt(&v.label_ids, |l| validate_label_ids(l)));
+    acc.add("appTypeId", dopt_id(&v.app_type_id));
+    acc.add("appType", dopt(&v.app_type, |s| validate_app_type_name(s)));
+    acc.add(
+        "fieldValues",
+        opt(&v.field_values, validate_field_values_by_id),
+    );
+    acc.add("fields", opt(&v.fields, validate_field_values_by_name));
+    acc.add("parentId", dopt_id(&v.parent_id));
+    acc.add("dueDate", dopt(&v.due_date, |s| validate_due_date(s)));
+    acc.add(
+        "budgetUsd",
+        dopt(&v.budget_usd, |b| validate_budget_usd(*b)),
+    );
+    acc.finish()
 }
-pub fn validate_update_task_input(v: &UpdateTaskInput) -> R {
-    opt_s(&v.title, 1, 300)?;
-    dopt_s(&v.description, 10000)?;
-    dopt_s(&v.notes, 20000)?;
-    deps_ok(&v.blocked_by)?;
-    opt_a(&v.files, 0, LINK_FILES_PER_ENTITY)?;
-    opt_a(&v.commits, 0, LINK_COMMITS_PER_ENTITY)?;
-    opt_a(&v.prs, 0, LINK_PRS_PER_ENTITY)?;
-    opt_a(&v.dod_confirmed, 0, MAX_DOD_ITEMS)?;
-    if matches!(v.budget_usd, Some(Some(b)) if !(b > 0.0 && b.is_finite())) {
-        return Err("Too small: expected number to be >0".into());
-    }
-    Ok(())
-}
-pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> R {
+pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> Check {
+    let mut acc = Acc::new();
+    acc.add("assignedAgentId", dopt_id(&p.assigned_agent_id));
+    acc.add("milestoneId", dopt_id(&p.milestone_id));
+    acc.add("sprintId", dopt_id(&p.sprint_id));
+    acc.add("dueDate", dopt(&p.due_date, |s| validate_due_date(s)));
+    acc.add(
+        "addLabelIds",
+        opt(&p.add_label_ids, |l| validate_label_ids(l)),
+    );
+    acc.add(
+        "removeLabelIds",
+        opt(&p.remove_label_ids, |l| validate_label_ids(l)),
+    );
+    acc.add(
+        "fieldValues",
+        opt(&p.field_values, validate_field_values_by_id),
+    );
+    acc.add("fields", opt(&p.fields, validate_field_values_by_name));
+    acc.add("parentId", dopt_id(&p.parent_id));
     let any = p.status.is_some()
         || p.priority.is_some()
         || p.assigned_agent_id.is_some()
@@ -1113,119 +1343,220 @@ pub fn validate_bulk_task_patch(p: &BulkTaskPatch) -> R {
         || p.field_values.is_some()
         || p.fields.is_some()
         || p.parent_id.is_some();
-    if !any {
-        return Err("patch must set at least one field".into());
+    // the `.refine`s only run when every field passed (zod skips them after a field issue)
+    let fields_ok = acc.is_empty();
+    if !any && fields_ok {
+        acc.add_root(Err(custom("patch must set at least one field")));
     }
     let (add, rem) = (
         p.add_label_ids.as_deref().unwrap_or(&[]),
         p.remove_label_ids.as_deref().unwrap_or(&[]),
     );
-    if add.iter().any(|id| rem.contains(id)) {
-        return Err("a label cannot be added and removed at once".into());
+    if fields_ok && add.iter().any(|id| rem.contains(id)) {
+        acc.add_root(Err(custom("a label cannot be added and removed at once")));
     }
-    Ok(())
+    acc.finish()
 }
-pub fn validate_bulk_update_tasks_input(v: &BulkUpdateTasksInput) -> R {
-    a_len(v.ids.len(), 1, MAX_BULK_TASKS)?;
-    validate_bulk_task_patch(&v.patch)
+pub fn validate_bulk_update_tasks_input(v: &BulkUpdateTasksInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("ids", arr_of(&v.ids, 1, MAX_BULK_TASKS, |s| id(s)));
+    acc.add("patch", validate_bulk_task_patch(&v.patch));
+    acc.finish()
 }
-pub fn validate_bulk_delete_tasks_input(v: &BulkDeleteTasksInput) -> R {
-    a_len(v.ids.len(), 1, MAX_BULK_TASKS)
+pub fn validate_bulk_delete_tasks_input(v: &BulkDeleteTasksInput) -> Check {
+    one("ids", arr_of(&v.ids, 1, MAX_BULK_TASKS, |s| id(s)))
 }
-pub fn validate_clone_task_input(v: &CloneTaskInput) -> R {
-    opt_s(&v.title, 1, 300)
+pub fn validate_clone_task_input(v: &CloneTaskInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("title", opt_s(&v.title, 1, 300));
+    acc.add("milestoneId", dopt_id(&v.milestone_id));
+    acc.add(
+        "milestone",
+        dopt(&v.milestone, |s| validate_milestone_name(s)),
+    );
+    acc.finish()
 }
-pub fn validate_add_subtasks_input(v: &AddSubtasksInput) -> R {
-    specs_ok(&v.titles, 1, 100)
+pub fn validate_add_subtasks_input(v: &AddSubtasksInput) -> Check {
+    one("titles", specs_ok(&v.titles, 1, 100))
 }
-pub fn validate_update_subtask_input(v: &UpdateSubtaskInput) -> R {
-    opt_s(&v.title, 1, 300)?;
-    dopt_s(&v.notes, 20000)?;
-    opt_a(&v.files, 0, LINK_FILES_PER_ENTITY)?;
-    opt_a(&v.commits, 0, LINK_COMMITS_PER_ENTITY)
+pub fn validate_update_subtask_input(v: &UpdateSubtaskInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("title", opt_s(&v.title, 1, 300));
+    acc.add("notes", dopt_s(&v.notes, 20000));
+    acc.add("position", opt(&v.position, |n| safe_int(*n)));
+    acc.add("files", file_paths(&v.files, LINK_FILES_PER_ENTITY));
+    acc.add("commits", commit_shas(&v.commits, LINK_COMMITS_PER_ENTITY));
+    acc.add("effort", dopt(&v.effort, validate_effort_input));
+    acc.finish()
 }
-pub fn validate_return_task_input(v: &ReturnTaskInput) -> R {
-    s_len(trimmed(&v.comment), 1, RETURN_COMMENT_MAX)
+pub fn validate_return_task_input(v: &ReturnTaskInput) -> Check {
+    one("comment", s_len(trimmed(&v.comment), 1, RETURN_COMMENT_MAX))
 }
-pub fn validate_add_links_input(v: &AddLinksInput) -> R {
-    opt_a(&v.files, 0, LINK_FILES_PER_CALL)?;
-    opt_a(&v.commits, 0, LINK_COMMITS_PER_CALL)?;
-    opt_a(&v.prs, 0, LINK_PRS_PER_CALL)?;
-    opt_a(&v.commit_meta, 0, LINK_COMMITS_PER_CALL)?;
+pub fn validate_move_task_input(v: &MoveTaskInput) -> Check {
+    one("beforeId", dopt_id(&v.before_id))
+}
+pub fn validate_move_subtask_input(v: &MoveSubtaskInput) -> Check {
+    one("beforeId", dopt_id(&v.before_id))
+}
+pub fn validate_move_criterion_input(v: &crate::model_a::MoveCriterionInput) -> Check {
+    one("beforeId", dopt_id(&v.before_id))
+}
+pub fn validate_add_links_input(v: &AddLinksInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("subtaskId", opt_id(&v.subtask_id));
+    acc.add("files", file_paths(&v.files, LINK_FILES_PER_CALL));
+    acc.add("commits", commit_shas(&v.commits, LINK_COMMITS_PER_CALL));
+    acc.add("prs", pr_urls(&v.prs, LINK_PRS_PER_CALL));
+    if let Some(src) = &v.pr_source {
+        acc.add(
+            "prSource",
+            one(
+                "matchedKey",
+                if TASK_KEY_RX.is_match(&src.matched_key) {
+                    Ok(())
+                } else {
+                    Err(regex_fail(TASK_KEY_SOURCE))
+                },
+            ),
+        );
+    }
+    acc.add(
+        "commitMeta",
+        opt_arr(
+            &v.commit_meta,
+            0,
+            LINK_COMMITS_PER_CALL,
+            validate_commit_meta_input,
+        ),
+    );
+    // the object level `.refine`s, in schema order; zod skips them after a field issue
+    if !acc.is_empty() {
+        return acc.finish();
+    }
     let n = |a: &Option<Vec<String>>| a.as_ref().map_or(0, Vec::len);
     if n(&v.files) + n(&v.commits) + n(&v.prs) == 0 {
-        return Err("provide files, commits or prs".into());
+        acc.add_root(Err(custom("provide files, commits or prs")));
     }
-    if v.subtask_id.is_some() && n(&v.prs) > 0 {
-        return Err("prs are task-level: omit subtaskId".into());
+    if v.subtask_id.as_deref().is_some_and(|s| !s.is_empty()) && n(&v.prs) > 0 {
+        acc.add("prs", Err(custom("prs are task-level: omit subtaskId")));
     }
-    if let Some(src) = &v.pr_source {
-        if n(&v.prs) != 1 {
-            return Err("prSource needs exactly one PR".into());
-        }
-        let re = regex::Regex::new(r"(?i)^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$")
-            .map_err(|e| e.to_string())?;
-        if !re.is_match(&src.matched_key) {
-            return Err("Invalid string: must match pattern".into());
-        }
+    if v.pr_source.is_some() && n(&v.prs) != 1 {
+        acc.add("prSource", Err(custom("prSource needs exactly one PR")));
     }
     let commits = v.commits.as_deref().unwrap_or(&[]);
-    for m in v.commit_meta.as_deref().unwrap_or(&[]) {
-        let sha = m.sha.as_str();
-        if !commits.iter().any(|c| sha_matches(sha, c)) {
-            return Err("every commitMeta sha must match one of commits".into());
-        }
-    }
-    Ok(())
-}
-pub fn validate_sync_subtasks_input(v: &SyncSubtasksInput) -> R {
-    a_len(v.items.len(), 0, 100)?;
-    v.items.iter().try_for_each(|i| subtask_title(&i.title))
-}
-pub fn validate_add_note_input(v: &AddNoteInput) -> R {
-    s_len(chars(&v.text), 1, 20000)
-}
-pub fn validate_list_note_entries_query(v: &ListNoteEntriesQuery) -> R {
-    i_rng(v.limit, 1, NOTE_ENTRIES_PAGE_MAX)
-}
-pub fn validate_get_document_query(v: &GetDocumentQuery) -> R {
-    v.version.map_or(Ok(()), |n| i_rng(n, 1, i64::MAX))
-}
-pub fn validate_ask_human_input(v: &AskHumanInput) -> R {
-    s_len(chars(&v.question), 1, 2000)?;
-    if let Some(o) = &v.options {
-        a_len(o.len(), 1, MAX_QUESTION_OPTIONS)?;
-        o.iter()
-            .try_for_each(|s| s_len(chars(s), 1, MAX_QUESTION_OPTION_LENGTH))?;
-    }
-    v.to_user
+    if v.commit_meta
         .as_deref()
-        .map_or(Ok(()), |s| s_len(trimmed(s), 1, USER_NAME_MAX))
+        .unwrap_or(&[])
+        .iter()
+        .any(|m| !commits.iter().any(|c| sha_matches(&m.sha, c)))
+    {
+        acc.add(
+            "commitMeta",
+            Err(custom("every commitMeta sha must match one of commits")),
+        );
+    }
+    acc.finish()
 }
-pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> R {
-    s_len(chars(&v.answer), 1, 10000)
+const TASK_KEY_SOURCE: &str = "/^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$/i";
+static TASK_KEY_RX: LazyLock<Regex> = LazyLock::new(|| {
+    RegexBuilder::new(r"^([A-Z][A-Z0-9]{1,9})-([1-9][0-9]{0,8})$")
+        .case_insensitive(true)
+        .unicode(false)
+        .build()
+        .expect("valid task key pattern")
+});
+pub fn validate_sync_subtasks_input(v: &SyncSubtasksInput) -> Check {
+    one(
+        "items",
+        arr_of(&v.items, 0, 100, |i| one("title", subtask_title(&i.title))),
+    )
 }
-pub fn validate_cancel_question_input(v: &CancelQuestionInput) -> R {
-    v.reason
-        .as_deref()
-        .map_or(Ok(()), |s| s_len(trimmed(s), 1, 500))
+pub fn validate_add_note_input(v: &AddNoteInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("text", s_len(chars(&v.text), 1, 20000));
+    acc.add("subtaskId", opt_id(&v.subtask_id));
+    acc.finish()
 }
-pub fn validate_wait_for_answer_input(v: &WaitForAnswerInput) -> R {
-    v.timeout_sec.map_or(Ok(()), |n| i_rng(n, 0, i64::MAX))
+pub fn validate_list_note_versions_query(v: &ListNoteVersionsQuery) -> Check {
+    one("subtaskId", opt_id(&v.subtask_id))
 }
-pub fn validate_all_questions_query(v: &AllQuestionsQuery) -> R {
-    i_rng(v.limit, 1, ALL_QUESTIONS_LIMIT_MAX)
+pub fn validate_list_documents_query(v: &ListDocumentsQuery) -> Check {
+    one("subtaskId", opt_id(&v.subtask_id))
 }
-pub fn validate_post_message_input(v: &PostMessageInput) -> R {
-    s_len(trimmed(&v.text), 1, MESSAGE_TEXT_MAX)
+pub fn validate_list_note_entries_query(v: &ListNoteEntriesQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("subtaskId", opt_id(&v.subtask_id));
+    acc.add("before", opt(&v.before, |s| iso_datetime(s, true)));
+    acc.add("beforeId", opt_id(&v.before_id));
+    acc.add("limit", i_rng(v.limit, 1, NOTE_ENTRIES_PAGE_MAX));
+    acc.finish()
 }
-pub fn validate_read_messages_input(v: &ReadMessagesInput) -> R {
-    v.limit
-        .map_or(Ok(()), |n| i_rng(n, 1, READ_MESSAGES_MAX_LIMIT))?;
-    opt_s(&v.cursor, 1, READ_MESSAGES_CURSOR_MAX)
+pub fn validate_get_document_query(v: &GetDocumentQuery) -> Check {
+    one("version", opt(&v.version, |n| i_rng(*n, 1, i64::MAX)))
 }
-pub fn validate_list_messages_query(v: &ListMessagesQuery) -> R {
-    i_rng(v.limit, 1, 200)
+pub fn validate_ask_human_input(v: &AskHumanInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("question", s_len(chars(&v.question), 1, 2000));
+    acc.add("subtaskId", opt_id(&v.subtask_id));
+    acc.add(
+        "options",
+        opt(&v.options, |o| {
+            arr_of(o, 1, MAX_QUESTION_OPTIONS, |s| {
+                s_len(chars(s), 1, MAX_QUESTION_OPTION_LENGTH)
+            })
+        }),
+    );
+    acc.add(
+        "toUser",
+        opt(&v.to_user, |s| s_len(trimmed(s), 1, USER_NAME_MAX)),
+    );
+    acc.finish()
+}
+pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> Check {
+    one("answer", s_len(chars(&v.answer), 1, 10000))
+}
+pub fn validate_cancel_question_input(v: &CancelQuestionInput) -> Check {
+    one("reason", opt(&v.reason, |s| s_len(trimmed(s), 1, 500)))
+}
+pub fn validate_wait_for_answer_input(v: &WaitForAnswerInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("questionId", id(&v.question_id));
+    acc.add(
+        "timeoutSec",
+        opt(&v.timeout_sec, |n| i_rng(*n, 0, i64::MAX)),
+    );
+    acc.finish()
+}
+pub fn validate_all_questions_query(v: &AllQuestionsQuery) -> Check {
+    one("limit", i_rng(v.limit, 1, ALL_QUESTIONS_LIMIT_MAX))
+}
+pub fn validate_post_message_input(v: &PostMessageInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("projectId", id(&v.project_id));
+    acc.add("text", s_len(trimmed(&v.text), 1, MESSAGE_TEXT_MAX));
+    acc.add("toAgentId", opt_id(&v.to_agent_id));
+    acc.add("agentId", opt_id(&v.agent_id));
+    acc.finish()
+}
+pub fn validate_read_messages_input(v: &ReadMessagesInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("agentId", id(&v.agent_id));
+    acc.add("since", opt(&v.since, |s| iso_datetime(s, false)));
+    acc.add(
+        "limit",
+        opt(&v.limit, |n| i_rng(*n, 1, READ_MESSAGES_MAX_LIMIT)),
+    );
+    acc.add("cursor", opt_s(&v.cursor, 1, READ_MESSAGES_CURSOR_MAX));
+    acc.finish()
+}
+pub fn validate_mark_messages_read_input(v: &MarkMessagesReadInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("agentId", id(&v.agent_id));
+    acc.add("upTo", opt_id(&v.up_to));
+    acc.finish()
+}
+pub fn validate_list_messages_query(v: &ListMessagesQuery) -> Check {
+    one("limit", i_rng(v.limit, 1, 200))
 }
 
 // ===========================================================================
@@ -1558,9 +1889,15 @@ pub enum CostSource {
     Env,
 }
 
-pub fn validate_metrics_query(v: &MetricsQuery) -> R {
-    v.weeks
-        .map_or(Ok(()), |n| i_rng(n, 1, METRICS_THROUGHPUT_WEEKS_MAX))
+pub fn validate_metrics_query(v: &MetricsQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("from", pre_datetime(&v.from));
+    acc.add("to", pre_datetime(&v.to));
+    acc.add(
+        "weeks",
+        opt(&v.weeks, |n| i_rng(*n, 1, METRICS_THROUGHPUT_WEEKS_MAX)),
+    );
+    acc.finish()
 }
 
 // ===========================================================================
@@ -1659,9 +1996,18 @@ structs! {
     }
 }
 
-pub fn validate_timeline_query(v: &TimelineQuery) -> R {
-    v.gap_min
-        .map_or(Ok(()), |n| i_rng(n, 1, TIMELINE_GAP_MIN_MAX))
+pub fn validate_timeline_query(v: &TimelineQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("from", pre_datetime(&v.from));
+    acc.add("to", pre_datetime(&v.to));
+    acc.add(
+        "gapMin",
+        opt(&v.gap_min, |n| i_rng(*n, 1, TIMELINE_GAP_MIN_MAX)),
+    );
+    acc.finish()
+}
+pub fn validate_time_travel_query(v: &TimeTravelQuery) -> Check {
+    one("at", iso_datetime(&v.at, true))
 }
 
 // ===========================================================================
@@ -1793,8 +2139,8 @@ structs! {
     }
 }
 
-pub fn validate_restore_board_input(v: &RestoreBoardInput) -> R {
-    s_len(chars(&v.token), 1, 200)
+pub fn validate_restore_board_input(v: &RestoreBoardInput) -> Check {
+    one("token", s_len(chars(&v.token), 1, 200))
 }
 
 // ===========================================================================
@@ -1881,32 +2227,47 @@ structs! {
     }
 }
 
-pub fn validate_export_query(v: &ExportQuery) -> R {
-    for d in [&v.since, &v.until].into_iter().flatten() {
-        // `YYYY-MM-DD` or an offset datetime; full datetime parsing is the HTTP layer's (chrono-free here).
-        if !is_date(d) && !(d.len() >= 20 && d.contains('T')) {
-            return Err("Invalid ISO datetime".into());
+/// `DateOrDatetime` = `z.union([z.iso.date(), z.iso.datetime({ offset: true })])`, after `emptyAsAbsent`.
+fn date_or_datetime(s: &Option<String>) -> Check {
+    opt(s, |s| {
+        if s.trim().is_empty() {
+            return Ok(());
         }
+        match (validate_due_date(s), iso_datetime(s, true)) {
+            (Err(d), Err(t)) => Err(union_fail(vec![d.issues, t.issues])),
+            _ => Ok(()),
+        }
+    })
+}
+
+pub fn validate_export_query(v: &ExportQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("since", date_or_datetime(&v.since));
+    acc.add("until", date_or_datetime(&v.until));
+    if !acc.is_empty() {
+        return acc.finish();
     }
     if let (Some(s), Some(u)) = (&v.since, &v.until) {
-        // Both date-only (or both UTC `Z` datetimes) compare lexicographically; mixed forms: the HTTP layer resolves.
+        // shortcut: both date-only (or both UTC `Z` datetimes) compare lexicographically; a mixed form with an offset
+        // is not compared here (needs date arithmetic), the HTTP layer resolves it.
+        let day = |d: &String| validate_due_date(d).is_ok();
         let (a, b) = (
-            if is_date(s) {
+            if day(s) {
                 format!("{s}T00:00:00.000Z")
             } else {
                 s.clone()
             },
-            if is_date(u) {
+            if day(u) {
                 format!("{u}T23:59:59.999Z")
             } else {
                 u.clone()
             },
         );
         if a.ends_with('Z') && b.ends_with('Z') && a > b {
-            return Err("since must not be after until".into());
+            acc.add("since", Err(custom("since must not be after until")));
         }
     }
-    Ok(())
+    acc.finish()
 }
 
 #[cfg(test)]
@@ -1930,7 +2291,7 @@ mod tests {
         assert!(validate_task_page_query(&q).is_ok());
         let bad = TaskPageQuery { limit: 201, ..q };
         assert_eq!(
-            validate_task_page_query(&bad).unwrap_err(),
+            validate_task_page_query(&bad).unwrap_err().to_string(),
             "Too big: expected number to be <=200"
         );
         rt::<TaskPage>(json!({"items": [], "nextCursor": null, "total": 0}));
@@ -1946,14 +2307,16 @@ mod tests {
             serde_json::from_value(json!({"project":"p","host":"h","slot":9,"version":"1"}))
                 .unwrap();
         assert_eq!(
-            validate_register_worker_input(&r).unwrap_err(),
+            validate_register_worker_input(&r).unwrap_err().to_string(),
             "Too big: expected number to be <=8"
         );
         r.slot = 1;
         assert!(validate_register_worker_input(&r).is_ok());
         let u: UpdateWorkerRunInput = serde_json::from_value(json!({})).unwrap();
         assert_eq!(
-            validate_update_worker_run_input(&u).unwrap_err(),
+            validate_update_worker_run_input(&u)
+                .unwrap_err()
+                .to_string(),
             "At least one field is required"
         );
         let u: UpdateWorkerRunInput = serde_json::from_value(json!({"exitCode": null})).unwrap();
@@ -1973,24 +2336,24 @@ mod tests {
         let c: CreateTasksInput = serde_json::from_value(json!({"projectId":"p","tasks":[
             {"title":"a","key":"k","subtasks":["s",{"title":"t","estimate":"M"}]},{"title":"b","key":"k"}]})).unwrap();
         assert_eq!(
-            validate_create_tasks_input(&c).unwrap_err(),
+            validate_create_tasks_input(&c).unwrap_err().to_string(),
             "task keys must be unique within the batch"
         );
         let c = CreateTasksInput { tasks: vec![], ..c };
         assert_eq!(
-            validate_create_tasks_input(&c).unwrap_err(),
+            validate_create_tasks_input(&c).unwrap_err().to_string(),
             "Too small: expected array to have >=1 items"
         );
         let p: BulkTaskPatch =
             serde_json::from_value(json!({"addLabelIds":["l"],"removeLabelIds":["l"]})).unwrap();
         assert_eq!(
-            validate_bulk_task_patch(&p).unwrap_err(),
+            validate_bulk_task_patch(&p).unwrap_err().to_string(),
             "a label cannot be added and removed at once"
         );
         let l: AddLinksInput =
-            serde_json::from_value(json!({"subtaskId":"s","prs":["u"]})).unwrap();
+            serde_json::from_value(json!({"subtaskId":"s","prs":["https://e.x/1"]})).unwrap();
         assert_eq!(
-            validate_add_links_input(&l).unwrap_err(),
+            validate_add_links_input(&l).unwrap_err().to_string(),
             "prs are task-level: omit subtaskId"
         );
         let l: AddLinksInput =
@@ -2008,7 +2371,7 @@ mod tests {
         let a: AskHumanInput =
             serde_json::from_value(json!({"question":"q","options":[]})).unwrap();
         assert_eq!(
-            validate_ask_human_input(&a).unwrap_err(),
+            validate_ask_human_input(&a).unwrap_err().to_string(),
             "Too small: expected array to have >=1 items"
         );
         let m: PostMessageInput =
@@ -2029,7 +2392,7 @@ mod tests {
         );
         let m: MetricsQuery = serde_json::from_value(json!({"weeks": 27})).unwrap();
         assert_eq!(
-            validate_metrics_query(&m).unwrap_err(),
+            validate_metrics_query(&m).unwrap_err().to_string(),
             "Too big: expected number to be <=26"
         );
         rt::<TimelineMarker>(json!({"at":"t","kind":"in_review","taskId":null,"subtaskId":null}));
@@ -2060,7 +2423,7 @@ mod tests {
             ..e
         };
         assert_eq!(
-            validate_export_query(&bad).unwrap_err(),
+            validate_export_query(&bad).unwrap_err().to_string(),
             "since must not be after until"
         );
         rt::<ChangelogEntry>(

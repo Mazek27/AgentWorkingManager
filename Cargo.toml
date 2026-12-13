@@ -49,6 +49,9 @@ base64 = "0.22"
 url = "2"
 hmac = "0.13"
 
+# SMTP (ADR "Other crates"): rustls with the ring provider, async on tokio; no connection pool (nodemailer opens one per send).
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls-tls", "builder"] }
+
 # Web Push (ADR-1): RFC 8030 encryption + VAPID; builds an http::Request, sending is ours.
 web-push-native = "0.6.0"
 

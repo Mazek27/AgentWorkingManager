@@ -54,7 +54,7 @@ struct Ask {
 async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Ask = input(&a)?;
-    validate_ask_human_input(&i.rest).map_err(ToolError::Invalid)?;
+    validate_ask_human_input(&i.rest)?;
     let q = c
         .services
         .get::<QuestionsService>()
@@ -66,7 +66,7 @@ async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
 async fn wait_for_answer(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: WaitForAnswerInput = input(&a)?;
-    validate_wait_for_answer_input(&i).map_err(ToolError::Invalid)?;
+    validate_wait_for_answer_input(&i)?;
     touch(&c).await?;
     let secs = i
         .timeout_sec

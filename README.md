@@ -102,6 +102,10 @@ A remote branch is kept when it is one of the protected names, not merged into t
 
 Squash merges are not detected, because the repo uses merge commits: a branch merged by squash stays until you delete it by hand. The script never touches a worktree of another session that is still locked by a live process.
 
+### Rust server image (throwaway stack only)
+
+`node scripts/deploy.mjs --rust -p <test project>` with `AWM_PORT` (not 4000) and `AWM_VOLUME` (a new volume) builds `Dockerfile.rust` (Rust `awm` binary, web UI built with pnpm, about 207 MB) as `awm-rust:local`, using `deploy/docker-compose.rust.yml` on top of `docker-compose.yml`; backup, health wait and drain are the usual steps. It refuses the live project and port 4000: the live board stays on the Node image until the cutover. Remove the stack with `docker compose -p <project> -f docker-compose.yml -f deploy/docker-compose.rust.yml down -v` (same `AWM_PORT` / `AWM_VOLUME`).
+
 ### Local LLM (GPU)
 
 An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.

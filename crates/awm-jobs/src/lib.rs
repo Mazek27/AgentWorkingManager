@@ -289,6 +289,16 @@ impl Jobs {
         );
         job!(
             jobs,
+            "project-digest",
+            scheduler::SCHEDULER_INTERVAL_MS,
+            true,
+            [svc, clock],
+            {
+                scheduler::project_digest_tick(&svc, clock()).await;
+            }
+        );
+        job!(
+            jobs,
             "orphan-resume",
             scheduler::SCHEDULER_INTERVAL_MS,
             true,

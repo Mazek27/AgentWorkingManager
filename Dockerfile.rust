@@ -1,0 +1,72 @@
+# syntax=docker/dockerfile:1.7
+# AWM server, Rust implementation (crates/awm-cli, binary `awm`) + built web UI. Separate from the Node `Dockerfile`:
+# the live board keeps building that one. Image tag awm-rust:local, selected by `node scripts/deploy.mjs --rust -p <test project>`
+# (deploy/docker-compose.rust.yml); never awm:local.
+# Build:  docker build -f Dockerfile.rust -t awm-rust:local .
+# Run:    docker run -p 4000:4000 -v awm-data:/data awm-rust:local
+# Keep the published host port equal to AWM_PORT: the server's Host allowlist includes the port.
+
+ARG RUST_VERSION=1.99.1
+ARG NODE_VERSION=22
+
+# ---------- web: the UI is still built with pnpm (shared types -> web) ----------
+FROM node:${NODE_VERSION}-bookworm-slim AS web
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/server/package.json packages/server/
+COPY packages/web/package.json    packages/web/
+COPY plugin/package.json          plugin/
+# the server package is in the lockfile but not needed: skip its (native) dependencies
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @awm/web...
+COPY tsconfig.base.json ./
+COPY packages/shared ./packages/shared
+COPY packages/web    ./packages/web
+RUN pnpm --filter @awm/shared build && pnpm --filter @awm/web build
+
+# ---------- skeleton: every crate's Cargo.toml with an empty source, so the dependency layer only changes with them ----------
+FROM rust:${RUST_VERSION}-bookworm AS skeleton
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates ./crates
+RUN set -e; mkdir /skel; cp Cargo.toml Cargo.lock rust-toolchain.toml /skel/; \
+    for d in crates/*/; do \
+      mkdir -p /skel/$d/src; cp $d/Cargo.toml /skel/$d/; \
+      if [ -f $d/src/main.rs ]; then echo 'fn main() {}' > /skel/$d/src/main.rs; else : > /skel/$d/src/lib.rs; fi; \
+    done
+
+# ---------- rust-deps: compile all dependencies against the skeleton ----------
+FROM rust:${RUST_VERSION}-bookworm AS rust-build
+WORKDIR /src
+COPY --from=skeleton /skel ./
+RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
+    cargo build --release --locked -p awm-cli
+# ---------- rust-build: the real sources (touched: the copy keeps their older mtimes, cargo would keep the stubs) ----------
+COPY crates ./crates
+RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
+    find crates -name '*.rs' -exec touch {} + \
+    && cargo build --release --locked -p awm-cli \
+    && strip target/release/awm
+
+# ---------- runtime ----------
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1000 --home-dir /data awm \
+    && mkdir -p /data && chown awm /data
+ENV AWM_HOST=0.0.0.0 \
+    AWM_PORT=4000 \
+    AWM_DB_PATH=/data/awm.db \
+    AWM_HOME=/data \
+    AWM_STATIC_DIR=/app/web
+COPY --from=rust-build /src/target/release/awm /usr/local/bin/awm
+COPY --from=web /app/packages/web/dist /app/web
+USER awm
+VOLUME ["/data"]
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
+  CMD curl -fsS "http://127.0.0.1:${AWM_PORT}/api/health" >/dev/null || exit 1
+ENTRYPOINT ["awm"]
+CMD ["serve"]
