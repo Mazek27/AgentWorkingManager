@@ -10,6 +10,8 @@ mod options;
 #[allow(dead_code)]
 mod prompt;
 #[allow(dead_code)]
+mod stream;
+#[allow(dead_code)]
 mod types;
 
 use crate::client::{CliContext, CliError, CommonOptions};
