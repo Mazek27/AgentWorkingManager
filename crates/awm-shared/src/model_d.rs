@@ -2033,7 +2033,10 @@ m! {
         pub email: Option<Option<String>>,
     }
     /// `PUT /api/me/email`; null clears it.
-    pub struct SetMyEmailInput { pub email: Option<String> }
+    pub struct SetMyEmailInput {
+        #[schemars(required)]
+        pub email: Option<String>,
+    }
     /// `POST /api/users` and `POST /api/users/:id/token`.
     pub struct UserTokenResult { pub user: User, pub token: String, pub login_path: String }
     /// `GET /api/auth/me`.

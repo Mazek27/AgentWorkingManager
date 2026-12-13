@@ -148,6 +148,9 @@ fn expected_of(root: &Value, s: &Value) -> Option<&'static str> {
         "integer" | "number" => Some("number"),
         "boolean" => Some("boolean"),
         "array" => Some("array"),
+        "object" if s.get("properties").is_none() && s.get("additionalProperties").is_some() => {
+            Some("record")
+        }
         "object" => Some("object"),
         _ => None,
     }
