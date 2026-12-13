@@ -685,7 +685,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"sprints\":[{\"name\":\"S1\",\"state\":\"active\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"daysLeft\":1131,\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2}},{\"name\":\"S2\",\"state\":\"planned\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"stats\":{\"total\":0,\"done\":0,\"open\":0,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":0}}],\"velocity\":{\"completedSprints\":0,\"averageDoneMinutes\":null}}",
+          "text": "{\"sprints\":[{\"name\":\"S1\",\"state\":\"active\",\"goal\":\"Ship it for real\",\"startDate\":\"2030-01-01\",\"endDate\":\"2030-01-14\",\"daysLeft\":<volatile>,\"stats\":{\"total\":2,\"done\":0,\"open\":2,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":2}},{\"name\":\"S2\",\"state\":\"planned\",\"goal\":null,\"startDate\":\"2030-01-15\",\"endDate\":\"2030-01-28\",\"stats\":{\"total\":0,\"done\":0,\"open\":0,\"estimatedMinutes\":0,\"doneMinutes\":0,\"unestimated\":0}}],\"velocity\":{\"completedSprints\":0,\"averageDoneMinutes\":null}}",
           "type": "text"
         }
       ],

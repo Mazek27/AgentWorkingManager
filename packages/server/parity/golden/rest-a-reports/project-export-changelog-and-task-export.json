@@ -766,7 +766,7 @@
   },
   {
     "req": "GET /api/projects/<id:4>/export?format=md",
-    "res": "# Changelog: Export Project\n\n_Completed (all time) · 1 task_\n\n## 2026-12-11\n\n- **Report task B**\n  finished B\n",
+    "res": "# Changelog: Export Project\n\n_Completed (all time) · 1 task_\n\n## <recent-date>\n\n- **Report task B**\n  finished B\n",
     "status": 200
   },
   {
