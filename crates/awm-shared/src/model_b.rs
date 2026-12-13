@@ -1729,7 +1729,6 @@ pub struct MentionRef {
 pub struct Comment {
     pub id: Id,
     pub task_id: Id,
-    pub parent_comment_id: Option<Id>,
     pub body: String,
     pub agent_id: Option<Id>,
     pub agent_name: Option<String>,
@@ -1738,6 +1737,8 @@ pub struct Comment {
     pub created_at: Timestamp,
     pub edited_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
+    // Node's row mapper puts it here, not where the zod schema lists it (the MCP text block keeps the order).
+    pub parent_comment_id: Option<Id>,
     pub mentions: Vec<MentionRef>,
     pub reactions: Vec<ReactionSummary>,
 }

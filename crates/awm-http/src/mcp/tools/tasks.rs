@@ -892,7 +892,8 @@ async fn link_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
         a.insert("targets".into(), json!(ids));
     }
     let i: LinkTasksInput = input(&a)?;
-    validate_link_tasks_input(&i).map_err(at(&a))?;
+    // Node parses the refined schema inside the handler: the text is `Invalid input:\n...`, not the SDK's.
+    validate_link_tasks_input(&i).map_err(|e| AwmError::Validation(e.issues))?;
     let r = c
         .services
         .get::<RelationsService>()
