@@ -751,7 +751,7 @@ impl LeasesService {
         raw: AcquireLeaseInput,
         opts: AcquireOptions,
     ) -> Result<AcquireLeaseResult, AwmError> {
-        validate_acquire_lease(&raw).map_err(AwmError::InvalidInput)?;
+        validate_acquire_lease(&raw).map_err(AwmError::from)?;
         let agent = self.agents.must_get(agent_id).await?;
         self.agents.touch(agent_id).await?;
         let task_id = {
@@ -795,7 +795,7 @@ impl LeasesService {
         agent_id: &str,
         input: RenewLeaseInput,
     ) -> Result<RenewLeaseResult, AwmError> {
-        validate_renew_lease(&input).map_err(AwmError::InvalidInput)?;
+        validate_renew_lease(&input).map_err(AwmError::from)?;
         let agent = self.agents.must_get(agent_id).await?;
         self.agents.touch(agent_id).await?;
         let this = self.clone();
@@ -844,7 +844,7 @@ impl LeasesService {
         agent_id: &str,
         input: ReleaseLeaseInput,
     ) -> Result<ReleaseLeaseResult, AwmError> {
-        validate_release_lease(&input).map_err(AwmError::InvalidInput)?;
+        validate_release_lease(&input).map_err(AwmError::from)?;
         let agent = self.agents.must_get(agent_id).await?;
         self.agents.touch(agent_id).await?;
         let this = self.clone();

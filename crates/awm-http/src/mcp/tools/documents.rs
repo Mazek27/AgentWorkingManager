@@ -38,7 +38,7 @@ struct Attach {
 async fn attach_document(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Attach = input(&a)?;
-    validate_attach_document_mcp_input(&i.rest).map_err(ToolError::Invalid)?;
+    validate_attach_document_mcp_input(&i.rest)?;
     let actor = Actor {
         agent_id: c.agent_id.clone(),
         via_mcp: true,
@@ -74,7 +74,7 @@ async fn list_documents(c: ToolCtx, a: Args) -> ToolResult {
 async fn get_document(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: GetDocumentMcpInput = input(&a)?;
-    validate_get_document_mcp_input(&i).map_err(ToolError::Invalid)?;
+    validate_get_document_mcp_input(&i)?;
     touch(&c).await?;
     let doc = c
         .services

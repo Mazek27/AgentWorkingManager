@@ -307,7 +307,7 @@ async fn inbox_read(
     req: Request,
 ) -> Result<Json<MarkMessagesReadResult>, ApiError> {
     verify_acting_agent(&app, &parts, &id).await?;
-    #[derive(Deserialize, Default)]
+    #[derive(Deserialize, Default, schemars::JsonSchema)]
     #[serde(rename_all = "camelCase")]
     struct Body_ {
         up_to: Option<String>,

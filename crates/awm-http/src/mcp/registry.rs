@@ -51,6 +51,13 @@ impl From<AwmError> for ToolError {
     }
 }
 
+/// A failed `validate_*` is the SDK's input validation error: `<message> at <path>` per issue.
+impl From<awm_shared::issues::ValidationError> for ToolError {
+    fn from(e: awm_shared::issues::ValidationError) -> Self {
+        Self::Invalid(awm_shared::errors::mcp_arguments_message(&e.issues))
+    }
+}
+
 /// The success value is the tool's JSON object: it becomes `structuredContent` and its JSON text as `content[0]`.
 pub type ToolResult = Result<Value, ToolError>;
 pub type ToolFn = Arc<dyn Fn(ToolCtx, Args) -> BoxFuture<ToolResult> + Send + Sync>;

@@ -809,7 +809,7 @@ async fn on_text(
     let msg = match serde_json::from_value::<WsClientMessage>(raw) {
         Ok(m) => match validate_ws_client_message(&m) {
             Ok(()) => m,
-            Err(e) => return invalid(&e),
+            Err(e) => return invalid(&awm_shared::errors::prettify_error(&e.issues)),
         },
         Err(e) => return invalid(&e.to_string()),
     };

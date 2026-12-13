@@ -75,7 +75,11 @@ async fn deliveries(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Response, ApiError> {
-    let q: ListDeliveriesQuery = parse_query_nums(req.uri().query(), &["limit"])?;
+    let q: ListDeliveriesQuery = parse_query_nums(
+        req.uri().query(),
+        &["limit"],
+        awm_shared::model_d::validate_list_deliveries_query,
+    )?;
     validate_list_deliveries_query(&q).map_err(|m| {
         ApiError::Validation(vec![awm_shared::errors::Issue::custom(Vec::new(), m)])
     })?;
