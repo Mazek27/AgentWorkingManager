@@ -1123,7 +1123,7 @@
   },
   {
     "req": "GET /api/projects/<id:4>/export?since=2000-01-01&until=2099-01-01&format=md&includeSubtasks=true",
-    "res": "# Changelog: rb-reports\n\n_Completed 2000-01-01 to 2099-01-01 · 1 task_\n\n## 2026-12-11\n\n- **Report task**\n  c\n  _(2 subtasks not done)_\n",
+    "res": "# Changelog: rb-reports\n\n_Completed 2000-01-01 to 2099-01-01 · 1 task_\n\n## <recent-date>\n\n- **Report task**\n  c\n  _(2 subtasks not done)_\n",
     "status": 200
   },
   {

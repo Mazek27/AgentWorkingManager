@@ -864,7 +864,7 @@
       "generatedAt": "<ts>",
       "ideal": [
         {
-          "date": "2026-12-11",
+          "date": "<recent-date>",
           "open": 1
         },
         {
@@ -878,7 +878,7 @@
       "open": 1,
       "points": [
         {
-          "date": "2026-12-11",
+          "date": "<recent-date>",
           "done": 1,
           "open": 1,
           "total": 2
