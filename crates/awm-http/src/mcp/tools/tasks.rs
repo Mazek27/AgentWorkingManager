@@ -3,11 +3,10 @@
 //!
 //! Also the helpers the other groups of this ticket (subtasks, criteria, links, notes, checks) share.
 //!
-//! STAND-IN (fields service, not ported): `named_fields` is always empty and the `fields` filter of `list_tasks` is
-//! refused. STAND-IN (search service): `related` of `create_task` / `create_tasks` / `claim_task` view=full is left out.
 //! STAND-IN (GitHub client, AWM-760): no `branchWarning` on `update_task`.
 
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
+use crate::mcp::related::related_for;
 use crate::mcp::results::{
     Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
     trim,
@@ -18,6 +17,7 @@ use awm_core::services::access::{AccessKind, AccessService};
 use awm_core::services::agents::AgentsService;
 use awm_core::services::app_types::AppTypesService;
 use awm_core::services::context::Actor;
+use awm_core::services::fields::FieldsService;
 use awm_core::services::labels::LabelsService;
 use awm_core::services::milestones::MilestonesService;
 use awm_core::services::model_warning::{model_warning, unmodelled};
@@ -25,6 +25,7 @@ use awm_core::services::projects::ProjectsService;
 use awm_core::services::relations::RelationsService;
 use awm_core::services::sprints::SprintsService;
 use awm_core::services::subtasks::SubtasksService;
+use awm_core::services::task_fields::named_field_values;
 use awm_core::services::tasks::CreateOpts;
 use awm_core::services::tasks::GetTaskOptions;
 use awm_core::services::tasks::{TasksService, is_dod_status};
@@ -214,9 +215,22 @@ pub(super) fn at(a: &Args) -> impl Fn(String) -> ToolError + '_ {
     }
 }
 
-/// `trimTask`: STAND-IN (fields service): the named custom field values are not read yet.
-pub(super) fn trim_task(detail: &Obj) -> Obj {
-    trim(detail, Obj::new())
+/// The task's custom field values by field name (`fields.liveOf` + the by-id values of the detail).
+pub(super) async fn named_fields(c: &ToolCtx, detail: &Obj) -> Result<Obj, ToolError> {
+    let by_id = detail
+        .get("fields")
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let live = c
+        .services
+        .get::<FieldsService>()
+        .live_of(str_of(detail, "projectId"))
+        .await?;
+    Ok(named_field_values(&live, by_id.as_ref()))
+}
+
+/// `trimTask`: `trim` with the project's live fields.
+pub(super) async fn trim_task(c: &ToolCtx, detail: &Obj) -> Result<Obj, ToolError> {
+    Ok(trim(detail, named_fields(c, detail).await?))
 }
 
 /// The project's Definition of Done as the result shaping wants it.
@@ -238,7 +252,7 @@ pub(super) async fn full_result(c: &ToolCtx, detail: &Obj) -> Result<Obj, ToolEr
     Ok(task_result(
         detail,
         dod_of(c, project_id).await?,
-        Obj::new(),
+        named_fields(c, detail).await?,
     ))
 }
 
@@ -407,13 +421,6 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     let i: ListTasksInput = input(&a)?;
     validate_list_tasks_input(&i).map_err(at(&a))?;
     touch(&c).await?;
-    if i.fields.is_some() {
-        // STAND-IN (fields service): `fields.filterClausesByName` needs the custom fields service.
-        return Err(AwmError::InvalidInput(
-            "The Rust server has not ported the custom field filter of list_tasks yet.".into(),
-        )
-        .into());
-    }
     let s = &c.services;
     let none_of = |v: &str| v.eq_ignore_ascii_case("none");
     let milestone = match &i.milestone {
@@ -469,7 +476,17 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
             Status::Blocked,
         ]),
     };
+    // The wrapper keeps the agent's key order, so the first bad field is the one Node names.
+    let fields = match a.get("fields").and_then(Value::as_object) {
+        Some(by_name) => Some(
+            s.get::<FieldsService>()
+                .filter_clauses_by_name(&i.project_id, by_name)
+                .await?,
+        ),
+        None => None,
+    };
     let mut filter = awm_shared::model_b::TaskFilter {
+        fields,
         status,
         priority: i.priority.map(|p| vec![p]),
         include_archived: i.include_archived,
@@ -581,10 +598,11 @@ async fn get_task(c: ToolCtx, a: Args) -> ToolResult {
         .overlap_warnings(&task_id, str_of(&detail, "projectId"))
         .await?;
     let dod = dod_of(&c, str_of(&detail, "projectId")).await?;
+    let named = named_fields(&c, &detail).await?;
     let mut out = if full {
-        task_result(&detail, dod, Obj::new())
+        task_result(&detail, dod, named)
     } else {
-        brief_task_result(&detail, dod, Obj::new())
+        brief_task_result(&detail, dod, named)
     };
     if !overlaps.is_empty() {
         out.insert("warnings".into(), json!(overlaps));
@@ -601,6 +619,36 @@ fn without_app_type_id(a: &Args) -> Args {
     a
 }
 
+/// `relatedFor` of a task, with the visibility of the caller; empty when nothing similar exists.
+async fn related_of(
+    c: &ToolCtx,
+    project_id: &str,
+    title: &str,
+    description: Option<&str>,
+    exclude: &[String],
+) -> Result<Vec<Value>, ToolError> {
+    let access = c.services.get::<AccessService>();
+    let mut conn = c
+        .services
+        .ctx()
+        .db
+        .pool()
+        .acquire()
+        .await
+        .map_err(AwmError::from)?;
+    let visible = access.visible_project_ids(&mut conn, None).await?;
+    drop(conn);
+    Ok(related_for(
+        &c.services,
+        project_id,
+        title,
+        description,
+        exclude,
+        &visible,
+    )
+    .await)
+}
+
 async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
@@ -610,10 +658,20 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
         .get::<TasksService>()
         .create(i, &actor(&c), CreateOpts::default())
         .await?;
-    // STAND-IN (search service): no `related`.
-    let mut out = trim_task(&obj(&detail));
+    let mut out = trim_task(&c, &obj(&detail)).await?;
+    let related = related_of(
+        &c,
+        &detail.task.project_id,
+        &detail.task.title,
+        detail.task.description.as_deref(),
+        std::slice::from_ref(&detail.task.id),
+    )
+    .await?;
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
+    }
+    if !related.is_empty() {
+        out.insert("related".into(), json!(related));
     }
     Ok(Value::Object(out))
 }
@@ -633,6 +691,8 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
             .flat_map(|t| unmodelled(t.task.subtasks.as_deref()))
             .collect::<Vec<_>>(),
     );
+    let project_id = i.project_id.clone();
+    let i_tasks: Vec<Option<String>> = i.tasks.iter().map(|t| t.task.description.clone()).collect();
     let result = c
         .services
         .get::<TasksService>()
@@ -640,6 +700,17 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
         .await?;
     let mut out = obj(&result);
     out.shift_remove("modelWarning");
+    let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
+    let mut with_related = Vec::with_capacity(result.tasks.len());
+    for (t, item) in result.tasks.iter().zip(&i_tasks) {
+        let mut o = obj(t);
+        let related = related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
+        if !related.is_empty() {
+            o.insert("related".into(), json!(related));
+        }
+        with_related.push(Value::Object(o));
+    }
+    out.insert("tasks".into(), json!(with_related));
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
@@ -699,7 +770,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
     let raw = obj(&updated);
-    let detail = trim_task(&raw);
+    let detail = trim_task(&c, &raw).await?;
     // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
     let finishing = status.is_some_and(is_dod_status);
     let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
@@ -788,7 +859,7 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
         }
         Err(e) => return Err(e.into()),
     };
-    let detail = trim_task(&obj(&outcome.task));
+    let detail = trim_task(&c, &obj(&outcome.task)).await?;
     // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
     let warning = tasks.wip_warning(&i.agent_id).await?;
     let dependency = tasks.dependency_handoffs(&task_id, None).await?;
@@ -800,7 +871,18 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
     if !outcome.warnings.is_empty() {
         out.insert("warnings".into(), json!(outcome.warnings));
     }
-    // STAND-IN (search service): no `related` for view=full.
+    if full {
+        let pid = str_of(&out, "projectId").to_owned();
+        let title = str_of(&out, "title").to_owned();
+        let desc = out
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let related = related_of(&c, &pid, &title, desc.as_deref(), &[task_id.clone()]).await?;
+        if !related.is_empty() {
+            out.insert("related".into(), json!(related));
+        }
+    }
     Ok(Value::Object(out))
 }
 
