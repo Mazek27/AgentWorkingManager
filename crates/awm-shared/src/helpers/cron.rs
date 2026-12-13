@@ -633,9 +633,29 @@ pub fn zoned_date(at_ms: i64, time_zone: &str) -> Option<String> {
     Some(format!("{:04}-{:02}-{:02}", c.y, c.m0 + 1, c.d))
 }
 
+/// Port of the scheduler's `zonedHour`: the hour of day (0-23) of `at_ms` in the zone. None for an unknown zone.
+pub fn zoned_hour(at_ms: i64, time_zone: &str) -> Option<u32> {
+    let zone = Zone::new(time_zone)?;
+    Some((zone.wall_ms(at_ms).rem_euclid(86_400_000) / 3_600_000) as u32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoned_hour_reads_the_wall_clock_of_the_zone() {
+        assert_eq!(zoned_hour(ms("2026-01-15T05:30:00Z"), "UTC"), Some(5));
+        assert_eq!(
+            zoned_hour(ms("2026-01-15T05:30:00Z"), "Europe/Warsaw"),
+            Some(6)
+        );
+        assert_eq!(
+            zoned_hour(ms("2026-01-15T23:30:00Z"), "Europe/Warsaw"),
+            Some(0)
+        );
+        assert_eq!(zoned_hour(0, "Not/AZone"), None);
+    }
 
     fn ms(iso: &str) -> i64 {
         iso.parse::<Timestamp>().unwrap().as_millisecond()
