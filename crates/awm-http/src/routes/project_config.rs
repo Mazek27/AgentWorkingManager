@@ -35,9 +35,9 @@ use std::sync::Arc;
 type App = State<Arc<AppState>>;
 
 /// The refinements of zod `CronExpression` / `TimeZoneName` beyond their length (`cronProblem`, `isValidTimeZone`).
-pub(crate) fn check_cron_tz(cron: Option<&str>, tz: Option<&str>) -> Result<(), String> {
+pub(crate) fn check_cron_tz(cron: Option<&str>, tz: Option<&str>) -> awm_shared::issues::Check {
     if let Some(p) = cron.and_then(|c| cron_problem(c.trim())) {
-        return Err(p);
+        return Err(p.into());
     }
     if tz.is_some_and(|z| !is_valid_time_zone(z.trim())) {
         return Err("Unknown time zone (use an IANA name such as UTC or Europe/Warsaw)".into());

@@ -777,7 +777,7 @@ async fn links_add(
 ) -> Result<Json<Value>, ApiError> {
     let input: AddLinksInput = parse_body(req, |v: &AddLinksInput| {
         // zod checks the elements (FilePath, CommitSha, PrUrl) before the object refinements.
-        let each = |a: &Option<Vec<String>>, f: fn(&str) -> Result<(), String>| {
+        let each = |a: &Option<Vec<String>>, f: fn(&str) -> awm_shared::issues::Check| {
             a.iter().flatten().try_for_each(|x| f(x))
         };
         each(&v.files, validate_file_path)?;

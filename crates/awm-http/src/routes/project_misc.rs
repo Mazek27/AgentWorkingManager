@@ -419,7 +419,7 @@ async fn changes(
     Ok(json_no_store(&out))
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
 struct TipsQuery {
     days: Option<i64>,
 }
@@ -431,8 +431,8 @@ async fn tips(
     RawQuery(q): RawQuery,
 ) -> Result<Response, ApiError> {
     let q: TipsQuery = query(q.as_deref(), &["days"], &[], |q: &TipsQuery| match q.days {
-        Some(d) if !(1..=90).contains(&d) => Err("days must be between 1 and 90".to_string()),
-        _ => Ok(()),
+        Some(d) => awm_shared::issues::int_range(d, 1, 90).map_err(|e| e.at("days")),
+        None => Ok(()),
     })?;
     let reports = app
         .services
@@ -511,7 +511,7 @@ async fn send_digest(
         for d in [&v.since, &v.until].into_iter().flatten() {
             let date = d.len() == 10 && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok();
             if !date && chrono::DateTime::parse_from_rfc3339(d).is_err() {
-                return Err("Invalid input".to_string());
+                return Err("Invalid input".to_string().into());
             }
         }
         Ok(())
