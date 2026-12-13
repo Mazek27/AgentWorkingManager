@@ -237,6 +237,7 @@ dependencies = [
  "http",
  "nanoid",
  "rmcp",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",

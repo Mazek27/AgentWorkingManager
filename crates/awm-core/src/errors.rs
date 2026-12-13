@@ -1,6 +1,8 @@
 //! Domain errors (`packages/server/src/errors.ts`) and their HTTP / MCP mapping
 //! (`http/errors.ts`, `mcp/tools.ts` `toFailure`). Messages are the agent-visible texts of the Node server.
 
+use awm_shared::errors::{Issue, mcp_invalid_input_text, validation_body};
+use awm_shared::issues::ValidationError;
 use serde_json::{Value, json};
 use std::fmt;
 
@@ -15,6 +17,9 @@ pub enum AwmError {
     NotFound(String),
     /// Input that passed schema validation but breaks a domain rule; 400.
     InvalidInput(String),
+    /// Input that failed a `validate_*` of `awm-shared`: zod's issue list; 400. REST answers it like a body that failed
+    /// validation (`details`), MCP as `Invalid input:\n<prettifyError>`.
+    Validation(Vec<Issue>),
     /// The caller may not do this; 403.
     Forbidden(String),
     Conflict(String),
@@ -59,7 +64,7 @@ impl AwmError {
     pub fn status(&self) -> u16 {
         match self {
             Self::NotFound(_) => 404,
-            Self::InvalidInput(_) => 400,
+            Self::InvalidInput(_) | Self::Validation(_) => 400,
             Self::Forbidden(_) => 403,
             Self::Conflict(_) => 409,
             Self::RateLimited { .. } => 429,
@@ -72,12 +77,18 @@ impl AwmError {
         match self {
             Self::NotFound(m) | Self::InvalidInput(m) | Self::Forbidden(m) | Self::Conflict(m) => m,
             Self::RateLimited { message, .. } | Self::Upstream { message, .. } => message,
+            Self::Validation(issues) => issues
+                .first()
+                .map_or("Validation failed", |i| i.message.as_str()),
             Self::Internal(_) => "Internal server error",
         }
     }
 
     /// REST body `{ "error": message }`.
     pub fn body(&self) -> Value {
+        if let Self::Validation(issues) = self {
+            return validation_body(issues);
+        }
         json!({ "error": self.message() })
     }
 
@@ -86,6 +97,7 @@ impl AwmError {
     pub fn mcp_failure(&self) -> Option<Value> {
         match self {
             Self::RateLimited { .. } => None,
+            Self::Validation(issues) => Some(mcp_fail(&mcp_invalid_input_text(issues))),
             _ => Some(mcp_fail(self.message())),
         }
     }
@@ -103,6 +115,12 @@ impl fmt::Display for AwmError {
 }
 
 impl std::error::Error for AwmError {}
+
+impl From<ValidationError> for AwmError {
+    fn from(e: ValidationError) -> Self {
+        Self::Validation(e.issues)
+    }
+}
 
 /// A database failure inside a service: `mutate` and the repositories return `sqlx::Error`.
 impl From<awm_db::sqlx::Error> for AwmError {

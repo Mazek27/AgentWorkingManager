@@ -37,7 +37,7 @@ async fn touch(c: &ToolCtx) -> Result<(), ToolError> {
 async fn propose_decision(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: ProposeDecisionInput = input(&a)?;
-    validate_propose_decision_input(&i).map_err(ToolError::Invalid)?;
+    validate_propose_decision_input(&i)?;
     let d = c
         .services
         .get::<DecisionsService>()
@@ -93,7 +93,7 @@ async fn vote_decision(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     touch(&c).await?;
     let i: VoteDecisionInput = input(&a)?;
-    validate_vote_decision_input(&i).map_err(ToolError::Invalid)?;
+    validate_vote_decision_input(&i)?;
     let svc = c.services.get::<DecisionsService>();
     let id = svc.id_by_number(&i.project_id, i.number).await?;
     let actor = actor(&c);

@@ -279,6 +279,7 @@ fn prefix_err(id: &str, e: AwmError) -> AwmError {
             status,
         },
         AwmError::Internal(m) => AwmError::Internal(p(m)),
+        AwmError::Validation(i) => AwmError::Validation(i),
     }
 }
 

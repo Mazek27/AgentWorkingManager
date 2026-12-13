@@ -40,7 +40,11 @@ async fn deliveries(State(app): State<Arc<AppState>>, req: Request) -> Result<Re
     if !can_manage_users() {
         return Ok(forbidden());
     }
-    let q: MailDeliveriesQuery = parse_query_nums(req.uri().query(), &["limit"])?;
+    let q: MailDeliveriesQuery = parse_query_nums(
+        req.uri().query(),
+        &["limit"],
+        awm_shared::model_d::validate_mail_deliveries_query,
+    )?;
     validate_mail_deliveries_query(&q).map_err(|m| {
         ApiError::Validation(vec![awm_shared::errors::Issue::custom(Vec::new(), m)])
     })?;
