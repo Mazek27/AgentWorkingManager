@@ -252,10 +252,22 @@ pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
         .filter_map(Value::as_str);
     for r in required {
         if args.get(r).is_none() {
-            return Err(format!(
-                "Input validation error: {}",
-                missing_arg_message(name, r)
-            ));
+            // zod words a missing enum ("Invalid option") and a refined `unknown` (set_field value) differently from
+            // "received undefined", which is the only case the Node wrapper rewrites into the example text.
+            let field = properties(spec).and_then(|p| p.get(r));
+            let issue = match field {
+                Some(f) if f.get("enum").is_some() => first_issue(f, &Value::Null, r),
+                Some(f) if f.get("type").is_none() && f.get("anyOf").is_none() => {
+                    Some(format!("{r} is required (null clears it) at {r}"))
+                }
+                _ => None,
+            };
+            return Err(match issue {
+                Some(i) => {
+                    format!("Input validation error: Invalid arguments for tool {name}: {i}")
+                }
+                None => format!("Input validation error: {}", missing_arg_message(name, r)),
+            });
         }
     }
     for (key, field) in properties(spec).into_iter().flatten() {
