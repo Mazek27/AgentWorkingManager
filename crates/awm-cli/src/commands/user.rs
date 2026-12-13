@@ -434,7 +434,7 @@ pub async fn user_invite(
         email: email.map(str::to_string),
     };
     if let Err(m) = validate_create_invite(&input) {
-        let path = if m.to_string().contains("email") {
+        let path = if m.first_message().contains("email") {
             "email"
         } else {
             "projectIds"
