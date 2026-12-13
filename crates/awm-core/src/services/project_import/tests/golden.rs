@@ -151,15 +151,25 @@ fn normalise(dumped: &Dumped, result: &Value, keep: &HashSet<String>) -> (Value,
             }
         }
     }
+    // The importer defaults dates to today (+13 days for a sprint end): pinned like the recorder does.
+    let day = |n: i64| {
+        (chrono::Local::now() + chrono::Duration::days(n))
+            .format("%Y-%m-%d")
+            .to_string()
+    };
     let time = |s: &str| {
-        iso.replace_all(s, |m: &regex::Captures| {
-            if keep.contains(&m[0]) {
-                m[0].to_string()
-            } else {
-                "T".to_string()
-            }
-        })
-        .into_owned()
+        let s = iso
+            .replace_all(s, |m: &regex::Captures| {
+                if keep.contains(&m[0]) {
+                    m[0].to_string()
+                } else {
+                    "T".to_string()
+                }
+            })
+            .into_owned();
+        [0, 13, 14, 27]
+            .iter()
+            .fold(s, |r, n| r.replace(&day(*n), &format!("D{n}")))
     };
     let embedded = Regex::new(EMBEDDED).unwrap();
     let mut tables = Map::new();
