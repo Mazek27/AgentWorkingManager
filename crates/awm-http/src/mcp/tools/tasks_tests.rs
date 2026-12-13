@@ -366,3 +366,73 @@ async fn links_notes_criteria_checks_and_project_notes() {
     .await;
     assert!(big.text.ends_with("characters at text"), "{}", big.text);
 }
+
+#[tokio::test]
+async fn create_hints_similar_earlier_tasks_and_list_filters_by_custom_field() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration plan", "description": "move the Zanzibar tables"}),
+    )
+    .await;
+    let second = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration follow-up"}),
+    )
+    .await;
+    let related = second["related"].as_array().expect("related hints");
+    assert_eq!(related[0]["taskTitle"], "Zanzibar migration plan");
+    // The task itself is never a hint; a task without a match has no `related` key.
+    assert!(related.iter().all(|h| h["taskId"] != second["id"]));
+    let lonely = ok(&s, "create_task", json!({"agentId": agent, "title": "Qqq"})).await;
+    assert!(lonely.get("related").is_none());
+
+    ok(
+        &s,
+        "define_field",
+        json!({"agentId": agent, "name": "Severity", "type": "choice", "options": ["low", "high"]}),
+    )
+    .await;
+    ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Hot", "fields": {"Severity": "high"}}),
+    )
+    .await;
+    let hot = ok(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "fields": {"Severity": "high"}}),
+    )
+    .await;
+    assert_eq!(hot["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(hot["tasks"][0]["title"], "Hot");
+    let bad = call(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "fields": {"Nope": "x"}}),
+    )
+    .await;
+    assert!(
+        bad.error && bad.text.contains("Field not found: Nope"),
+        "{}",
+        bad.text
+    );
+}
+
+#[tokio::test]
+async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
+    let s = services().await;
+    let (agent, _, _) = board(&s).await;
+    let o = call(&s, "complete_sprint", json!({"agentId": agent})).await;
+    assert!(
+        o.text.contains(
+            "Invalid arguments for tool complete_sprint: Invalid option: expected one of"
+        ) && o.text.ends_with("at openTasks"),
+        "{}",
+        o.text
+    );
+}

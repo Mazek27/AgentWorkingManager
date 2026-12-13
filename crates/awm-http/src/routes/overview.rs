@@ -40,7 +40,15 @@ async fn overview(
         .await?;
     Ok(match q.view {
         Some(OverviewView::Summary) => Json(summarize_overview(&o)).into_response(),
-        None => Json(o).into_response(),
+        None => {
+            let mut body = serde_json::to_value(&o).unwrap_or_default();
+            if let Some(tasks) = body.get_mut("tasks").and_then(|t| t.as_array_mut()) {
+                for t in tasks.iter_mut() {
+                    *t = crate::routes::tasks::task_json(t);
+                }
+            }
+            Json(body).into_response()
+        }
     })
 }
 

@@ -5,7 +5,7 @@ use crate::actor::ActingAgent;
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::services::templates::TemplatesService;
-use awm_shared::model_b::{TaskTemplate, UpdateTemplateInput, validate_update_template_input};
+use awm_shared::model_b::{UpdateTemplateInput, validate_update_template_input};
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::routing::patch;
@@ -19,14 +19,14 @@ async fn update(
     ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     req: Request,
-) -> Result<Json<TaskTemplate>, ApiError> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let input: UpdateTemplateInput = parse_body(req, validate_update_template_input).await?;
-    Ok(Json(
-        app.services
-            .get::<TemplatesService>()
-            .update(&id, input, &actor)
-            .await?,
-    ))
+    let t = app
+        .services
+        .get::<TemplatesService>()
+        .update(&id, input, &actor)
+        .await?;
+    Ok(Json(crate::routes::project_config::template_json(&t)))
 }
 
 async fn remove(

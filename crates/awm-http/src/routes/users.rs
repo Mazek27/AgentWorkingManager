@@ -11,7 +11,7 @@ use awm_core::services::access::AccessService;
 use awm_core::services::request_user::current_user;
 use awm_core::services::users::{UsersService, mask_issued, mask_user};
 use awm_shared::model_d::{
-    CreateUserInput, UpdateUserInput, validate_create_user, validate_update_user,
+    CreateUserInput, UpdateUserInput, normalize_email, validate_create_user, validate_update_user,
 };
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
@@ -59,7 +59,9 @@ async fn create(State(app): State<Arc<AppState>>, req: Request) -> Result<Respon
     if !can_manage_users() {
         return Ok(forbidden());
     }
-    let input: CreateUserInput = parse_body(req, validate_create_user).await?;
+    let mut input: CreateUserInput = parse_body(req, validate_create_user).await?;
+    // zod `EmailSchema` trims and lower-cases.
+    input.email = input.email.as_deref().map(normalize_email);
     let issued = app.services.get::<UsersService>().create(input).await?;
     Ok((
         StatusCode::CREATED,
@@ -76,7 +78,10 @@ async fn update(
     if !can_manage_users() {
         return Ok(forbidden());
     }
-    let input: UpdateUserInput = parse_body(req, validate_update_user).await?;
+    let mut input: UpdateUserInput = parse_body(req, validate_update_user).await?;
+    if let Some(Some(e)) = &mut input.email {
+        *e = normalize_email(e);
+    }
     let user = app
         .services
         .get::<UsersService>()

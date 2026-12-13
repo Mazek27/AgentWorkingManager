@@ -22,7 +22,11 @@ async fn update(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Schedule>, ApiError> {
-    let input: UpdateScheduleInput = parse_body(req, validate_update_schedule_input).await?;
+    let input: UpdateScheduleInput = parse_body(req, |v: &UpdateScheduleInput| {
+        validate_update_schedule_input(v)?;
+        crate::routes::project_config::check_cron_tz(v.cron.as_deref(), v.timezone.as_deref())
+    })
+    .await?;
     Ok(Json(
         app.services
             .get::<SchedulesService>()
