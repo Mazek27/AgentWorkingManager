@@ -64,7 +64,10 @@ const args = [
     }),
     { prompt: 'P', system: 'S', sessionId: 'sid', resume: true },
   ],
-  [opt({ maxBudgetUsd: 0.5, disallowedTools: [], model: 'sonnet' }), { prompt: 'a\nb', system: '', sessionId: 's', resume: true }],
+  [
+    opt({ maxBudgetUsd: 0.5, disallowedTools: [], model: 'sonnet' }),
+    { prompt: 'a\nb', system: '', sessionId: 's', resume: true },
+  ],
   [opt({ maxBudgetUsd: 0 }), { prompt: 'P', system: 'S', sessionId: 'sid', resume: false }],
 ].map(([options, inv]) => ({ options, inv, expected: claudeArgs(options, inv) }));
 

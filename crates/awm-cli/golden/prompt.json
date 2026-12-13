@@ -269,10 +269,7 @@
       "options": {
         "permissionMode": "auto",
         "allowedTools": [],
-        "disallowedTools": [
-          "Bash(gh pr merge:*)",
-          "Bash(node scripts/deploy.mjs:*)"
-        ],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
         "maxTurns": 200
       },
       "inv": {
@@ -303,14 +300,8 @@
     {
       "options": {
         "permissionMode": "acceptEdits",
-        "allowedTools": [
-          "Read",
-          "Edit"
-        ],
-        "disallowedTools": [
-          "Bash(gh pr merge:*)",
-          "Bash(node scripts/deploy.mjs:*)"
-        ],
+        "allowedTools": ["Read", "Edit"],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
         "maxTurns": 50,
         "model": "opus",
         "pluginDir": "/pd",
@@ -389,10 +380,7 @@
       "options": {
         "permissionMode": "auto",
         "allowedTools": [],
-        "disallowedTools": [
-          "Bash(gh pr merge:*)",
-          "Bash(node scripts/deploy.mjs:*)"
-        ],
+        "disallowedTools": ["Bash(gh pr merge:*)", "Bash(node scripts/deploy.mjs:*)"],
         "maxTurns": 200,
         "maxBudgetUsd": 0
       },
