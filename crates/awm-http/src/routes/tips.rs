@@ -24,10 +24,8 @@ async fn list(
     RawQuery(q): RawQuery,
 ) -> Result<Json<TipsReportList>, ApiError> {
     let q: TipsQuery = query(q.as_deref(), &["days"], &[], |q: &TipsQuery| match q.days {
-        Some(d) if !(1..=90).contains(&d) => {
-            Err(awm_shared::issues::custom("days must be between 1 and 90"))
-        }
-        _ => Ok(()),
+        Some(d) => awm_shared::issues::int_range(d, 1, 90).map_err(|e| e.at("days")),
+        None => Ok(()),
     })?;
     let mut conn = app
         .services
