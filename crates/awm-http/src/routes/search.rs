@@ -21,6 +21,17 @@ async fn search(
     RawQuery(q): RawQuery,
 ) -> Result<Json<SearchResult>, ApiError> {
     let mut raw: Map<String, Value> = query(q.as_deref(), &["limit"], &[], |_| Ok(()))?;
+    // `query` drops empty values, but zod sees `q=` (or blank) as a string: too_small, not invalid_type.
+    if !raw.contains_key("q") {
+        let has_q = q
+            .as_deref()
+            .unwrap_or("")
+            .split('&')
+            .any(|p| p.split_once('=').map_or(p, |(k, _)| k) == "q");
+        if has_q {
+            raw.insert("q".into(), Value::String(String::new()));
+        }
+    }
     // `kinds` is one kind or a comma list.
     if let Some(Value::String(k)) = raw.get("kinds").cloned() {
         let list: Vec<Value> = k

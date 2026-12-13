@@ -216,7 +216,7 @@ impl ViewsService {
                         next.tab = t;
                         changed.push("tab");
                     }
-                    // BTreeMap equality is key-order independent, like Node's sorted `canon`.
+                    // IndexMap equality is key-order independent, like Node's sorted `canon`.
                     if let Some(q) = input.query.as_ref().filter(|q| **q != cur.query) {
                         next.query = q.clone();
                         changed.push("query");

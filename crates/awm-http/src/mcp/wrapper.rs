@@ -464,6 +464,10 @@ fn failure(e: ToolError, tool: &str) -> CallToolResult {
             eprintln!("mcp tool {tool}: internal error: {detail}");
             fail("Internal server error")
         }
+        // Node's `toFailure` of a ZodError.
+        ToolError::Domain(AwmError::Validation(issues)) => {
+            fail(awm_shared::errors::mcp_invalid_input_text(&issues))
+        }
         ToolError::Domain(e) => fail(e.message()),
         ToolError::Invalid(m) => invalid_params(&format!(
             "Input validation error: Invalid arguments for tool {tool}: {m}"

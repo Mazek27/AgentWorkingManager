@@ -9,6 +9,7 @@ use awm_core::services::counters::CountersService;
 use awm_core::services::path_reservations::PathReservationsService;
 use awm_shared::model_d::{
     ListReservationsInput, ReleasePathsInput, ReleaseReservationInput, ReservePathsInput,
+    validate_list_reservations, validate_release_reservation,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -73,6 +74,7 @@ async fn release_paths(c: ToolCtx, a: Args) -> ToolResult {
 async fn list_reservations(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: ListReservationsInput = input(&a)?;
+    validate_list_reservations(&i)?;
     let project_id = project_of(&c).await?;
     let r = c
         .services
@@ -89,6 +91,7 @@ async fn list_reservations(c: ToolCtx, mut a: Args) -> ToolResult {
 async fn release_reservation(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: ReleaseReservationInput = input(&a)?;
+    validate_release_reservation(&i)?;
     let project_id = project_of(&c).await?;
     let counters = c.services.get::<CountersService>();
     match counters.get(&i.reservation_id).await? {

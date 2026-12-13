@@ -101,12 +101,17 @@ async fn cancel_question(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Cancel = input(&a)?;
     let reason = i.reason.as_deref().map(str::trim);
-    if let Some(r) = reason
-        && (r.is_empty() || r.chars().count() > 500)
-    {
-        return Err(ToolError::Invalid(
-            "reason must be 1-500 characters at reason".into(),
-        ));
+    if let Some(r) = reason {
+        if r.is_empty() {
+            return Err(ToolError::Invalid(
+                "Too small: expected string to have >=1 characters at reason".into(),
+            ));
+        }
+        if r.chars().count() > 500 {
+            return Err(ToolError::Invalid(
+                "Too big: expected string to have <=500 characters at reason".into(),
+            ));
+        }
     }
     let q = c
         .services
