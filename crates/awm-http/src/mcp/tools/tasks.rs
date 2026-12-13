@@ -878,7 +878,14 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
             .get("description")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let related = related_of(&c, &pid, &title, desc.as_deref(), &[task_id.clone()]).await?;
+        let related = related_of(
+            &c,
+            &pid,
+            &title,
+            desc.as_deref(),
+            std::slice::from_ref(&task_id),
+        )
+        .await?;
         if !related.is_empty() {
             out.insert("related".into(), json!(related));
         }
