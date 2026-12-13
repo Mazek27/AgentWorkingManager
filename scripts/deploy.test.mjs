@@ -67,7 +67,14 @@ after(() => {
 function run(args, env = {}, cwd = plainRoot) {
   rmSync(logFile, { force: true });
   const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, ...env };
-  for (const k of ['AWM_LLM_PORT', 'AWM_EMBED_MODEL', 'AWM_PORT', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB'])
+  for (const k of [
+    'AWM_LLM_PORT',
+    'AWM_EMBED_MODEL',
+    'AWM_PORT',
+    'AWM_VOLUME',
+    'AWM_DEPLOY_MIN_FREE_GB',
+    'AWM_DEPLOY_WARN_FREE_GB',
+  ])
     if (!(k in env)) delete e[k];
   const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], {
     cwd,
@@ -466,7 +473,7 @@ test('env file: none anywhere logs that compose defaults apply and passes no --e
 });
 
 test('--rust: only on a throwaway stack (own project and port), not with --llm', { skip }, () => {
-  const env = { ...ROOMY, AWM_PORT: '4768' };
+  const env = { ...ROOMY, AWM_PORT: '4768', AWM_VOLUME: 'awm768t-data' };
   for (const args of [['--rust'], ['--rust', '-p', 'agentworkingmanager'], ['--rust', '-p', 't', '--llm']]) {
     const r = run([...args, '--dry-run'], env);
     assert.equal(r.status, 2, args.join(' '));
@@ -475,10 +482,21 @@ test('--rust: only on a throwaway stack (own project and port), not with --llm',
   const live = run(['--rust', '-p', 'awm768t', '--dry-run'], ROOMY); // port 4000
   assert.equal(live.status, 1);
   assert.match(live.stderr, /AWM_PORT other than 4000/);
+  for (const AWM_VOLUME of [undefined, '', 'agentworkingmanager_awm-data']) {
+    const v = run(['--rust', '-p', 'awm768t', '--dry-run'], { ...ROOMY, AWM_PORT: '4768', AWM_VOLUME });
+    assert.equal(v.status, 1, String(AWM_VOLUME));
+    assert.match(v.stderr, /AWM_VOLUME/);
+    assert.deepEqual(v.calls, []);
+  }
 });
 
 test('--rust: Rust compose override, awm-rust image, `awm backup`; without it nothing of that', { skip }, () => {
-  const ps = { ...RUNNING, AWM_PORT: '4768', FAKE_PS: '{"Service":"awm-blue","State":"running"}' };
+  const ps = {
+    ...RUNNING,
+    AWM_PORT: '4768',
+    AWM_VOLUME: 'awm768t-data',
+    FAKE_PS: '{"Service":"awm-blue","State":"running"}',
+  };
   const r = run(['--rust', '-p', 'awm768t', '--dry-run', '--no-build'], ps);
   assert.equal(r.status, 0, r.stderr);
   const files = '-p awm768t -f docker-compose.yml -f deploy/docker-compose.rust.yml';

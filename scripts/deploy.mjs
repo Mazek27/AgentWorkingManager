@@ -477,7 +477,7 @@ function tagPreviousIfReplaced(old) {
   const running = containerImage(old);
   const local = localImageId();
   if (!running || !local || running === local) return;
-  log(`${old} runs ${running.slice(0, 19)} but awm:local is ${local.slice(0, 19)} (replaced outside this script)`);
+  log(`${old} runs ${running.slice(0, 19)} but ${IMAGE} is ${local.slice(0, 19)} (replaced outside this script)`);
   tagPrevious(old);
 }
 
@@ -585,6 +585,9 @@ async function main() {
   if (opts.llm) return deployLlm();
   if (opts.rust && port === '4000')
     fail("--rust needs AWM_PORT other than 4000 (the live board's port); use a free port for the test stack");
+  // docker-compose.yml names the volume ${AWM_VOLUME:-agentworkingmanager_awm-data}, not scoped by -p: unset = the live database
+  if (opts.rust && (!setting('AWM_VOLUME') || setting('AWM_VOLUME') === 'agentworkingmanager_awm-data'))
+    fail('--rust needs AWM_VOLUME set to a new volume (unset or agentworkingmanager_awm-data is the live database)');
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
   if (legacy && !opts.migrateLegacy) {
