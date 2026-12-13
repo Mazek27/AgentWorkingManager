@@ -1,9 +1,46 @@
-//! REST routes of `templates`: a route ticket fills this file only (docs/plans/rust-http-routes.md).
+//! REST routes of `/api/templates/{id}` (`http/routes/templates.ts`); list/create live under `/api/projects/{id}/templates`.
 
 use crate::AppState;
-use axum::Router;
+use crate::actor::ActingAgent;
+use crate::errors::ApiError;
+use crate::validate::parse_body;
+use awm_core::services::templates::TemplatesService;
+use awm_shared::model_b::{TaskTemplate, UpdateTemplateInput, validate_update_template_input};
+use axum::extract::{Path, Request, State};
+use axum::http::StatusCode;
+use axum::routing::patch;
+use axum::{Json, Router};
 use std::sync::Arc;
 
+type App = State<Arc<AppState>>;
+
+async fn update(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    req: Request,
+) -> Result<Json<TaskTemplate>, ApiError> {
+    let input: UpdateTemplateInput = parse_body(req, validate_update_template_input).await?;
+    Ok(Json(
+        app.services
+            .get::<TemplatesService>()
+            .update(&id, input, &actor)
+            .await?,
+    ))
+}
+
+async fn remove(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    app.services
+        .get::<TemplatesService>()
+        .delete(&id, &actor)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn routes() -> Router<Arc<AppState>> {
-    Router::new()
+    Router::new().route("/api/templates/{id}", patch(update).delete(remove))
 }
