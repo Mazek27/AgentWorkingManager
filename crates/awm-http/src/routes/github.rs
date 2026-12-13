@@ -6,6 +6,7 @@
 use crate::AppState;
 use crate::actor::ActingAgent;
 use crate::errors::ApiError;
+use crate::routes::tasks::task_json;
 use crate::runtimes::parse_query_nums;
 use crate::validate::parse_body;
 use awm_core::services::github::{GithubService, IssueSource};
@@ -105,7 +106,7 @@ async fn export_task(
         .get::<GithubService>()
         .export_task(&task_id, &actor, src)
         .await?;
-    Ok((StatusCode::CREATED, Json(task)).into_response())
+    Ok((StatusCode::CREATED, Json(task_json(&task))).into_response())
 }
 
 /// Refetches the status of the task's linked github.com PRs now (or the one `url`), CONTRACT "PR status". Any actor;
@@ -128,7 +129,7 @@ async fn refresh_prs(
         .get::<PrStatusService>()
         .refresh_task(&id, input.url.as_deref(), src, &*gh.pause)
         .await?;
-    Ok(Json(task).into_response())
+    Ok(Json(task_json(&task)).into_response())
 }
 
 /// Local only (no GitHub call), so it works while the integration is disabled.
@@ -138,13 +139,12 @@ async fn unlink(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let task_id = app.services.get::<TasksService>().resolve_ref(&id).await?;
-    Ok(Json(
-        app.services
-            .get::<GithubService>()
-            .unlink(&task_id, &actor)
-            .await?,
-    )
-    .into_response())
+    let task = app
+        .services
+        .get::<GithubService>()
+        .unlink(&task_id, &actor)
+        .await?;
+    Ok(Json(task_json(&task)).into_response())
 }
 
 pub fn routes() -> Router<Arc<AppState>> {

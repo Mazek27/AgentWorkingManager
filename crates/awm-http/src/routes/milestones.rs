@@ -6,7 +6,7 @@ use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::services::milestones::MilestonesService;
 use awm_shared::model_b::{
-    Milestone, MilestoneForecast, UpdateMilestoneInput, validate_update_milestone_input,
+    MilestoneForecast, UpdateMilestoneInput, validate_update_milestone_input,
 };
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
@@ -21,14 +21,14 @@ async fn update(
     ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     req: Request,
-) -> Result<Json<Milestone>, ApiError> {
+) -> Result<Json<serde_json::Value>, ApiError> {
     let input: UpdateMilestoneInput = parse_body(req, validate_update_milestone_input).await?;
-    Ok(Json(
-        app.services
-            .get::<MilestonesService>()
-            .update(&id, input, &actor)
-            .await?,
-    ))
+    let m = app
+        .services
+        .get::<MilestonesService>()
+        .update(&id, input, &actor)
+        .await?;
+    Ok(Json(crate::routes::project_config::milestone_json(&m)))
 }
 
 /// Burn-down + ETA + risk (CONTRACT "Milestone forecast"); read-only.

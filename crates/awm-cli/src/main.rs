@@ -12,6 +12,8 @@ mod format;
 #[cfg(test)]
 mod golden_tests;
 mod mail_boot;
+mod push_boot;
+mod remote_fetch;
 #[allow(dead_code)] // shared by the command tickets that follow
 mod resolve;
 
@@ -27,10 +29,16 @@ use awm_core::leader::{LeaderLeaseOptions, process_holder_id, start_leader_lease
 use awm_core::log::logger;
 use awm_core::net::is_loopback_host;
 use awm_core::services::Services;
+use awm_core::services::agent_cost::{AgentCostConfig, effective_model_prices};
 use awm_core::services::agents::AgentsConfig;
+use awm_core::services::budget::BudgetConfig;
+use awm_core::services::changelog::ChangelogConfig;
 use awm_core::services::commit_meta::MemoryRatePause;
 use awm_core::services::context::ServiceContext;
+use awm_core::services::digest::DigestConfig;
 use awm_core::services::mail::MailServiceConfig;
+use awm_core::services::metrics::{EffectivePrices, MetricsConfig};
+use awm_core::services::project_import::RemoteImportConfig;
 use awm_core::services::server_settings::ServerSettingsDefaults;
 use awm_core::services::users::UsersService;
 use awm_core::services::webhooks::{WebhooksConfig, WebhooksService, WebhooksSettings};
@@ -38,12 +46,13 @@ use awm_core::webhooks::ssrf::WebhookPolicy;
 use awm_db::Db;
 use awm_http::client_ip::{load_proxy_config, proxy_log_lines, read_route_table};
 use awm_http::limits::limits_log_line;
+use awm_http::runtimes::GithubRuntime;
 use awm_http::static_files::default_static_dir;
 use awm_http::{AppOptions, AppState, router};
 use awm_integrations::dispatcher::{DispatcherOptions, WebhookDispatcher};
 use awm_integrations::github::{GithubClient, GithubClientOptions};
 use awm_integrations::mail::config::parse_mail_config;
-use awm_jobs::backup::resolve_backup_config;
+use awm_jobs::backup::{read_backup_status, resolve_backup_config};
 use awm_jobs::sweepers::{maintenance_interval_ms, message_retention_days};
 use awm_jobs::{Jobs, JobsConfig, JobsDeps, system_clock};
 use awm_shared::model_d::ServerEvent;
@@ -132,6 +141,8 @@ struct Boot {
     auth: AuthConfig,
     /// SMTP settings and transport (`AWM_SMTP_URL`); `None` = mail off.
     mail: Option<mail_boot::MailBoot>,
+    /// The Web Push sender (`None` = push off); stopped on shutdown.
+    push: Option<awm_integrations::push::sender::PushSender>,
     /// Log lines after the auth ones, in server.ts order; `true` = warn level.
     lines: Vec<(bool, String)>,
 }
@@ -192,7 +203,35 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     if let Some(days) = args.archive_after_days {
         defaults.archive_after_days = days;
     }
+    // `AWM_MODEL_PRICES` (getModelPrices): one table for every cost figure; invalid = a warning and the defaults.
+    let (prices, prices_from_env) =
+        effective_model_prices(env("AWM_MODEL_PRICES").as_deref(), |m| {
+            log.warn(m, json!({}));
+        });
     let services = Services::new(ServiceContext::new(db.clone(), bus.clone()))
+        .with_config(AgentCostConfig {
+            prices: Some(prices.clone()),
+        })
+        .with_config(BudgetConfig {
+            prices: Some(prices.clone()),
+        })
+        .with_config(ChangelogConfig {
+            prices: Some(prices.clone()),
+        })
+        .with_config(DigestConfig {
+            prices: Some(prices.clone()),
+            ..DigestConfig::default()
+        })
+        .with_config(MetricsConfig {
+            prices: Some(EffectivePrices::new(prices, prices_from_env)),
+        })
+        .with_config(RemoteImportConfig {
+            fetch: Some(Arc::new(remote_fetch::ReqwestFetch::new(
+                cfg.limits.import_max_bytes as usize,
+            )?)),
+            max_bytes: cfg.limits.import_max_bytes as usize,
+            ..RemoteImportConfig::default()
+        })
         .with_config(defaults)
         .with_config(agents)
         .with_config(MailServiceConfig {
@@ -226,13 +265,6 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
             .into_iter()
             .map(|l| (false, l)),
     );
-    // Push comes with its ticket; until then it is off.
-    lines.push((false, "push: Web Push off".into()));
-    lines.push((
-        false,
-        mail.as_ref()
-            .map_or_else(|| "mail: off".to_string(), mail_boot::MailBoot::log_line),
-    ));
     let static_dir = default_static_dir(env);
     let state = Arc::new(AppState::new(
         services,
@@ -245,6 +277,23 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
             ..AppOptions::default()
         },
     ));
+    let push = (!args.no_push)
+        .then(|| push_boot::start(&state, &state.runtimes.db_path))
+        .flatten();
+    lines.push((
+        false,
+        if push.is_some() {
+            "push: Web Push on (VAPID keys loaded)"
+        } else {
+            "push: Web Push off"
+        }
+        .into(),
+    ));
+    lines.push((
+        false,
+        mail.as_ref()
+            .map_or_else(|| "mail: off".to_string(), mail_boot::MailBoot::log_line),
+    ));
     Ok(Boot {
         state,
         db,
@@ -252,6 +301,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         outbox,
         auth,
         mail,
+        push,
         lines,
     })
 }
@@ -294,6 +344,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         outbox,
         auth,
         mail,
+        push,
         lines,
     } = boot;
     // Panics are logged and counted (`awm_unhandled_errors_total`); the process stays up like Node's handlers.
@@ -347,22 +398,42 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         enabled: github_enabled(&cfg.host, &auth, env("AWM_GITHUB_REMOTE").as_deref()),
         ..GithubClientOptions::default()
     }));
+    let rate_pause = Arc::new(MemoryRatePause::default());
+    state.runtimes.set_github(GithubRuntime {
+        client: github.clone(),
+        pause: rate_pause.clone(),
+    });
     let backup_env = awm_jobs::backup::process_env_fn();
     let backup = resolve_backup_config(&cfg.db_path, &*backup_env, &mut |m| {
         log.warn(m, json!({"sweeper": "backup"}));
     });
+    {
+        // `/api/health/details` `backup`: read on demand (lease row + state file), like Node's readBackupStatus.
+        let (db, path, cfg, env) = (
+            db.clone(),
+            cfg.db_path.clone(),
+            backup.clone(),
+            backup_env.clone(),
+        );
+        state.runtimes.set_backup_status(Box::new(move || {
+            let handle = tokio::runtime::Handle::current();
+            tokio::task::block_in_place(|| {
+                handle.block_on(read_backup_status(&db, &path, &cfg, &*env))
+            })
+        }));
+    }
+    let dispatcher = WebhookDispatcher::new(webhooks, bus.clone(), DispatcherOptions::new(policy));
+    state
+        .runtimes
+        .set_webhook_dispatcher(Arc::new(dispatcher.clone()));
     let jobs = Arc::new(Jobs::new(
         JobsDeps {
             services: services.clone(),
             db: db.clone(),
             metrics: state.metrics.clone(),
             github,
-            rate_pause: Arc::new(MemoryRatePause::default()),
-            dispatcher: Some(WebhookDispatcher::new(
-                webhooks,
-                bus.clone(),
-                DispatcherOptions::new(policy),
-            )),
+            rate_pause,
+            dispatcher: Some(dispatcher),
         },
         JobsConfig {
             db_path: cfg.db_path.clone(),
@@ -486,6 +557,9 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
     };
+    if let Some(p) = &push {
+        p.stop().await;
+    }
     if let Some(m) = &mail_dispatcher {
         m.stop().await;
     }
