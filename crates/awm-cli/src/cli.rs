@@ -82,7 +82,6 @@ pub struct ServeArgs {
     pub tls_key: Option<String>,
     /// turn Web Push off (env AWM_PUSH=off)
     #[arg(long)]
-    #[allow(dead_code)] // read by the push ticket
     pub no_push: bool,
     /// open the UI in the default browser
     #[arg(long)]

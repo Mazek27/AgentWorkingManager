@@ -61,9 +61,9 @@ export async function startServer(): Promise<TestServer> {
 
   const start = async (): Promise<void> => {
     proc = spawn(
-      process.execPath,
+      process.env.AWM_E2E_BIN ?? process.execPath,
       [
-        CLI,
+        ...(process.env.AWM_E2E_BIN ? [] : [CLI]),
         'serve',
         '--host',
         '127.0.0.1',

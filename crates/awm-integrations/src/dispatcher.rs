@@ -20,7 +20,7 @@ use awm_core::services::webhooks::WebhooksService;
 use awm_core::util::SERVER_VERSION;
 use awm_core::webhooks::DeliveryJob;
 use awm_core::webhooks::ssrf::WebhookPolicy;
-use awm_shared::model_d::{ServerEventType, WebhookDelivery, webhook_limits};
+use awm_shared::model_d::{DeliveryStatus, ServerEventType, WebhookDelivery, webhook_limits};
 use serde_json::json;
 use tokio::sync::{Notify, watch};
 use tokio::task::{AbortHandle, JoinHandle};
@@ -352,13 +352,31 @@ impl WebhookDispatcher {
                     .await?
                     .map(|job| launch(shared, job)),
             };
+            let deadline = Duration::from_millis(shared.opts.timeout_ms + 1000);
             if let Some(mut rx) = rx {
                 let wait = async { while rx.changed().await.is_ok() {} };
-                let _ = tokio::time::timeout(
-                    Duration::from_millis(shared.opts.timeout_ms + 1000),
-                    wait,
-                )
-                .await;
+                let _ = tokio::time::timeout(deadline, wait).await;
+            } else {
+                // A pass claimed it first and has not registered it in flight yet (Node claims and launches in one
+                // synchronous step): wait for that attempt the same way.
+                let wait = async {
+                    loop {
+                        let pending = lock(&shared.state)
+                            .in_flight
+                            .get(delivery_id)
+                            .map(|f| f.done.clone());
+                        if let Some(mut rx) = pending {
+                            while rx.changed().await.is_ok() {}
+                            return;
+                        }
+                        match shared.svc.get_delivery_summary(delivery_id).await {
+                            Ok(d) if d.status == DeliveryStatus::Sending => {}
+                            _ => return,
+                        }
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                };
+                let _ = tokio::time::timeout(deadline, wait).await;
             }
         }
         shared.svc.get_delivery_summary(delivery_id).await
