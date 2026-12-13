@@ -2422,8 +2422,8 @@ impl BoardGrouping {
     }
 }
 
-/// Flat object of URL params (string values); unknown keys are rejected (`validate_view_query`).
-pub type ViewQuery = BTreeMap<String, String>;
+/// Flat object of URL params (string values; insertion order kept like Node); unknown keys are rejected (`validate_view_query`).
+pub type ViewQuery = indexmap::IndexMap<String, String>;
 pub fn validate_view_query(q: &ViewQuery) -> Check {
     // `z.partialRecord(z.enum(keys), z.string().max(500))`: an unknown key is an `unrecognized_keys` issue (one for all).
     let mut acc = Acc::new();

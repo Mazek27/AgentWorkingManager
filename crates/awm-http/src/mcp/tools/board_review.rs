@@ -55,12 +55,17 @@ async fn get_board_review(c: ToolCtx, a: Args) -> ToolResult {
                 continue;
             };
             if let (Some(id), Some(key)) = (o.get("taskId").cloned(), o.get("taskKey").cloned()) {
-                let (kind, rest) = (o.remove("kind"), std::mem::take(o));
+                // Not `Map::remove` (it swap-removes and shuffles the order of the rest).
+                let rest = std::mem::take(o);
                 o.extend([("taskId".into(), id), ("taskKey".into(), key)]);
-                o.extend(kind.map(|k| ("kind".to_owned(), k)));
+                o.extend(
+                    rest.iter()
+                        .filter(|(k, _)| *k == "kind")
+                        .map(|(k, v)| (k.clone(), v.clone())),
+                );
                 o.extend(
                     rest.into_iter()
-                        .filter(|(k, _)| k != "taskId" && k != "taskKey"),
+                        .filter(|(k, _)| !matches!(k.as_str(), "taskId" | "taskKey" | "kind")),
                 );
             }
         }
