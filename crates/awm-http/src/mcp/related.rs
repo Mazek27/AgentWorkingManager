@@ -5,7 +5,13 @@
 //! (ADR-8): its search is keyword only, so there is no query vector and no timeout worth the name.
 
 use super::results::{js_cut, js_len};
-use awm_shared::model_d::{SEARCH_MARK_END, SEARCH_MARK_START};
+use awm_core::services::Services;
+use awm_core::services::access::VisibleProjects;
+use awm_core::services::context::Actor;
+use awm_core::services::decisions::DecisionsService;
+use awm_core::services::search::SearchService;
+use awm_core::services::task_queries;
+use awm_shared::model_d::{SEARCH_MARK_END, SEARCH_MARK_START, SearchHit, SearchKind};
 use serde_json::{Map, Value, json};
 
 /// recall: characters kept of each handoff / decision text in a hit's context.
@@ -52,6 +58,73 @@ pub fn recall_hit(h: &Map<String, Value>) -> Map<String, Value> {
         out.insert("fromName".into(), from.clone());
     }
     out
+}
+
+/// `toRecallHits`: hits as the agent sees them, with the handoff / decision `context` (each text cut to `context_chars`).
+pub async fn to_recall_hits(
+    services: &Services,
+    hits: Vec<SearchHit>,
+    context_chars: usize,
+) -> Vec<Value> {
+    let mut out = Vec::with_capacity(hits.len());
+    for h in hits {
+        let mut hit = match serde_json::to_value(&h) {
+            Ok(Value::Object(o)) => recall_hit(&o),
+            _ => continue,
+        };
+        let context = match (h.kind, &h.task_id) {
+            (SearchKind::Handoff, Some(task_id)) => {
+                let summary = async {
+                    let mut c = services.ctx().db.pool().acquire().await.ok()?;
+                    task_queries::summary_of(&mut c, task_id).await.ok()?
+                }
+                .await;
+                summary.map(|s| {
+                    json!({
+                        "changed": cut(&s.changed, context_chars),
+                        "remaining": cut(&s.remaining, context_chars),
+                    })
+                })
+            }
+            (SearchKind::Decision, _) => {
+                match services
+                    .get::<DecisionsService>()
+                    .get(&h.id, &Actor::default())
+                    .await
+                {
+                    Ok(Some(d)) => Some(json!({
+                        "number": d.number,
+                        "title": d.title,
+                        "status": d.status,
+                        "decision": cut(&d.decision, context_chars),
+                    })),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        if let Some(c) = context {
+            hit.insert("context".into(), c);
+        }
+        out.push(Value::Object(hit));
+    }
+    out
+}
+
+/// `relatedFor`: earlier work similar to a task, for claim_task / create_task. Never fails (no hits on any error).
+pub async fn related_for(
+    services: &Services,
+    project_id: &str,
+    title: &str,
+    description: Option<&str>,
+    exclude_task_ids: &[String],
+    visible: &VisibleProjects,
+) -> Vec<Value> {
+    let hits = services
+        .get::<SearchService>()
+        .related(project_id, title, description, exclude_task_ids, visible)
+        .await;
+    to_recall_hits(services, hits, RELATED_CONTEXT_CHARS).await
 }
 
 #[cfg(test)]
