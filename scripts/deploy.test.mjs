@@ -464,3 +464,59 @@ test('env file: none anywhere logs that compose defaults apply and passes no --e
   const plain = run(['--dry-run', '--no-build'], RUNNING);
   assert.match(plain.stdout, /env file: none; compose defaults apply/);
 });
+
+test('--rust: only on a throwaway stack (own project and port), not with --llm', { skip }, () => {
+  const env = { ...ROOMY, AWM_PORT: '4768' };
+  for (const args of [['--rust'], ['--rust', '-p', 'agentworkingmanager'], ['--rust', '-p', 't', '--llm']]) {
+    const r = run([...args, '--dry-run'], env);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.deepEqual(r.calls, []);
+  }
+  const live = run(['--rust', '-p', 'awm768t', '--dry-run'], ROOMY); // port 4000
+  assert.equal(live.status, 1);
+  assert.match(live.stderr, /AWM_PORT other than 4000/);
+});
+
+test('--rust: Rust compose override, awm-rust image, `awm backup`; without it nothing of that', { skip }, () => {
+  const ps = { ...RUNNING, AWM_PORT: '4768', FAKE_PS: '{"Service":"awm-blue","State":"running"}' };
+  const r = run(['--rust', '-p', 'awm768t', '--dry-run', '--no-build'], ps);
+  assert.equal(r.status, 0, r.stderr);
+  const files = '-p awm768t -f docker-compose.yml -f deploy/docker-compose.rust.yml';
+  for (const l of composeLines(r.dry)) assert.ok(l.includes(files), l);
+  assert.ok(
+    r.dry.some((l) => / exec -T awm-blue awm backup --out \/data\/backups\/awm-deploy-.*\.db\.gz --force$/.test(l)),
+    r.stdout,
+  );
+  assert.ok(r.dry.some((l) => l.endsWith('exec -T awm-blue awm backup-prune --dir /data/backups')));
+  assert.ok(r.calls.some((c) => c[0] === 'image' && c.includes('awm-rust:local')));
+  assert.ok(!r.calls.some((c) => c.includes('awm:local')));
+  const node = run(['--dry-run', '--no-build'], RUNNING);
+  assert.doesNotMatch(node.stdout, /rust|awm backup/);
+  assert.ok(node.dry.some((l) => l.includes('node packages/server/dist/cli.js backup --out')));
+});
+
+test('deploy/docker-compose.rust.yml selects Dockerfile.rust and awm-rust:local for both colours', { skip }, () => {
+  const r = spawnSync(
+    'docker',
+    [
+      'compose',
+      '-p',
+      'awm768t',
+      '-f',
+      'docker-compose.yml',
+      '-f',
+      'deploy/docker-compose.rust.yml',
+      'config',
+      '--format',
+      'json',
+    ],
+    { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: process.env.PATH } },
+  );
+  if (r.status !== 0) return; // no docker compose here (the other tests use a fake docker)
+  const svc = JSON.parse(r.stdout).services;
+  for (const c of ['awm-blue', 'awm-green']) {
+    assert.equal(svc[c].image, 'awm-rust:local');
+    assert.equal(svc[c].build.dockerfile, 'Dockerfile.rust');
+    assert.ok(svc[c].healthcheck.test.includes('curl'));
+  }
+});

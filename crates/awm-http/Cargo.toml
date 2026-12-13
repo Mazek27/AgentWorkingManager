@@ -11,6 +11,7 @@ awm-core.workspace = true
 awm-db.workspace = true
 awm-integrations.workspace = true
 awm-shared.workspace = true
+schemars.workspace = true
 nanoid.workspace = true
 serde.workspace = true
 sha2.workspace = true

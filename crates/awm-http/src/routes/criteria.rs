@@ -1,6 +1,5 @@
 //! REST routes of `/api/criteria/{id}` (`http/routes/criteria.ts`); adding lives under `/api/tasks/{id}/criteria`.
 
-use super::tasks::no_check;
 use crate::AppState;
 use crate::actor::ActingAgent;
 use crate::errors::ApiError;
@@ -9,6 +8,7 @@ use awm_core::services::criteria::CriteriaService;
 use awm_shared::model_a::{
     Criterion, MoveCriterionInput, UpdateCriterionInput, validate_update_criterion_input,
 };
+use awm_shared::model_c::validate_move_criterion_input;
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -41,7 +41,7 @@ async fn move_to(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Criterion>, ApiError> {
-    let input: MoveCriterionInput = parse_body(req, no_check).await?;
+    let input: MoveCriterionInput = parse_body(req, validate_move_criterion_input).await?;
     Ok(Json(
         app.services
             .get::<CriteriaService>()

@@ -116,80 +116,20 @@ pub(super) fn invalid(msg: String) -> ToolError {
     ToolError::Invalid(msg)
 }
 
-/// What a zod size message says is wrong: the kind of value and the bound it broke.
-enum Bound {
-    StrMin(usize),
-    StrMax(usize),
-    ArrMin(usize),
-    ArrMax(usize),
+/// A failed shared validator is the SDK's input validation error: `<message> at <path>` per issue (the validators carry
+/// the path). Kept as the single mapping the tools call.
+pub(super) fn at(_a: &Args) -> impl Fn(awm_shared::issues::ValidationError) -> ToolError + '_ {
+    ToolError::from
 }
 
-fn bound_of(msg: &str) -> Option<Bound> {
-    let n = |after: &str| -> Option<usize> {
-        let rest = msg.split(after).nth(1)?;
-        rest.split(|c: char| !c.is_ascii_digit())
-            .next()?
-            .parse()
-            .ok()
-    };
-    if msg.starts_with("Too small: expected string to have >=") {
-        n(">=").map(Bound::StrMin)
-    } else if msg.starts_with("Too big: expected string to have <=") {
-        n("<=").map(Bound::StrMax)
-    } else if msg.starts_with("Too small: expected array to have >=") {
-        n(">=").map(Bound::ArrMin)
-    } else if msg.starts_with("Too big: expected array to have <=") {
-        n("<=").map(Bound::ArrMax)
-    } else {
-        None
-    }
-}
-
-fn breaks(v: &Value, b: &Bound) -> bool {
-    match (v, b) {
-        (Value::String(s), Bound::StrMin(n)) => js_len(s) < *n || js_len(s.trim()) < *n,
-        (Value::String(s), Bound::StrMax(n)) => js_len(s) > *n,
-        (Value::Array(a), Bound::ArrMin(n)) => a.len() < *n,
-        (Value::Array(a), Bound::ArrMax(n)) => a.len() > *n,
-        _ => false,
-    }
-}
-
-/// The deepest offender first: a too-short title inside `tasks[0]`, not the array itself.
-fn locate_in(v: &Value, path: &str, b: &Bound) -> Option<String> {
-    match v {
-        Value::Object(o) => {
-            for (k, x) in o {
-                let p = if path.is_empty() {
-                    k.clone()
-                } else {
-                    format!("{path}.{k}")
-                };
-                if let Some(found) = locate_in(x, &p, b) {
-                    return Some(found);
-                }
-            }
-        }
-        Value::Array(a) => {
-            for (i, x) in a.iter().enumerate() {
-                if let Some(found) = locate_in(x, &format!("{path}[{i}]"), b) {
-                    return Some(found);
-                }
-            }
-        }
-        _ => {}
-    }
-    (!path.is_empty() && breaks(v, b)).then(|| path.to_owned())
-}
-
-/// The element checks of the link lists (zod `FilePath` / `CommitSha` / `PrUrl`), which the shared array validators
-/// leave out: the first bad entry fails with ` at <list>[i]`.
+/// The element checks of the link lists (zod `FilePath` / `CommitSha` / `PrUrl`): the first bad entry fails with
+/// ` at <list>[i]`.
 pub(super) fn check_links(
     files: Option<&[String]>,
     commits: Option<&[String]>,
     prs: Option<&[String]>,
 ) -> Result<(), ToolError> {
-    type Check = fn(&str) -> Result<(), String>;
+    type Check = fn(&str) -> awm_shared::issues::Check;
     let lists: [(&str, Option<&[String]>, Check); 3] = [
         ("files", files, validate_file_path),
         ("commits", commits, validate_commit_sha),
@@ -197,22 +137,10 @@ pub(super) fn check_links(
     ];
     for (name, list, check) in lists {
         for (i, v) in list.unwrap_or_default().iter().enumerate() {
-            check(v).map_err(|m| ToolError::Invalid(format!("{m} at {name}[{i}]")))?;
+            check(v).map_err(|e| ToolError::from(e.at(i as u64).at(name)))?;
         }
     }
     Ok(())
-}
-
-/// The ` at <field>` zod appends to a validation message: the shared validators give the message only, so the first
-/// argument that breaks the bound the message names is the field.
-pub(super) fn at(a: &Args) -> impl Fn(String) -> ToolError + '_ {
-    move |msg| {
-        let located = bound_of(&msg).and_then(|b| a.iter().find_map(|(k, v)| locate_in(v, k, &b)));
-        ToolError::Invalid(match located {
-            Some(p) => format!("{msg} at {p}"),
-            None => msg,
-        })
-    }
 }
 
 /// The task's custom field values by field name (`fields.liveOf` + the by-id values of the detail).

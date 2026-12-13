@@ -8,6 +8,7 @@ use crate::errors::ApiError;
 use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::search::SearchService;
+use awm_shared::check::parse_checked_query;
 use awm_shared::model_d::{SearchQuery, SearchResult, validate_search_query};
 use axum::extract::{RawQuery, State};
 use axum::routing::get;
@@ -30,14 +31,13 @@ async fn search(
             .collect();
         raw.insert("kinds".into(), Value::Array(list));
     }
-    let mut input: SearchQuery = serde_json::from_value(Value::Object(raw)).map_err(|e| {
-        ApiError::Validation(vec![awm_shared::errors::Issue::custom(
-            Vec::new(),
-            e.to_string(),
-        )])
-    })?;
+    let mut input: SearchQuery = parse_checked_query(Value::Object(raw), |v: &SearchQuery| {
+        let mut t = v.clone();
+        t.q = t.q.trim().to_string();
+        validate_search_query(&t)
+    })
+    .map_err(|e| ApiError::Validation(e.issues))?;
     input.q = input.q.trim().to_string();
-    query_check(&input)?;
     let mut conn = app
         .services
         .ctx()
@@ -55,11 +55,6 @@ async fn search(
     let search = app.services.get::<SearchService>();
     // mode=hybrid has no query vector without embeddings, so it is the keyword search too.
     Ok(Json(search.search_hybrid(&input, &visible, false).await?))
-}
-
-fn query_check(q: &SearchQuery) -> Result<(), ApiError> {
-    validate_search_query(q)
-        .map_err(|m| ApiError::Validation(vec![awm_shared::errors::Issue::custom(Vec::new(), m)]))
 }
 
 pub fn routes() -> Router<Arc<AppState>> {
