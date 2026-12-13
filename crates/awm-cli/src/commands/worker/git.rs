@@ -1,0 +1,951 @@
+//! Git side of `awm worker` (`worker/git.ts`, plus the small `exec.ts` runner it needs): one worktree per task under
+//! `<root>/.claude/worktrees/awm-worker-<taskId>`, branch `awm/<task key ?? id>` (`-<attempt>` from the second
+//! attempt). All git commands of one process go through a mutex: slots share the main checkout's `.git`, and
+//! concurrent `worktree add` / `fetch` calls race on its lock files.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::{Component, Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const WORKTREE_DIR: [&str; 2] = [".claude", "worktrees"];
+pub const WORKTREE_PREFIX: &str = "awm-worker-";
+
+const MAX_OUTPUT: usize = 1024 * 1024;
+const GIT_TIMEOUT_MS: u64 = 5 * 60_000;
+
+/// Result of a finished child process. `code` None = it could not start (stderr holds why), was killed or timed out.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ExecResult {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ExecOptions {
+    pub cwd: Option<PathBuf>,
+    /// The complete environment of the child (None = inherit the process').
+    pub env: Option<HashMap<String, String>>,
+    pub timeout_ms: Option<u64>,
+    /// Text written to stdin (then closed).
+    pub input: Option<String>,
+}
+
+pub type ExecFuture = Pin<Box<dyn Future<Output = ExecResult> + Send>>;
+/// Runs a command to completion; never fails on a non-zero exit or a missing binary (`ExecFn` of `types.ts`).
+pub type ExecFn = Arc<dyn Fn(String, Vec<String>, ExecOptions) -> ExecFuture + Send + Sync>;
+
+fn keep_tail(bytes: &[u8]) -> String {
+    let tail = if bytes.len() > MAX_OUTPUT {
+        &bytes[bytes.len() - MAX_OUTPUT..]
+    } else {
+        bytes
+    };
+    String::from_utf8_lossy(tail).into_owned()
+}
+
+async fn run_process(cmd: String, args: Vec<String>, opts: ExecOptions) -> ExecResult {
+    use tokio::io::AsyncWriteExt;
+    use tokio::process::Command;
+    let mut c = Command::new(&cmd);
+    c.args(&args)
+        .kill_on_drop(true)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .stdin(if opts.input.is_some() {
+            std::process::Stdio::piped()
+        } else {
+            std::process::Stdio::null()
+        });
+    if let Some(cwd) = &opts.cwd {
+        c.current_dir(cwd);
+    }
+    if let Some(env) = &opts.env {
+        c.env_clear().envs(env);
+    }
+    let mut child = match c.spawn() {
+        Ok(ch) => ch,
+        Err(e) => {
+            return ExecResult {
+                code: None,
+                stdout: String::new(),
+                stderr: e.to_string(),
+            };
+        }
+    };
+    if let (Some(input), Some(mut stdin)) = (opts.input.clone(), child.stdin.take()) {
+        tokio::spawn(async move {
+            let _ = stdin.write_all(input.as_bytes()).await;
+        });
+    }
+    let wait = child.wait_with_output();
+    let out = match opts.timeout_ms {
+        Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), wait).await {
+            Ok(r) => r,
+            // Dropping the future kills the child (kill_on_drop).
+            Err(_) => {
+                return ExecResult {
+                    code: None,
+                    stdout: String::new(),
+                    stderr: format!("\n{cmd} timed out after {ms} ms"),
+                };
+            }
+        },
+        None => wait.await,
+    };
+    match out {
+        Ok(o) => ExecResult {
+            code: o.status.code(),
+            stdout: keep_tail(&o.stdout),
+            stderr: keep_tail(&o.stderr),
+        },
+        Err(e) => ExecResult {
+            code: None,
+            stdout: String::new(),
+            stderr: e.to_string(),
+        },
+    }
+}
+
+/// `ExecFn` over `tokio::process` (no shell).
+pub fn node_exec() -> ExecFn {
+    Arc::new(|cmd, args, opts| Box::pin(run_process(cmd, args, opts)))
+}
+
+/// Lexical `path.resolve`: absolute, `.` and `..` folded, no symlink lookups.
+pub fn resolve(p: &Path) -> PathBuf {
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(p)
+    };
+    let mut out = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+fn worktrees_dir(root: &Path) -> PathBuf {
+    WORKTREE_DIR
+        .iter()
+        .fold(root.to_path_buf(), |p, s| p.join(s))
+}
+
+pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
+    worktrees_dir(root).join(format!("{WORKTREE_PREFIX}{task_id}"))
+}
+
+/// Task id of a worker worktree path, else None.
+pub fn worktree_task_id(root: &Path, worktree: &Path) -> Option<String> {
+    let dir = resolve(&worktrees_dir(root));
+    if resolve(worktree).parent() != Some(dir.as_path()) {
+        return None;
+    }
+    let name = worktree.file_name()?.to_string_lossy();
+    name.strip_prefix(WORKTREE_PREFIX)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+}
+
+pub fn branch_name(id: &str, key: Option<&str>, attempt: i64) -> String {
+    let base = format!("awm/{}", key.filter(|k| !k.is_empty()).unwrap_or(id));
+    if attempt > 1 {
+        format!("{base}-{attempt}")
+    } else {
+        base
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct GitError {
+    pub message: String,
+    pub result: ExecResult,
+}
+
+impl std::fmt::Display for GitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for GitError {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorktreeInfo {
+    pub path: String,
+    /// `refs/heads/...` stripped; None = detached.
+    pub branch: Option<String>,
+}
+
+/// `git worktree list --porcelain` -> entries.
+pub fn parse_worktree_list(text: &str) -> Vec<WorktreeInfo> {
+    let mut out: Vec<WorktreeInfo> = Vec::new();
+    for line in text.split('\n') {
+        if let Some(p) = line.strip_prefix("worktree ") {
+            out.push(WorktreeInfo {
+                path: p.to_string(),
+                branch: None,
+            });
+        } else if let (Some(b), Some(cur)) = (line.strip_prefix("branch "), out.last_mut()) {
+            cur.branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+        }
+    }
+    out
+}
+
+type R<T> = Result<T, GitError>;
+
+#[allow(async_fn_in_trait)]
+pub trait WorkerGit {
+    /// True when `dir` is inside a git work tree.
+    async fn is_repo(&self, dir: &Path) -> bool;
+    /// Object database of the repo `dir` belongs to (`<git common dir>/objects`, also for a linked worktree); None = not a repo.
+    async fn objects_dir(&self, dir: &Path) -> Option<PathBuf>;
+    async fn has_remote(&self, dir: &Path, remote: &str) -> bool;
+    /// `git remote get-url origin` of `dir`; "" when there is none or git fails.
+    async fn origin_url(&self, dir: &Path) -> String;
+    /// Whether `origin` has `branch` (asks the remote: `git ls-remote`).
+    async fn remote_has_branch(&self, dir: &Path, branch: &str) -> R<bool>;
+    /// `git fetch origin <base>`, then a fresh worktree on `branch` at `origin/<base>` (an old worktree at `wt_path` is removed first).
+    async fn add_worktree(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()>;
+    /// `git worktree remove --force` (no-op when it is not a worktree any more), then prune.
+    async fn remove_worktree(&self, root: &Path, wt_path: &Path) -> R<()>;
+    /// Docker sandbox: a `git clone --shared --no-checkout` of `root` at `wt_path` with origin set to root's origin and `branch` checked out.
+    async fn add_clone(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()>;
+    /// Removes a clone made by `add_clone`.
+    async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()>;
+    /// Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not).
+    async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf>;
+    async fn prune(&self, root: &Path) -> R<()>;
+    async fn list_worktrees(&self, root: &Path) -> R<Vec<WorktreeInfo>>;
+    /// Commits on HEAD of `dir` that `origin/<base>` does not have.
+    async fn ahead_count(&self, dir: &Path, base: &str) -> R<i64>;
+}
+
+/// [`WorkerGit`] over an [`ExecFn`] (`createGit`).
+pub struct Git {
+    exec: ExecFn,
+    env: HashMap<String, String>,
+    git_bin: String,
+    lock: tokio::sync::Mutex<()>,
+}
+
+impl Git {
+    pub fn new(exec: ExecFn, env: HashMap<String, String>, git_bin: &str) -> Self {
+        let mut env = env;
+        env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
+        Self {
+            exec,
+            env,
+            git_bin: git_bin.to_string(),
+            lock: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    async fn raw(&self, cwd: &Path, args: &[&str]) -> ExecResult {
+        let _guard = self.lock.lock().await;
+        (self.exec)(
+            self.git_bin.clone(),
+            args.iter().map(|a| a.to_string()).collect(),
+            ExecOptions {
+                cwd: Some(cwd.to_path_buf()),
+                env: Some(self.env.clone()),
+                timeout_ms: Some(GIT_TIMEOUT_MS),
+                input: None,
+            },
+        )
+        .await
+    }
+
+    async fn run(&self, cwd: &Path, args: &[&str]) -> R<String> {
+        let res = self.raw(cwd, args).await;
+        if res.code == Some(0) {
+            return Ok(res.stdout);
+        }
+        let text = if res.stderr.is_empty() {
+            &res.stdout
+        } else {
+            &res.stderr
+        };
+        let lines: Vec<&str> = text.trim().split('\n').collect();
+        let why = lines[lines.len().saturating_sub(3)..].join(" ");
+        let exit = res.code.map(|c| format!(" (exit {c})")).unwrap_or_default();
+        Err(GitError {
+            message: format!(
+                "git {} failed{exit}: {}",
+                args.join(" "),
+                if why.is_empty() { "no output" } else { &why }
+            ),
+            result: res,
+        })
+    }
+
+    async fn is_worktree(&self, root: &Path, wt_path: &Path) -> R<bool> {
+        let want = resolve(wt_path);
+        let list = self.run(root, &["worktree", "list", "--porcelain"]).await?;
+        Ok(parse_worktree_list(&list)
+            .iter()
+            .any(|w| resolve(Path::new(&w.path)) == want))
+    }
+
+    async fn drop_worktree(&self, root: &Path, wt_path: &Path) -> R<()> {
+        if self.is_worktree(root, wt_path).await? {
+            self.run(
+                root,
+                &["worktree", "remove", "--force", &wt_path.to_string_lossy()],
+            )
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+impl WorkerGit for Git {
+    async fn is_repo(&self, dir: &Path) -> bool {
+        self.raw(dir, &["rev-parse", "--is-inside-work-tree"])
+            .await
+            .stdout
+            .trim()
+            == "true"
+    }
+
+    async fn objects_dir(&self, dir: &Path) -> Option<PathBuf> {
+        let res = self.raw(dir, &["rev-parse", "--git-common-dir"]).await;
+        let common = if res.code == Some(0) {
+            res.stdout.trim().to_string()
+        } else {
+            String::new()
+        };
+        if common.is_empty() {
+            return None;
+        }
+        let objects = resolve(&dir.join(&common)).join("objects");
+        objects.exists().then_some(objects)
+    }
+
+    async fn has_remote(&self, dir: &Path, remote: &str) -> bool {
+        self.raw(dir, &["remote", "get-url", remote]).await.code == Some(0)
+    }
+
+    async fn origin_url(&self, dir: &Path) -> String {
+        let res = self.raw(dir, &["remote", "get-url", "origin"]).await;
+        if res.code == Some(0) {
+            res.stdout.trim().to_string()
+        } else {
+            String::new()
+        }
+    }
+
+    async fn remote_has_branch(&self, dir: &Path, branch: &str) -> R<bool> {
+        let r = format!("refs/heads/{branch}");
+        let res = self
+            .raw(dir, &["ls-remote", "--exit-code", "--heads", "origin", &r])
+            .await;
+        match res.code {
+            Some(0) => Ok(true),
+            Some(2) => Ok(false),
+            code => {
+                let text = if res.stderr.is_empty() {
+                    &res.stdout
+                } else {
+                    &res.stderr
+                };
+                let t = text.trim();
+                let why = if t.is_empty() {
+                    format!(
+                        "exit {}",
+                        code.map_or("null".to_string(), |c| c.to_string())
+                    )
+                } else {
+                    t.to_string()
+                };
+                Err(GitError {
+                    message: format!("git ls-remote origin failed: {why}"),
+                    result: res,
+                })
+            }
+        }
+    }
+
+    async fn add_worktree(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()> {
+        self.run(root, &["fetch", "--quiet", "origin", base])
+            .await?;
+        self.drop_worktree(root, wt_path).await?;
+        self.run(root, &["worktree", "prune"]).await?;
+        let origin_base = format!("origin/{base}");
+        self.run(
+            root,
+            &[
+                "worktree",
+                "add",
+                "--no-track",
+                "-B",
+                branch,
+                &wt_path.to_string_lossy(),
+                &origin_base,
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn add_clone(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()> {
+        let io_err = |e: std::io::Error| GitError {
+            message: e.to_string(),
+            result: ExecResult::default(),
+        };
+        self.run(root, &["fetch", "--quiet", "origin", base])
+            .await?;
+        self.drop_worktree(root, wt_path).await?;
+        self.run(root, &["worktree", "prune"]).await?;
+        let _ = std::fs::remove_dir_all(wt_path);
+        if let Some(parent) = wt_path.parent() {
+            std::fs::create_dir_all(parent).map_err(io_err)?;
+        }
+        let remote_ref = format!("refs/remotes/origin/{base}");
+        let sha = self.run(root, &["rev-parse", &remote_ref]).await?;
+        let sha = sha.trim();
+        let origin = self
+            .raw(root, &["remote", "get-url", "origin"])
+            .await
+            .stdout
+            .trim()
+            .to_string();
+        let wt = wt_path.to_string_lossy();
+        self.run(
+            root,
+            &[
+                "clone",
+                "--shared",
+                "--no-checkout",
+                "--quiet",
+                &root.to_string_lossy(),
+                &wt,
+            ],
+        )
+        .await?;
+        if !origin.is_empty() {
+            self.run(wt_path, &["remote", "set-url", "origin", &origin])
+                .await?;
+        }
+        self.run(wt_path, &["update-ref", &remote_ref, sha]).await?;
+        self.run(
+            wt_path,
+            &[
+                "checkout",
+                "--quiet",
+                "--no-track",
+                "-B",
+                branch,
+                &remote_ref,
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()> {
+        self.drop_worktree(root, wt_path).await?;
+        let _ = std::fs::remove_dir_all(wt_path);
+        self.run(root, &["worktree", "prune"]).await?;
+        Ok(())
+    }
+
+    async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf> {
+        let dir = worktrees_dir(root);
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return Vec::new();
+        };
+        let mut out: Vec<PathBuf> = rd
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                n.starts_with(WORKTREE_PREFIX) && n.len() > WORKTREE_PREFIX.len()
+            })
+            .map(|e| e.path())
+            .collect();
+        out.sort();
+        out
+    }
+
+    async fn remove_worktree(&self, root: &Path, wt_path: &Path) -> R<()> {
+        self.drop_worktree(root, wt_path).await?;
+        self.run(root, &["worktree", "prune"]).await?;
+        Ok(())
+    }
+
+    async fn prune(&self, root: &Path) -> R<()> {
+        self.run(root, &["worktree", "prune"]).await?;
+        Ok(())
+    }
+
+    async fn list_worktrees(&self, root: &Path) -> R<Vec<WorktreeInfo>> {
+        let out = self.run(root, &["worktree", "list", "--porcelain"]).await?;
+        Ok(parse_worktree_list(&out))
+    }
+
+    async fn ahead_count(&self, dir: &Path, base: &str) -> R<i64> {
+        let range = format!("origin/{base}..HEAD");
+        let out = self.run(dir, &["rev-list", "--count", &range]).await?;
+        Ok(out.trim().parse().unwrap_or(0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_env() -> HashMap<String, String> {
+        let mut env: HashMap<String, String> = std::env::vars().collect();
+        for (k, v) in [
+            ("GIT_AUTHOR_NAME", "awm test"),
+            ("GIT_AUTHOR_EMAIL", "awm@test.invalid"),
+            ("GIT_COMMITTER_NAME", "awm test"),
+            ("GIT_COMMITTER_EMAIL", "awm@test.invalid"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+        ] {
+            env.insert(k.into(), v.into());
+        }
+        env
+    }
+
+    async fn sh(cwd: &Path, args: &[&str]) -> String {
+        let res = run_process(
+            "git".into(),
+            args.iter().map(|a| a.to_string()).collect(),
+            ExecOptions {
+                cwd: Some(cwd.to_path_buf()),
+                env: Some(test_env()),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(res.code, Some(0), "git {}: {}", args.join(" "), res.stderr);
+        res.stdout.trim().to_string()
+    }
+
+    fn git() -> Git {
+        Git::new(node_exec(), test_env(), "git")
+    }
+
+    struct Tmp(PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A repo with a bare origin (branch main pushed), like the Node `beforeAll`.
+    async fn fixture(name: &str) -> (Tmp, PathBuf, PathBuf) {
+        let tmp =
+            std::env::temp_dir().join(format!("awm-worker-git-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let tmp = std::fs::canonicalize(&tmp).unwrap();
+        let origin = tmp.join("origin.git");
+        let root = tmp.join("repo");
+        sh(
+            &tmp,
+            &["init", "--quiet", "--bare", "-b", "main", "origin.git"],
+        )
+        .await;
+        sh(&tmp, &["init", "--quiet", "-b", "main", "repo"]).await;
+        std::fs::write(root.join("README.md"), "hi\n").unwrap();
+        sh(&root, &["add", "."]).await;
+        sh(&root, &["commit", "--quiet", "-m", "init"]).await;
+        sh(
+            &root,
+            &["remote", "add", "origin", &origin.to_string_lossy()],
+        )
+        .await;
+        sh(&root, &["push", "--quiet", "-u", "origin", "main"]).await;
+        (Tmp(tmp), origin, root)
+    }
+
+    #[test]
+    fn naming() {
+        let r = Path::new("/r");
+        assert_eq!(
+            worktree_path(r, "abc"),
+            PathBuf::from("/r/.claude/worktrees/awm-worker-abc")
+        );
+        assert_eq!(branch_name("abc", Some("AWM-12"), 1), "awm/AWM-12");
+        assert_eq!(branch_name("abc", None, 1), "awm/abc");
+        assert_eq!(branch_name("abc", Some(""), 1), "awm/abc");
+        assert_eq!(branch_name("abc", None, 3), "awm/abc-3");
+    }
+
+    #[test]
+    fn maps_worktree_path_back_to_task_id() {
+        let r = Path::new("/r");
+        assert_eq!(
+            worktree_task_id(r, &worktree_path(r, "abc")).as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            worktree_task_id(r, Path::new("/r/.claude/worktrees/agent-x")),
+            None
+        );
+        assert_eq!(
+            worktree_task_id(r, Path::new("/elsewhere/.claude/worktrees/awm-worker-abc")),
+            None
+        );
+        assert_eq!(
+            worktree_task_id(r, Path::new("/r/.claude/worktrees/awm-worker-")),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_worktree_list() {
+        let text =
+            "worktree /r\nHEAD 1\nbranch refs/heads/main\n\nworktree /r/w\nHEAD 2\ndetached\n";
+        assert_eq!(
+            parse_worktree_list(text),
+            vec![
+                WorktreeInfo {
+                    path: "/r".into(),
+                    branch: Some("main".into())
+                },
+                WorktreeInfo {
+                    path: "/r/w".into(),
+                    branch: None
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn checks_repo_remote_and_remote_branches() {
+        let (tmp, _origin, root) = fixture("check").await;
+        let g = git();
+        assert!(g.is_repo(&root).await);
+        assert!(!g.is_repo(&tmp.0).await);
+        assert!(g.has_remote(&root, "origin").await);
+        assert!(!g.has_remote(&root, "upstream").await);
+        assert!(g.remote_has_branch(&root, "main").await.unwrap());
+        assert!(!g.remote_has_branch(&root, "nope").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn origin_url_is_trimmed_and_empty_without_origin_or_repo() {
+        let (tmp, origin, root) = fixture("origin").await;
+        let g = git();
+        assert_eq!(g.origin_url(&root).await, origin.to_string_lossy());
+        sh(&tmp.0, &["init", "--quiet", "-b", "main", "no-remote"]).await;
+        let no_remote = tmp.0.join("no-remote");
+        sh(
+            &no_remote,
+            &["remote", "add", "upstream", &origin.to_string_lossy()],
+        )
+        .await;
+        assert_eq!(g.origin_url(&no_remote).await, "");
+        assert!(!g.is_repo(&tmp.0).await);
+        assert_eq!(g.origin_url(&tmp.0).await, "");
+    }
+
+    #[tokio::test]
+    async fn origin_url_falls_back_to_empty_when_git_cannot_run_and_runs_the_right_args() {
+        let failing: ExecFn = Arc::new(|_, _, _| {
+            Box::pin(async {
+                ExecResult {
+                    code: None,
+                    stdout: "ignored\n".into(),
+                    stderr: "spawn git ENOENT".into(),
+                }
+            })
+        });
+        assert_eq!(
+            Git::new(failing, HashMap::new(), "git")
+                .origin_url(Path::new("/x"))
+                .await,
+            ""
+        );
+        let calls = Arc::new(std::sync::Mutex::new(
+            Vec::<(Vec<String>, Option<PathBuf>)>::new(),
+        ));
+        let c2 = calls.clone();
+        let ok: ExecFn = Arc::new(move |_, args, opts| {
+            c2.lock().unwrap().push((args, opts.cwd));
+            Box::pin(async {
+                ExecResult {
+                    code: Some(0),
+                    stdout: "  git@github.com:o/r.git\n".into(),
+                    stderr: String::new(),
+                }
+            })
+        });
+        assert_eq!(
+            Git::new(ok, HashMap::new(), "git")
+                .origin_url(Path::new("/some/dir"))
+                .await,
+            "git@github.com:o/r.git"
+        );
+        assert_eq!(
+            *calls.lock().unwrap(),
+            vec![(
+                vec!["remote".to_string(), "get-url".into(), "origin".into()],
+                Some(PathBuf::from("/some/dir"))
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn adds_worktree_from_origin_base_counts_ahead_and_sees_pushed_branch() {
+        let (_tmp, _origin, root) = fixture("add").await;
+        let g = git();
+        let wt = worktree_path(&root, "task1");
+        g.add_worktree(&root, &wt, "awm/task1", "main")
+            .await
+            .unwrap();
+        assert!(wt.join("README.md").exists());
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/task1"
+        );
+        // --no-track: no upstream, so a bare `git push` can never land on main.
+        let up = g.raw(&wt, &["rev-parse", "--abbrev-ref", "@{u}"]).await;
+        assert_ne!(up.code, Some(0));
+        assert_eq!(g.ahead_count(&wt, "main").await.unwrap(), 0);
+
+        std::fs::write(wt.join("a.txt"), "a\n").unwrap();
+        sh(&wt, &["add", "."]).await;
+        sh(&wt, &["commit", "--quiet", "-m", "a"]).await;
+        assert_eq!(g.ahead_count(&wt, "main").await.unwrap(), 1);
+        assert!(!g.remote_has_branch(&root, "awm/task1").await.unwrap());
+        sh(&wt, &["push", "--quiet", "-u", "origin", "awm/task1"]).await;
+        assert!(g.remote_has_branch(&root, "awm/task1").await.unwrap());
+
+        let listed = g.list_worktrees(&root).await.unwrap();
+        assert!(listed.contains(&WorktreeInfo {
+            path: wt.to_string_lossy().into_owned(),
+            branch: Some("awm/task1".into())
+        }));
+    }
+
+    #[tokio::test]
+    async fn add_clone_makes_a_shared_clone_replaces_and_removes_it() {
+        let (_tmp, origin, root) = fixture("clone").await;
+        let g = git();
+        let wt = worktree_path(&root, "clone1");
+        g.add_clone(&root, &wt, "awm/clone1", "main").await.unwrap();
+        assert!(wt.join("README.md").exists());
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/clone1"
+        );
+        assert_eq!(
+            sh(&wt, &["remote", "get-url", "origin"]).await,
+            origin.to_string_lossy()
+        );
+        assert_eq!(
+            sh(&wt, &["rev-parse", "refs/remotes/origin/main"]).await,
+            sh(&root, &["rev-parse", "refs/remotes/origin/main"]).await
+        );
+        let alternates = std::fs::read_to_string(wt.join(".git/objects/info/alternates")).unwrap();
+        assert!(alternates.contains(&*root.join(".git/objects").to_string_lossy()));
+        assert_ne!(
+            g.raw(&wt, &["rev-parse", "--abbrev-ref", "@{u}"])
+                .await
+                .code,
+            Some(0)
+        );
+        assert_eq!(g.ahead_count(&wt, "main").await.unwrap(), 0);
+        // not a registered worktree of root
+        assert!(
+            !g.list_worktrees(&root)
+                .await
+                .unwrap()
+                .iter()
+                .any(|w| w.path == wt.to_string_lossy())
+        );
+        assert!(g.list_worker_dirs(&root).await.contains(&wt));
+
+        std::fs::write(wt.join("stale.txt"), "x").unwrap();
+        g.add_clone(&root, &wt, "awm/clone1-2", "main")
+            .await
+            .unwrap();
+        assert!(!wt.join("stale.txt").exists());
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/clone1-2"
+        );
+
+        g.remove_clone(&root, &wt).await.unwrap();
+        assert!(!wt.exists());
+        assert!(!g.list_worker_dirs(&root).await.contains(&wt));
+    }
+
+    #[tokio::test]
+    async fn objects_dir_is_the_common_object_database_also_for_linked_worktrees() {
+        let (tmp, _origin, root) = fixture("objects").await;
+        let g = git();
+        let objects = root.join(".git").join("objects");
+        assert_eq!(g.objects_dir(&root).await, Some(objects.clone()));
+        assert_eq!(g.objects_dir(&tmp.0).await, None);
+        let linked = tmp.0.join("linked-wt");
+        sh(
+            &root,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                &linked.to_string_lossy(),
+                "main",
+            ],
+        )
+        .await;
+        assert_eq!(g.objects_dir(&linked).await, Some(objects.clone()));
+        // add_clone from a linked worktree borrows the common objects through alternates
+        let wt = tmp.0.join("clone-from-linked");
+        g.add_clone(&linked, &wt, "awm/from-linked", "main")
+            .await
+            .unwrap();
+        let alternates = std::fs::read_to_string(wt.join(".git/objects/info/alternates")).unwrap();
+        assert!(alternates.contains(&*objects.to_string_lossy()));
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/from-linked"
+        );
+        assert_eq!(g.ahead_count(&wt, "main").await.unwrap(), 0);
+        g.remove_clone(&linked, &wt).await.unwrap();
+        sh(
+            &root,
+            &["worktree", "remove", "--force", &linked.to_string_lossy()],
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn replaces_an_existing_worktree_at_the_same_path_and_removes_it() {
+        let (_tmp, _origin, root) = fixture("replace").await;
+        let g = git();
+        let wt = worktree_path(&root, "task2");
+        g.add_worktree(&root, &wt, "awm/task2", "main")
+            .await
+            .unwrap();
+        std::fs::write(wt.join("dirty.txt"), "uncommitted\n").unwrap();
+        g.add_worktree(&root, &wt, "awm/task2-2", "main")
+            .await
+            .unwrap();
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/task2-2"
+        );
+        assert!(!wt.join("dirty.txt").exists());
+
+        g.remove_worktree(&root, &wt).await.unwrap();
+        assert!(!wt.exists());
+        let wt_s = wt.to_string_lossy().into_owned();
+        assert!(
+            !g.list_worktrees(&root)
+                .await
+                .unwrap()
+                .iter()
+                .any(|w| w.path == wt_s)
+        );
+        // Removing again is a no-op.
+        g.remove_worktree(&root, &wt).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn prunes_a_worktree_whose_directory_was_deleted_by_hand() {
+        let (_tmp, _origin, root) = fixture("prune").await;
+        let g = git();
+        let wt = worktree_path(&root, "task3");
+        g.add_worktree(&root, &wt, "awm/task3", "main")
+            .await
+            .unwrap();
+        std::fs::remove_dir_all(&wt).unwrap();
+        g.prune(&root).await.unwrap();
+        let wt_s = wt.to_string_lossy().into_owned();
+        assert!(
+            !g.list_worktrees(&root)
+                .await
+                .unwrap()
+                .iter()
+                .any(|w| w.path == wt_s)
+        );
+    }
+
+    #[tokio::test]
+    async fn git_error_names_the_command_and_its_stderr() {
+        let (_tmp, _origin, root) = fixture("err").await;
+        let err = git()
+            .add_worktree(
+                &root,
+                &worktree_path(&root, "task4"),
+                "awm/task4",
+                "no-such-base",
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            err.message
+                .contains("git fetch --quiet origin no-such-base failed"),
+            "{}",
+            err.message
+        );
+    }
+
+    #[tokio::test]
+    async fn serialises_concurrent_worktree_adds() {
+        let (_tmp, _origin, root) = fixture("conc").await;
+        let g = Arc::new(git());
+        let paths: Vec<PathBuf> = ["c1", "c2", "c3"]
+            .iter()
+            .map(|id| worktree_path(&root, id))
+            .collect();
+        let mut tasks = Vec::new();
+        for (i, p) in paths.iter().enumerate() {
+            let (g, root, p) = (g.clone(), root.clone(), p.clone());
+            tasks.push(tokio::spawn(async move {
+                g.add_worktree(&root, &p, &format!("awm/c{i}"), "main")
+                    .await
+            }));
+        }
+        for t in tasks {
+            t.await.unwrap().unwrap();
+        }
+        for p in &paths {
+            assert!(p.join("README.md").exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn exec_reports_missing_binary_and_timeout_without_failing() {
+        let ex = node_exec();
+        let r = ex(
+            "definitely-not-a-binary-xyz".into(),
+            vec![],
+            ExecOptions::default(),
+        )
+        .await;
+        assert_eq!(r.code, None);
+        assert!(!r.stderr.is_empty());
+        let r = ex(
+            "sleep".into(),
+            vec!["5".into()],
+            ExecOptions {
+                timeout_ms: Some(50),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert_eq!(r.code, None);
+        assert!(r.stderr.contains("timed out after 50 ms"));
+    }
+}
