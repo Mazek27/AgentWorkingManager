@@ -12,12 +12,12 @@ use awm_core::services::context::Actor;
 use awm_core::services::invites::InvitesService;
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::users::UsersService;
+use awm_shared::model_a::ProjectVisibility;
 use awm_shared::model_d::{
     CreateInviteInput, CreateUserInput, PROJECT_MEMBER_ROLES, ProjectAccess, ProjectMemberRole,
-    USER_ROLES, User, UserRole, UserTokenResult, normalize_email,
-    validate_create_invite, validate_email_input, validate_user_name,
+    USER_ROLES, User, UserRole, UserTokenResult, normalize_email, validate_create_invite,
+    validate_email_input, validate_user_name,
 };
-use awm_shared::model_a::ProjectVisibility;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::path::PathBuf;
@@ -34,7 +34,8 @@ pub struct Args {
 }
 
 const DB_HELP: &str = "SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)";
-const URL_HELP: &str = "board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)";
+const URL_HELP: &str =
+    "board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)";
 
 #[derive(clap::Subcommand, Debug)]
 pub enum Cmd {
@@ -64,7 +65,10 @@ pub enum Cmd {
         /// address the invite is meant for (recorded; sent only by the running server)
         #[arg(long, value_name = "addr")]
         email: Option<String>,
-        #[arg(long, help = "board URL for the link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)")]
+        #[arg(
+            long,
+            help = "board URL for the link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)"
+        )]
         url: Option<String>,
         #[arg(long, value_name = "path", help = DB_HELP)]
         db: Option<PathBuf>,
@@ -206,7 +210,10 @@ async fn by_name(users: &UsersService, name: &str) -> Result<User, AwmError> {
 }
 
 /// The project named `name` (trimmed; the lookup is case-insensitive); NotFound otherwise.
-async fn project_by_name(s: &Services, name: &str) -> Result<awm_shared::model_a::Project, AwmError> {
+async fn project_by_name(
+    s: &Services,
+    name: &str,
+) -> Result<awm_shared::model_a::Project, AwmError> {
     s.get::<ProjectsService>()
         .get_by_name(name.trim())
         .await?
@@ -294,7 +301,9 @@ pub async fn user_set_email(
     } else {
         Some(normalize_email(address))
     };
-    let user = users.set_email(&by_name(users, name).await?.id, email).await?;
+    let user = users
+        .set_email(&by_name(users, name).await?.id, email)
+        .await?;
     Ok(ok(vec![match &user.email {
         Some(e) => format!("{} email: {e}", user.name),
         None => format!("{} has no email", user.name),
@@ -319,7 +328,11 @@ pub async fn user_list(users: &UsersService) -> Result<UserCmdResult, AwmError> 
                 "{}\t{}{}\t{state}{}",
                 u.name,
                 wire(&u.role),
-                if u.is_bootstrap { " (server token)" } else { "" },
+                if u.is_bootstrap {
+                    " (server token)"
+                } else {
+                    ""
+                },
                 u.email.as_ref().map_or(String::new(), |e| format!("\t{e}"))
             )
         })
@@ -421,7 +434,11 @@ pub async fn user_invite(
         email: email.map(str::to_string),
     };
     if let Err(m) = validate_create_invite(&input) {
-        let path = if m.contains("email") { "email" } else { "projectIds" };
+        let path = if m.contains("email") {
+            "email"
+        } else {
+            "projectIds"
+        };
         return Ok(usage(pretty(path, m)));
     }
     let issued = s
@@ -473,9 +490,7 @@ pub async fn user_access(
 
 fn board_url(ctx: &CliContext, url: Option<String>) -> String {
     url.or_else(|| ctx.var("AWM_PUBLIC_URL").map(str::to_string))
-        .unwrap_or_else(|| {
-            format!("http://localhost:{}", ctx.var("AWM_PORT").unwrap_or("4000"))
-        })
+        .unwrap_or_else(|| format!("http://localhost:{}", ctx.var("AWM_PORT").unwrap_or("4000")))
 }
 
 /// Runs one command on the database file; the lines go to stdout (exit 0) or stderr, the exit code is the outcome's.
@@ -520,11 +535,32 @@ async fn execute(ctx: &CliContext, cmd: Cmd) -> Result<UserCmdResult, CliError> 
     let s = cs.svc.clone();
     let users = s.get::<UsersService>();
     let result = match cmd {
-        Cmd::Add { name, email, url, .. } => {
-            user_add(&users, &name, role.unwrap_or_default(), &board_url(ctx, url), email.as_deref()).await
+        Cmd::Add {
+            name, email, url, ..
+        } => {
+            user_add(
+                &users,
+                &name,
+                role.unwrap_or_default(),
+                &board_url(ctx, url),
+                email.as_deref(),
+            )
+            .await
         }
-        Cmd::Invite { project, email, url, .. } => {
-            user_invite(&s, role.unwrap_or_default(), &project, email.as_deref(), &board_url(ctx, url)).await
+        Cmd::Invite {
+            project,
+            email,
+            url,
+            ..
+        } => {
+            user_invite(
+                &s,
+                role.unwrap_or_default(),
+                &project,
+                email.as_deref(),
+                &board_url(ctx, url),
+            )
+            .await
         }
         Cmd::List { .. } => user_list(&users).await,
         Cmd::Email { name, address, .. } => user_set_email(&users, &name, &address).await,

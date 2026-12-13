@@ -207,7 +207,10 @@ where
     }
     std::fs::create_dir_all(tmp_dir).map_err(e)?;
     let base = file.file_name().unwrap_or_default().to_string_lossy();
-    let stem = base.strip_suffix(".gz").or(base.strip_suffix(".GZ")).unwrap_or(&base);
+    let stem = base
+        .strip_suffix(".gz")
+        .or(base.strip_suffix(".GZ"))
+        .unwrap_or(&base);
     let plain = tmp_dir.join(format!("{stem}.gunzip-{}", std::process::id()));
     remove_quietly(&plain);
     let out = match gunzip_file(file, &plain) {
@@ -255,7 +258,11 @@ async fn restore_plain(
     if let Some(dir) = db_path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(e)?;
     }
-    let tmp = PathBuf::from(format!("{}.import-{}", db_path.display(), std::process::id()));
+    let tmp = PathBuf::from(format!(
+        "{}.import-{}",
+        db_path.display(),
+        std::process::id()
+    ));
     remove_quietly(&tmp);
     let res = replace(ctx, &file, db_path, &tmp, opts, info).await;
     if res.is_err() {
@@ -303,7 +310,9 @@ async fn replace(
             .map_err(|err| format!("Migrating the backup failed: {err}"))?;
         let mut conn = copy.acquire().await.map_err(e)?;
         match integrity_problem(&mut conn).await? {
-            Some(p) => Err(format!("The migrated backup failed the integrity check: {p}")),
+            Some(p) => Err(format!(
+                "The migrated backup failed the integrity check: {p}"
+            )),
             None => Ok(()),
         }
     }

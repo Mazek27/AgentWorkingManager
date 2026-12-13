@@ -86,10 +86,7 @@ impl CliServices {
 }
 
 /// Never creates a database: a missing file is `Database not found: <path> (use --db or AWM_DB_PATH)`.
-pub async fn open_services(
-    ctx: &CliContext,
-    db: Option<PathBuf>,
-) -> Result<CliServices, CliError> {
+pub async fn open_services(ctx: &CliContext, db: Option<PathBuf>) -> Result<CliServices, CliError> {
     let path = db.unwrap_or_else(awm_db::default_db_path);
     if !path.exists() {
         return Err(CliError::new(format!(
@@ -196,11 +193,9 @@ async fn changelog(
         }
     }
     if issues.is_empty()
-        && let Ok((Some(s), Some(u))) = resolve_changelog_range(
-            non_empty(&args.since),
-            non_empty(&args.until),
-        )
-        .map(|r| (r.0, r.1))
+        && let Ok((Some(s), Some(u))) =
+            resolve_changelog_range(non_empty(&args.since), non_empty(&args.until))
+                .map(|r| (r.0, r.1))
         && s > u
     {
         issues.push(issue("since", "since must not be after until"));
@@ -208,7 +203,8 @@ async fn changelog(
     if !issues.is_empty() {
         return Err(CliError::new(prettify_error(&issues)));
     }
-    let (project_id, _) = resolve_project(&svc.get::<ProjectsService>(), args.project.as_deref()).await?;
+    let (project_id, _) =
+        resolve_project(&svc.get::<ProjectsService>(), args.project.as_deref()).await?;
     let changelog = svc
         .get::<ChangelogService>()
         .build_changelog(
@@ -272,7 +268,8 @@ async fn full(args: &Args, svc: &Services) -> Result<(String, String), CliError>
     if !issues.is_empty() {
         return Err(CliError::new(prettify_error(&issues)));
     }
-    let (project_id, _) = resolve_project(&svc.get::<ProjectsService>(), args.project.as_deref()).await?;
+    let (project_id, _) =
+        resolve_project(&svc.get::<ProjectsService>(), args.project.as_deref()).await?;
     let opts = ProjectExportOptions {
         scope,
         include_archived: !args.no_archived,

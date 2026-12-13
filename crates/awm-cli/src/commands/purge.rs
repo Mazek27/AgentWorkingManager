@@ -103,7 +103,11 @@ pub async fn purge(ctx: &CliContext, args: Args) -> Result<(), CliError> {
     let cs = open_services(ctx, args.db.clone()).await?;
     let result = async {
         let project_id = match args.project.as_deref() {
-            Some(p) => Some(resolve_project(&cs.svc.get::<ProjectsService>(), Some(p)).await?.0),
+            Some(p) => Some(
+                resolve_project(&cs.svc.get::<ProjectsService>(), Some(p))
+                    .await?
+                    .0,
+            ),
             None => None,
         };
         Ok::<_, CliError>(
