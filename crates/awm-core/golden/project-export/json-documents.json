@@ -1,0 +1,636 @@
+{
+  "format": "awm-export",
+  "version": 1,
+  "exportedAt": "2026-01-02T03:04:05.678Z",
+  "generator": {
+    "name": "awm",
+    "version": "0.1.0",
+    "protocolVersion": 52
+  },
+  "project": {
+    "id": "nxqzFRtBC3Qq",
+    "name": "demo",
+    "key": "DEM"
+  },
+  "scope": "all",
+  "includeArchived": true,
+  "counts": {
+    "tasks": 9,
+    "subtasks": 5
+  },
+  "labels": [
+    {
+      "name": "a,b;\"c\"",
+      "color": "orange"
+    },
+    {
+      "name": "bug",
+      "color": "gray"
+    },
+    {
+      "name": "ui",
+      "color": "red"
+    }
+  ],
+  "milestones": [
+    {
+      "name": "v1",
+      "description": "first, \"release\"\nsecond line",
+      "dueDate": "2026-12-01",
+      "appType": "Web"
+    },
+    {
+      "name": "Zażółć 日本語",
+      "description": null,
+      "dueDate": null
+    }
+  ],
+  "relations": [
+    {
+      "from": "jazgmKI87wkA",
+      "to": "fmiXde_pIcWP",
+      "kind": "duplicates"
+    },
+    {
+      "from": "PYC5BfTBvT0b",
+      "to": "VYoulaZB0qGb",
+      "kind": "relates"
+    }
+  ],
+  "customFields": [
+    {
+      "name": "Note",
+      "type": "text",
+      "options": [],
+      "required": false,
+      "onCard": true,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    },
+    {
+      "name": "Severity",
+      "type": "choice",
+      "options": [
+        {
+          "name": "low",
+          "color": "green"
+        },
+        {
+          "name": "high",
+          "color": "gray"
+        }
+      ],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    },
+    {
+      "name": "Areas",
+      "type": "multi_choice",
+      "options": [
+        {
+          "name": "ui",
+          "color": "gray"
+        },
+        {
+          "name": "a;b",
+          "color": "red"
+        }
+      ],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    },
+    {
+      "name": "Hot",
+      "type": "boolean",
+      "options": [],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    },
+    {
+      "name": "Old",
+      "type": "number",
+      "options": [],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": true
+    },
+    {
+      "name": "Size",
+      "type": "number",
+      "options": [],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    },
+    {
+      "name": "Due",
+      "type": "date",
+      "options": [],
+      "required": false,
+      "onCard": false,
+      "inList": false,
+      "filterable": false,
+      "archived": false
+    }
+  ],
+  "sprints": [
+    {
+      "name": "Sprint 1",
+      "goal": "Old goal",
+      "startDate": "2026-01-01",
+      "endDate": "2026-01-14",
+      "state": "completed"
+    },
+    {
+      "name": "Sprint 2",
+      "goal": null,
+      "startDate": "2026-02-01",
+      "endDate": "2026-02-14",
+      "state": "active"
+    },
+    {
+      "name": "Sprint 3",
+      "goal": "=cmd",
+      "startDate": "2026-03-01",
+      "endDate": "2026-03-14",
+      "state": "planned"
+    }
+  ],
+  "appTypes": [
+    {
+      "name": "API, \"v2\"",
+      "color": "red"
+    },
+    {
+      "name": "Web",
+      "color": "gray"
+    }
+  ],
+  "tasks": [
+    {
+      "ref": "PYC5BfTBvT0b",
+      "key": "DEM-1",
+      "title": "A open",
+      "description": "line1\nline2, \"quoted\"\r\nline3\ttab",
+      "status": "done",
+      "priority": "p2",
+      "estimate": "M",
+      "archived": false,
+      "labels": [
+        "a,b;\"c\"",
+        "bug",
+        "ui"
+      ],
+      "milestone": "v1",
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": "2026-11-05",
+      "position": 1,
+      "createdAt": "2026-12-11T21:03:12.035Z",
+      "updatedAt": "2026-12-11T21:03:12.699Z",
+      "completedAt": "2026-12-11T21:03:12.524Z",
+      "assignee": null,
+      "notes": "task notes",
+      "noteEntries": [
+        {
+          "body": "task entry",
+          "author": "alice",
+          "createdAt": "2026-12-11T21:03:12.403Z"
+        },
+        {
+          "body": "sub entry, \"q\"",
+          "author": "alice",
+          "createdAt": "2026-12-11T21:03:12.433Z",
+          "subtaskIndex": 1
+        },
+        {
+          "body": "by user",
+          "author": null,
+          "createdAt": "2026-12-11T21:03:12.454Z"
+        }
+      ],
+      "comments": [
+        {
+          "body": "first",
+          "author": "alice",
+          "createdAt": "2026-12-11T21:03:12.544Z"
+        },
+        {
+          "body": "last, \"q\"\nnl",
+          "author": "alice",
+          "createdAt": "2026-12-11T21:03:12.553Z"
+        }
+      ],
+      "summary": {
+        "changed": "did it, \"really\"",
+        "remaining": "nothing\nelse"
+      },
+      "links": {
+        "files": [
+          "a.ts",
+          "b;c.ts"
+        ],
+        "commits": [
+          "deadbeef"
+        ],
+        "prs": [
+          "https://github.com/o/r/pull/1"
+        ]
+      },
+      "externalRef": null,
+      "subtasks": [
+        {
+          "title": "one",
+          "status": "done",
+          "estimate": "S",
+          "model": "sonnet",
+          "notes": "sub notes",
+          "files": [
+            "src/x.ts"
+          ],
+          "commits": [
+            "abcdef1"
+          ]
+        },
+        {
+          "title": "two",
+          "status": "in_progress",
+          "estimate": null,
+          "model": null,
+          "notes": null,
+          "files": [],
+          "commits": []
+        },
+        {
+          "title": "three",
+          "status": "done",
+          "estimate": null,
+          "model": null,
+          "notes": null,
+          "files": [],
+          "commits": []
+        },
+        {
+          "title": "four",
+          "status": "blocked",
+          "estimate": null,
+          "model": null,
+          "notes": null,
+          "files": [],
+          "commits": []
+        },
+        {
+          "title": "five;semi",
+          "status": "todo",
+          "estimate": null,
+          "model": "opus",
+          "notes": null,
+          "files": [],
+          "commits": []
+        }
+      ],
+      "criteria": [
+        {
+          "text": "first",
+          "done": true
+        },
+        {
+          "text": "has ; semi",
+          "done": false
+        },
+        {
+          "text": "third",
+          "done": true
+        },
+        {
+          "text": "=formula",
+          "done": false
+        }
+      ],
+      "fields": {
+        "Note": "=SUM(1)",
+        "Severity": "high",
+        "Areas": [
+          "ui",
+          "a;b"
+        ],
+        "Hot": false,
+        "Old": 3,
+        "Size": 2.5,
+        "Due": "2026-05-06"
+      },
+      "sprint": "Sprint 2",
+      "appType": "API, \"v2\"",
+      "documents": [
+        {
+          "name": "spec.md",
+          "content": "v2, \"x\"\nline"
+        }
+      ]
+    },
+    {
+      "ref": "fmiXde_pIcWP",
+      "key": "DEM-2",
+      "title": "B done",
+      "description": null,
+      "status": "done",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [
+        "PYC5BfTBvT0b"
+      ],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 2,
+      "createdAt": "2026-12-11T21:03:12.082Z",
+      "updatedAt": "2026-12-11T21:03:12.679Z",
+      "completedAt": "2026-12-11T21:03:12.085Z",
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {
+        "Severity": "low",
+        "Size": 1000000
+      },
+      "sprint": "Sprint 1",
+      "documents": [
+        {
+          "name": "a.txt",
+          "content": "only"
+        }
+      ]
+    },
+    {
+      "ref": "VYoulaZB0qGb",
+      "key": "DEM-3",
+      "title": "C archived",
+      "description": null,
+      "status": "done",
+      "priority": "p2",
+      "estimate": 45,
+      "archived": true,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 3,
+      "createdAt": "2026-12-11T21:03:12.124Z",
+      "updatedAt": "2026-12-11T21:03:12.593Z",
+      "completedAt": "2026-12-11T21:03:12.127Z",
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "jazgmKI87wkA",
+      "key": "DEM-5",
+      "title": "Kid of A",
+      "description": null,
+      "status": "in_progress",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": "PYC5BfTBvT0b",
+      "dueDate": null,
+      "position": 5,
+      "createdAt": "2026-12-11T21:03:12.198Z",
+      "updatedAt": "2026-12-11T21:03:12.586Z",
+      "completedAt": null,
+      "assignee": "bob",
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "EcdZ9Fr9bZi7",
+      "key": "DEM-6",
+      "title": "=SUM(A1)",
+      "description": "@cmd",
+      "status": "todo",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 6,
+      "createdAt": "2026-12-11T21:03:12.241Z",
+      "updatedAt": "2026-12-11T21:03:12.241Z",
+      "completedAt": null,
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "pS4UTjZ4d8ds",
+      "key": "DEM-7",
+      "title": "+1",
+      "description": "-1",
+      "status": "todo",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 7,
+      "createdAt": "2026-12-11T21:03:12.261Z",
+      "updatedAt": "2026-12-11T21:03:12.261Z",
+      "completedAt": null,
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "tjUuayYe8AS8",
+      "key": "DEM-8",
+      "title": "'=x",
+      "description": "\ttab first",
+      "status": "todo",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 8,
+      "createdAt": "2026-12-11T21:03:12.282Z",
+      "updatedAt": "2026-12-11T21:03:12.282Z",
+      "completedAt": null,
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "gCBns1RiPSgo",
+      "key": "DEM-9",
+      "title": "Zażółć gęślą jaźń — 日本語 😀",
+      "description": "ünïcödé, “smart”",
+      "status": "todo",
+      "priority": "p2",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 9,
+      "createdAt": "2026-12-11T21:03:12.300Z",
+      "updatedAt": "2026-12-11T21:03:12.300Z",
+      "completedAt": null,
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    },
+    {
+      "ref": "FMD67LtNWjZ6",
+      "key": "DEM-10",
+      "title": "p1 task",
+      "description": null,
+      "status": "todo",
+      "priority": "p1",
+      "estimate": null,
+      "archived": false,
+      "labels": [],
+      "milestone": null,
+      "blockedBy": [],
+      "parentRef": null,
+      "dueDate": null,
+      "position": 10,
+      "createdAt": "2026-12-11T21:03:12.320Z",
+      "updatedAt": "2026-12-11T21:03:12.320Z",
+      "completedAt": null,
+      "assignee": null,
+      "notes": null,
+      "noteEntries": [],
+      "comments": [],
+      "summary": null,
+      "links": {
+        "files": [],
+        "commits": [],
+        "prs": []
+      },
+      "externalRef": null,
+      "subtasks": [],
+      "criteria": [],
+      "fields": {},
+      "sprint": null,
+      "documents": []
+    }
+  ]
+}

@@ -833,124 +833,11 @@ impl TasksService {
         if let Some(a) = &input.agent_id {
             self.agents.assert_agent_active(a).await?;
         }
-        let (this, actor_c, actor_id_c) = (self.clone(), actor.clone(), actor_id.clone());
+        let (this, actor_c) = (self.clone(), actor.clone());
         let created = self
             .ctx
             .mutate(|tx| {
-                Box::pin(async move {
-                    let (input, actor, actor_id, internal) = (input, actor_c, actor_id_c, internal);
-                    let project = si::project_in(tx.conn(), &input.project_id).await?;
-                    if !internal.as_ref().is_some_and(|i| i.skip_review_gate) {
-                        for item in &input.tasks {
-                            assert_review_gate(project.review_required, item.task.status, &actor)?;
-                        }
-                    }
-                    let mut position = Self::max_position(tx.conn(), &project.id).await?;
-                    let mut key_to_id: HashMap<String, String> = HashMap::new();
-                    let mut rows: Vec<(Option<String>, TasksRow, Vec<String>)> = Vec::new();
-                    for (i, item) in input.tasks.iter().enumerate() {
-                        let mut fields = item.task.clone();
-                        fields.blocked_by = None;
-                        fields.parent_id = None;
-                        position += 1;
-                        let prefix = format!("tasks[{i}] \"{}\": ", item.task.title);
-                        let opts = match &internal {
-                            Some(int) => InsertOpts {
-                                emit: false,
-                                extras: int.extras.get(i).and_then(Option::as_ref),
-                                criteria_gate: (!int.skip_review_gate).then_some(&actor),
-                                ..InsertOpts::default()
-                            },
-                            None => InsertOpts {
-                                emit: false,
-                                require_fields: true,
-                                required_prefix: &prefix,
-                                criteria_gate: Some(&actor),
-                                ..InsertOpts::default()
-                            },
-                        };
-                        let (task, subtask_ids) = this
-                            .insert_task(
-                                tx,
-                                &project,
-                                &fields,
-                                input.agent_id.as_deref(),
-                                actor_id.as_deref(),
-                                position,
-                                opts,
-                            )
-                            .await?;
-                        if let Some(k) = &item.key {
-                            key_to_id.insert(k.clone(), task.id.clone());
-                        }
-                        rows.push((item.key.clone(), task, subtask_ids));
-                    }
-                    let creator = Actor {
-                        agent_id: actor_id.clone(),
-                        ..Actor::default()
-                    };
-                    let mut edges = if input
-                        .tasks
-                        .iter()
-                        .any(|t| t.task.blocked_by.as_ref().is_some_and(|b| !b.is_empty()))
-                    {
-                        Some(Self::project_edges(tx.conn(), &project.id).await?)
-                    } else {
-                        None
-                    };
-                    for (i, (_, task, _)) in rows.iter().enumerate() {
-                        let Some(refs) = input.tasks[i]
-                            .task
-                            .blocked_by
-                            .as_ref()
-                            .filter(|r| !r.is_empty())
-                        else {
-                            continue;
-                        };
-                        let ids: Vec<String> = refs
-                            .iter()
-                            .map(|r| key_to_id.get(r).cloned().unwrap_or_else(|| r.clone()))
-                            .collect();
-                        this.set_dependencies(tx, task, &ids, &creator, false, edges.as_mut())
-                            .await?;
-                    }
-                    for (i, (_, task, _)) in rows.iter_mut().enumerate() {
-                        let Some(r) = &input.tasks[i].task.parent_id else {
-                            continue;
-                        };
-                        let parent = match key_to_id.get(r) {
-                            Some(id) => id.clone(),
-                            None => Self::resolve_ref_on(tx.conn(), r).await?,
-                        };
-                        Self::assert_parent(tx.conn(), Some(&task.id), &project.id, &parent)
-                            .await?;
-                        repo::set_parent(tx.conn(), &task.id, &parent).await?;
-                        task.parent_id = Some(parent);
-                    }
-                    for (_, task, _) in &rows {
-                        if task.status == "in_progress" {
-                            si::assert_ready(
-                                tx.conn(),
-                                &task.id,
-                                actor_id.as_deref(),
-                                Some(CREATE_NOT_READY_HINT),
-                            )
-                            .await?;
-                        }
-                    }
-                    if let Some(a) = &input.agent_id {
-                        this.agents.restore_if_working(tx, a).await?; // CONTRACT "Agent cleanup"
-                    }
-                    tx.emit(ServerEvent::new(
-                        ServerEventType::TaskChanged,
-                        project.id.clone(),
-                    ));
-                    tx.emit(ServerEvent::new(
-                        ServerEventType::ActivityAdded,
-                        project.id.clone(),
-                    ));
-                    Ok(rows)
-                })
+                Box::pin(async move { this.create_many_in(tx, input, &actor_c, internal).await })
             })
             .await?;
         if let Some(a) = &actor_id {
@@ -985,5 +872,129 @@ impl TasksService {
             tasks,
             model_warning: None,
         })
+    }
+
+    /// The body of `create_many` inside the caller's transaction (the importer's write phase runs it next to its
+    /// own writes). The cap / key checks, the project check and the agent heartbeat stay with `create_many`.
+    pub async fn create_many_in(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        input: CreateTasksInput,
+        actor: &Actor,
+        internal: Option<CreateManyInternal>,
+    ) -> Result<Vec<(Option<String>, TasksRow, Vec<String>)>, AwmError> {
+        let this = self;
+        let actor = actor.clone();
+        let actor_id = actor.agent_id.clone().or_else(|| input.agent_id.clone());
+        let project = si::project_in(tx.conn(), &input.project_id).await?;
+        if !internal.as_ref().is_some_and(|i| i.skip_review_gate) {
+            for item in &input.tasks {
+                assert_review_gate(project.review_required, item.task.status, &actor)?;
+            }
+        }
+        let mut position = Self::max_position(tx.conn(), &project.id).await?;
+        let mut key_to_id: HashMap<String, String> = HashMap::new();
+        let mut rows: Vec<(Option<String>, TasksRow, Vec<String>)> = Vec::new();
+        for (i, item) in input.tasks.iter().enumerate() {
+            let mut fields = item.task.clone();
+            fields.blocked_by = None;
+            fields.parent_id = None;
+            position += 1;
+            let prefix = format!("tasks[{i}] \"{}\": ", item.task.title);
+            let opts = match &internal {
+                Some(int) => InsertOpts {
+                    emit: false,
+                    extras: int.extras.get(i).and_then(Option::as_ref),
+                    criteria_gate: (!int.skip_review_gate).then_some(&actor),
+                    ..InsertOpts::default()
+                },
+                None => InsertOpts {
+                    emit: false,
+                    require_fields: true,
+                    required_prefix: &prefix,
+                    criteria_gate: Some(&actor),
+                    ..InsertOpts::default()
+                },
+            };
+            let (task, subtask_ids) = this
+                .insert_task(
+                    tx,
+                    &project,
+                    &fields,
+                    input.agent_id.as_deref(),
+                    actor_id.as_deref(),
+                    position,
+                    opts,
+                )
+                .await?;
+            if let Some(k) = &item.key {
+                key_to_id.insert(k.clone(), task.id.clone());
+            }
+            rows.push((item.key.clone(), task, subtask_ids));
+        }
+        let creator = Actor {
+            agent_id: actor_id.clone(),
+            ..Actor::default()
+        };
+        let mut edges = if input
+            .tasks
+            .iter()
+            .any(|t| t.task.blocked_by.as_ref().is_some_and(|b| !b.is_empty()))
+        {
+            Some(Self::project_edges(tx.conn(), &project.id).await?)
+        } else {
+            None
+        };
+        for (i, (_, task, _)) in rows.iter().enumerate() {
+            let Some(refs) = input.tasks[i]
+                .task
+                .blocked_by
+                .as_ref()
+                .filter(|r| !r.is_empty())
+            else {
+                continue;
+            };
+            let ids: Vec<String> = refs
+                .iter()
+                .map(|r| key_to_id.get(r).cloned().unwrap_or_else(|| r.clone()))
+                .collect();
+            this.set_dependencies(tx, task, &ids, &creator, false, edges.as_mut())
+                .await?;
+        }
+        for (i, (_, task, _)) in rows.iter_mut().enumerate() {
+            let Some(r) = &input.tasks[i].task.parent_id else {
+                continue;
+            };
+            let parent = match key_to_id.get(r) {
+                Some(id) => id.clone(),
+                None => Self::resolve_ref_on(tx.conn(), r).await?,
+            };
+            Self::assert_parent(tx.conn(), Some(&task.id), &project.id, &parent).await?;
+            repo::set_parent(tx.conn(), &task.id, &parent).await?;
+            task.parent_id = Some(parent);
+        }
+        for (_, task, _) in &rows {
+            if task.status == "in_progress" {
+                si::assert_ready(
+                    tx.conn(),
+                    &task.id,
+                    actor_id.as_deref(),
+                    Some(CREATE_NOT_READY_HINT),
+                )
+                .await?;
+            }
+        }
+        if let Some(a) = &input.agent_id {
+            this.agents.restore_if_working(tx, a).await?; // CONTRACT "Agent cleanup"
+        }
+        tx.emit(ServerEvent::new(
+            ServerEventType::TaskChanged,
+            project.id.clone(),
+        ));
+        tx.emit(ServerEvent::new(
+            ServerEventType::ActivityAdded,
+            project.id.clone(),
+        ));
+        Ok(rows)
     }
 }
