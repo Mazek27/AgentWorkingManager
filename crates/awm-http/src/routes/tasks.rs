@@ -1,6 +1,5 @@
 //! REST routes of `tasks` (`http/routes/tasks.ts`): `/api/tasks/{id}` and everything below it (detail, writes, claim /
 //! release, notes, links, relations, documents, comments, checks, gates, path reservations, watchers, handoff feedback).
-//! The task's `worker-runs` and `trace` routes wait for the workers / trace services (other tickets).
 
 use crate::AppState;
 use crate::actor::{AGENT_HEADER, ActingAgent};
@@ -160,6 +159,28 @@ async fn create(
         .create(input, &actor, CreateOpts::default())
         .await?;
     Ok((StatusCode::CREATED, Json(with_warning(&detail, &titles))))
+}
+
+/// `GET /api/tasks/{id}/worker-runs`: the task's worker runs (CONTRACT "Workers").
+async fn worker_runs(State(app): App, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let id = task_id(&app, &id).await?;
+    let runs = app
+        .services
+        .get::<awm_core::services::workers::WorkersService>()
+        .runs_of(&id)
+        .await?;
+    Ok(Json(serde_json::to_value(runs).unwrap_or_default()))
+}
+
+/// `GET /api/tasks/{id}/trace` (CONTRACT "Task trace"): read-only; 404 unknown or deleted task.
+async fn trace(State(app): App, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let id = task_id(&app, &id).await?;
+    let t = app
+        .services
+        .get::<awm_core::services::trace::TraceService>()
+        .get(&id, None)
+        .await?;
+    Ok(Json(serde_json::to_value(t).unwrap_or_default()))
 }
 
 /// A deleted task is a 404 unless `?includeDeleted=true`; `?activityLimit=0..50` caps `activity`.
@@ -754,7 +775,17 @@ async fn links_add(
     headers: HeaderMap,
     req: Request,
 ) -> Result<Json<Value>, ApiError> {
-    let input: AddLinksInput = parse_body(req, validate_add_links_input).await?;
+    let input: AddLinksInput = parse_body(req, |v: &AddLinksInput| {
+        // zod checks the elements (FilePath, CommitSha, PrUrl) before the object refinements.
+        let each = |a: &Option<Vec<String>>, f: fn(&str) -> awm_shared::issues::Check| {
+            a.iter().flatten().try_for_each(|x| f(x))
+        };
+        each(&v.files, validate_file_path)?;
+        each(&v.commits, validate_commit_sha)?;
+        each(&v.prs, validate_pr_url)?;
+        validate_add_links_input(v)
+    })
+    .await?;
     let tasks = app.services.get::<TasksService>();
     let id = tasks.resolve_ref(&id).await?;
     let opts = AddLinksOptions {
@@ -814,6 +845,8 @@ pub fn routes() -> Router<Arc<AppState>> {
             get(get_one).patch(update).delete(delete_task),
         )
         .route("/api/tasks/{id}/activity", get(activity))
+        .route("/api/tasks/{id}/worker-runs", get(worker_runs))
+        .route("/api/tasks/{id}/trace", get(trace))
         .route("/api/tasks/{id}/handoffs", get(handoffs))
         .route("/api/tasks/{id}/move", post(move_task))
         .route("/api/tasks/{id}/claim", post(claim))
