@@ -2601,6 +2601,9 @@ macro_rules! task_item {
             pub has_notes: bool,
             #[serde(default)]
             pub has_handoff: bool,
+            /// Serialised here: Node spreads it right after the row columns (text order).
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub overlaps: Option<Vec<TaskOverlapRef>>,
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
@@ -2622,8 +2625,6 @@ macro_rules! task_item {
             pub actual_minutes: Option<i64>,
             pub criteria_counts: CriteriaCounts,
             pub child_counts: ChildCounts,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            pub overlaps: Option<Vec<TaskOverlapRef>>,
         }
     };
 }
@@ -2729,23 +2730,24 @@ pub struct Question {
     pub task_id: String,
     pub subtask_id: Option<String>,
     pub asked_by_agent_id: Option<String>,
-    pub asked_by_name: Option<String>,
     pub question: String,
     pub options: Option<Vec<String>>,
     #[serde(default)]
     pub kind: Option<QuestionKind>,
     pub status: QuestionStatus,
     pub answer: Option<String>,
-    pub to_user_id: Option<String>,
-    pub to_user_name: Option<String>,
     pub answered_by_agent_id: Option<String>,
+    pub to_user_id: Option<String>,
     pub answered_by_user_id: Option<String>,
-    pub answered_by_user_name: Option<String>,
     pub answered_at: Option<String>,
     #[serde(default)]
     pub cancel_reason: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
+    pub asked_by_name: Option<String>,
+    pub to_user_name: Option<String>,
+    pub answered_by_user_name: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -3064,6 +3066,22 @@ mod tests {
         let t: T = serde_json::from_value(v.clone()).unwrap();
         assert_eq!(serde_json::to_value(&t).unwrap(), v);
         t
+    }
+
+    /// The MCP text of a question is compared as text with Node's: row columns, then the three joined names.
+    #[test]
+    fn question_keys_follow_node_order() {
+        let q: Question = serde_json::from_value(json!({"id":"q","projectId":"p","taskId":"t","subtaskId":null,
+            "askedByAgentId":null,"askedByName":"a","question":"?","options":null,"kind":null,"status":"open",
+            "answer":null,"toUserId":null,"toUserName":"u","answeredByAgentId":null,"answeredByUserId":null,
+            "answeredByUserName":"n","answeredAt":null,"cancelReason":null,"createdAt":"c","updatedAt":"u"}))
+        .unwrap();
+        let keys: Vec<String> = serde_json::to_value(&q).unwrap().as_object().unwrap().keys().cloned().collect();
+        assert_eq!(
+            keys.join(","),
+            "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
+             toUserId,answeredByUserId,answeredAt,cancelReason,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+        );
     }
 
     #[test]
