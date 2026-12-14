@@ -55,6 +55,41 @@ pub fn default_gateways(route_text: &str) -> Vec<String> {
     out
 }
 
+/// The IPv4 subnets this machine is directly attached to, from a `/proc/net/route` text: on-link routes (no gateway,
+/// non-zero mask) as `a.b.c.d/prefix`. What Node's `subnet` keyword reads from its network interfaces.
+pub fn interface_subnets(route_text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in route_text.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 8 {
+            continue;
+        }
+        let (Ok(dest), Ok(gw), Ok(mask)) = (
+            u32::from_str_radix(cols[1], 16),
+            u32::from_str_radix(cols[2], 16),
+            u32::from_str_radix(cols[7], 16),
+        ) else {
+            continue;
+        };
+        if gw != 0 || mask == 0 {
+            continue;
+        }
+        // the columns are little-endian: the first octet is the lowest byte
+        let cidr = format!(
+            "{}.{}.{}.{}/{}",
+            dest & 0xff,
+            (dest >> 8) & 0xff,
+            (dest >> 16) & 0xff,
+            (dest >> 24) & 0xff,
+            mask.count_ones()
+        );
+        if !out.contains(&cidr) {
+            out.push(cidr);
+        }
+    }
+    out
+}
+
 fn label(c: &Cidr) -> String {
     let t = c.text();
     if c.prefix as usize == c.bytes.len() * 8 {
@@ -65,8 +100,8 @@ fn label(c: &Cidr) -> String {
 }
 
 /// Reads `AWM_TRUST_PROXY` (addresses, CIDRs) and `AWM_LOCAL_PEERS` (addresses, CIDRs, keyword `gateway` = the IPv4
-/// default gateway of `route_table`). The Node keyword `subnet` (subnets of this machine's interfaces) is not
-/// supported: it resolves to nothing and warns, so nobody is trusted (the safe side).
+/// default gateway of `route_table`; keyword `subnet` = the IPv4 subnets this machine is attached to, from the same
+/// table). A keyword that finds nothing warns and trusts nobody (the safe side).
 /// `Err` names the variable and the entry.
 pub fn load_proxy_config(
     get: impl Fn(&str) -> Option<String>,
@@ -91,10 +126,16 @@ pub fn load_proxy_config(
                         .iter()
                         .filter_map(|g| parse_cidr(g))
                         .collect(),
+                    ("subnet", Some(t)) => interface_subnets(t)
+                        .iter()
+                        .filter_map(|g| parse_cidr(g))
+                        .collect(),
                     _ => Vec::new(),
                 };
                 if found.is_empty() {
-                    warnings.push(format!("{name}: keyword \"{keyword}\" found nothing (not supported or no route in {ROUTE_FILE})"));
+                    warnings.push(format!(
+                        "{name}: keyword \"{keyword}\" found nothing (no route in {ROUTE_FILE})"
+                    ));
                 }
                 (found, format!(" ({keyword})"))
             } else {
@@ -287,6 +328,24 @@ mod tests {
 
     fn cidrs(v: &[&str]) -> Vec<Cidr> {
         v.iter().map(|c| parse_cidr(c).unwrap()).collect()
+    }
+
+    // The route table of the board's container (docker network 172.18.0.0/16).
+    #[test]
+    fn subnet_keyword_trusts_the_attached_networks() {
+        let routes = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
+                      eth0\t00000000\t010012AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n\
+                      eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
+        assert_eq!(interface_subnets(routes), ["172.18.0.0/16"]);
+        let env = |k: &str| (k == "AWM_TRUST_PROXY").then(|| "subnet".to_string());
+        let cfg = load_proxy_config(env, Some(routes)).unwrap();
+        assert_eq!(cfg.trusted_labels, ["172.18.0.0/16 (subnet)"]);
+        assert!(cfg.warnings.is_empty());
+        assert_eq!(
+            resolve_client_ip(Some("172.18.0.5"), Some("192.168.1.21"), &cfg.trusted).as_deref(),
+            Some("192.168.1.21")
+        );
+        assert_eq!(load_proxy_config(env, None).unwrap().warnings.len(), 1);
     }
 
     // Ported from client-ip.test.ts "resolveClientIp".
