@@ -33,10 +33,14 @@ async fn register_agent(c: ToolCtx, mut a: Args) -> ToolResult {
         .register(input, RegisterOptions::default())
         .await?;
     let mut result = json!(register_agent_result(&registered, protocol_version));
-    // claimableTasks are list items: no custom field values (get_task has them).
+    // claimableTasks are list items: no custom field values (get_task has them). Like REST, Node writes `appType`,
+    // `appTypeId` and `budgetUsd` as `null` on them (found by the shadow run on a copy of the live database).
     if let Some(Value::Array(tasks)) = result.get_mut("claimableTasks") {
         for t in tasks.iter_mut().filter_map(Value::as_object_mut) {
             t.shift_remove("fields");
+            for k in ["appType", "appTypeId", "budgetUsd"] {
+                t.entry(k).or_insert(Value::Null);
+            }
         }
     }
     Ok(result)

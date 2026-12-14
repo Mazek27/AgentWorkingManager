@@ -26,6 +26,8 @@
 //! SQLite answers `no such module: vec0`. The two rebuild migrations (0023, 0070) are long applied on any file that
 //! has `search_vec` (it is created after migrations by a Node server that already ran them), so no pending
 //! migration trips over it; a future rebuild migration must be tested against a file with `search_vec`.
+//! `0091_drop_search_vec` drops the table itself: [`steps::forget_vec0_search_vec`] removes it without the module
+//! before the migration's SQL runs.
 
 use crate::BoxFut;
 use chrono::{SecondsFormat, Utc};
@@ -180,6 +182,10 @@ async fn body(conn: &mut SqliteConnection, m: &Entry) -> Result<bool, MigrateErr
     } else {
         0
     };
+    if m.id == "0091_drop_search_vec" {
+        // Runs before the SQL: its `DROP TABLE search_vec` needs the vec0 module (see the module docs).
+        steps::forget_vec0_search_vec(conn).await?;
+    }
     if !m.sql.trim().is_empty() {
         sqlx::raw_sql(m.sql).execute(&mut *conn).await?;
     }

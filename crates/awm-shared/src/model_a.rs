@@ -2156,6 +2156,7 @@ fn unique_ci<'a>(names: impl Iterator<Item = &'a str>) -> bool {
 /// `POST /api/projects/:id/fields`: `options` only (and at least one) for choice types; option names unique.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(extend("x-discriminator" = {"key": "type", "options": ["text", "number", "date", "boolean", "choice", "multi_choice"]}))]
 pub struct CreateFieldInput {
     pub name: String,
     #[serde(rename = "type")]

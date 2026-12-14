@@ -299,6 +299,26 @@ impl Jobs {
         );
         job!(
             jobs,
+            "project-review",
+            scheduler::SCHEDULER_INTERVAL_MS,
+            true,
+            [svc, clock],
+            {
+                scheduler::project_review_tick(&svc, clock()).await;
+            }
+        );
+        job!(
+            jobs,
+            "tips",
+            scheduler::SCHEDULER_INTERVAL_MS,
+            true,
+            [svc, clock],
+            {
+                scheduler::tips_tick(&svc, clock()).await;
+            }
+        );
+        job!(
+            jobs,
             "orphan-resume",
             scheduler::SCHEDULER_INTERVAL_MS,
             true,

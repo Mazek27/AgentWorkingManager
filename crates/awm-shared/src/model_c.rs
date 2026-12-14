@@ -2241,13 +2241,18 @@ fn date_or_datetime(s: &Option<String>) -> Check {
 }
 
 pub fn validate_export_query(v: &ExportQuery) -> Check {
+    validate_since_until(&v.since, &v.until)
+}
+
+/// `since` / `until` as `DateOrDatetime` plus "since must not be after until" (export and digest queries).
+pub fn validate_since_until(since: &Option<String>, until: &Option<String>) -> Check {
     let mut acc = Acc::new();
-    acc.add("since", date_or_datetime(&v.since));
-    acc.add("until", date_or_datetime(&v.until));
+    acc.add("since", date_or_datetime(since));
+    acc.add("until", date_or_datetime(until));
     if !acc.is_empty() {
         return acc.finish();
     }
-    if let (Some(s), Some(u)) = (&v.since, &v.until) {
+    if let (Some(s), Some(u)) = (since, until) {
         // shortcut: both date-only (or both UTC `Z` datetimes) compare lexicographically; a mixed form with an offset
         // is not compared here (needs date arithmetic), the HTTP layer resolves it.
         let day = |d: &String| validate_due_date(d).is_ok();

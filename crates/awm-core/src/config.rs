@@ -69,7 +69,7 @@ pub struct Tls {
 pub struct Config {
     pub host: String,
     pub port: u16,
-    /// `AWM_DB_PATH`, default `<home>/awm.db`.
+    /// `AWM_DB_PATH`, default `~/.awm/awm.db` (not under `AWM_HOME`, as Node `defaultDbPath`).
     pub db_path: PathBuf,
     /// `AWM_HOME`, default `~/.awm`.
     pub home: PathBuf,
@@ -116,11 +116,10 @@ impl Config {
                 }
             },
         };
-        let home = match var("AWM_HOME") {
-            Some(h) => PathBuf::from(h),
-            None => home_dir.unwrap_or_default().join(".awm"),
-        };
-        let db_path = var("AWM_DB_PATH").map_or_else(|| home.join("awm.db"), PathBuf::from);
+        let user_awm = home_dir.unwrap_or_default().join(".awm");
+        let home = var("AWM_HOME").map_or_else(|| user_awm.clone(), PathBuf::from);
+        // Node `defaultDbPath`: `AWM_DB_PATH` or `~/.awm/awm.db`; `AWM_HOME` moves only the token file.
+        let db_path = var("AWM_DB_PATH").map_or_else(|| user_awm.join("awm.db"), PathBuf::from);
 
         let token = match get("AWM_TOKEN")
             .map(|t| t.trim().to_string())
@@ -359,6 +358,11 @@ mod tests {
         let c = cfg(&[]).unwrap();
         assert_eq!((c.host.as_str(), c.port), ("127.0.0.1", 4000));
         assert_eq!(c.db_path, PathBuf::from("/home/u/.awm/awm.db"));
+        let h = cfg(&[("AWM_HOME", "/data")]).unwrap();
+        assert_eq!(
+            (h.home, h.db_path),
+            (PathBuf::from("/data"), PathBuf::from("/home/u/.awm/awm.db"))
+        );
         assert_eq!(c.agent_auth, AgentAuthMode::Warn);
         assert_eq!((c.drain_delay_ms, c.drain_timeout_ms), (0, 25_000));
         assert_eq!(
@@ -400,7 +404,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             (c.port, c.host.as_str(), c.db_path.to_str()),
-            (8080, "0.0.0.0", Some("/data/awm.db"))
+            (8080, "0.0.0.0", Some("/home/u/.awm/awm.db")) // AWM_HOME moves the token file only (Node `defaultDbPath`)
         );
         assert!(c.auth_disabled && !c.ws_enabled && c.email_enabled);
         assert_eq!((c.agent_auth, c.limits.rate_limit), (AgentAuthMode::On, 0));

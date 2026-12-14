@@ -30,7 +30,7 @@ use awm_core::log::logger;
 use awm_core::net::is_loopback_host;
 use awm_core::services::Services;
 use awm_core::services::agent_cost::{AgentCostConfig, effective_model_prices};
-use awm_core::services::agents::AgentsConfig;
+use awm_core::services::agents::{AgentsConfig, inbox_backlog_minutes};
 use awm_core::services::budget::BudgetConfig;
 use awm_core::services::changelog::ChangelogConfig;
 use awm_core::services::commit_meta::MemoryRatePause;
@@ -203,6 +203,9 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     if let Some(days) = args.archive_after_days {
         defaults.archive_after_days = days;
     }
+    agents.inbox_backlog_minutes = Some(inbox_backlog_minutes(
+        env("AWM_INBOX_BACKLOG_MINUTES").as_deref(),
+    ));
     // `AWM_MODEL_PRICES` (getModelPrices): one table for every cost figure; invalid = a warning and the defaults.
     let (prices, prices_from_env) =
         effective_model_prices(env("AWM_MODEL_PRICES").as_deref(), |m| {

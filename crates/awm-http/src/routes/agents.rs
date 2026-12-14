@@ -94,7 +94,16 @@ async fn register(State(app): App, req: Request) -> Result<Json<Value>, ApiError
         .get::<AgentsService>()
         .register(input, RegisterOptions::default())
         .await?;
-    Ok(Json(json_of(&register_agent_result(&r, protocol))))
+    let mut out = json_of(&register_agent_result(&r, protocol));
+    // Node writes `appType`, `appTypeId` and `budgetUsd` as `null` on a REST task.
+    if let Some(Value::Array(tasks)) = out.get_mut("claimableTasks") {
+        for t in tasks.iter_mut().filter_map(Value::as_object_mut) {
+            for k in ["appType", "appTypeId", "budgetUsd"] {
+                t.entry(k).or_insert(Value::Null);
+            }
+        }
+    }
+    Ok(Json(out))
 }
 
 fn json_of<T: serde::Serialize>(v: &T) -> Value {

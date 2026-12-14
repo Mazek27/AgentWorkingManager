@@ -10,14 +10,21 @@ use awm_core::services::digest::{DigestRunResult, DigestService};
 use awm_core::services::due_notifications::DueNotificationsService;
 use awm_core::services::pr_key_sync::PrKeySyncService;
 use awm_core::services::pr_status::PrStatusService;
+use awm_core::services::review::ReviewService;
 use awm_core::services::schedules::{RunDueResult, SchedulesService};
+use awm_core::services::tips::TipsService;
+use awm_core::util::iso;
 use awm_integrations::github::GithubClient;
+use awm_shared::helpers::cron::{canonical_time_zone, is_valid_time_zone, zoned_date, zoned_hour};
+use awm_shared::model_b::DEFAULT_SCHEDULE_TIMEZONE;
 use chrono::DateTime;
 use serde_json::json;
 
 pub const SCHEDULER_INTERVAL_MS: u64 = 60_000;
 /// Poll interval of the PR key sync (CONTRACT "GitHub integration").
 pub const PR_KEY_SYNC_INTERVAL_MS: u64 = 5 * 60_000;
+/// Local hour from which the daily Features tips report is made (`TIPS_DAILY_HOUR`).
+pub const TIPS_DAILY_HOUR: u32 = 6;
 
 fn log() -> Logger {
     logger("scheduler")
@@ -153,6 +160,101 @@ pub async fn project_digest_tick(svc: &Services, now_ms: i64) -> Option<DigestRu
         );
     }
     Some(r)
+}
+
+/// The board-review job (`projectReviewJob`): runs the review of every project whose review schedule is due.
+pub async fn project_review_tick(svc: &Services, now_ms: i64) {
+    let Some(at) = DateTime::from_timestamp_millis(now_ms) else {
+        return;
+    };
+    let r = match svc.get::<ReviewService>().run_due(Some(at)).await {
+        Ok(r) => r,
+        Err(e) => return err("scheduler job project-review failed", e),
+    };
+    if !r.ran.is_empty() {
+        log().info(&format!("ran {} board review(s)", r.ran.len()), json!({}));
+    }
+    for f in &r.failed {
+        let state = if f.disabled {
+            format!("; turned off after {} failures in a row", f.failures)
+        } else if f.failures > 0 {
+            format!(
+                " (failure {} in a row; retried after a backoff)",
+                f.failures
+            )
+        } else {
+            String::new()
+        };
+        err(
+            &format!("board review of {} failed{state}", f.project_id),
+            &f.error,
+        );
+    }
+}
+
+/// The daily Features-tips job (`tipsJob`): once per local day (from `TIPS_DAILY_HOUR` on) every project with activity
+/// in the last 24 h gets its report (in its digest timezone), plus the global report (in the default zone) when any
+/// project was active. A report that exists for the local day is kept, so ticks and restarts are idempotent.
+pub async fn tips_tick(svc: &Services, now_ms: i64) {
+    let (Some(at), Some(since)) = (
+        DateTime::from_timestamp_millis(now_ms),
+        DateTime::from_timestamp_millis(now_ms - 86_400_000),
+    ) else {
+        return;
+    };
+    let tips = svc.get::<TipsService>();
+    let active = match tips.active_project_ids(&iso(since), &iso(at)).await {
+        Ok(a) => a,
+        Err(e) => return err("scheduler job tips failed", e),
+    };
+    if active.is_empty() {
+        return;
+    }
+    let digest = svc.get::<DigestService>();
+    let mut targets: Vec<(Option<String>, String)> = vec![];
+    for id in active {
+        let tz = match digest.get_settings(&id).await {
+            Ok(Some(s)) => canonical_time_zone(&s.timezone),
+            _ => DEFAULT_SCHEDULE_TIMEZONE.to_string(),
+        };
+        let zone = if is_valid_time_zone(&tz) {
+            tz
+        } else {
+            DEFAULT_SCHEDULE_TIMEZONE.to_string()
+        };
+        targets.push((Some(id), zone));
+    }
+    targets.push((None, DEFAULT_SCHEDULE_TIMEZONE.to_string()));
+    let mut made = 0;
+    for (id, zone) in targets {
+        let (Some(hour), Some(day)) = (zoned_hour(now_ms, &zone), zoned_date(now_ms, &zone)) else {
+            continue;
+        };
+        if hour < TIPS_DAILY_HOUR {
+            continue;
+        }
+        let r = match tips.latest(id.as_deref()).await {
+            Ok(Some(l)) if l.day == day => continue,
+            Ok(_) => tips
+                .generate(id.as_deref(), &day, Some(at))
+                .await
+                .map(|_| ()),
+            Err(e) => Err(e),
+        };
+        match r {
+            Ok(()) => made += 1,
+            Err(e) => err(
+                &format!(
+                    "tips report of {} failed",
+                    id.as_deref().unwrap_or("all projects")
+                ),
+                e,
+            ),
+        }
+    }
+    if made > 0 {
+        log().info(&format!("generated {made} tips report(s)"), json!({}));
+    }
 }
 
 /// Links PRs by task key for every project with `prKeyMatch` on.

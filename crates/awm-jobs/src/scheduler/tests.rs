@@ -158,3 +158,36 @@ async fn a_due_digest_is_queued_with_the_public_url_and_runs_once() {
     assert_eq!(r.sent.len(), 0, "the next run is in the future");
     assert_eq!(f.count(q).await, 1);
 }
+
+#[tokio::test]
+async fn tips_are_made_once_per_local_day_from_the_daily_hour_on() {
+    let f = fx().await;
+    f.register("alice", "demo").await; // activity in the last 24 h
+    let reports = || f.count("SELECT count(*) FROM tips_reports");
+    let today = chrono::Utc::now().date_naive();
+    let at = |h: u32| {
+        today
+            .and_hms_opt(h, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis()
+    };
+    // The activity of the registration lies in the 24 h before every tick below.
+    let earlier = iso(DateTime::from_timestamp_millis(at(TIPS_DAILY_HOUR) - 3_600_000).unwrap());
+    f.sql(&format!("UPDATE activity SET created_at = '{earlier}'"))
+        .await;
+    tips_tick(&f.services, at(TIPS_DAILY_HOUR) - 1).await;
+    assert_eq!(reports().await, 0, "before the daily hour");
+    tips_tick(&f.services, at(TIPS_DAILY_HOUR)).await;
+    assert_eq!(reports().await, 2, "the project and the global report");
+    tips_tick(&f.services, at(TIPS_DAILY_HOUR + 1)).await;
+    assert_eq!(reports().await, 2, "kept for the rest of the day");
+}
+
+#[tokio::test]
+async fn project_review_does_nothing_when_no_review_is_due() {
+    let f = fx().await;
+    f.register("alice", "demo").await;
+    project_review_tick(&f.services, now_ms()).await;
+    assert_eq!(f.count("SELECT count(*) FROM messages").await, 0);
+}
