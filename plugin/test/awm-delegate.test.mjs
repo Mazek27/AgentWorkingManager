@@ -40,6 +40,7 @@ describe('delegation marker', () => {
   it('normalizes roles case-insensitively and rejects unknown ones', () => {
     expect(normalizeRole(' Reviewer ')).toBe('reviewer');
     expect(normalizeRole('boss')).toBeNull();
+    expect(normalizeRole('researcher')).toBe('other');
     expect(normalizeRole(undefined)).toBeNull();
   });
 

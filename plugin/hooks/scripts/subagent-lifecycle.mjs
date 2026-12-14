@@ -61,6 +61,7 @@ import {
   isDelegateAgentType,
   isToollessAgentType,
   lightAgentType,
+  REVIEWER_AGENT_TYPE,
 } from './agent-types.mjs';
 import { parseDelegateMarker } from './delegate-marker.mjs';
 import {
@@ -406,7 +407,7 @@ function emitContext(additionalContext) {
  * the session's agent.
  */
 function lightStart(light, state, sessionId) {
-  if ((light !== INBOX_DIGEST_AGENT_TYPE && light !== BOARD_REVIEW_AGENT_TYPE) || !state.agentId) return;
+  if (!light || light === 'awm:test-runner' || !state.agentId) return;
   const credential = agentSecretFor(state.agentId, sessionId) ? agentCredentialOf(state.agentId, sessionId) : '';
   if (!credential) {
     emitContext(NO_AWM_IDENTITY);
@@ -417,7 +418,9 @@ function lightStart(light, state, sessionId) {
   const what =
     light === INBOX_DIGEST_AGENT_TYPE
       ? '(read_messages and the like); the inbox belongs to it'
-      : 'unless your prompt names another agentId; your notes and message are written as it';
+      : light === REVIEWER_AGENT_TYPE
+        ? 'and pass it as --agent to awm-review.mjs apply; the review subtasks are filed as it'
+        : 'unless your prompt names another agentId; your notes and message are written as it';
   emit({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
