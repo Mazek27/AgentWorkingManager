@@ -50,7 +50,7 @@ Board roles are closed: the orchestrator registers as `implementer`. Without the
 
 A task planned with `/awm:awm-plan` has one owning agent, never a task- and a subtask-level one. `flat` (0-2 subtasks, or only S steps, none on opus): ONE `awm:implementer` (`sonnet`) works the subtasks itself. Nested (otherwise): an `awm:orchestrator` runs an `awm:implementer` per subtask.
 
-- **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` omitted = opus). Leave the task alone while it runs; then step 6.
+- **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` omitted = the agent file's sonnet). Leave the task alone while it runs; then step 6.
 - **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` on the subtask's `model`, read the result, set the subtask `done` (or `blocked` + note). Schema / migration / contract steps first and alone; parallel only on different files (`isolation: "worktree"`). Then verify, commit, finish per the repo's CLAUDE.md (delete its branches; the main session removes its worktree), handoff.
 - **Nesting limit:** with no Agent tool the orchestrator does the subtasks itself, in order.
 

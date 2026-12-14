@@ -201,7 +201,7 @@ await main(async (input) => {
         hookEventName: 'SessionStart',
         additionalContext: needsToken
           ? `AWM server at ${url} requires a token — set AWM_TOKEN (see ~/.awm/token on the server).`
-          : `AWM server not reachable at ${url} — start it with \`pnpm serve\` in the AWM repo; MCP tools will fail until then.`,
+          : `AWM server not reachable at ${url} — the board host is down or unreachable. Tell the user; do not start a local instance (\`pnpm serve\`, Docker) in its place without asking. MCP tools will fail until it is up.`,
       },
     });
     return;

@@ -33,6 +33,13 @@
   --awm-accent-chip: #e4ebfb;
   --awm-accent-glow: #c9d8f8;
   --awm-accent-row: #f7f9fe;
+  /* Flow map canvas: node card, state colours, grid dots; glow is 0 (off) or 1 (on). */
+  --awm-flow-card: #ffffff;
+  --awm-flow-grid: #d5d9e0;
+  --awm-flow-live: #1f9d61;
+  --awm-flow-waiting: #7a55e0;
+  --awm-flow-stale: #9aa1ad;
+  --awm-flow-glow: 0;
   --awm-purple: #6d46e0;
   --awm-purple-text: #4c2db3;
   --awm-purple-deep: #3a2290;
@@ -105,6 +112,12 @@
   --awm-accent-chip: #1b2a4f;
   --awm-accent-glow: #2a3f73;
   --awm-accent-row: #161b26;
+  --awm-flow-card: #0e1424;
+  --awm-flow-grid: #26304a;
+  --awm-flow-live: #34e08a;
+  --awm-flow-waiting: #a07bff;
+  --awm-flow-stale: #5d6578;
+  --awm-flow-glow: 1;
   --awm-purple: #8b6cf0;
   --awm-purple-text: #c4b5fa;
   --awm-purple-deep: #ddd3fc;

@@ -253,6 +253,14 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
     if (Number(re.exec(read(file))?.[1]) !== n)
       out.errors.push(`${file}: protocol version != AWM_PROTOCOL_VERSION (${n})`);
 
+  // The READMEs must not name the current protocol or plugin version: they went stale before (AWM-824).
+  for (const [file, re] of [
+    ['README.md', /AWM protocol v\d+|awm:start protocol=\d+|\(protocol \d+\)/],
+    ['plugin/README.md', /Plugin semver \(`|AWM protocol \(`/],
+  ])
+    if (re.test(read(file)))
+      out.errors.push(`${file}: names a literal protocol / plugin version (${re}); describe it instead`);
+
   add(
     checkHooks(JSON.parse(read('plugin/hooks/hooks.json')), (f) => existsSync(join(root, 'plugin/hooks/scripts', f))),
   );
