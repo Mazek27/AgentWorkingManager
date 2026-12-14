@@ -6933,7 +6933,7 @@ describe('awm-update hooks', () => {
 
   it('the awm-update skill exists with matching frontmatter', () => {
     const skill = readFileSync(join(SCRIPTS, '..', '..', 'skills', 'awm-update', 'SKILL.md'), 'utf8');
-    expect(skill).toMatch(/^---\nname: awm-update\ndescription: .+\n---\n/);
+    expect(skill).toMatch(/^---\nname: awm-update\ndescription: (>-\n  )?.+\n---\n/);
     expect(skill).toContain('/api/meta');
     expect(skill).toContain('installed_plugins.json');
   });
