@@ -27,6 +27,8 @@ export interface FlowSceneNode {
   cost?: string;
   /** What the agent does; drawn in italics when `textIsFallback`. Projects: `3 agents · $1.20`. */
   text: string | null;
+  /** Agent nodes: `up 42m · seen 3s`. */
+  meta?: string;
   textIsFallback?: boolean;
   /** Projects: `2 live`. */
   liveLabel?: string;
@@ -74,10 +76,18 @@ export interface FlowPalette {
   amberText: string;
   green: string;
   greenDeep: string;
+  greenChip: string;
   red: string;
   redText: string;
   redBg: string;
   redBorder: string;
+  card: string;
+  grid: string;
+  flowLive: string;
+  flowWaiting: string;
+  flowStale: string;
+  /** 0 = no glow (light theme), 1 = full. */
+  glow: number;
   sans: string;
   mono: string;
 }
@@ -103,10 +113,17 @@ export function readFlowPalette(el: Element): FlowPalette {
     amberText: v('amber-text'),
     green: v('green'),
     greenDeep: v('green-deep'),
+    greenChip: v('green-chip'),
     red: v('red'),
     redText: v('red-text'),
     redBg: v('red-bg'),
     redBorder: v('red-border'),
+    card: v('flow-card'),
+    grid: v('flow-grid'),
+    flowLive: v('flow-live'),
+    flowWaiting: v('flow-waiting'),
+    flowStale: v('flow-stale'),
+    glow: Number.parseFloat(v('flow-glow')) || 0,
     sans: css.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif',
     mono: css.getPropertyValue('--font-mono').trim() || 'monospace',
   };
@@ -144,10 +161,10 @@ export interface DrawInput {
 }
 
 function dotColor(p: FlowPalette, s: FlowNodeState | undefined): string {
-  if (s === 'waiting') return p.purple;
+  if (s === 'waiting') return p.flowWaiting;
   if (s === 'idle') return p.amber;
-  if (s === 'stale') return p.red;
-  return p.green;
+  if (s === 'stale') return p.flowStale;
+  return p.flowLive;
 }
 
 function stateTextColor(p: FlowPalette, s: FlowNodeState | undefined): string {
@@ -186,6 +203,13 @@ function box(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: nu
   c.roundRect(x, y, w, h, r);
 }
 
+/** An outer glow in `color`: shadow blur is in device pixels, so it follows the zoom; off in the light theme. */
+function glow(c: CanvasRenderingContext2D, input: DrawInput, color: string, blur: number) {
+  if (input.palette.glow <= 0) return;
+  c.shadowColor = color;
+  c.shadowBlur = blur * input.palette.glow * input.dpr * input.view.k;
+}
+
 function drawLink(
   c: CanvasRenderingContext2D,
   input: DrawInput,
@@ -202,24 +226,31 @@ function drawLink(
   const x2 = b.x;
   const y2 = b.y + child.height / 2;
   const mid = (x1 + x2) / 2;
-  c.globalAlpha = child.dimmed ? STALE_ALPHA : 1;
-  c.strokeStyle = input.palette.input;
-  c.lineWidth = 1.5 / Math.max(input.view.k, 0.6);
-  c.setLineDash(link.dashed ? [5, 4] : []);
+  const grey = link.dashed || child.dimmed;
+  const color = grey ? input.palette.flowStale : dotColor(input.palette, child.state);
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = 2 / Math.max(input.view.k, 0.6);
+  c.setLineDash(grey ? [5, 4] : []);
+  glow(c, input, color, 8);
   c.beginPath();
   c.moveTo(x1, y1);
   c.bezierCurveTo(mid, y1, mid, y2, x2, y2);
   c.stroke();
   c.setLineDash([]);
-  c.globalAlpha = 1;
+  c.fillStyle = color;
+  c.beginPath();
+  c.arc(mid, (y1 + y2) / 2, 3.5 / Math.max(input.view.k, 0.6), 0, Math.PI * 2);
+  c.fill();
+  c.restore();
 }
 
 function drawKnob(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, x: number, y: number) {
   const { palette: p, view } = input;
   const r = knobRadius(view.k);
-  c.fillStyle = p.surface;
-  c.strokeStyle = p.line;
-  c.lineWidth = 1 / view.k;
+  c.fillStyle = p.card;
+  c.strokeStyle = p.input;
+  c.lineWidth = 1.5 / view.k;
   c.beginPath();
   c.arc(x, y, r, 0, Math.PI * 2);
   c.fill();
@@ -238,30 +269,152 @@ function drawKnob(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   c.textBaseline = 'alphabetic';
 }
 
+/** A rounded label; returns its width. `dot` draws a small state dot before the text. */
+function pill(
+  c: CanvasRenderingContext2D,
+  p: FlowPalette,
+  label: string,
+  x: number,
+  y: number,
+  bg: string,
+  fg: string,
+  dot?: string,
+): number {
+  const font = `600 11px ${p.sans}`;
+  c.font = font;
+  const lead = dot ? 10 : 0;
+  const w = c.measureText(label).width + 14 + lead;
+  c.fillStyle = bg;
+  box(c, x, y, w, 18, 9);
+  c.fill();
+  if (dot) {
+    c.fillStyle = dot;
+    c.beginPath();
+    c.arc(x + 11, y + 9, 2.5, 0, Math.PI * 2);
+    c.fill();
+  }
+  fillText(c, label, x + 7 + lead, y + 12.5, font, fg);
+  return w;
+}
+
 function drawChips(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, right: number, y: number) {
   const { palette: p } = input;
   let x = right;
-  const font = `600 11px ${p.sans}`;
-  c.font = font;
   for (const chip of [...n.chips].reverse()) {
-    const w = c.measureText(chip.label).width + 12;
-    x -= w;
-    c.fillStyle = chip.kind === 'waiting' ? p.purpleChip : p.redBg;
-    box(c, x, y, w, 17, 4);
-    c.fill();
-    fillText(c, chip.label, x + 6, y + 12.5, font, chip.kind === 'waiting' ? p.purpleText : p.redText);
+    c.font = `600 11px ${p.sans}`;
+    x -= c.measureText(chip.label).width + 14;
+    pill(
+      c,
+      p,
+      chip.label,
+      x,
+      y,
+      chip.kind === 'waiting' ? p.purpleChip : p.redBg,
+      chip.kind === 'waiting' ? p.purpleText : p.redText,
+    );
     x -= 4;
   }
+}
+
+/** The icon tile on the left of a node: a tinted square with a stroked glyph. */
+function drawTile(
+  c: CanvasRenderingContext2D,
+  p: FlowPalette,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  glyph: 'folder' | 'agent' | 'chat' | 'plan',
+) {
+  c.save();
+  c.fillStyle = color;
+  c.globalAlpha *= 0.16;
+  box(c, x, y, size, size, 9);
+  c.fill();
+  c.restore();
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = 1.8;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  const u = size / 44;
+  const cx = x + size / 2;
+  const cy = y + size / 2;
+  c.beginPath();
+  if (glyph === 'folder') {
+    c.moveTo(cx - 12 * u, cy + 9 * u);
+    c.lineTo(cx - 12 * u, cy - 9 * u);
+    c.lineTo(cx - 3 * u, cy - 9 * u);
+    c.lineTo(cx, cy - 5 * u);
+    c.lineTo(cx + 12 * u, cy - 5 * u);
+    c.lineTo(cx + 12 * u, cy + 9 * u);
+    c.closePath();
+  } else if (glyph === 'chat') {
+    c.roundRect(cx - 12 * u, cy - 10 * u, 24 * u, 17 * u, 4 * u);
+    c.moveTo(cx - 4 * u, cy + 7 * u);
+    c.lineTo(cx - 6 * u, cy + 12 * u);
+    c.lineTo(cx + 2 * u, cy + 7 * u);
+  } else if (glyph === 'plan') {
+    c.moveTo(cx - 13 * u, cy);
+    c.lineTo(cx - 6 * u, cy);
+    c.lineTo(cx - 3 * u, cy - 9 * u);
+    c.lineTo(cx + 3 * u, cy + 9 * u);
+    c.lineTo(cx + 6 * u, cy);
+    c.lineTo(cx + 13 * u, cy);
+  } else {
+    c.roundRect(cx - 12 * u, cy - 10 * u, 24 * u, 16 * u, 3 * u);
+    c.moveTo(cx - 7 * u, cy + 11 * u);
+    c.lineTo(cx + 7 * u, cy + 11 * u);
+  }
+  c.stroke();
+  c.restore();
+}
+
+function roleGlyph(role: string | null | undefined): 'agent' | 'chat' | 'plan' {
+  if (role && /review|check/i.test(role)) return 'chat';
+  if (role && /plan|orchestr/i.test(role)) return 'plan';
+  return 'agent';
+}
+
+/** A clock glyph, 11 px wide, centred on `(x, y)`. */
+function drawClock(c: CanvasRenderingContext2D, x: number, y: number, color: string) {
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.arc(x, y, 5, 0, Math.PI * 2);
+  c.moveTo(x, y - 3);
+  c.lineTo(x, y);
+  c.lineTo(x + 2.5, y + 1.5);
+  c.stroke();
+  c.restore();
 }
 
 function drawProject(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, x: number, y: number) {
   const { palette: p, view } = input;
   const level = flowLevel(view.k);
   if (level === 'detail') {
-    fitText(c, n.name, x + 14, y + 26, `700 14px ${p.sans}`, p.fg, n.width - 34);
-    if (n.text) fitText(c, n.text, x + 14, y + 47, `400 12px ${p.sans}`, p.body, n.width - 34);
-    if (n.liveLabel) fillText(c, n.liveLabel, x + 14, y + 68, `600 12px ${p.sans}`, p.greenDeep);
-    drawChips(c, input, n, x + n.width - 20, y + 56);
+    drawTile(c, p, x + 12, y + 12, 48, p.accent, 'folder');
+    const left = x + 72;
+    const room = n.width - 72 - 34;
+    fitText(c, n.name, left, y + 28, `700 14px ${p.sans}`, p.fg, room);
+    if (n.text) fitText(c, n.text, left, y + 46, `400 12px ${p.sans}`, p.body, room);
+    let px = left;
+    if (n.liveLabel) px += pill(c, p, n.liveLabel, px, y + 58, p.greenChip, p.greenDeep, p.flowLive) + 4;
+    for (const chip of n.chips) {
+      const waiting = chip.kind === 'waiting';
+      px +=
+        pill(
+          c,
+          p,
+          chip.label,
+          px,
+          y + 58,
+          waiting ? p.purpleChip : p.redBg,
+          waiting ? p.purpleText : p.redText,
+          waiting ? p.flowWaiting : p.red,
+        ) + 4;
+    }
   } else {
     const size = 13 / view.k;
     fitText(
@@ -279,42 +432,38 @@ function drawProject(c: CanvasRenderingContext2D, input: DrawInput, n: FlowScene
 function drawAgentDetail(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, x: number, y: number) {
   const { palette: p, view } = input;
   const rightPad = n.foldable ? 22 : 14;
-  c.fillStyle = dotColor(p, n.state);
+  const color = dotColor(p, n.state);
+  drawTile(c, p, x + 12, y + 30, 44, color, roleGlyph(n.role));
+  const left = x + 66;
+  c.fillStyle = color;
   c.beginPath();
-  c.arc(x + 18, y + 21, 4, 0, Math.PI * 2);
+  c.arc(left + 4, y + 21, 4, 0, Math.PI * 2);
   c.fill();
   let costWidth = 0;
   if (n.cost) {
-    const font = `400 11px ${p.mono}`;
+    const font = `700 13px ${p.mono}`;
     c.font = font;
     costWidth = c.measureText(n.cost).width;
-    fillText(c, n.cost, x + n.width - rightPad - costWidth, y + 25, font, p.muted);
+    fillText(c, n.cost, x + n.width - rightPad - costWidth, y + 25, font, p.fg);
   }
-  fitText(c, n.name, x + 30, y + 26, `600 14px ${p.sans}`, p.fg, n.width - 30 - rightPad - costWidth - 8);
-  const stateFont = `600 12px ${p.sans}`;
-  fillText(c, n.stateLabel ?? '', x + 12, y + 46, stateFont, stateTextColor(p, n.state));
-  c.font = stateFont;
-  let after = x + 12 + c.measureText(n.stateLabel ?? '').width + 8;
-  if (n.role) {
-    const roleFont = `400 11px ${p.sans}`;
-    c.font = roleFont;
-    const w = c.measureText(n.role).width + 12;
-    c.fillStyle = p.chip;
-    box(c, after, y + 34, w, 17, 4);
-    c.fill();
-    fillText(c, n.role, after + 6, y + 46, roleFont, p.body);
-    after += w + 8;
+  fitText(c, n.name, left + 14, y + 26, `600 14px ${p.sans}`, p.fg, x + n.width - rightPad - costWidth - 8 - left - 14);
+  let px = left;
+  px += pill(c, p, n.stateLabel ?? '', px, y + 36, p.chip, stateTextColor(p, n.state), color) + 4;
+  if (n.role) pill(c, p, n.role, px, y + 36, p.chip, p.body);
+  if (n.meta) {
+    drawClock(c, left + 5, y + 98, p.muted);
+    fitText(c, n.meta, left + 15, y + 102, `400 11px ${p.sans}`, p.muted, n.width - 88 - rightPad - 4);
   }
-  drawChips(c, input, n, x + n.width - rightPad, y + 34);
+  drawChips(c, input, n, x + n.width - rightPad, y + 88);
   if (!n.text) return;
   // The description fades in over the first steps of the level, so crossing it does not pop.
   c.save();
   c.globalAlpha *= 0.35 + 0.65 * Math.min(1, (view.k - FLOW_ZOOM_DETAIL) / 0.08);
   c.font = `${n.textIsFallback ? 'italic ' : ''}400 12.5px ${p.sans}`;
   c.fillStyle = n.textIsFallback ? p.muted : p.body;
-  const lines = wrapLines(n.text, n.width - 12 - rightPad, 3, (s) => c.measureText(s).width);
+  const lines = wrapLines(n.text, x + n.width - rightPad - left, 1, (s) => c.measureText(s).width);
   lines.forEach((line, i) => {
-    c.fillText(line, x + 12, y + 68 + i * 16);
+    c.fillText(line, left, y + 72 + i * 16);
   });
   c.restore();
 }
@@ -386,17 +535,32 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   const grow = reduced || pos.bornAt === 0 ? 1 : Math.min(1, (now - pos.bornAt) / NODE_IN_MS);
   c.save();
   c.globalAlpha = (n.dimmed ? STALE_ALPHA : 1) * (1 - (1 - grow) ** 3);
-  c.fillStyle = p.surface;
+  const hovered = input.hoverId === n.id;
+  const selected = input.openId === n.id || input.focusId === n.id;
+  const lit = n.kind === 'agent' && !n.dimmed && (n.state === 'live' || n.state === 'waiting');
+  const edge = n.failing
+    ? p.red
+    : selected
+      ? p.accent
+      : n.kind === 'project'
+        ? p.accent
+        : n.dimmed
+          ? p.flowStale
+          : dotColor(p, n.state);
+  c.fillStyle = p.card;
+  c.save();
+  if (lit || selected || n.failing) glow(c, input, edge, 18);
   box(c, x, y, n.width, n.height, RADIUS);
   c.fill();
-  const hovered = input.hoverId === n.id;
-  c.strokeStyle = n.failing ? p.red : hovered ? p.input : p.line;
-  c.lineWidth = (n.failing || hovered ? 1.5 : 1) / view.k;
+  c.restore();
+  c.strokeStyle = edge;
+  c.lineWidth = (hovered || selected ? 2 : 1.5) / view.k;
+  box(c, x, y, n.width, n.height, RADIUS);
   c.stroke();
   if (n.state === 'waiting') {
     const phase = reduced ? 0 : (now % WAIT_RING_MS) / WAIT_RING_MS;
     c.save();
-    c.strokeStyle = p.purple;
+    c.strokeStyle = p.flowWaiting;
     c.lineWidth = 2 / view.k;
     if (!reduced) c.globalAlpha *= 0.8 * (1 - phase);
     box(c, x - phase * 6, y - phase * 6, n.width + phase * 12, n.height + phase * 12, RADIUS + phase * 4);
@@ -409,18 +573,25 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   else drawAgentOverview(c, input, n, x, y);
   c.restore();
   if (n.foldable) drawKnob(c, input, n, x + n.width, y + n.height / 2);
-  if (input.openId === n.id || input.focusId === n.id) {
-    const gap = 3 / view.k;
+  if (selected) {
+    // A double ring: the border above is the first, this one stands off it.
+    const gap = 5 / view.k;
+    c.save();
     c.strokeStyle = p.accent;
-    c.lineWidth = 2 / view.k;
+    c.lineWidth = 1.5 / view.k;
+    c.globalAlpha = 0.55;
+    glow(c, input, p.accent, 14);
     box(c, x - gap, y - gap, n.width + gap * 2, n.height + gap * 2, RADIUS + gap);
     c.stroke();
+    c.restore();
   }
 }
 
 /** Longest summary on a bubble, in characters. */
 const BUBBLE_SUMMARY_MAX = 18;
 /** Width of the dots slot in characters, with its space: the bubble keeps its width while they cycle. */
+/** Room of the result mark in front of the tool name, in px at unit 1. */
+const MARK_SLOT = 14;
 const DOTS_SLOT = ' ...';
 
 function bubbleSummary(b: FlowBubble): string {
@@ -477,6 +648,10 @@ function drawBubbles(
   const regular = `400 ${size}px ${p.mono}`;
   const bold = `600 ${size}px ${p.mono}`;
   const summaryOf = (b: FlowBubble) => (level === 'detail' ? bubbleSummary(b) : '');
+  const hasMark = (b: FlowBubble) => {
+    const phase = flowBubbleLook(b, wallNow, reduced).phase;
+    return phase === 'ok' || phase === 'error';
+  };
   const parts = (b: FlowBubble) => {
     c.font = bold;
     const tool = c.measureText(b.tool).width;
@@ -493,7 +668,7 @@ function drawBubbles(
     live,
     (b) => {
       const w = parts(b);
-      return pad * 2 + w.tool + w.summary + w.slot + w.time;
+      return pad * 2 + w.tool + w.summary + w.slot + w.time + (hasMark(b) ? MARK_SLOT * unit : 0);
     },
     n.width,
     gap,
@@ -509,11 +684,16 @@ function drawBubbles(
     const running = look.phase === 'running';
     c.save();
     c.globalAlpha = look.alpha * (n.dimmed ? STALE_ALPHA : 1);
-    c.fillStyle = failed ? p.redBg : running ? p.accentBg : p.surface;
-    c.strokeStyle = failed ? p.redBorder : running ? p.accent : p.line;
-    c.lineWidth = unit;
+    const edge = failed ? p.red : running ? p.accent : look.phase === 'ok' ? p.flowLive : p.line;
+    c.fillStyle = failed ? p.redBg : p.card;
+    c.strokeStyle = edge;
+    c.lineWidth = 1.5 * unit;
+    c.save();
+    if (look.phase !== 'unknown') glow(c, input, edge, 10);
     box(c, x, top, width, h, 7 * unit);
     c.fill();
+    c.restore();
+    box(c, x, top, width, h, 7 * unit);
     c.stroke();
     const tailX = x + 12 * unit;
     const tailY = top + h;
@@ -530,6 +710,11 @@ function drawBubbles(
     c.stroke();
     const base = top + h / 2 + size * 0.36;
     let cx = x + pad;
+    // The result mark leads the bubble; a running call has none.
+    if (look.phase === 'ok' || look.phase === 'error') {
+      drawResultMark(c, look.phase, cx + 5 * unit, top + h / 2, unit, p);
+      cx += MARK_SLOT * unit;
+    }
     fillText(c, b.tool, cx, base, bold, failed ? p.redText : p.fg);
     cx += w.tool;
     if (w.summary > 0) {
@@ -540,8 +725,6 @@ function drawBubbles(
       fillText(c, ` ${look.dots}`, cx, base, bold, p.accent);
       cx += w.slot;
       if (look.elapsed) fillText(c, ` ${look.elapsed}`, cx, base, regular, p.muted);
-    } else if (look.phase === 'ok' || look.phase === 'error') {
-      drawResultMark(c, look.phase, cx + 9 * unit, top + h / 2, unit, p);
     }
     c.restore();
   }
@@ -587,10 +770,10 @@ export function drawFlow(c: CanvasRenderingContext2D, input: DrawInput): void {
   c.fillRect(0, 0, width, height);
   const step = 40 * view.k;
   if (step >= 14) {
-    c.fillStyle = p.line;
+    c.fillStyle = p.grid;
     const ox = ((view.x % step) + step) % step;
     const oy = ((view.y % step) + step) % step;
-    for (let gx = ox; gx < width; gx += step) for (let gy = oy; gy < height; gy += step) c.fillRect(gx, gy, 1.5, 1.5);
+    for (let gx = ox; gx < width; gx += step) for (let gy = oy; gy < height; gy += step) c.fillRect(gx, gy, 2, 2);
   }
   c.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y);
   const byId = new Map(scene.nodes.map((n) => [n.id, n]));

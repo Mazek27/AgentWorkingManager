@@ -1,6 +1,7 @@
 import type { Agent } from '@awm/shared';
 import { useId, useState } from 'react';
 import { useCancelStop, usePauseAgent, useStopAgent } from '@/api/queries';
+import { PauseIcon, StopIcon } from '@/components/common/BadgeIcons';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { MutationError } from '@/components/common/MutationError';
 import { Button } from '@/components/ui/Button';
@@ -67,6 +68,7 @@ export function AgentControls({
       ) : (
         <Tip content={stopping ? 'A stop is pending' : `Stop ${agent.name} from starting new work until you resume it`}>
           <Button size={size} disabled={busy || stopping} onClick={() => ask('pause')}>
+            <PauseIcon />
             Pause
           </Button>
         </Tip>
@@ -80,6 +82,7 @@ export function AgentControls({
       ) : (
         <Tip content={`Ask ${agent.name} to release its task and end its turn`}>
           <Button size={size} variant="danger" disabled={busy} onClick={() => ask('stop')}>
+            <StopIcon />
             Stop
           </Button>
         </Tip>

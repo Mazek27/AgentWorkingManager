@@ -32,6 +32,7 @@ import { type FlowBubbleSource, newBubbleTracker, stepBubbles } from '@/lib/agen
 import type { FlowHit } from '@/lib/agents/flowCanvas';
 import { isolationSet } from '@/lib/agents/flowIsolation';
 import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
+import { formatDuration } from '@/lib/format/duration';
 import { AgentFlowNodePreview } from './AgentFlowNodePreview';
 import type { FlowScene, FlowSceneNode } from './drawFlow';
 import { FlowCanvas } from './FlowCanvas';
@@ -62,6 +63,13 @@ function flatten(roots: readonly AgentTreeNode<RowAgent>[]): AgentTreeNode<RowAg
 function fallbackText(row: AgentRowData, now: number): string | null {
   if (!row.task) return null;
   return showsWorkingPill(row.agent, row.task, now) ? agentPhase(row.agent, row.task, now).label : row.task.title;
+}
+
+/** `up 42m · seen 3s`: how long the agent has run and when it last called in. */
+function metaLine(agent: RowAgent, now: number): string {
+  const seenMs = Math.max(0, now - Date.parse(agent.lastSeenAt));
+  const seen = seenMs < 60_000 ? `${Math.floor(seenMs / 1000)}s` : formatDuration(seenMs);
+  return `up ${formatDuration(now - Date.parse(agent.registeredAt))} · seen ${seen}`;
 }
 
 /**
@@ -232,6 +240,7 @@ export function AgentFlowMap({
         role: n.agent.role,
         cost: formatCost(n.ownCostUsd),
         text: n.agent.description ?? fallbackText(row, now),
+        meta: metaLine(n.agent, now),
         textIsFallback: n.agent.description === null || n.agent.description === undefined,
         chips: hasChildren ? attentionChips(branchAttention(n, stateOf)) : [],
         foldable: hasChildren,
