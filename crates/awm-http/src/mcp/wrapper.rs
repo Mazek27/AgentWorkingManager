@@ -388,10 +388,21 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
     if agents.get(agent_id).await?.is_none() {
         return Ok(());
     }
-    for key in TASK_SCOPED_ARGS {
-        let (Some(value), Some(kind)) = (str_arg(args, key), kind_of(key)) else {
-            continue;
-        };
+    let mut targets: Vec<(AccessKind, String)> = TASK_SCOPED_ARGS
+        .iter()
+        .filter_map(|key| Some((kind_of(key)?, str_arg(args, key)?.to_owned())))
+        .collect();
+    // Bulk `taskIds` (update_task / release_task) get the same check per id; refs may be keys.
+    if let Some(refs) = args.get("taskIds").and_then(Value::as_array) {
+        let tasks = services.get::<TasksService>();
+        for r in refs.iter().filter_map(Value::as_str) {
+            if let Ok(id) = tasks.resolve_ref(r).await {
+                targets.push((AccessKind::Task, id));
+            }
+        }
+    }
+    for (kind, value) in targets {
+        let value = value.as_str();
         let project = {
             let mut c = services.ctx().db.pool().acquire().await?;
             access.project_of(&mut c, kind, value).await?

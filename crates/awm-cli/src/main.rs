@@ -29,6 +29,7 @@ use awm_core::leader::{LeaderLeaseOptions, process_holder_id, start_leader_lease
 use awm_core::log::logger;
 use awm_core::net::is_loopback_host;
 use awm_core::services::Services;
+use awm_core::services::agent_auth::AgentAuthConfig;
 use awm_core::services::agent_cost::{AgentCostConfig, effective_model_prices};
 use awm_core::services::agents::{AgentsConfig, inbox_backlog_minutes};
 use awm_core::services::budget::BudgetConfig;
@@ -237,6 +238,15 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         })
         .with_config(defaults)
         .with_config(agents)
+        .with_config(AgentAuthConfig {
+            // Two enums of the same name: the config's and the shared model's.
+            mode: Some(match cfg.agent_auth {
+                awm_core::config::AgentAuthMode::Off => awm_shared::model_a::AgentAuthMode::Off,
+                awm_core::config::AgentAuthMode::Warn => awm_shared::model_a::AgentAuthMode::Warn,
+                awm_core::config::AgentAuthMode::On => awm_shared::model_a::AgentAuthMode::On,
+            }),
+            ..AgentAuthConfig::default()
+        })
         .with_config(MailServiceConfig {
             enabled: cfg.email_enabled,
             ..MailServiceConfig::default()
