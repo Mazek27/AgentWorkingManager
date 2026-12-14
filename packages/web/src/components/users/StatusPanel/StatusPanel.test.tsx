@@ -71,7 +71,7 @@ describe('StatusPanel', () => {
   it('says why recall is not working when embeddings are off or not ready', () => {
     expect(
       render({ ...base, embeddings: { enabled: false, model: 'm', ready: false, pending: 0, embedded: 0 } }),
-    ).toContain('recall uses text search only');
+    ).toContain('search is keyword only');
     expect(
       render({ ...base, embeddings: { enabled: true, model: 'm', ready: false, pending: 9, embedded: 0 } }),
     ).toContain('Not ready, model m, 0 embedded, 9 pending');

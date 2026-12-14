@@ -18,7 +18,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function embeddingsText(e: HealthDetails['embeddings']): string {
   if (!e) return 'Not available';
-  if (!e.enabled) return 'Off (AWM_EMBED=off or sqlite-vec not loaded): recall uses text search only';
+  if (!e.enabled) return 'Off: search is keyword only';
   const counts = `${e.embedded} embedded, ${e.pending} pending`;
   return e.ready
     ? `Ready, model ${e.model}, ${counts}`
