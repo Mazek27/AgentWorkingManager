@@ -93,7 +93,7 @@ impl TasksService {
     /// file). Replace these two with fields built by `svc.get::<..>()` in `TasksService::build`. Until then a private
     /// container builds them: NoteEntriesService only holds the context, but this OverlapService's ActivityService has
     /// no `on_recorded` hooks (auto-watch, webhooks) for the overlap warning rows.
-    fn overlap_svc(&self) -> Arc<OverlapService> {
+    pub(super) fn overlap_svc(&self) -> Arc<OverlapService> {
         Services::new(self.ctx.clone()).get::<OverlapService>()
     }
 
