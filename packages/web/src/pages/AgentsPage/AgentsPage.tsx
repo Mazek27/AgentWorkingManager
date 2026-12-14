@@ -1,5 +1,5 @@
 import { AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS } from '@awm/shared';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   useAgentCosts,
   useAgents,
@@ -15,6 +15,7 @@ import { AgentsTable } from '@/components/agents/AgentsTable';
 import { AgentTree } from '@/components/agents/AgentTree';
 import { OrphanedBanner, type OrphanedTask } from '@/components/agents/OrphanedBanner';
 import { StateFilter } from '@/components/agents/StateFilter';
+import { CrossIcon } from '@/components/common/BadgeIcons';
 import { EmptyState } from '@/components/common/EmptyState';
 import { AgentTeam } from '@/components/common/illustrations';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -29,6 +30,16 @@ import { useTick } from '@/hooks/useTick';
 import { AGENT_FILTERS, type AgentFilter, agentRowState, filterAgents, filterCounts } from '@/lib/agents/agents';
 import { questionsByAgent } from '@/lib/inbox/inbox';
 import { currentTaskByAgent } from '@/lib/projects/overview';
+
+const HINT_KEY = 'awm.agentsHintDismissed';
+
+function readHintDismissed(): boolean {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 const minutes = (ms: number) => Math.round(ms / 60_000);
 
@@ -102,8 +113,20 @@ export function AgentsPage() {
     (t): t is OrphanedTask => t.orphaned && t.assignedAgent !== null,
   );
 
+  const [hintDismissed, setHintDismissed] = useState(readHintDismissed);
+  const dismissHint = () => {
+    setHintDismissed(true);
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      // storage blocked: the hint stays dismissed for this visit only
+    }
+  };
+  const map = view === 'tree' && wide;
+
   return (
-    <div className="flex flex-col gap-5">
+    // The map fills the height the shell leaves (main has 3rem of vertical padding); the other views scroll normally.
+    <div className={map ? 'flex h-[calc(100dvh-3rem)] flex-col gap-4' : 'flex flex-col gap-5'}>
       <PageHeader
         title="Agents"
         subtitle="Every agent registered through the MCP server, across projects."
@@ -133,15 +156,17 @@ export function AgentsPage() {
         <RowsSkeleton rows={5} />
       ) : agents.error ? (
         <EmptyState title="Could not load the agents" description={agents.error.message} />
-      ) : view === 'tree' && wide ? (
-        <AgentFlowMap
-          rows={treeRows}
-          projects={projects.data ?? []}
-          isShown={(a) => shownIds.has(a.id)}
-          costOf={(id) => costByAgent.get(id)}
-          now={now}
-          questionsKnown={open.data !== undefined}
-        />
+      ) : map ? (
+        <div className="min-h-[320px] flex-1 [&>[role=region]]:h-full! [&>[role=region]]:min-h-0!">
+          <AgentFlowMap
+            rows={treeRows}
+            projects={projects.data ?? []}
+            isShown={(a) => shownIds.has(a.id)}
+            costOf={(id) => costByAgent.get(id)}
+            now={now}
+            questionsKnown={open.data !== undefined}
+          />
+        </div>
       ) : view === 'tree' && narrow ? (
         <AgentOutline
           rows={treeRows}
@@ -162,12 +187,22 @@ export function AgentsPage() {
         <AgentsTable rows={rows} now={now} emptyText={`No ${FILTER_LABEL[filter]}agents right now.`} />
       )}
 
-      <WorkersSection now={now} />
+      <WorkersSection now={now} collapsible={view === 'tree'} />
 
-      <p className="max-w-[760px] text-[13px] text-muted">
-        An agent is live for {minutes(AGENT_LIVE_WINDOW_MS)} minutes after its last call, idle until{' '}
-        {minutes(AGENT_STALE_AFTER_MS)} minutes, then stale and its tasks become orphaned.
-      </p>
+      {!hintDismissed && (
+        <div
+          role="note"
+          className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] text-muted"
+        >
+          <span className="min-w-0 flex-1">
+            An agent is live for {minutes(AGENT_LIVE_WINDOW_MS)} minutes after its last call, idle until{' '}
+            {minutes(AGENT_STALE_AFTER_MS)} minutes, then stale and its tasks become orphaned.
+          </span>
+          <button type="button" aria-label="Dismiss" onClick={dismissHint} className="rounded p-1 hover:bg-black/10">
+            <CrossIcon />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
