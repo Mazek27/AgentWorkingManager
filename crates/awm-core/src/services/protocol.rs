@@ -3,16 +3,11 @@
 //! `register_agent` notice. `registerAgentResult` / `credentialFields` need the agents service
 //! (`RegisterResult`) and follow with it.
 //!
-//! The texts are byte-identical to the Node ones: `protocol/*.txt` is generated from the TypeScript sources by
-//! `scripts/gen-rust-protocol.mjs` (`pnpm check` fails when they differ), and the test below hashes them against
-//! `FINGERPRINTS` of `packages/server/src/protocol.test.ts`. Change a text there, then rerun the script.
+//! The texts live in `protocol/*.txt` (the single source since the Node server was removed). `pnpm check`
+//! (`scripts/check-consistency.mjs`) hashes them against `scripts/protocol-fingerprints.mjs`: change a text, decide on
+//! a protocol bump, then update the fingerprints there.
 
 use awm_shared::model_a::ProtocolStatus;
-
-/// Generated copy of the sha256 fingerprints of `protocol.test.ts`.
-#[rustfmt::skip] // generated, one line per hash
-#[path = "protocol_fingerprints.rs"]
-pub mod fingerprints;
 
 pub use crate::PROTOCOL_VERSION;
 
@@ -70,28 +65,9 @@ pub fn protocol_notice_for(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sha2::{Digest, Sha256};
-
-    fn sha256(text: &str) -> String {
-        let normalized = text.replace("\r\n", "\n");
-        Sha256::digest(normalized.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
-    }
-
-    // Ported from protocol.test.ts "protocol texts match recorded fingerprints for AWM_PROTOCOL_VERSION"
-    #[test]
-    fn texts_match_the_node_fingerprints() {
-        assert_eq!(sha256(CLAUDE_MD_BLOCK), fingerprints::CLAUDE_MD_BLOCK);
-        assert_eq!(sha256(MCP_INSTRUCTIONS), fingerprints::MCP_INSTRUCTIONS);
-        assert_eq!(sha256(MCP_GUIDE), fingerprints::MCP_GUIDE);
-    }
-
     // Ported from protocol.test.ts "plugin PROTOCOL_VERSION equals AWM_PROTOCOL_VERSION" (server side of the pair)
     #[test]
     fn version_is_the_shared_one() {
-        assert_eq!(PROTOCOL_VERSION, fingerprints::PROTOCOL_VERSION);
         assert_eq!(
             i64::from(PROTOCOL_VERSION),
             awm_shared::model_a::AWM_PROTOCOL_VERSION

@@ -2,10 +2,10 @@
 //!
 //! * Same ledger: `_migrations (id TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)`, `applied_at` an ISO-8601
 //!   UTC string. A database the Node server migrated opens with nothing pending, and the reverse.
-//! * Same list: `list.rs` is generated from `packages/server/src/db/migrations.ts` by
-//!   `scripts/gen-rust-migrations.mjs` (same ids, SQL verbatim in `crates/awm-db/migrations/`); `pnpm check`
-//!   compares the id lists. A migration is added to the Node list first and regenerated here, in the same PR, until
-//!   the cutover. The migrations with a programmatic step (`has_run`) are ported by hand in `steps.rs`.
+//! * Same list: `list.rs` holds the ids of the Node server's migrations (SQL verbatim in
+//!   `crates/awm-db/migrations/`) and is the single source since that server was removed (AWM-771): a new migration
+//!   is an entry there plus its `.sql` file, the row type in `rows.rs` and the schema snapshot
+//!   (`tests/fixtures/sqlite_master.json`). The migrations with a programmatic step (`has_run`) live in `steps.rs`.
 //! * Same procedure: ascending id order, each one in `BEGIN IMMEDIATE` with the applied check repeated under the
 //!   write lock (a second process on the file, as in a blue/green deploy, may have applied it meanwhile); the step
 //!   and the ledger row commit together. `foreign_keys_off` migrations (table rebuilds) run with

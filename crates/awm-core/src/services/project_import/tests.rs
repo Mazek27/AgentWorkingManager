@@ -14,10 +14,7 @@ use awm_shared::model_d::ImportPreset;
 use serde_json::{Value, json};
 
 fn fixture(name: &str) -> String {
-    let p = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packages/server/src/services/__fixtures__/import/"
-    );
+    let p = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/import/");
     std::fs::read_to_string(format!("{p}{name}.csv")).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 

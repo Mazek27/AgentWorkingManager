@@ -1,4 +1,4 @@
-# Rust rewrite of packages/server (ADR docs/plans/rust-rewrite-adr.md). Crates are added by directory: `crates/*`.
+# The AWM server (a Rust rewrite of the former packages/server; ADR docs/plans/rust-rewrite-adr.md). Crates are added by directory: `crates/*`.
 [workspace]
 resolver = "3"
 members = ["crates/*"]

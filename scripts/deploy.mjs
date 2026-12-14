@@ -1,20 +1,9 @@
 #!/usr/bin/env node
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
-//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]]
-//                           [--rust [--cutover]] [--no-prune] [--skip-disk-check]
+//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]
+//                           [--no-prune] [--skip-disk-check]
 //
-// --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
-// and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
-// AWM_LLM_PORT (publish on 127.0.0.1), AWM_LLM_VOLUME, AWM_LLM_PULL_TIMEOUT_S (default 1800). Plain deploys never touch it.
-// --llm --cpu runs the same service on the CPU (deploy/docker-compose.llm-cpu.yml drops `runtime: nvidia`) and skips the
-// nvidia runtime check: for hosts without a GPU or without nvidia-container-toolkit.
-// --rust builds and starts the Rust server image (Dockerfile.rust, tag awm-rust:local, deploy/docker-compose.rust.yml
-// on top of docker-compose.yml) instead of the Node one; backup and prune run the Rust `awm` binary. Only on a throwaway
-// stack: it needs --project <name> other than the real board's and an AWM_PORT other than 4000 (AWM_VOLUME: a new
-// volume). Without --rust nothing changes.
-// --rust --cutover lifts those three refusals: the live board's idle colour starts on the Rust image while the Node
-// colour is drained. Back to Node: a plain `node scripts/deploy.mjs --no-build` (the Node image stays as awm:local).
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
@@ -39,8 +28,6 @@ const COLOURS = ['awm-blue', 'awm-green'];
 const LEGACY_CONTAINER = 'awm';
 const HEALTHY_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_S = 40;
-const LLM_SERVICE = 'llm';
-const LLM_HEALTHY_TIMEOUT_MS = 180_000; // first start: image just built, GPU runtime init
 const DEFAULT_PROJECT = 'agentworkingmanager'; // pinned `name:` in docker-compose.yml
 const GB = 1024 ** 3;
 const minFreeGb = Number(process.env.AWM_DEPLOY_MIN_FREE_GB || 3);
@@ -48,10 +35,10 @@ const warnFreeGb = Number(process.env.AWM_DEPLOY_WARN_FREE_GB || 10);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
-const IMAGE = opts.rust ? 'awm-rust:local' : 'awm:local';
-const PREVIOUS_TAG = opts.rust ? 'awm-rust:previous' : 'awm:previous';
-// Backup and prune run in the OLD colour, which at the cutover (and on the way back) holds the other image: pick the
-// CLI that container has.
+const IMAGE = 'awm:local';
+const PREVIOUS_TAG = 'awm:previous';
+// Backup and prune run in the OLD colour. After a manual rollback to the last Node image (awm:node-before-cutover) that
+// container has no `awm` binary: fall back to its CLI.
 const CLI = [
   'sh',
   '-c',
@@ -63,24 +50,10 @@ const envFileVars = readEnvFile(envFile.path);
 // the shell wins; otherwise the value compose reads from the same env file (so `.env` alone is enough)
 const setting = (name) => (process.env[name] !== undefined ? process.env[name] : envFileVars[name]);
 const port = setting('AWM_PORT') || '4000';
-const llmPort = setting('AWM_LLM_PORT') || '';
-// --llm only: the `gpu` profile enables the llm service; the override files are added only when asked for (--cpu, a host
-// port); the first -f must then be docker-compose.yml itself, as the default file lookup is off once -f is given
-const llmOverrides = [
-  ...(opts.cpu ? ['-f', 'deploy/docker-compose.llm-cpu.yml'] : []),
-  ...(llmPort ? ['-f', 'deploy/docker-compose.llm-port.yml'] : []),
-];
-const llmComposeArgs = [
-  '--profile',
-  'gpu',
-  ...(llmOverrides.length ? ['-f', 'docker-compose.yml', ...llmOverrides] : []),
-];
 const composeBase = [
   'compose',
   ...(envFile.pass ? ['--env-file', envFile.path] : []),
   ...(opts.project ? ['-p', opts.project] : []),
-  ...(opts.rust ? ['-f', 'docker-compose.yml', '-f', 'deploy/docker-compose.rust.yml'] : []),
-  ...(opts.llm ? llmComposeArgs : []),
 ];
 const started = Date.now();
 
@@ -95,10 +68,6 @@ function parseArgs(argv) {
     dryRun: false,
     migrateLegacy: false,
     proxy: false,
-    llm: false,
-    cpu: false,
-    rust: false,
-    cutover: false,
     prune: true,
     diskCheck: true,
   };
@@ -110,22 +79,10 @@ function parseArgs(argv) {
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--migrate-legacy') o.migrateLegacy = true;
     else if (a === '--proxy') o.proxy = true;
-    else if (a === '--llm') o.llm = true;
-    else if (a === '--cpu') o.cpu = true;
-    else if (a === '--rust') o.rust = true;
-    else if (a === '--cutover') o.cutover = true;
     else if (a === '--no-prune') o.prune = false;
     else if (a === '--skip-disk-check') o.diskCheck = false;
     else usage(`unknown argument ${a}`);
   }
-  if (o.cpu && !o.llm) usage('--cpu only applies to --llm');
-  if (o.rust && (o.llm || o.proxy || o.migrateLegacy))
-    usage('--rust cannot be combined with --llm, --proxy or --migrate-legacy');
-  if (o.cutover && !o.rust) usage('--cutover only applies to --rust');
-  if (o.rust && !o.cutover && (!o.project || o.project === DEFAULT_PROJECT))
-    usage(
-      '--rust needs --project <throwaway name> (never the live project); the Rust image replaces the Node one only with --cutover',
-    );
   return o;
 }
 
@@ -195,7 +152,7 @@ function logEnvFile() {
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
   console.error(
-    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--rust [--cutover]] [--no-prune] [--skip-disk-check]',
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--no-prune] [--skip-disk-check]',
   );
   process.exit(2);
 }
@@ -300,7 +257,7 @@ function healthOf(service) {
   return r.status === 0 ? r.stdout.trim() : 'missing';
 }
 
-async function waitHealthy(service, { timeoutMs = HEALTHY_TIMEOUT_MS, keepOnFailure = false } = {}) {
+async function waitHealthy(service, timeoutMs = HEALTHY_TIMEOUT_MS) {
   if (opts.dryRun) {
     log(`(dry-run) wait until ${service} is healthy (max ${timeoutMs / 1000} s)`);
     return;
@@ -316,8 +273,6 @@ async function waitHealthy(service, { timeoutMs = HEALTHY_TIMEOUT_MS, keepOnFail
   }
   console.error(`[deploy] ${service} did not become healthy (last state: ${h}); last logs:`);
   compose(['logs', '--tail', '60', service], { mutating: false, inherit: true, allowFail: true });
-  // llm: keep the container (and its model download) for inspection, nothing else depends on it
-  if (keepOnFailure) fail(`${service} is not healthy (last state: ${h}); left running for inspection`);
   compose(['stop', service], { allowFail: true });
   compose(['rm', '-f', service], { allowFail: true });
   fail(`${service} removed again; the old colour (if any) keeps serving, nothing else changed`);
@@ -521,89 +476,8 @@ function guardLocalPeers() {
   );
 }
 
-/** Fails early when the docker daemon has no nvidia runtime. Non-mutating (also runs under --dry-run); a failing `docker info` only warns. */
-function checkNvidiaRuntime() {
-  const r = docker(['info', '--format', '{{json .Runtimes}}'], { mutating: false, allowFail: true });
-  if (r.status !== 0) return log('WARNING: `docker info` failed, cannot check for the nvidia runtime');
-  if (!/nvidia/i.test(r.stdout)) {
-    fail(
-      'docker has no "nvidia" runtime: install nvidia-container-toolkit (nvidia-ctk runtime configure --runtime=docker) and restart docker',
-    );
-  }
-  log('nvidia runtime found');
-}
-
-/** Last pull/init line of the llm container logs (non-mutating), for the progress output. */
-function lastLlmLine() {
-  const out = compose(['logs', '--no-color', '--tail', '20', LLM_SERVICE], { mutating: false, allowFail: true }).stdout;
-  const lines = out
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
-  const init = lines.filter((l) => /\[llm-init\]|pull/i.test(l));
-  return (init.length ? init : lines).pop() ?? '(no log output yet)';
-}
-
-async function waitModel(model) {
-  const timeoutS = Number(setting('AWM_LLM_PULL_TIMEOUT_S')) || 1800;
-  if (opts.dryRun) return log(`(dry-run) wait until model ${model} is present in ${LLM_SERVICE} (max ${timeoutS} s)`);
-  log(`waiting for model ${model} (pulled by the container in the background, max ${timeoutS} s)`);
-  const t0 = Date.now();
-  const deadline = t0 + timeoutS * 1000;
-  let nextReport = t0 + 15_000;
-  while (Date.now() < deadline) {
-    if (
-      compose(['exec', '-T', LLM_SERVICE, 'ollama', 'show', model], { mutating: false, allowFail: true }).status === 0
-    )
-      return;
-    const h = healthOf(LLM_SERVICE);
-    if (h === 'stopped' || h === 'missing')
-      fail(`${LLM_SERVICE} stopped while waiting for ${model}; see \`docker compose logs ${LLM_SERVICE}\``);
-    if (Date.now() >= nextReport) {
-      log(`still waiting for ${model}, ${Math.round((Date.now() - t0) / 1000)} s: ${lastLlmLine()}`);
-      nextReport = Date.now() + 15_000;
-    }
-    await sleep(3000);
-  }
-  console.error(`[deploy] model ${model} not present after ${timeoutS} s; last logs:`);
-  compose(['logs', '--tail', '60', LLM_SERVICE], { mutating: false, inherit: true, allowFail: true });
-  fail(`model ${model} missing; ${LLM_SERVICE} left running (the pull may still finish; re-run to wait again)`);
-}
-
-async function deployLlm() {
-  const model = (setting('AWM_EMBED_MODEL') ?? 'bge-m3').trim();
-  const skipModel = model === '' || model.toLowerCase() === 'none';
-  log(
-    `llm: project ${opts.project || '(from docker-compose.yml)'}, ${opts.cpu ? 'CPU' : 'GPU'}, model ${skipModel ? '(none)' : model}${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}${opts.dryRun ? ', DRY RUN' : ''}`,
-  );
-  if (opts.cpu) log('--cpu: no nvidia runtime needed, Ollama runs on the CPU');
-  else checkNvidiaRuntime();
-  if (opts.build) checkDiskSpace();
-  if (opts.build) compose(['build', LLM_SERVICE], { inherit: true });
-  else log('skipping build (--no-build)');
-  // no --force-recreate: compose recreates only when the image or config changed; --no-deps keeps awm/proxy untouched
-  compose(['up', '-d', '--no-deps', LLM_SERVICE], { inherit: true });
-  await waitHealthy(LLM_SERVICE, { timeoutMs: LLM_HEALTHY_TIMEOUT_MS, keepOnFailure: true });
-  if (skipModel) log('no model requested (AWM_EMBED_MODEL=none), skipping the model wait');
-  else await waitModel(model);
-  const secs = ((Date.now() - started) / 1000).toFixed(1);
-  log(
-    `done: llm healthy, model ${skipModel ? '(none)' : `${model} present`}, ${secs} s${llmPort ? `, host port 127.0.0.1:${llmPort}` : ''}`,
-  );
-}
-
 async function main() {
   logEnvFile();
-  if (opts.llm) return deployLlm();
-  if (opts.rust && !opts.cutover && port === '4000')
-    fail("--rust needs AWM_PORT other than 4000 (the live board's port); use a free port for the test stack");
-  // docker-compose.yml names the volume ${AWM_VOLUME:-agentworkingmanager_awm-data}, not scoped by -p: unset = the live database
-  if (
-    opts.rust &&
-    !opts.cutover &&
-    (!setting('AWM_VOLUME') || setting('AWM_VOLUME') === 'agentworkingmanager_awm-data')
-  )
-    fail('--rust needs AWM_VOLUME set to a new volume (unset or agentworkingmanager_awm-data is the live database)');
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
   if (legacy && !opts.migrateLegacy) {

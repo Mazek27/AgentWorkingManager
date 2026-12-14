@@ -57,7 +57,21 @@ async fn fresh_database_has_the_sqlite_master_of_the_node_migrations() {
     assert_eq!(ran[0], "0000_init");
     assert!(run_migrations(&pool).await.unwrap().is_empty());
     assert!(unknown_migrations(&pool).await.unwrap().is_empty());
-    // Fixture: sqlite_master of a database built by Node's runMigrations (scripts/gen-rust-migrations.mjs).
+    let have = master(&pool).await;
+    // Snapshot of the schema (first recorded from the Node server's migrations). A new migration changes it on
+    // purpose: rerun this test with AWM_UPDATE_FIXTURES=1 and review the diff.
+    if std::env::var_os("AWM_UPDATE_FIXTURES").is_some() {
+        let rows: Vec<Value> = have
+            .iter()
+            .map(|(t, n, tbl, sql)| serde_json::json!({"type": t, "name": n, "tbl_name": tbl, "sql": sql}))
+            .collect();
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/sqlite_master.json"
+        );
+        std::fs::write(path, serde_json::to_string_pretty(&rows).unwrap() + "\n").unwrap();
+        return;
+    }
     let want: Vec<Value> =
         serde_json::from_str(include_str!("../../tests/fixtures/sqlite_master.json")).unwrap();
     let want: Vec<(String, String, String, Option<String>)> = want
@@ -72,7 +86,6 @@ async fn fresh_database_has_the_sqlite_master_of_the_node_migrations() {
             )
         })
         .collect();
-    let have = master(&pool).await;
     assert_eq!(have.len(), want.len());
     for (h, w) in have.iter().zip(&want) {
         assert_eq!(h, w);

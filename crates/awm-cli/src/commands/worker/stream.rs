@@ -598,8 +598,7 @@ mod tests {
     #[test]
     fn fake_claude_fixture_emits_result_event() {
         // Guards the fixture the Node tests drive; the parser tests above use the same event shapes.
-        let src =
-            include_str!("../../../../../packages/server/src/worker/fixtures/fake-claude.mjs");
+        let src = include_str!("../../../fixtures/fake-claude.mjs");
         assert!(
             src.contains("total_cost_usd"),
             "fixture still emits a result event"

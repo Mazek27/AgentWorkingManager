@@ -10,7 +10,8 @@ import {
   checkMigrations,
   checkPluginVersions,
   checkProtocol,
-  checkRustMigrations,
+  checkProtocolTexts,
+  hashLines,
 } from './check-consistency.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -150,10 +151,22 @@ test('CLI on the real repo: default base exits 0', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-test('Rust migration ids must equal the Node ones', () => {
-  const node = mig('0000_init', '0001_a');
+test('migrations: the Rust list form (double quotes) is read too', () => {
   const rust = (...ids) => ids.map((i) => `Entry {\n id: "${i}",\n}`).join('\n');
-  assert.deepEqual(checkRustMigrations(node, rust('0000_init', '0001_a')).errors, []);
-  has(checkRustMigrations(node, rust('0000_init')), /"0001_a" is missing in the Rust list/);
-  has(checkRustMigrations(node, rust('0000_init', '0001_a', '0002_b')), /"0002_b" is not in migrations.ts/);
+  assert.deepEqual(checkMigrations(rust('0000_init', '0001_a'), null).errors, []);
+  has(checkMigrations(rust('0000_init', '0002_a'), null), /gapless/);
+});
+
+test('protocol texts: hashes, version markers and the instruction limits', () => {
+  const t = {
+    claudeMdBlock: '<!-- awm:start protocol=7 -->\nprotocolVersion = 7',
+    mcpInstructions: 'AWM agent protocol v7.\nprotocolVersion 7, more in awm://guide',
+    mcpGuide: 'protocolVersion: 7',
+  };
+  const entry = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, hashLines([v])]));
+  assert.deepEqual(checkProtocolTexts(7, entry, t, { skill: 'protocolVersion `7`' }).errors, []);
+  has(checkProtocolTexts(7, { ...entry, mcpGuide: 'x' }, t), /protocol text mcpGuide changed/);
+  has(checkProtocolTexts(7, entry, t, { skill: 'protocolVersion 6' }), /skill does not name protocolVersion 7/);
+  const long = { ...t, mcpInstructions: `${t.mcpInstructions}${'x'.repeat(3600)}` };
+  has(checkProtocolTexts(7, entry, long), /client limit 3600/);
 });

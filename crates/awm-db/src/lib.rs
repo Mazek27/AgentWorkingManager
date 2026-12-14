@@ -32,7 +32,7 @@ pub mod backup_copy;
 pub mod maintenance;
 pub mod migrations;
 pub mod repo;
-// Generated (scripts/gen-rust-migrations.mjs), not rustfmt-formatted so the drift check can compare it byte for byte.
+// First generated from the Node server's schema; kept out of rustfmt so its one-field-per-line layout stays.
 #[rustfmt::skip]
 pub mod rows;
 

@@ -11,7 +11,7 @@ use awm_shared::model_a::SubtaskStatus;
 fn board() -> String {
     let p = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../packages/server/src/services/__fixtures__/import/trello-board.json"
+        "/fixtures/import/trello-board.json"
     );
     std::fs::read_to_string(p).unwrap()
 }

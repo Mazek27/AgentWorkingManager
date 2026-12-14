@@ -1,6 +1,6 @@
 # AgentWorkingManager (AWM)
 
-Local task board for Claude Code agents: MCP server + SQLite + live React UI. See README.md for usage.
+Local task board for Claude Code agents: MCP server (Rust) + SQLite + live React UI. See README.md for usage.
 
 ## Working in this repo: always use the AWM plugin
 
@@ -41,14 +41,16 @@ Take every task from the start to the deployed board yourself. Don't stop at an 
 - `CLAUDE.local.md` template (git-ignored; one per machine): the board host's name and LAN IP, the SSH user and `~/.ssh/config` alias, the repo path on the host, and anything else that is true only for this machine (remote-desktop profile, snap Docker).
 - Disk: the script refuses to build under 3 GB free (`AWM_DEPLOY_MIN_FREE_GB`; it prunes old build cache and dangling images first under 10 GB) and prunes this project's dangling images and week-old build cache after a successful deploy, keeping the previous image as `awm:previous`. If it refuses, free space (README "Disk space": `docker builder prune -f`, stale worktrees) rather than reaching for `--skip-disk-check`.
 - `deploy/Caddyfile` is baked into the `awm-proxy:local` image; Caddyfile changes need `node scripts/deploy.mjs --proxy` (~1 s gap).
-- The optional GPU LLM (`llm`, Ollama, compose profile `gpu`) is deployed separately with `node scripts/deploy.mjs --llm` (`--llm --cpu` on a host without the nvidia container runtime, such as the board host); a plain deploy never touches it (README "Local LLM (GPU)").
 - Migrations must be expand/contract (old and new server run on one DB for a moment; see docs/CONTRACT.md). A migration that rebuilds, drops or renames a table needs a planned stop/start deploy, noted in the PR.
 
 ## Layout
 
-pnpm monorepo (`packages/*`):
+The server is Rust (Cargo workspace at the root, `crates/*`); the web UI and the shared contract are a pnpm monorepo (`packages/*`). There is no Node server any more (removed in AWM-771; comments in the crates that name `packages/server/...` point at that removed code, last present in commit 174eb0f9e).
 
-- `shared` - zod schemas and TS types; the single source of truth for the server/web contract. Must be built before the others (`pnpm build` handles the order).
+- `crates/awm-cli` - the `awm` binary (`serve`, `init`, `backup`, `worker`, ...). `awm-http` - REST, MCP, WebSocket and the static UI (axum). `awm-core` - the services and the protocol texts (`protocol/*.txt`). `awm-db` - SQLite, migrations (`src/migrations/list.rs` + `migrations/<id>.sql`). `awm-jobs` - background jobs. `awm-integrations` - mail, Web Push, GitHub, webhooks. `awm-shared` - wire types checked against `packages/shared`.
+- `packages/shared` - zod schemas and TS types; the single source of truth for the server/web contract. Must be built before the others (`pnpm build` handles the order).
+- `packages/web` - the React UI. `packages/parity` - the black-box API suite.
+- Run from source: `pnpm build` (shared + web), then `pnpm serve` (`cargo run --release -p awm-cli -- serve` through `scripts/cargo.mjs`); `pnpm awm <args>` runs any other CLI command.
 - `docs/CONTRACT.md` - REST/WebSocket/activity/status-rule contract. Update it together with any API change.
 - Web UI rules: `packages/web/CLAUDE.md`; plugin script rules: `plugin/CLAUDE.md`.
 
@@ -56,13 +58,13 @@ pnpm monorepo (`packages/*`):
 
 Never run the full suite (`pnpm test`, `pnpm -r test`, a bare `vitest run` in a package). Before every commit run only the tests linked by the dependency graph to the files you changed, per package, with paths relative to the package:
 
-- `pnpm --filter @awm/server exec vitest related --run src/services/tasks.ts src/http/tasks.ts`
+- `node scripts/cargo.mjs test -p awm-core` (Rust: the crates you changed, see below)
 - `pnpm --filter @awm/web exec vitest related --run src/components/...`
 - `pnpm --filter @awm/plugin exec vitest related --run hooks/scripts/lib.mjs`
 
 The graph has two gaps, fill them by hand:
 
-- `@awm/shared` resolves to its `dist`, so `related` on `packages/shared/src` finds nothing. Run `pnpm --filter @awm/shared build`, then `vitest related` in `server` / `web` on the files that use the changed schema or type (grep for the symbol).
+- `@awm/shared` resolves to its `dist`, so `related` on `packages/shared/src` finds nothing. Run `pnpm --filter @awm/shared build`, then `vitest related` in `web` on the files that use the changed schema or type (grep for the symbol).
 - Plugin tests run hook and CLI scripts as child processes, not imports. For a changed `plugin/hooks/scripts/*.mjs` or `plugin/scripts/*.mjs`, also pass the test files that spawn it (grep `plugin/test` for the script name), e.g. `vitest run test/hooks.test.mjs`.
 - Changed a zod schema in `packages/shared`? `pnpm check` fails until `node scripts/export-contract.mjs` is rerun (writes `crates/awm-shared/contract/schemas.json` and `src/registry.rs`) and `cargo test -p awm-shared contract` passes: fix the Rust type in `crates/awm-shared` or, on purpose, list the difference in `contract/known-drift.txt` with a `# reason` line (the check compares property names, enum values, types, required / nullable and the limits the Rust schema declares).
 - Root `scripts/*.mjs` tests use `node:test`: run the changed one with `node --test scripts/<name>.test.mjs`. `pnpm test:scripts` runs all of them and is fine when only `scripts/` changed.
@@ -72,19 +74,20 @@ A changed test file runs on its own. Only docs or config changed: no tests.
 
 `pnpm lint` is not a test, but it is cheap (the whole repo in under a second): run it before every commit.
 
-The server, web and plugin vitest configs set `retry: 1` because their timer-based tests can miss a timing window on a loaded machine (rationale in each config). A test that passes only on its retry is reported as passed, so don't lean on it: a test you see fail once, fix or file as flaky.
+The web and plugin vitest configs set `retry: 1` because their timer-based tests can miss a timing window on a loaded machine (rationale in each config). A test that passes only on its retry is reported as passed, so don't lean on it: a test you see fail once, fix or file as flaky.
 
-Parity suite (`packages/server/parity`, black-box: HTTP / MCP / WebSocket against a spawned server on a temp database): `pnpm parity` runs it against the built Node server (`pnpm build` first), `pnpm parity --target <binary>` against another implementation (the Rust binary; it must accept `serve --host --port --token --db --no-push`) and prints the failing scenarios per checklist line. Scenarios compare their normalised transcript with golden files in `parity/golden`, recorded from the Node server (`pnpm parity --record`; never record from the Rust binary). Run it when you change observable server behaviour (REST, MCP tools, WebSocket, activity log rows) and for every ticket that ports a piece of it to Rust; a changed answer means updating the golden files in the same commit, deliberately. It is not part of `vitest related` and not run by the default suites.
+API suite (`packages/parity`, black-box: HTTP / MCP / WebSocket against a spawned server on a temp database): `pnpm parity` runs it against `target/release/awm` (build it first: `node scripts/cargo.mjs build --release -p awm-cli`; `target/debug/awm` is the fallback), `pnpm parity --target <binary>` against another binary (it must accept `serve --host --port --token --db --no-push`), and prints the failing scenarios per checklist line. Scenarios compare their normalised transcript with golden files in `packages/parity/golden`, first recorded from the Node server. Run it when you change observable server behaviour (REST, MCP tools, WebSocket, activity log rows); a changed answer means rewriting the golden files in the same commit, deliberately (`pnpm parity --record`, then review the diff). It is not part of `pnpm check` and not run by the default suites.
 
-Optional before merging a web change (kanban, palette, task page, login, live updates): `pnpm e2e` (builds, then runs the Playwright specs in `packages/web/e2e` against a throwaway server, Chromium only; README "Browser tests"). It is not part of `vitest related` and there is no CI.
+Optional before merging a web change (kanban, palette, task page, login, live updates): `pnpm e2e` (builds the UI, then runs the Playwright specs in `packages/web/e2e` against a throwaway `target/release/awm`, which you build first; Chromium only; README "Browser tests"). It is not part of `vitest related` and there is no CI.
 
 ## Conventions
 
-- ESM everywhere; relative imports in TS use the `.js` suffix (`import { x } from './x.js'`).
+- TS / JS: ESM everywhere; relative imports in TS use the `.js` suffix (`import { x } from './x.js'`).
 - zod v4 (`z.prettifyError`, etc.). Validate at the boundary using the schemas from `@awm/shared`; JSON is camelCase, timestamps ISO-8601, ids nanoid strings.
-- Every state change goes through the services (which write the activity log and emit bus events); REST and MCP are thin layers over them.
+- Every state change goes through the services in `crates/awm-core` (which write the activity log and emit bus events); REST and MCP (`crates/awm-http`) are thin layers over them.
 - Domain errors: `NotFoundError`/`ConflictError` -> 404/409, `UpstreamError` (external service such as GitHub failed / is unavailable) -> 502/503 over REST, `isError` results over MCP.
-- Changes to the CLAUDE.md block written by `awm init` live in `packages/server/src/cli/claude-md-block.ts`; this file does not contain that block.
+- Changes to the CLAUDE.md block written by `awm init` live in `crates/awm-core/protocol/claude-md-block.txt`; this file does not contain that block.
+- New migration: an entry in `crates/awm-db/src/migrations/list.rs` plus `crates/awm-db/migrations/<id>.sql` (number from `reserve_number`), the column in `crates/awm-db/src/rows.rs`, then `AWM_UPDATE_FIXTURES=1 node scripts/cargo.mjs test -p awm-db fresh_database` to rewrite the schema snapshot (`tests/fixtures/sqlite_master.json`) and review its diff.
 - Biome (`/biome.json`) formats and lints TS/JS/JSON/CSS; run `pnpm format` before committing. Disable a rule only with a scoped `overrides` entry in `biome.json` or a `// biome-ignore lint/<group>/<rule>: <reason>` comment. Biome is a root devDependency only (hook scripts stay dependency-free). Markdown is not formatted.
-- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`packages/server/src/cli/hooks.ts`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test and a server test enforce it, and `pnpm check` too). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
-- Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the fingerprints in `packages/server/src/protocol.test.ts`. See docs/CONTRACT.md "Protocol versioning".
+- `plugin/hooks/hooks.json` is also the template for `awm init --hooks` (`crates/awm-cli/src/commands/init/settings.rs`): keep every command in the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` (a plugin test enforces it, and `pnpm check` too). Hook scripts must stay dependency-free and go through `main()` in `lib.mjs` (dedupe + fail-open).
+- Protocol text change (MCP instructions, CLAUDE.md block, plugin `protocolLines`, skills) → decide on an `AWM_PROTOCOL_VERSION` bump (agent behaviour changes = bump, together with the plugin's `PROTOCOL_VERSION` and a plugin minor version), then update the texts in `crates/awm-core/protocol/*.txt` (they carry the version number literally), the version constants (`packages/shared/src/index.ts`, `crates/awm-shared/src/model_a.rs`, `crates/awm-core/src/lib.rs`) and the fingerprints in `scripts/protocol-fingerprints.mjs`; `pnpm check` compares all of them. See docs/CONTRACT.md "Protocol versioning".

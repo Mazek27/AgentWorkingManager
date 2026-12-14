@@ -2,10 +2,10 @@
 // Checks that a WebSocket client survives a blue/green switch: connect to /api/ws, wait until the socket is
 // closed with 1012 (run `node scripts/deploy.mjs` meanwhile), reconnect and expect `hello` from another instance.
 //   node scripts/ws-drain-check.mjs [url]   (default ws://127.0.0.1:$AWM_PORT/api/ws)
-// Needs the `ws` package (resolved from packages/server, so run `pnpm install` first).
+// Needs the `ws` package (resolved from packages/parity, so run `pnpm install` first).
 import { createRequire } from 'node:module';
 
-const require = createRequire(new URL('../packages/server/package.json', import.meta.url));
+const require = createRequire(new URL('../packages/parity/package.json', import.meta.url));
 const { WebSocket } = require('ws');
 
 const url = process.argv[2] ?? `ws://127.0.0.1:${process.env.AWM_PORT || '4000'}/api/ws`;

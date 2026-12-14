@@ -15,8 +15,8 @@
 // inside the volume and streamed out through `docker compose exec -T ... cat` (snap Docker can neither bind-mount
 // /mnt or /media nor write its stdout to a file), the import runs in a one-off container on the same volume while both
 // colours are stopped (a planned stop/start of a few seconds), then the colour that ran before starts again.
-// --native: the board runs as a plain `awm serve` on this system (e.g. Windows); runs packages/server/dist/cli.js
-// backup / import directly (--db or AWM_DB_PATH, default ~/.awm/awm.db). Stop `awm serve` before arrive.
+// --native: the board runs as a plain `awm serve` on this system (e.g. Windows); runs the release build of `awm`
+// (target/release) backup / import directly (--db or AWM_DB_PATH, default ~/.awm/awm.db). Stop `awm serve` before arrive.
 // Honours AWM_PORT and AWM_VOLUME like scripts/deploy.mjs; --project maps to `docker compose -p` (a throwaway test
 // stack). Dependency-free; works on Windows, Linux and macOS.
 
@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 const COLOURS = ['awm-blue', 'awm-green'];
 const LEGACY_CONTAINER = 'awm';
 const DEFAULT_PROJECT = 'agentworkingmanager'; // pinned `name:` in docker-compose.yml
-const CLI = 'packages/server/dist/cli.js';
+const NATIVE_BIN = join('target', 'release', process.platform === 'win32' ? 'awm.exe' : 'awm');
 const SWITCH_FILE = 'awm.db';
 const PREV_FILE = 'awm.prev.db';
 const SIDECAR = 'awm-switch.json';
@@ -255,7 +255,7 @@ async function leaveDocker() {
   const colour = running[0] ?? '';
   log(colour ? `active colour: ${colour}` : 'no colour running: using a one-off awm-blue container on the volume');
   prepareOutDir();
-  const r = compose(inVolume(colour, ['node', CLI, 'backup', '--out', OUT_IN_VOLUME, '--force']));
+  const r = compose(inVolume(colour, ['awm', 'backup', '--out', OUT_IN_VOLUME, '--force']));
   if (opts.dryRun) {
     log(`(dry-run) stream ${OUT_IN_VOLUME} to ${join(opts.dir, SWITCH_FILE)} and write ${SIDECAR}`);
     return;
@@ -274,22 +274,23 @@ async function leaveDocker() {
 }
 
 function nativeCli() {
-  const cli = join(repoRoot, CLI);
-  if (!existsSync(cli) && !opts.dryRun) fail(`${cli} not found: build the server first (pnpm install && pnpm build)`);
+  const cli = join(repoRoot, NATIVE_BIN);
+  if (!existsSync(cli) && !opts.dryRun)
+    fail(`${cli} not found: build the server first (node scripts/cargo.mjs build --release -p awm-cli)`);
   return cli;
 }
 
-function runNode(args) {
-  const line = `node ${args.join(' ')}`;
+function runCli(args) {
+  const line = args.join(' ');
   if (opts.dryRun) {
     log(`(dry-run) ${line}`);
     return { status: 0, stdout: '' };
   }
   log(`$ ${line}`);
-  const r = spawnSync(process.execPath, args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(args[0], args.slice(1), { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   process.stdout.write(r.stdout ?? '');
   process.stderr.write(r.stderr ?? '');
-  if (r.error) fail(`cannot run node: ${r.error.message}`);
+  if (r.error) fail(`cannot run awm: ${r.error.message}`);
   if (r.status !== 0) fail(`command failed (${r.status}): ${line}`);
   return r;
 }
@@ -301,7 +302,7 @@ async function leaveNative() {
   prepareOutDir();
   const tmp = join(opts.dir, `${SWITCH_FILE}.tmp`);
   try {
-    const r = runNode([cli, 'backup', '--out', tmp, '--force', ...dbArgs()]);
+    const r = runCli([cli, 'backup', '--out', tmp, '--force', ...dbArgs()]);
     if (opts.dryRun) return log(`(dry-run) rename to ${join(opts.dir, SWITCH_FILE)} and write ${SIDECAR}`);
     await publish(tmp, parseCounts(r.stdout), 'native');
   } finally {
@@ -416,19 +417,7 @@ async function arriveDocker() {
   for (const c of running) compose(['stop', '-t', String(STOP_TIMEOUT_S), c]);
   let importError = null;
   try {
-    compose([
-      'run',
-      '--rm',
-      '-T',
-      '--no-deps',
-      '--entrypoint',
-      'node',
-      'awm-blue',
-      CLI,
-      'import',
-      IN_IN_VOLUME,
-      '--yes',
-    ]);
+    compose(['run', '--rm', '-T', '--no-deps', '--entrypoint', 'awm', 'awm-blue', 'import', IN_IN_VOLUME, '--yes']);
   } catch (e) {
     importError = e;
     console.error(`[board-switch] import failed; starting ${target} again on the unchanged board`);
@@ -450,7 +439,7 @@ async function arriveNative() {
     `This replaces the database ${opts.db ? resolve(opts.db) : '(AWM_DB_PATH or ~/.awm/awm.db)'} with ${file}; the current data is kept as an awm-pre-import-*.db safety copy.`,
   );
   // awm import itself refuses while an `awm serve` answers on AWM_PORT (default 4000)
-  runNode([cli, 'import', file, '--yes', ...dbArgs()]);
+  runCli([cli, 'import', file, '--yes', ...dbArgs()]);
   if (!opts.dryRun) log('done: start `awm serve` again (agents call register_agent again on their next start)');
 }
 

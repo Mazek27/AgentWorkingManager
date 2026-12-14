@@ -103,7 +103,7 @@ impl Registry {
     }
 }
 
-/// The Node `tools/list` result (`node scripts/gen-rust-mcp-tools.mjs`).
+/// The `tools/list` result (`contract/mcp-tools.json`, first exported from the Node server; edited by hand now).
 const FIXTURE: &str = include_str!("../../contract/mcp-tools.json");
 const PROJECT_DEFAULT_TEXT: &str = "Default: the project of agentId.";
 

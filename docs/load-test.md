@@ -1,10 +1,11 @@
 # Load test (AWM-772)
 
 `pnpm load --db <backup.db> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out report.json]`
-(`packages/server/parity/load.ts`). It starts a throwaway server through the parity harness (`startTarget`, free
+(`packages/parity/load.ts`). It starts a throwaway server through the parity harness (`startTarget`, free
 loopback port, temp dir, token) on a **copy** of a backup file made by `awm backup` (never the live database), then plays
-N agents for `--duration` seconds. The target is the harness target: `AWM_PARITY_TARGET` (default the built Node server),
-so the same command measures the Rust server later (AWM-778). Not part of `pnpm parity`.
+N agents for `--duration` seconds. The target is the harness target: `target/release/awm`, else `target/debug/awm` (`--target <binary>` or
+`AWM_PARITY_TARGET` names another one). Not part of `pnpm parity`. The baseline below was measured on the Node
+server, which has since been removed; it is kept for comparison.
 
 ## Model
 
@@ -18,13 +19,14 @@ so the same command measures the Rust server later (AWM-778). Not part of `pnpm 
   lease.acquired -> acquire_lease + release_lease. Other types are dropped.
 - **Read mix is an assumption** (reads are logged nowhere): 3 reads per write (`--read-ratio`), split get_task 40 %,
   list_tasks 20 %, read_messages 15 %, REST task / tasks page 10 % each, REST activity 5 %.
-- **Write-lock wait**: the Node server has one synchronous better-sqlite3 connection (WAL, busy_timeout 5000), so there
+- **Write-lock wait** (as measured for the baseline): the Node server had one synchronous better-sqlite3 connection (WAL, busy_timeout 5000), so there
   is no separate write queue: waiting is event-loop queueing, which hits reads and writes alike. Measured from outside:
   per call type p50 / p99, SQLITE_BUSY / "database is locked" matches, HTTP 5xx and timeouts per type, and a probe that
   calls `/api/health` (no database access) every 100 ms: its latency is the queue wait in front of the server. No
-  server change was made. For Rust + SQLite / PostgreSQL the probe stays comparable; add a real lock-wait metric there.
+  server change was made. For the Rust server (sqlx + SQLite) and PostgreSQL the probe stays comparable; add a real
+  lock-wait metric there.
 
-## Baseline: Node server + SQLite (2026-12-11)
+## Baseline: Node server + SQLite (2026-12-11, server since removed)
 
 Machine: AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GB RAM, Linux 7.0; load generator and server on the same host,
 which also serves the live board. Server: Node 24, `AWM_EMBED=off`, copy of `awm-20261211-030017.db` (335 MB).
