@@ -106,6 +106,8 @@ Squash merges are not detected, because the repo uses merge commits: a branch me
 
 `node scripts/deploy.mjs --rust -p <test project>` with `AWM_PORT` (not 4000) and `AWM_VOLUME` (required: a new volume; unset or the live `agentworkingmanager_awm-data` is refused) builds `Dockerfile.rust` (Rust `awm` binary, web UI built with pnpm, about 207 MB) as `awm-rust:local`, using `deploy/docker-compose.rust.yml` on top of `docker-compose.yml`; backup, health wait and drain are the usual steps. It refuses the live project, port 4000 and the live volume: the live board stays on the Node image until the cutover. Remove the stack with `docker compose -p <project> -f docker-compose.yml -f deploy/docker-compose.rust.yml down -v` (same `AWM_PORT` / `AWM_VOLUME`).
 
+Cutover: `node scripts/deploy.mjs --rust --cutover` lifts those refusals and switches the live board: the idle colour starts on the Rust image, the Node colour is drained. Back to Node: `node scripts/deploy.mjs --no-build` (the Node image stays as `awm:local`); this works while no Rust-only migration has run.
+
 ### Local LLM (GPU)
 
 An optional Ollama service, `llm`, runs on the host's nvidia GPU and serves embeddings for RAG (AWM-254). The board reaches it as `http://llm:11434` on the compose network. It sits in compose profile `gpu`, so a plain deploy and a machine without a GPU never start it.

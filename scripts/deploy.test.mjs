@@ -400,7 +400,10 @@ test('the deploy backup inside the active colour is a compressed awm-deploy-<sta
   assert.equal(r.status, 0, r.stderr);
   const line = r.dry.find((l) => l.includes(' backup --out '));
   assert.ok(line, r.stdout);
-  assert.match(line, /exec -T awm-green node .* backup --out \/data\/backups\/awm-deploy-\d{8}-\d{6}\.db\.gz --force/);
+  assert.match(
+    line,
+    /exec -T awm-green sh -c .* awm-cli backup --out \/data\/backups\/awm-deploy-\d{8}-\d{6}\.db\.gz --force/,
+  );
 });
 
 test('the deploy backup is followed by a best-effort backup-prune with the container retention', { skip }, () => {
@@ -412,7 +415,7 @@ test('the deploy backup is followed by a best-effort backup-prune with the conta
   const b = r.dry.findIndex((l) => l.includes(' backup --out '));
   const p = r.dry.findIndex((l) => l.includes(' backup-prune --dir /data/backups'));
   assert.ok(b >= 0 && p > b, r.stdout);
-  assert.match(r.dry[p], /exec -T awm-green node .* backup-prune --dir \/data\/backups$/);
+  assert.match(r.dry[p], /exec -T awm-green sh -c .* awm-cli backup-prune --dir \/data\/backups$/);
   const none = run(['--dry-run', '--no-build', '--no-backup'], {
     ...ROOMY,
     FAKE_PS: '{"Service":"awm-green","State":"running"}',
@@ -490,6 +493,13 @@ test('--rust: only on a throwaway stack (own project and port), not with --llm',
   }
 });
 
+test('--rust --cutover: allowed on the live project, port and volume; --cutover alone is refused', { skip }, () => {
+  const r = run(['--rust', '--cutover', '--dry-run', '--no-build'], RUNNING);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /-f docker-compose\.yml -f deploy\/docker-compose\.rust\.yml/);
+  assert.equal(run(['--cutover', '--dry-run'], RUNNING).status, 2);
+});
+
 test('--rust: Rust compose override, awm-rust image, `awm backup`; without it nothing of that', { skip }, () => {
   const ps = {
     ...RUNNING,
@@ -502,15 +512,19 @@ test('--rust: Rust compose override, awm-rust image, `awm backup`; without it no
   const files = '-p awm768t -f docker-compose.yml -f deploy/docker-compose.rust.yml';
   for (const l of composeLines(r.dry)) assert.ok(l.includes(files), l);
   assert.ok(
-    r.dry.some((l) => / exec -T awm-blue awm backup --out \/data\/backups\/awm-deploy-.*\.db\.gz --force$/.test(l)),
+    r.dry.some((l) =>
+      / exec -T awm-blue sh -c .* awm-cli backup --out \/data\/backups\/awm-deploy-.*\.db\.gz --force$/.test(l),
+    ),
     r.stdout,
   );
-  assert.ok(r.dry.some((l) => l.endsWith('exec -T awm-blue awm backup-prune --dir /data/backups')));
+  assert.ok(
+    r.dry.some((l) => l.includes('exec -T awm-blue sh -c ') && l.endsWith(' awm-cli backup-prune --dir /data/backups')),
+  );
   assert.ok(r.calls.some((c) => c[0] === 'image' && c.includes('awm-rust:local')));
   assert.ok(!r.calls.some((c) => c.includes('awm:local')));
   const node = run(['--dry-run', '--no-build'], RUNNING);
-  assert.doesNotMatch(node.stdout, /rust|awm backup/);
-  assert.ok(node.dry.some((l) => l.includes('node packages/server/dist/cli.js backup --out')));
+  assert.doesNotMatch(node.stdout, /docker-compose\.rust|awm-rust/);
+  assert.ok(node.dry.some((l) => l.includes(' awm-cli backup --out')));
 });
 
 test('deploy/docker-compose.rust.yml selects Dockerfile.rust and awm-rust:local for both colours', { skip }, () => {

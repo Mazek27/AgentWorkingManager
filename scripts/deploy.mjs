@@ -2,7 +2,7 @@
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
 //   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]]
-//                           [--rust] [--no-prune] [--skip-disk-check]
+//                           [--rust [--cutover]] [--no-prune] [--skip-disk-check]
 //
 // --llm starts/updates ONLY the optional GPU LLM service (Ollama, compose profile `gpu`) and waits until it is healthy
 // and the embedding model (AWM_EMBED_MODEL, default bge-m3) is pulled; no blue/green, backup or proxy. Honours
@@ -12,7 +12,9 @@
 // --rust builds and starts the Rust server image (Dockerfile.rust, tag awm-rust:local, deploy/docker-compose.rust.yml
 // on top of docker-compose.yml) instead of the Node one; backup and prune run the Rust `awm` binary. Only on a throwaway
 // stack: it needs --project <name> other than the real board's and an AWM_PORT other than 4000 (AWM_VOLUME: a new
-// volume). The live board never runs it before the cutover; without --rust nothing changes.
+// volume). Without --rust nothing changes.
+// --rust --cutover lifts those three refusals: the live board's idle colour starts on the Rust image while the Node
+// colour is drained. Back to Node: a plain `node scripts/deploy.mjs --no-build` (the Node image stays as awm:local).
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
 // `docker compose -p` (a throwaway test project, e.g. `-p awm-zdtest` with AWM_PORT=4100 AWM_VOLUME=awm-zdtest-data).
@@ -48,7 +50,14 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const opts = parseArgs(process.argv.slice(2));
 const IMAGE = opts.rust ? 'awm-rust:local' : 'awm:local';
 const PREVIOUS_TAG = opts.rust ? 'awm-rust:previous' : 'awm:previous';
-const CLI = opts.rust ? ['awm'] : ['node', 'packages/server/dist/cli.js'];
+// Backup and prune run in the OLD colour, which at the cutover (and on the way back) holds the other image: pick the
+// CLI that container has.
+const CLI = [
+  'sh',
+  '-c',
+  'if command -v awm >/dev/null 2>&1; then exec awm "$@"; else exec node packages/server/dist/cli.js "$@"; fi',
+  'awm-cli',
+];
 const envFile = resolveEnvFile(repoRoot);
 const envFileVars = readEnvFile(envFile.path);
 // the shell wins; otherwise the value compose reads from the same env file (so `.env` alone is enough)
@@ -89,6 +98,7 @@ function parseArgs(argv) {
     llm: false,
     cpu: false,
     rust: false,
+    cutover: false,
     prune: true,
     diskCheck: true,
   };
@@ -103,6 +113,7 @@ function parseArgs(argv) {
     else if (a === '--llm') o.llm = true;
     else if (a === '--cpu') o.cpu = true;
     else if (a === '--rust') o.rust = true;
+    else if (a === '--cutover') o.cutover = true;
     else if (a === '--no-prune') o.prune = false;
     else if (a === '--skip-disk-check') o.diskCheck = false;
     else usage(`unknown argument ${a}`);
@@ -110,9 +121,10 @@ function parseArgs(argv) {
   if (o.cpu && !o.llm) usage('--cpu only applies to --llm');
   if (o.rust && (o.llm || o.proxy || o.migrateLegacy))
     usage('--rust cannot be combined with --llm, --proxy or --migrate-legacy');
-  if (o.rust && (!o.project || o.project === DEFAULT_PROJECT))
+  if (o.cutover && !o.rust) usage('--cutover only applies to --rust');
+  if (o.rust && !o.cutover && (!o.project || o.project === DEFAULT_PROJECT))
     usage(
-      '--rust needs --project <throwaway name> (never the live project); the Rust image replaces the Node one only at the cutover',
+      '--rust needs --project <throwaway name> (never the live project); the Rust image replaces the Node one only with --cutover',
     );
   return o;
 }
@@ -183,7 +195,7 @@ function logEnvFile() {
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
   console.error(
-    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--rust] [--no-prune] [--skip-disk-check]',
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--llm [--cpu]] [--rust [--cutover]] [--no-prune] [--skip-disk-check]',
   );
   process.exit(2);
 }
@@ -583,10 +595,14 @@ async function deployLlm() {
 async function main() {
   logEnvFile();
   if (opts.llm) return deployLlm();
-  if (opts.rust && port === '4000')
+  if (opts.rust && !opts.cutover && port === '4000')
     fail("--rust needs AWM_PORT other than 4000 (the live board's port); use a free port for the test stack");
   // docker-compose.yml names the volume ${AWM_VOLUME:-agentworkingmanager_awm-data}, not scoped by -p: unset = the live database
-  if (opts.rust && (!setting('AWM_VOLUME') || setting('AWM_VOLUME') === 'agentworkingmanager_awm-data'))
+  if (
+    opts.rust &&
+    !opts.cutover &&
+    (!setting('AWM_VOLUME') || setting('AWM_VOLUME') === 'agentworkingmanager_awm-data')
+  )
     fail('--rust needs AWM_VOLUME set to a new volume (unset or agentworkingmanager_awm-data is the live database)');
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
   const legacy = legacyExists();
