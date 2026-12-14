@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
+import { CheckIcon, CrossIcon } from '@/components/common/BadgeIcons';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { ToolCallCard } from '@/components/ui/ToolCallCard';
 import { agentRowStateTitle, sessionDuration } from '@/lib/agents/agents';
 import { agentsLabel, flowNodeName, formatCost } from '@/lib/agents/agentTree';
+import { toolDisplayName } from '@/lib/agents/toolCalls';
 import { formatDuration } from '@/lib/format';
 import { projectTabHref } from '@/lib/nav/nav';
 import { cn } from '@/lib/utils';
@@ -63,6 +64,8 @@ export interface AgentPreviewProps {
   onOpenTask?: () => void;
   onUnassign?: () => void;
   onOpenChild?: (id: string) => void;
+  /** Close button in the header (the side panel); absent = none. */
+  onClose?: () => void;
   /** Pause / Stop (step 3 passes `AgentControls`). */
   controls?: ReactNode;
   /** Touch layout (the phone sheet): answer options and links are at least 44px tall. */
@@ -109,13 +112,30 @@ function StepBar({ steps, current, stopped }: { steps: number; current: number |
   );
 }
 
-function TaskBlock({ task, stopped, finished }: { task: AgentPreviewTask; stopped: boolean; finished: boolean }) {
+function TaskBlock({
+  task,
+  stopped,
+  finished,
+  onOpenTask,
+}: {
+  task: AgentPreviewTask;
+  stopped: boolean;
+  finished: boolean;
+  onOpenTask?: () => void;
+}) {
   const current = finished ? null : task.current;
   const step = current === null ? undefined : task.steps[current];
   return (
     <>
       <div className="min-w-0 break-words text-[13px] leading-[18px]">
-        {task.key && <b className="mr-1.5 font-mono text-[11px] font-medium text-fg-body">{task.key}</b>}
+        {task.key &&
+          (onOpenTask ? (
+            <button type="button" onClick={onOpenTask} className={cn('mr-1.5 font-mono text-[11px] font-medium', LINK)}>
+              {task.key}
+            </button>
+          ) : (
+            <b className="mr-1.5 font-mono text-[11px] font-medium text-fg-body">{task.key}</b>
+          ))}
         {task.title}
       </div>
       {task.steps.length > 0 && <StepBar steps={task.steps.length} current={current} stopped={stopped} />}
@@ -145,11 +165,11 @@ function QuestionBlock({
     <Section label="Asked">
       <p className="m-0 text-[13px] leading-[18px] text-fg">{question.question}</p>
       {question.options && question.options.length > 0 && (
-        <div className="flex flex-col gap-1">
-          {question.options.map((o) => (
+        <div className="flex flex-wrap gap-1.5">
+          {question.options.map((o, i) => (
             <Button
               key={o}
-              variant="ghostPurple"
+              variant={i === 0 ? 'primary' : 'secondary'}
               size="xs"
               disabled={busy || !onAnswer}
               onClick={() => onAnswer?.(o)}
@@ -169,6 +189,51 @@ function QuestionBlock({
   );
 }
 
+function OpenIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    >
+      <path d="M5 2.5H2.5v7h7V7M7 2h3v3M10 2L5.5 6.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** One trace line: result icon (ok green, failed red, running grey), tool, summary, age. */
+function TraceRow({ call, now }: { call: ToolCall; now: number }) {
+  const status = call.status as string;
+  const failed = status === 'error';
+  return (
+    <li data-status={status} className="flex min-w-0 items-center gap-2 text-xs">
+      <span
+        role="img"
+        aria-label={failed ? 'failed' : status === 'running' ? 'running' : 'ok'}
+        className={cn(
+          'flex w-3 shrink-0 justify-center',
+          failed ? 'text-red-text' : status === 'running' ? 'text-muted' : 'text-green-deep',
+        )}
+      >
+        {failed ? <CrossIcon /> : status === 'running' ? <DotIcon /> : <CheckIcon />}
+      </span>
+      <span className="shrink-0 font-mono text-[11px] font-semibold">{toolDisplayName(call.tool)}</span>
+      <span className="min-w-0 flex-1 truncate text-muted">{call.summary}</span>
+      <span className="shrink-0 text-muted">
+        <RelativeTime iso={call.at} now={now} format="short" />
+      </span>
+    </li>
+  );
+}
+
+function DotIcon() {
+  return <span className="size-2 rounded-full bg-current" />;
+}
+
 function ChildRow({ child, max, onOpen }: { child: AgentPreviewChild; max: number; onOpen?: (id: string) => void }) {
   const pct = max > 0 ? Math.round((child.costUsd / max) * 100) : 0;
   const suffix = child.finished ? ', finished' : child.state === 'waiting' ? ', waiting on you' : '';
@@ -182,7 +247,7 @@ function ChildRow({ child, max, onOpen }: { child: AgentPreviewChild; max: numbe
       <LiveDot state={child.finished ? 'idle' : child.state} label={child.name} />
       <span className="truncate font-mono text-[11px]">{child.name}</span>
       <span className="block h-1 overflow-hidden rounded-sm bg-line">
-        <span className="block h-full bg-accent" style={{ width: `${pct}%` }} />
+        {pct > 0 && <span className="block h-full rounded-sm bg-accent" style={{ width: `${pct}%` }} />}
       </span>
       <span className="font-mono text-[11px]">{formatCost(child.costUsd)}</span>
     </button>
@@ -214,6 +279,7 @@ export function AgentPreview({
   onOpenTask,
   onUnassign,
   onOpenChild,
+  onClose,
   controls,
   touch = false,
   hideHeader = false,
@@ -260,12 +326,23 @@ export function AgentPreview({
             ) : (
               agent.role && <Badge tone="neutral">{agent.role}</Badge>
             )}
+            {onClose && (
+              <Button
+                variant="icon"
+                aria-label="Close preview"
+                onClick={onClose}
+                className={cn('ml-auto', touch && 'size-11')}
+              >
+                <CrossIcon />
+              </Button>
+            )}
           </div>
         )}
         {agent.description && <p className="m-0 text-[13px] leading-[19px] text-fg-body">{agent.description}</p>}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {task && onOpenTask && (
             <Button variant="secondary" size="xs" onClick={onOpenTask}>
+              <OpenIcon />
               Open task
             </Button>
           )}
@@ -281,7 +358,7 @@ export function AgentPreview({
               orphaned
             </Badge>
           )}
-          <TaskBlock task={task} stopped={stale} finished={finished} />
+          <TaskBlock task={task} stopped={stale} finished={finished} onOpenTask={onOpenTask} />
           {finished && handoff && <p className="m-0 text-[13px] leading-[19px] text-fg-body">{handoff}</p>}
           {stale && onUnassign && (
             <Button variant="primary" size="xs" onClick={onUnassign} className="self-start">
@@ -308,7 +385,11 @@ export function AgentPreview({
             <span className="font-mono text-[11px] text-fg-body">
               {finished
                 ? `${formatCost(ownCostUsd ?? 0)} own · ${formatCost(branchCostUsd ?? 0)} branch`
-                : `${agentsLabel(branch.length + 1)} · ${formatCost(branchCostUsd ?? 0)}`}
+                : `${agentsLabel(branch.length + 1)} · ${formatCost(branchCostUsd ?? 0)}${
+                    ownCostUsd === undefined
+                      ? ''
+                      : ` (${formatCost(ownCostUsd)} own · ${formatCost(Math.max(0, (branchCostUsd ?? 0) - ownCostUsd))} branch)`
+                  }`}
             </span>
           }
         >
@@ -336,11 +417,11 @@ export function AgentPreview({
             label={stale ? 'Last calls' : 'Trace'}
             aside={<span className="text-xs text-muted">Used {used} tools</span>}
           >
-            <div className="flex flex-col gap-1">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {calls.map((c) => (
-                <ToolCallCard key={c.id} name={c.tool} summary={c.summary} status={c.status} ms={c.ms} />
+                <TraceRow key={c.id} call={c} now={now} />
               ))}
-            </div>
+            </ul>
           </Section>
         )
       )}
