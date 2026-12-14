@@ -3076,7 +3076,13 @@ mod tests {
             "answer":null,"toUserId":null,"toUserName":"u","answeredByAgentId":null,"answeredByUserId":null,
             "answeredByUserName":"n","answeredAt":null,"cancelReason":null,"createdAt":"c","updatedAt":"u"}))
         .unwrap();
-        let keys: Vec<String> = serde_json::to_value(&q).unwrap().as_object().unwrap().keys().cloned().collect();
+        let keys: Vec<String> = serde_json::to_value(&q)
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
