@@ -14,7 +14,8 @@ const base: ControlledAgent = {
 };
 const T = '2026-10-13T08:00:00.000Z';
 
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
+const noIcons = (html: string) => html.replace(/<svg.*?<\/svg>/g, '');
+const buttons = (html: string) => [...noIcons(html).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
 
 describe('AgentControls', () => {
   it('offers Pause and Stop for a working agent', () => {
@@ -33,7 +34,7 @@ describe('AgentControls', () => {
   it('disables Pause and offers Cancel stop while a stop is pending', () => {
     const html = renderStatic(<AgentControls agent={{ ...base, stopRequestedAt: T }} compact />);
     expect(buttons(html)).toEqual(['Pause', 'Cancel stop']);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pause<\/button>/);
+    expect(noIcons(html)).toMatch(/<button[^>]*disabled=""[^>]*>Pause<\/button>/);
   });
 
   it('renders nothing for a removed agent', () => {

@@ -167,4 +167,21 @@ describe('AgentPreview', () => {
     expect(html).toContain('ran 9m');
     expect(html).toContain('$0.47 own · $0.57 branch');
   });
+
+  it('branch bars: own/branch split, no fill at zero cost; trace rows carry a result icon', () => {
+    const html = render({
+      row: rowOf('live'),
+      task,
+      ownCostUsd: 0.3,
+      branchCostUsd: 1.2,
+      toolCalls: [{ ...calls[0], status: 'error' }] as ToolCall[],
+      branch: [
+        { id: 'k1', name: 'sub-a', state: 'live', costUsd: 0.9 },
+        { id: 'k2', name: 'sub-b', state: 'idle', costUsd: 0 },
+      ],
+    });
+    expect(html).toContain('($0.30 own · $0.90 branch)');
+    expect(html.match(/width:\d+%/g)).toEqual(['width:100%']);
+    expect(html).toContain('aria-label="failed"');
+  });
 });
