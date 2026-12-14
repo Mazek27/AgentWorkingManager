@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { installChunkReload } from '@/lib/browser/chunkReload';
 import { registerServiceWorker } from '@/lib/browser/serviceWorker';
 import App from './App';
 // Bundled fonts (no network dependency); the CSS stack in index.css falls back to system-ui / ui-monospace.
@@ -16,4 +17,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+installChunkReload();
 registerServiceWorker();
