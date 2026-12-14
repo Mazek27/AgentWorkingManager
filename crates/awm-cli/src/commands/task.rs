@@ -1,5 +1,5 @@
 //! `awm task list|show|claim|release|done|note` (AWM-763): a pure REST client, as `cli/task-cmd.ts`.
-//! `import`, `migrate` and `link-commit` are not ported here yet (they answer "not available").
+//! `import` and `migrate` live in `task_import.rs`.
 
 use crate::client::{
     Api, ApiRequest, CliContext, CliError, CommonOptions, DEFAULT_TIMEOUT, Method, run_cli_command,
@@ -124,18 +124,33 @@ pub enum Sub {
         #[command(flatten)]
         opts: ReadOptions,
     },
-    /// import, migrate: not ported yet
-    #[command(external_subcommand)]
-    Other(Vec<String>),
+    /// Import tasks from an AWM JSON export, a CSV file (AWM, Jira, Asana, Trello or any, with --map) or a Trello board JSON; previews first
+    Import {
+        #[arg(value_name = "file", help = "file to import")]
+        file: String,
+        #[command(flatten)]
+        args: super::task_import::ImportArgs,
+        #[command(flatten)]
+        opts: CommonOptions,
+    },
+    /// Pull a project from another AWM (its URL and project name or id) into the current project; previews first
+    Migrate {
+        /// the other AWM, e.g. http://192.168.1.20:4000
+        #[arg(id = "remote_url", value_name = "url")]
+        url: String,
+        /// its project: name (case-insensitive) or id
+        #[arg(id = "remote_project", value_name = "project")]
+        project: String,
+        #[command(flatten)]
+        args: super::task_import::MigrateArgs,
+        #[command(flatten)]
+        opts: CommonOptions,
+    },
 }
 
 pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
     if let Sub::LinkCommit { rev, opts } = &args.cmd {
         return super::init::link_commit::run_link_commit(ctx, opts.common(), rev.as_deref()).await;
-    }
-    if let Sub::Other(a) = &args.cmd {
-        let name = a.first().map_or("", String::as_str);
-        return super::not_ported(ctx, &format!("task {name}"));
     }
     run_cli_command(ctx, body(ctx, args.cmd)).await
 }
@@ -192,7 +207,16 @@ async fn body(ctx: &CliContext, cmd: Sub) -> Result<(), CliError> {
             subtask,
             opts,
         } => note(ctx, &api_for(&opts), &opts, &id, &text, subtask).await,
-        Sub::Other(_) | Sub::LinkCommit { .. } => Ok(()),
+        Sub::Import { file, args, opts } => {
+            super::task_import::import(ctx, &api_for(&opts), &opts, &file, args).await
+        }
+        Sub::Migrate {
+            url,
+            project,
+            args,
+            opts,
+        } => super::task_import::migrate(ctx, &api_for(&opts), &opts, &url, &project, args).await,
+        Sub::LinkCommit { .. } => Ok(()),
     }
 }
 
