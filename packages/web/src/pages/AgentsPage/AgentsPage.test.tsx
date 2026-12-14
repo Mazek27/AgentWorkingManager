@@ -125,7 +125,7 @@ describe('AgentsPage', () => {
     expect(html).toContain('Asked: Skip unmapped labels?');
     expect(html).toContain('3 / 5');
     expect(html).toContain('>blocked<');
-    expect(html).toContain('>orphaned<');
+    expect(html).toContain('Unassign tasks');
     expect(html).toContain('ended');
     expect(html).toContain('2d ago');
   });
