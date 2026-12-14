@@ -514,12 +514,19 @@ impl TasksService {
         agent_id: &str,
         exclude: Option<&str>,
     ) -> Result<(Vec<TaskWithCounts>, usize), AwmError> {
-        let rows = sql::open_tasks(conn, project_id).await?;
+        let mut rows = sql::open_tasks(conn, project_id).await?;
         let open = rows.len();
+        rows.retain(|r| Some(r.id.as_str()) != exclude);
+        // One grouped read for all rows (Node `tasksInProject`); one per row made register_agent ~4x slower (AWM-801).
+        let tasks = task_queries::tasks_with_counts_in(
+            conn,
+            &rows,
+            awm_db::repo::task_fields::ValuesMode::List,
+        )
+        .await?;
         let (t, stale_after) = (now_ms(), self.agents.stale_after_ms());
         let (mut own, mut others) = (Vec::new(), Vec::new());
-        for r in rows.iter().filter(|r| Some(r.id.as_str()) != exclude) {
-            let task = si::task_with_counts(conn, r).await?;
+        for task in tasks {
             let claimable = is_task_claimable_by(
                 task.status,
                 task.is_ready,
