@@ -33,11 +33,12 @@ describe('OrphanedBanner', () => {
   it('singular line with the orphaned chip, collapsed by default', () => {
     const html = render([task('t1', 'Badge pass')]);
     expect(html).toContain('role="status"');
-    expect(html).toContain('>orphaned<');
+    expect(html).toContain('Unassign tasks');
+    expect(html).toContain('aria-label="Dismiss"');
     expect(html).toContain('1 task lost its agent · claim it or reassign');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('Show tasks');
-    expect(html).not.toContain('Unassign');
+    expect(html).not.toContain('>Unassign<');
     expect(html).not.toContain('Badge pass');
   });
 
@@ -52,6 +53,6 @@ describe('OrphanedBanner', () => {
     expect(html).toContain('impl-1 stopped responding');
     expect(html).toContain('Badge pass');
     expect(html).toContain('in AWM.');
-    expect(html).toContain('Unassign');
+    expect(html).toContain('>Unassign<');
   });
 });
