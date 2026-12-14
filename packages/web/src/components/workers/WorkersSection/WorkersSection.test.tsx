@@ -75,6 +75,16 @@ const render = (workers: Worker[]) =>
   renderStatic(<WorkersSection now={NOW} />, { data: [[keys.workers(undefined, true), workers]] });
 
 describe('WorkersSection', () => {
+  it('collapsible: one bar with counts and aria-expanded, rows hidden', () => {
+    const html = renderStatic(<WorkersSection now={NOW} collapsible />, {
+      data: [[keys.workers(undefined, true), [busy, idle]]],
+    });
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('1 active');
+    expect(html).toContain('1 idle');
+    expect(html).not.toContain('worker-box-1');
+  });
+
   it('renders nothing while no worker exists', () => {
     expect(render([])).toBe('');
   });
