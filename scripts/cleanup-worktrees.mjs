@@ -74,6 +74,11 @@ export function pidAlive(pid) {
   }
 }
 
+// Task id of a `feat/<id>[-slug]` style branch (ids are 12 chars of [A-Za-z0-9_-]), else null.
+export function taskIdFromBranch(branch) {
+  return /^(?:feat|fix|chore)\/([A-Za-z0-9_-]{12})(?:-|$)/.exec(branch ?? '')?.[1] ?? null;
+}
+
 export function localBaseName(base, remoteName) {
   return base.startsWith(`${remoteName}/`) ? base.slice(remoteName.length + 1) : base;
 }
@@ -275,6 +280,20 @@ function openPrHeads() {
   }
 }
 
+// "AWM-821 in_progress" for an unmerged worktree's branch, from the board's REST API; '' when unknown or unreachable.
+function taskLabel(branch) {
+  const id = taskIdFromBranch(branch);
+  if (!id) return '';
+  const board = (process.env.AWM_MCP_URL || 'http://127.0.0.1:4000/mcp').replace(/\/mcp\/?$/, '');
+  const r = spawnSync('curl', ['-sf', '-m', '3', `${board}/api/tasks/${id}`], { encoding: 'utf8' });
+  try {
+    const t = JSON.parse(r.stdout);
+    return `${t.key ?? id} ${t.status}`;
+  } catch {
+    return id;
+  }
+}
+
 function gather(opts, failures, warnings) {
   const top = git(['rev-parse', '--show-toplevel']);
   if (!top.ok) throw new Error(`not a git repository: ${top.err}`);
@@ -378,7 +397,10 @@ function printPlan(plan, opts) {
   );
   sect(
     'Worktrees kept',
-    plan.worktrees.keep.map((w) => `${w.path}${w.branch ? ` [${w.branch}]` : ''}: ${w.reason}`),
+    plan.worktrees.keep.map((w) => {
+      const task = w.reason === 'unmerged' ? taskLabel(w.branch) : '';
+      return `${w.path}${w.branch ? ` [${w.branch}]` : ''}: ${w.reason}${task ? ` (${task})` : ''}`;
+    }),
   );
   sect('Local branches to delete', plan.localBranches.delete);
   sect(
