@@ -68,6 +68,6 @@ USER awm
 VOLUME ["/data"]
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-  CMD curl -fsS "http://127.0.0.1:${AWM_PORT}/api/health" >/dev/null || exit 1
+  CMD curl -fsS "http://127.0.0.1:${AWM_PORT}/api/health?ready=1" >/dev/null || exit 1
 ENTRYPOINT ["awm"]
 CMD ["serve"]

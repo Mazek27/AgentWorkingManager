@@ -312,7 +312,7 @@ function pruneBackups(execTarget) {
 }
 
 async function verify(expectColour) {
-  const url = `http://127.0.0.1:${port}/api/health`;
+  const url = `http://127.0.0.1:${port}/api/health?ready=1`;
   if (opts.dryRun) return log(`(dry-run) GET ${url} expecting X-AWM-Upstream ${expectColour}`);
   const deadline = Date.now() + 30_000;
   let last = 'no answer';

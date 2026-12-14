@@ -158,6 +158,15 @@ pub async fn observe(State(app): State<Arc<AppState>>, mut req: Request, next: N
 async fn scrape(State(app): State<Arc<AppState>>) -> Response {
     let (mail, hooks) = awm_core::metrics::outbox_counts(app.services.ctx().db.pool()).await;
     app.metrics.set_outbox(mail, hooks);
+    if let Some(r) = app
+        .runtimes
+        .backup_status()
+        .and_then(|b| b.last)
+        .filter(|r| r.ok)
+        && let Ok(t) = chrono::DateTime::parse_from_rfc3339(&r.last_run_at)
+    {
+        app.metrics.note_backup_success(t.timestamp() as f64);
+    }
     (
         [
             (
