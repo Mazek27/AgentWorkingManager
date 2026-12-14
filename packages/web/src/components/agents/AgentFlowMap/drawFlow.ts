@@ -202,6 +202,7 @@ function drawLink(
   const x2 = b.x;
   const y2 = b.y + child.height / 2;
   const mid = (x1 + x2) / 2;
+  c.globalAlpha = child.dimmed ? STALE_ALPHA : 1;
   c.strokeStyle = input.palette.input;
   c.lineWidth = 1.5 / Math.max(input.view.k, 0.6);
   c.setLineDash(link.dashed ? [5, 4] : []);
@@ -210,6 +211,7 @@ function drawLink(
   c.bezierCurveTo(mid, y1, mid, y2, x2, y2);
   c.stroke();
   c.setLineDash([]);
+  c.globalAlpha = 1;
 }
 
 function drawKnob(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, x: number, y: number) {

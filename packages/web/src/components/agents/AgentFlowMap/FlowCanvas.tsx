@@ -1,9 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
+import { Icon } from '@/components/ui/Icon/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { flowBubbleGone } from '@/lib/agents/flowBubbles';
 import {
   FLOW_BUBBLE_LANE,
+  FLOW_ZOOM_COMPACT,
   FLOW_ZOOM_STEP,
   type FlowHit,
   type FlowLevel,
@@ -35,6 +38,8 @@ const KEY_PAN = 80;
 export const FLOW_PANEL_INSET = 396;
 
 const LEVEL_LABEL: Record<FlowLevel, string> = { detail: 'Detail', compact: 'Compact', overview: 'Overview' };
+/** The zoom the level menu jumps to: inside the level's range (detail from 0.7, compact from 0.42). */
+const LEVEL_ZOOM: Record<FlowLevel, number> = { detail: 1, compact: (FLOW_ZOOM_COMPACT + 0.7) / 2, overview: 0.3 };
 
 const settled = (a: FlowView, b: FlowView) =>
   Math.abs(a.k - b.k) < 0.0005 && Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) < 0.1;
@@ -45,6 +50,8 @@ export interface FlowCanvasProps {
   /** The node the keyboard is on (its control in the agent list has the focus). */
   focusId: string | null;
   onHit: (hit: FlowHit) => void;
+  /** A click on the empty canvas. */
+  onBackground?: () => void;
   /** Laid over the canvas in map coordinates, moving and scaling with it: the signal dots. */
   overlay?: ReactNode;
 }
@@ -54,7 +61,7 @@ export interface FlowCanvasProps {
  * the hover state live in refs and a `requestAnimationFrame` loop draws from them, so panning and zooming re-render
  * nothing but the zoom readout. The loop draws only while something changes or moves.
  */
-export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanvasProps) {
+export function FlowCanvas({ scene, openId, focusId, onHit, onBackground, overlay }: FlowCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
@@ -320,6 +327,7 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
     if (!d || d.moved) return;
     const hit = hitAt(e);
     if (hit) onHit(hit);
+    else onBackground?.();
   };
 
   const onPointerLeave = () => {
@@ -378,7 +386,7 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
       <div
         role="group"
         aria-label="Zoom"
-        className="absolute bottom-3 right-3 z-20 flex items-center overflow-hidden rounded-board border border-line bg-surface"
+        className="absolute bottom-3 left-3 z-20 flex items-center overflow-hidden rounded-board border border-line bg-surface"
       >
         <Button
           variant="icon"
@@ -388,12 +396,32 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
         >
           −
         </Button>
-        <span aria-live="polite" className="min-w-[112px] text-center text-xs text-fg-body">
-          <span className="font-mono font-semibold" data-testid="flow-zoom">
-            {percent}%
-          </span>{' '}
-          {LEVEL_LABEL[flowLevel(percent / 100)]}
-        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Zoom level"
+            className="flex h-9 min-w-[128px] items-center justify-center gap-1 text-xs text-fg-body outline-none hover:bg-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            <span aria-live="polite">
+              <span className="font-mono font-semibold" data-testid="flow-zoom">
+                {percent}%
+              </span>{' '}
+              {LEVEL_LABEL[flowLevel(percent / 100)]}
+            </span>
+            <Icon name="chevron-down" className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="min-w-[140px]">
+            {(Object.keys(LEVEL_LABEL) as FlowLevel[]).map((level) => (
+              <DropdownMenuItem
+                key={level}
+                onSelect={() => {
+                  if (goal.current) zoomCentre(LEVEL_ZOOM[level] / goal.current.k);
+                }}
+              >
+                {LEVEL_LABEL[level]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           variant="icon"
           aria-label="Zoom in"
@@ -403,7 +431,17 @@ export function FlowCanvas({ scene, openId, focusId, onHit, overlay }: FlowCanva
           +
         </Button>
         <Button variant="ghost" className="h-9 rounded-none border-l border-line px-3" onClick={fit}>
-          Fit
+          <svg
+            viewBox="0 0 24 24"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+          <span>Fit</span>
         </Button>
         <Button
           variant="ghost"
