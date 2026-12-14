@@ -52,7 +52,7 @@ impl TasksService {
         if row.deleted_at.is_some() && !opts.include_deleted {
             return Ok(None);
         }
-        let task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
+        let mut task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
         let subtasks = repo::subtasks_of(&mut conn, id)
             .await?
             .into_iter()
@@ -108,6 +108,8 @@ impl TasksService {
         let (comments, comments_total) = tq::comments_for_detail(&mut conn, id).await?;
         let documents = tq::documents_for_detail(&mut conn, id).await?;
         let actual = tq::actual_of_task(&mut conn, &row).await?;
+        // One clock reading for minutes and source, as in Node: two readings disagree in the first millisecond.
+        task.actual_minutes = actual.as_ref().map(|(m, _)| *m);
         let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
         let summary = tq::summary_of(&mut conn, id).await?;
         let handoff_feedback =
