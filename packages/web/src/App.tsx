@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 import { ApiError } from '@/api/client';
 import { EmptyState } from '@/components/common/EmptyState';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { Loading } from '@/components/common/Loading';
 import { AppShell } from '@/components/shell/AppShell';
 import { AuthGate } from '@/components/shell/AuthGate';
@@ -107,34 +108,36 @@ export default function App() {
         <AuthGate>
           <BrowserRouter>
             <LiveProvider>
-              <Routes>
-                <Route element={<AppShell />}>
-                  <Route path="/" element={page(<ProjectsPage />)} />
-                  <Route path="/overview" element={page(<OverviewPage />)} />
-                  <Route path="/tips" element={page(<GlobalTipsPage />)} />
-                  <Route path="/inbox" element={page(<InboxPage />)} />
-                  <Route path="/agents" element={page(<AgentsPage />)} />
-                  <Route path="/users" element={page(<UsersPage />)} />
-                  <Route path="/devices" element={page(<DevicesPage />)} />
-                  <Route path="/settings/notifications" element={page(<NotificationSettingsPage />)} />
-                  <Route path="/webhooks" element={<Navigate to="/" replace />} />
-                  <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
-                    <Route index element={page(<BoardPage />)} />
-                    <Route path="list" element={page(<ListPage />)} />
-                    <Route path="graph" element={page(<GraphPage />)} />
-                    <Route path="milestones" element={page(<MilestonesPage />)} />
-                    <Route path="sprints" element={page(<SprintsPage />)} />
-                    <Route path="timeline" element={page(<TimelinePage />)} />
-                    <Route path="metrics" element={page(<MetricsPage />)} />
-                    <Route path="notes" element={page(<NotesPage />)} />
-                    <Route path="tips" element={page(<TipsPage />)} />
-                    <Route path="settings" element={page(<SettingsPage />)} />
+              <ErrorBoundary>
+                <Routes>
+                  <Route element={<AppShell />}>
+                    <Route path="/" element={page(<ProjectsPage />)} />
+                    <Route path="/overview" element={page(<OverviewPage />)} />
+                    <Route path="/tips" element={page(<GlobalTipsPage />)} />
+                    <Route path="/inbox" element={page(<InboxPage />)} />
+                    <Route path="/agents" element={page(<AgentsPage />)} />
+                    <Route path="/users" element={page(<UsersPage />)} />
+                    <Route path="/devices" element={page(<DevicesPage />)} />
+                    <Route path="/settings/notifications" element={page(<NotificationSettingsPage />)} />
+                    <Route path="/webhooks" element={<Navigate to="/" replace />} />
+                    <Route path="/projects/:projectId" element={page(<ProjectLayout />)}>
+                      <Route index element={page(<BoardPage />)} />
+                      <Route path="list" element={page(<ListPage />)} />
+                      <Route path="graph" element={page(<GraphPage />)} />
+                      <Route path="milestones" element={page(<MilestonesPage />)} />
+                      <Route path="sprints" element={page(<SprintsPage />)} />
+                      <Route path="timeline" element={page(<TimelinePage />)} />
+                      <Route path="metrics" element={page(<MetricsPage />)} />
+                      <Route path="notes" element={page(<NotesPage />)} />
+                      <Route path="tips" element={page(<TipsPage />)} />
+                      <Route path="settings" element={page(<SettingsPage />)} />
+                    </Route>
+                    <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />
+                    <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
+                    <Route path="*" element={<EmptyState title="Page not found" />} />
                   </Route>
-                  <Route path="/projects/:projectId/webhooks" element={<WebhooksRedirect />} />
-                  <Route path="/projects/:projectId/tasks/:taskId" element={page(<TaskPage />)} />
-                  <Route path="*" element={<EmptyState title="Page not found" />} />
-                </Route>
-              </Routes>
+                </Routes>
+              </ErrorBoundary>
             </LiveProvider>
           </BrowserRouter>
         </AuthGate>
