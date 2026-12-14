@@ -152,6 +152,32 @@ function appendFailed(records) {
   writeLines(file, lines.slice(-OUTBOX_FAILED_MAX_LINES));
 }
 
+/**
+ * SessionStart line for dead letters written since the last one shown (`outbox.failed.seen` holds the newest
+ * `failedAt` shown); '' when there are none. Marks them shown. Never throws.
+ */
+export function failedWritesLine() {
+  try {
+    const seenFile = join(awmHome(), 'outbox.failed.seen');
+    const seen = readText(seenFile).trim();
+    const times = splitLines(readText(outboxFailedPath()))
+      .map((l) => {
+        try {
+          return JSON.parse(l).failedAt;
+        } catch {
+          return null;
+        }
+      })
+      .filter((t) => typeof t === 'string' && t > seen)
+      .sort();
+    if (times.length === 0) return '';
+    writeFileSync(seenFile, times[times.length - 1]);
+    return `AWM: ${times.length} board write(s) of earlier sessions were dropped (expired or rejected): see ${outboxFailedPath()}`;
+  } catch {
+    return '';
+  }
+}
+
 const failedRecord = (entry, reason, extra = {}) => ({
   ...entry,
   failedAt: new Date().toISOString(),

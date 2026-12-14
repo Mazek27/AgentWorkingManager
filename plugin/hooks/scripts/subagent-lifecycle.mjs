@@ -72,6 +72,7 @@ import {
   debug,
   effortOf,
   emit,
+  FINISHED_STATUSES,
   loadState,
   loadSubagent,
   loadSubagentCredential,
@@ -651,6 +652,27 @@ async function subagentStart(input) {
   emit({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: lines.join(' ') } });
 }
 
+/**
+ * A delegate that owns its task and stopped without handing it in (done / in_review) or releasing it leaves the
+ * ticket in_progress for its dead agent: note + release_task, so the orchestrator and the board see it is free.
+ */
+async function releaseOpenOwnTask(sessionId, sub, agentType) {
+  try {
+    const task = await api(`/api/tasks/${encodeURIComponent(sub.taskId)}`);
+    if (!task || task.assignedAgentId !== plainAgentId(sub.agentId) || FINISHED_STATUSES.includes(task.status)) return;
+    await sendOrQueue(`/api/tasks/${encodeURIComponent(sub.taskId)}/release`, {
+      method: 'POST',
+      body: {
+        note: `Subagent (${agentType || 'subagent'}) ended while the task was ${task.status}: released by the AWM plugin. Check the branch for unfinished work, then re-claim or re-delegate.`,
+      },
+      agentId: sub.agentId,
+      sessionId,
+    });
+  } catch (err) {
+    debug(`own task not released: ${errText(err)}`);
+  }
+}
+
 async function subagentStop(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
@@ -664,6 +686,7 @@ async function subagentStop(input) {
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
   // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {
+    if (sub.taskId && sub.agentId) await releaseOpenOwnTask(sessionId, sub, input.agent_type);
     removeSubagent(sessionId, subagentId);
     return;
   }
