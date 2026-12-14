@@ -1475,7 +1475,7 @@ export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_V
   if (serverProtocol > pluginProtocol) {
     return `AWM server speaks protocol ${serverProtocol}, this plugin ${pluginProtocol}: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.`;
   }
-  return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): rebuild and restart AWM (pnpm build && pnpm serve).`;
+  return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): redeploy the board with \`node scripts/deploy.mjs\` on its host.`;
 }
 
 /**
