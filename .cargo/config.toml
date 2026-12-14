@@ -1,0 +1,5 @@
+# SQLite is built without its memory statistics: with them (the default) every allocation takes one process-wide
+# lock, so connections on different threads queue on it (awm-core tests on 12 threads: 265 s with, 16 s without).
+# Dockerfile.rust copies this file; `sqlite_is_built_without_memory_statistics` in awm-db fails when it is not applied.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
