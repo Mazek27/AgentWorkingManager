@@ -131,6 +131,14 @@ async fn finds_tasks_handoffs_and_decisions_with_context_kinds_and_limit() {
     )
     .await;
     assert_eq!(two["hits"].as_array().unwrap().len(), 2);
+    // Not every word matches: the retry with any word still finds the task.
+    let nl = call(
+        &s,
+        "recall",
+        json!({"query": "what was done about the quokkaflux pipeline last week"}),
+    )
+    .await;
+    assert!(!nl["hits"].as_array().unwrap().is_empty());
     let none = call(&s, "recall", json!({"query": "zzznomatchzzz"})).await;
     assert_eq!(none["hits"], json!([]));
 }
