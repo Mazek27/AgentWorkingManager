@@ -1,6 +1,6 @@
 //! `GET /api/health` (`healthRoutes` + `metaBody` of `routes/meta.ts`): unauthenticated, rate-limit-exempt liveness /
 //! readiness probe, never cached. `?ready=1` answers 503 `draining` while the server drains before shutting down (CONTRACT
-//! "Graceful shutdown"). `embeddings` is the public part (`enabled`, `ready`); the Rust server has no embeddings (ADR-8),
+//! "Graceful shutdown") and 503 `database` when `SELECT 1` fails. `embeddings` is the public part (`enabled`, `ready`); the Rust server has no embeddings (ADR-8),
 //! so it is the shape a Node server with `AWM_EMBED=off` answers.
 //!
 //! Not here yet: `/api/health/details` and `/api/meta` (authenticated, the meta route ticket).
@@ -40,6 +40,13 @@ async fn health(State(state): State<Arc<AppState>>, req: Request) -> Response {
         .is_some_and(|q| q.split('&').any(|p| p == "ready=1"));
     let (code, status) = if ready && state.draining.load(Ordering::Relaxed) {
         (StatusCode::SERVICE_UNAVAILABLE, "draining")
+    } else if ready
+        && awm_db::sqlx::query("SELECT 1")
+            .execute(state.services.ctx().db.pool())
+            .await
+            .is_err()
+    {
+        (StatusCode::SERVICE_UNAVAILABLE, "database")
     } else {
         (StatusCode::OK, "ok")
     };
