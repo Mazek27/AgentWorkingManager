@@ -9,6 +9,7 @@ const SCRAPER: &str = "abcdefghijklmnopqrstuvwxyz012345";
 async fn metrics_text_counts_requests_by_route_and_skips_itself() {
     let f = fx().await;
     f.get("/api/health").await;
+    assert_eq!(f.get("/api/health?ready=1").await.status, 200);
     f.get("/api/nope").await;
     f.send(Method::PUT, "/api/health", &[], None, "127.0.0.1")
         .await;
@@ -26,10 +27,11 @@ async fn metrics_text_counts_requests_by_route_and_skips_itself() {
         )
     };
     for l in [
-        count("GET", "/api/health", 200, 1),
+        count("GET", "/api/health", 200, 2),
         count("GET", "unmatched", 404, 2),
         count("PUT", "unmatched", 404, 1),
         "awm_mail_outbox_pending 0".to_string(),
+        "awm_backup_last_success_timestamp_seconds 0".to_string(),
         "awm_unhandled_errors_total{source=\"http\"} 0".to_string(),
     ] {
         assert!(r.text.lines().any(|x| x == l), "missing {l}\n{}", r.text);

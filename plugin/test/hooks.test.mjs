@@ -495,7 +495,7 @@ describe('session-start', () => {
   const cwd = 'C:\\work\\MyRepo';
   const meta = (protocolVersion) => () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion }];
   const UPDATE_PLUGIN = 'update the plugin (/plugin → awm → update, then /reload-plugins)';
-  const REBUILD = 'rebuild and restart AWM (pnpm build && pnpm serve)';
+  const REBUILD = 'redeploy the board with `node scripts/deploy.mjs` on its host';
 
   it('lists open tasks of the project matching the cwd folder name', async () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
@@ -1103,7 +1103,7 @@ describe('session-start', () => {
     expect(code).toBe(0);
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toBe(
-      'AWM server not reachable at http://127.0.0.1:1 — start it with `pnpm serve` in the AWM repo; MCP tools will fail until then.',
+      'AWM server not reachable at http://127.0.0.1:1 — the board host is down or unreachable. Tell the user; do not start a local instance (`pnpm serve`, Docker) in its place without asking. MCP tools will fail until it is up.',
     );
     expect(json.systemMessage).toBe(
       "AWM: board not reachable at http://127.0.0.1:1 — tasks won't be tracked until it is up",
@@ -6933,7 +6933,7 @@ describe('awm-update hooks', () => {
 
   it('the awm-update skill exists with matching frontmatter', () => {
     const skill = readFileSync(join(SCRIPTS, '..', '..', 'skills', 'awm-update', 'SKILL.md'), 'utf8');
-    expect(skill).toMatch(/^---\nname: awm-update\ndescription: .+\n---\n/);
+    expect(skill).toMatch(/^---\nname: awm-update\ndescription: [\s\S]+?\n---\n/);
     expect(skill).toContain('/api/meta');
     expect(skill).toContain('installed_plugins.json');
   });
