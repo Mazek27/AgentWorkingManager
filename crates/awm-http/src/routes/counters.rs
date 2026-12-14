@@ -4,7 +4,8 @@
 
 use super::projects::no_check;
 use crate::AppState;
-use crate::actor::ActingAgent;
+use crate::actor::{AGENT_HEADER, ActingAgent};
+use crate::auth::can_manage_users;
 use crate::errors::ApiError;
 use crate::validate::{parse_body, percent_decode};
 use awm_core::errors::AwmError;
@@ -12,11 +13,12 @@ use awm_core::services::counters::CountersService;
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::tasks::TasksService;
 use awm_shared::model_d::{
-    CounterBump, ListReservationsResult, ReleaseReservationResult, ReserveNumberInput,
-    ReserveNumberResult, validate_counter_name,
+    CounterBump, CounterState, ListReservationsResult, ReleaseReservationResult,
+    ReserveNumberInput, ReserveNumberResult, validate_counter_name,
 };
 use axum::extract::{Path, RawQuery, Request, State};
-use axum::routing::{get, post};
+use axum::http::HeaderMap;
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -121,9 +123,38 @@ async fn release(
     Ok(Json(svc.release(&actor, &rid).await?))
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct FloorBody {
+    floor: String,
+}
+
+/// `PATCH /api/projects/:id/counters/:name` `{floor}`: sets the floor exactly (may lower it). UI admins only, never
+/// with an agent header.
+async fn set_floor(
+    State(app): App,
+    headers: HeaderMap,
+    Path((id, name)): Path<(String, String)>,
+    req: Request,
+) -> Result<Json<CounterState>, ApiError> {
+    app.services.get::<ProjectsService>().must_get(&id).await?;
+    if headers.contains_key(AGENT_HEADER) || !can_manage_users() {
+        return Err(AwmError::Forbidden("Only an admin can set a counter floor".into()).into());
+    }
+    validate_counter_name(&name)
+        .map_err(|_| invalid(format!("Invalid counter name \"{name}\"")))?;
+    let b: FloorBody = parse_body(req, no_check).await?;
+    Ok(Json(
+        app.services
+            .get::<CountersService>()
+            .set_floor(&id, &name, &b.floor)
+            .await?,
+    ))
+}
+
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/projects/{id}/counters", get(list))
+        .route("/api/projects/{id}/counters/{name}", patch(set_floor))
         .route("/api/projects/{id}/counters/{name}/reserve", post(reserve))
         .route(
             "/api/projects/{id}/reservations/{rid}/release",

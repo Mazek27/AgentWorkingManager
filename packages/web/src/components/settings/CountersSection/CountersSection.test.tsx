@@ -75,6 +75,12 @@ describe('CounterList', () => {
     expect(html).toContain('superseded');
     expect(html).toContain('>Release<');
   });
+  it('shows the floor editor only for admins', () => {
+    expect(renderStatic(<CounterList counters={[counter]} projectId="p1" now={NOW} canSetFloor />)).toContain(
+      'Set floor',
+    );
+    expect(renderStatic(<CounterList counters={[counter]} projectId="p1" now={NOW} />)).not.toContain('Set floor');
+  });
   it('labels the merged and task release reasons', () => {
     const released = counter.reservations[1]!;
     const html = renderStatic(
