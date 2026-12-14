@@ -37,14 +37,6 @@ x-awm: &awm
     AWM_DEVICE_PORTAL: ${AWM_DEVICE_PORTAL:-}
     AWM_DEVICE_DOMAINS: ${AWM_DEVICE_DOMAINS:-}
     AWM_DEVICE_ADMIN_IPS: ${AWM_DEVICE_ADMIN_IPS:-}
-    # Semantic search (CONTRACT "Search"): the leader embeds search docs with the `llm` service (profile `gpu`).
-    # auto = use it when it answers, FTS only otherwise; off = never; on = like auto, louder logs.
-    AWM_EMBED_URL: ${AWM_EMBED_URL:-http://llm:11434}
-    AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
-    AWM_EMBED: ${AWM_EMBED:-off}
-    # Per-request timeout and texts per request; raise the timeout / lower the batch for a CPU-only llm (README "Local LLM").
-    AWM_EMBED_TIMEOUT_MS: ${AWM_EMBED_TIMEOUT_MS:-30000}
-    AWM_EMBED_BATCH: ${AWM_EMBED_BATCH:-16}
     # Email channel (CONTRACT "Email"): empty = mail off. Set them in the deploy environment, e.g.
     # AWM_SMTP_URL='smtps://user:pass@smtp.example.com' AWM_MAIL_FROM='AWM <awm@example.com>' node scripts/deploy.mjs
     AWM_SMTP_URL: ${AWM_SMTP_URL:-}
@@ -75,7 +67,7 @@ x-awm: &awm
   restart: unless-stopped
   stop_grace_period: 40s
   healthcheck:
-    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.AWM_PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${AWM_PORT:-4000}/api/health"]
     interval: 5s
     timeout: 3s
     start_period: 30s
@@ -102,35 +94,6 @@ services:
   awm-green:
     <<: *awm
 
-  # Optional GPU LLM (Ollama on CUDA) for embeddings; reached as http://llm:11434 on the compose network.
-  # Start/update with `node scripts/deploy.mjs --llm`. Profile `gpu`: plain `up` / deploy.mjs never start it.
-  # Needs an nvidia GPU and nvidia-container-toolkit on the host (`--llm --cpu` runs it on the CPU instead, via
-  # deploy/docker-compose.llm-cpu.yml). Host port only via deploy/docker-compose.llm-port.yml.
-  llm:
-    profiles: ["gpu"]
-    build:
-      context: ./deploy
-      dockerfile: Dockerfile.llm   # pinned ollama image + awm-llm-init entrypoint (pulls the model in the background)
-    image: awm-llm:local
-    environment:
-      AWM_EMBED_MODEL: ${AWM_EMBED_MODEL:-bge-m3}
-      OLLAMA_HOST: 0.0.0.0:11434
-      NVIDIA_VISIBLE_DEVICES: all
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
-      OLLAMA_KEEP_ALIVE: ${AWM_LLM_KEEP_ALIVE:-30m}   # keep the embedding model loaded between requests
-    volumes:
-      - llm-models:/root/.ollama
-    runtime: nvidia   # GPU via the nvidia runtime; the `deploy...devices` reservation fails on hosts whose toolkit runs in cdi mode
-    restart: unless-stopped
-    healthcheck:   # server up only; the model download is checked by deploy.mjs (the image has no curl)
-      test: ["CMD", "ollama", "list"]
-      interval: 10s
-      timeout: 5s
-      start_period: 30s
-      start_interval: 2s
-
 volumes:
   awm-data:
     name: ${AWM_VOLUME:-agentworkingmanager_awm-data}
-  llm-models:
-    name: ${AWM_LLM_VOLUME:-agentworkingmanager_llm-models}

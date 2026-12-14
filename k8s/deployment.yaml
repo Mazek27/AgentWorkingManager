@@ -14,7 +14,7 @@ spec:
       labels: { app: awm }
     spec:
       securityContext:
-        fsGroup: 1000              # "node" user in the image
+        fsGroup: 1000              # "awm" user in the image
       containers:
         - name: awm
           image: awm            # Skaffold rewrites this; for plain kubectl use awm:local

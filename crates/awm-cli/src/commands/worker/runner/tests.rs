@@ -1504,8 +1504,7 @@ fn fake_claude_harness(mode: &str) -> Option<H> {
         eprintln!("skipped: node is not installed");
         return None;
     }
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/server/src/worker/fixtures/fake-claude.mjs");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/fake-claude.mjs");
     let mut h = H::new(Setup::default());
     let bin = h.log_dir.join("fake-claude");
     std::fs::write(

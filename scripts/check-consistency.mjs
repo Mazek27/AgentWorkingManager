@@ -14,12 +14,9 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const semver = (v) => (SEMVER.exec(String(v)) ?? []).slice(1).map(Number);
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
-// --- 1. Migrations: inline MIGRATIONS array; the `_migrations` table is keyed by these ids, so they act as the journal.
-// Only the text from `MIGRATIONS: Migration[]` on (helpers above it may contain `id:` too); fixtures without it use all.
-export const migrationIds = (src) => {
-  const at = src.indexOf('MIGRATIONS: Migration[]');
-  return [...src.slice(Math.max(at, 0)).matchAll(/^\s*id:\s*'([^']+)'/gm)].map((m) => m[1]);
-};
+// --- 1. Migrations: the `id:` entries of crates/awm-db/src/migrations/list.rs; the `_migrations` table is keyed by
+// these ids, so they act as the journal.
+export const migrationIds = (src) => [...src.matchAll(/^\s*id:\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
 
 export function checkMigrations(src, baseSrc) {
   const r = res();
@@ -51,26 +48,6 @@ export function checkMigrations(src, baseSrc) {
   return r;
 }
 
-// Until the cutover the Rust server keeps the same migration ids (ADR-6): `crates/awm-db/src/migrations/list.rs` is
-// generated from migrations.ts by scripts/gen-rust-migrations.mjs; this compares the id lists, so a migration added to
-// one list only (or a stale generated copy) fails here. The SQL itself is compared by `--check` of that script.
-export const rustMigrationIds = (src) => [...src.matchAll(/^\s*id:\s*"([^"]+)"/gm)].map((m) => m[1]);
-
-export function checkRustMigrations(nodeSrc, rustSrc) {
-  const r = res();
-  const node = migrationIds(nodeSrc);
-  const rust = rustMigrationIds(rustSrc);
-  const rustSet = new Set(rust);
-  const nodeSet = new Set(node);
-  for (const id of node)
-    if (!rustSet.has(id))
-      r.errors.push(`migration "${id}" is missing in the Rust list (run node scripts/gen-rust-migrations.mjs)`);
-  for (const id of rust)
-    if (!nodeSet.has(id))
-      r.errors.push(`Rust migration "${id}" is not in migrations.ts (run node scripts/gen-rust-migrations.mjs)`);
-  return r;
-}
-
 // --- 2. Protocol: shared version == plugin version, fingerprints entry exists, vs base +0/+1 with the matching bumps.
 export const sharedProtocolVersion = (src) => Number(/AWM_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
 export const pluginProtocolVersion = (src) => Number(/export const PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
@@ -91,7 +68,7 @@ export function checkProtocol(cur, base) {
   const fps = parseFingerprints(cur.fingerprintsSrc);
   if (!Number.isInteger(n)) return { ...r, errors: ['AWM_PROTOCOL_VERSION not found in packages/shared/src/index.ts'] };
   if (n !== pn) r.errors.push(`AWM_PROTOCOL_VERSION (${n}) != plugin PROTOCOL_VERSION (${pn})`);
-  if (!fps[n]) r.errors.push(`protocol.test.ts FINGERPRINTS has no entry for protocol ${n}`);
+  if (!fps[n]) r.errors.push(`protocol-fingerprints.mjs FINGERPRINTS has no entry for protocol ${n}`);
   else if (cur.pluginHash && fps[n].pluginProtocolLines !== cur.pluginHash)
     r.errors.push(
       `plugin protocolLines hash ${cur.pluginHash} != FINGERPRINTS[${n}].pluginProtocolLines (${fps[n].pluginProtocolLines})`,
@@ -118,6 +95,29 @@ export function checkProtocol(cur, base) {
     if (fps[n].pluginProtocolLines !== bfps[n].pluginProtocolLines && cmp(curV, baseV) <= 0)
       r.errors.push(`plugin protocolLines changed but the plugin version was not bumped (${base.pluginVersion})`);
   }
+  return r;
+}
+
+// The protocol texts the server serves (crates/awm-core/protocol/*.txt) against FINGERPRINTS[n], plus the rules every
+// copy of the protocol follows. texts: { claudeMdBlock, mcpInstructions, mcpGuide }; skills: { name: text }.
+export function checkProtocolTexts(n, entry, texts, skills = {}) {
+  const r = res();
+  for (const [k, text] of Object.entries(texts))
+    if (hashLines([text]) !== entry?.[k])
+      r.errors.push(
+        `protocol text ${k} changed: bump AWM_PROTOCOL_VERSION if agent behaviour changes, then update scripts/protocol-fingerprints.mjs`,
+      );
+  for (const [k, text] of Object.entries({ ...texts, ...skills }))
+    if (!new RegExp(`protocolVersion\\W+(= )?\`?${n}\\b`).test(text))
+      r.errors.push(`${k} does not name protocolVersion ${n}`);
+  const mcp = texts.mcpInstructions;
+  if (!texts.claudeMdBlock.includes(`<!-- awm:start protocol=${n} -->`))
+    r.errors.push(`claudeMdBlock lacks the marker <!-- awm:start protocol=${n} -->`);
+  if (!mcp.startsWith(`AWM agent protocol v${n}.`))
+    r.errors.push(`mcpInstructions must start with "AWM agent protocol v${n}."`);
+  if (mcp.length > 3600) r.errors.push(`mcpInstructions is ${mcp.length} chars (client limit 3600)`);
+  if ((mcp.match(/^\d+\. /gm)?.length ?? 0) > 8) r.errors.push('mcpInstructions has more than 8 numbered rules');
+  if (!mcp.includes('awm://guide')) r.errors.push('mcpInstructions must mention awm://guide');
   return r;
 }
 
@@ -191,40 +191,13 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   };
 
   const P = {
-    mig: 'packages/server/src/db/migrations.ts',
+    mig: 'crates/awm-db/src/migrations/list.rs',
     shared: 'packages/shared/src/index.ts',
-    fp: 'packages/server/src/protocol.test.ts',
+    fp: 'scripts/protocol-fingerprints.mjs',
     lib: 'plugin/hooks/scripts/lib.mjs',
     plugin: 'plugin/.claude-plugin/plugin.json',
   };
   add(checkMigrations(read(P.mig), show(P.mig)));
-  const rustList = 'crates/awm-db/src/migrations/list.rs';
-  if (existsSync(join(root, rustList))) {
-    add(checkRustMigrations(read(P.mig), read(rustList)));
-    // The SQL and the row types need the TypeScript sources to run (built @awm/shared, installed dependencies).
-    const gen = await import(pathToFileURL(join(root, 'scripts/gen-rust-migrations.mjs')).href);
-    if (gen.canGenerate()) {
-      for (const [path, text] of await gen.generate())
-        if (!existsSync(path) || readFileSync(path, 'utf8') !== text)
-          out.errors.push(
-            `${path.slice(root.length + 1)} differs from what migrations.ts / schema.ts generate (run node scripts/gen-rust-migrations.mjs)`,
-          );
-    } else
-      out.notices.push(
-        'Rust schema files not compared with migrations.ts (needs pnpm install and a built @awm/shared)',
-      );
-  }
-
-  // The Rust copy of the protocol texts (crates/awm-core/protocol) is generated from the Node sources.
-  if (existsSync(join(root, 'crates/awm-core/protocol'))) {
-    const genProtocol = await import(pathToFileURL(join(root, 'scripts/gen-rust-protocol.mjs')).href);
-    for (const [path, text] of genProtocol.generate())
-      if (!existsSync(path) || readFileSync(path, 'utf8') !== text)
-        out.errors.push(
-          `${path.slice(root.length + 1)} differs from the Node protocol text (run node scripts/gen-rust-protocol.mjs)`,
-        );
-  }
-
   const plugin = JSON.parse(read(P.plugin));
   const baseRaw = show(P.plugin);
   const basePlugin = baseRaw ? JSON.parse(baseRaw) : null;
@@ -240,8 +213,9 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   );
 
   const lib = await import(pathToFileURL(join(root, P.lib)).href);
+  // a base from before AWM-771 keeps the table in the Node server's protocol test
   const baseShared = show(P.shared),
-    baseFp = show(P.fp);
+    baseFp = show(P.fp) ?? show('packages/server/src/protocol.test.ts');
   add(
     checkProtocol(
       {
@@ -256,6 +230,28 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
         : null,
     ),
   );
+
+  const n = sharedProtocolVersion(read(P.shared));
+  const txt = (name) => read(`crates/awm-core/protocol/${name}.txt`);
+  add(
+    checkProtocolTexts(
+      n,
+      parseFingerprints(read(P.fp))[n],
+      { claudeMdBlock: txt('claude-md-block'), mcpInstructions: txt('mcp-instructions'), mcpGuide: txt('mcp-guide') },
+      {
+        pluginProtocolLines: lib.protocolLines('claude-code').join('\n'),
+        awmStartSkill: read('plugin/skills/awm-start/SKILL.md'),
+        awmPlanSkill: read('plugin/skills/awm-plan/SKILL.md'),
+      },
+    ),
+  );
+  // The Rust server declares the version twice (awm-shared for the wire, awm-core for the server).
+  for (const [file, re] of [
+    ['crates/awm-shared/src/model_a.rs', /pub const AWM_PROTOCOL_VERSION: i64 = (\d+);/],
+    ['crates/awm-core/src/lib.rs', /pub const PROTOCOL_VERSION: u32 = (\d+);/],
+  ])
+    if (Number(re.exec(read(file))?.[1]) !== n)
+      out.errors.push(`${file}: protocol version != AWM_PROTOCOL_VERSION (${n})`);
 
   add(
     checkHooks(JSON.parse(read('plugin/hooks/hooks.json')), (f) => existsSync(join(root, 'plugin/hooks/scripts', f))),

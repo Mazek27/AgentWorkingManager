@@ -134,7 +134,7 @@ test('leave --dry-run runs no mutating docker command and writes nothing', { ski
   assert.equal(r.status, 0, r.stderr);
   assert.match(
     r.stdout,
-    /\(dry-run\) docker compose exec -T awm-blue node packages\/server\/dist\/cli\.js backup --out \/data\/backups\/switch-out\.db --force/,
+    /\(dry-run\) docker compose exec -T awm-blue awm backup --out \/data\/backups\/switch-out\.db --force/,
   );
   assert.ok(!has(r.calls, 'backup'), JSON.stringify(r.calls));
   assert.ok(!existsSync(dir));
@@ -167,7 +167,7 @@ test('leave with no colour running uses a one-off container', { skip }, async ()
   const dir = freshDir('oneoff');
   const r = await run(['leave', '--to', dir], { FAKE_PS: '' });
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(has(r.calls, 'run', '--rm', '--entrypoint', 'node', 'awm-blue', 'backup'));
+  assert.ok(has(r.calls, 'run', '--rm', '--entrypoint', 'awm', 'awm-blue', 'backup'));
   assert.ok(has(r.calls, 'run', '--rm', '--entrypoint', 'cat', 'awm-blue'));
   assert.ok(existsSync(join(dir, 'awm.db')));
 });
@@ -240,7 +240,7 @@ test('arrive --yes copies in, stops, imports in a one-off container and starts t
       '-T',
       '--no-deps',
       '--entrypoint',
-      'node',
+      'awm',
       'awm-blue',
       'import',
       '/data/backups/switch-in.db',

@@ -16,8 +16,8 @@ for the plugin.
 ```bash
 docker build -t awm:local .
 docker run -d --name awm -p 4000:4000 -v awm-data:/data awm:local
-# or
-docker compose up -d --build
+# or the blue/green stack of docker-compose.yml (README "Docker (zero-downtime updates)"):
+node scripts/deploy.mjs
 ```
 
 - Data: named volume `awm-data` mounted at `/data` (`AWM_DB_PATH=/data/awm.db`, WAL mode).
@@ -28,10 +28,13 @@ docker compose up -d --build
   the logs) before exposing the port to a network. The k8s manifests keep auth on (see Kubernetes).
 - Logs: `docker logs -f awm`; add `-e AWM_LOG=1` for per-request logging.
 - Migrate only: `docker run --rm -v awm-data:/data awm:local migrate`.
-- Backup: `docker run --rm -v awm-data:/data -v "$PWD":/out awm:local sh -c 'cp /data/awm.db* /out/'`
-  (stop the container first or accept a WAL-consistent snapshot).
-- Image: multi-stage, `node:22-bookworm-slim`, runs as user `node`; `better-sqlite3` uses the
-  prebuilt glibc binary. Build uses a pnpm store cache mount (`DOCKER_BUILDKIT=1` / BuildKit).
+- Backup: `docker exec awm awm backup --out /data/backups/awm.db.gz --force` (safe while the server runs;
+  the entrypoint of the image is `awm`, so `docker run ... awm:local <command>` runs `awm <command>`).
+- Image: multi-stage (the root `Dockerfile`): the web UI is built with pnpm on `node:22-bookworm-slim`, the
+  `awm` binary (`crates/awm-cli`) on `rust:*-bookworm`; the runtime is `debian:bookworm-slim` with the binary,
+  the built UI (`AWM_STATIC_DIR=/app/web`) and `curl` for the health check, and runs as user `awm` (uid 1000).
+  Entrypoint `awm`, default command `serve`. Build uses pnpm store and cargo registry cache mounts
+  (`DOCKER_BUILDKIT=1` / BuildKit).
 
 ## Kubernetes (Docker Desktop)
 
@@ -90,8 +93,9 @@ pnpm k8s:deploy     # = skaffold run    (build + deploy once, leave running)
 pnpm k8s:delete     # = skaffold delete (Deployment + Service only)
 ```
 
-Every change triggers a full `docker build` (TypeScript must be compiled; layer cache keeps it to
-seconds for source-only changes, longer when `pnpm-lock.yaml` changes). If something else already
+Every change triggers a full `docker build` (the web UI and the Rust binary must be compiled; the layer
+cache keeps the dependency layers, so a source-only change recompiles only the workspace crates; longer when
+`pnpm-lock.yaml` or `Cargo.lock` changes). If something else already
 forwards 4000, use `skaffold dev -p no-forward` to avoid a port clash. Images are tagged by content
 hash, so a rollout happens only when the build output actually changed.
 
@@ -109,7 +113,7 @@ carries a different `instanceId` (the client then resyncs). The web UI always us
 
 ## Monitoring with Prometheus
 
-`GET /metrics` (app root, not under `/api`) serves Prometheus text format: HTTP latency by route and status, open WebSocket clients, SQLite file and WAL size, mail and webhook outbox queues, embedding progress, the stale sweeper and the leader lease, process memory and `awm_build_info`. The full table and the auth rule are in [CONTRACT "Metrics endpoint"](CONTRACT.md#metrics-endpoint).
+`GET /metrics` (app root, not under `/api`) serves Prometheus text format: HTTP latency by route and status, open WebSocket clients, SQLite file and WAL size, mail and webhook outbox queues, the `awm_embeddings_*` gauges (always 0: the server has no embeddings, ADR-8), the stale sweeper and the leader lease, process memory and `awm_build_info`. The full table and the auth rule are in [CONTRACT "Metrics endpoint"](CONTRACT.md#metrics-endpoint).
 
 Scrape config, `prometheus/prometheus.yml` next to `docker-compose.yml`:
 

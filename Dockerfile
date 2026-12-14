@@ -1,63 +1,73 @@
 # syntax=docker/dockerfile:1.7
-# AWM server (REST + MCP + built web UI) in one image.
+# AWM server (crates/awm-cli, binary `awm`) + built web UI. Image tag awm:local; the board is updated with
+# `node scripts/deploy.mjs`.
 # Build:  docker build -t awm:local .
 # Run:    docker run -p 4000:4000 -v awm-data:/data awm:local
 # Keep the published host port equal to AWM_PORT: the server's Host allowlist includes the port.
 
+ARG RUST_VERSION=1.99.1
 ARG NODE_VERSION=22
 
-# ---------- base: node + pnpm (version pinned by package.json "packageManager") ----------
-FROM node:${NODE_VERSION}-bookworm-slim AS base
+# ---------- web: the UI is built with pnpm (shared types -> web) ----------
+FROM node:${NODE_VERSION}-bookworm-slim AS web
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
 RUN corepack enable
 WORKDIR /app
-
-# ---------- deps: install everything (dev deps needed for tsc/vite) ----------
-FROM base AS deps
-# better-sqlite3 downloads a prebuilt binary; the toolchain is only a fallback.
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json packages/shared/
-COPY packages/server/package.json packages/server/
+COPY packages/parity/package.json packages/parity/
 COPY packages/web/package.json    packages/web/
 COPY plugin/package.json          plugin/
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-
-# ---------- build: shared -> server -> web ----------
-FROM deps AS build
+# the parity package is in the lockfile but not needed: skip its (native) dependencies
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @awm/web...
 COPY tsconfig.base.json ./
-COPY packages ./packages
-RUN pnpm build
+COPY packages/shared ./packages/shared
+COPY packages/web    ./packages/web
+RUN pnpm --filter @awm/shared build && pnpm --filter @awm/web build
 
-# ---------- prod-deps: production node_modules only ----------
-FROM deps AS prod-deps
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod
-# sqlite-vec ships its loadable extension as a per-platform optional dependency (sqlite-vec-linux-x64 / -arm64, glibc,
-# fine on bookworm-slim). The server runs without it (FTS only), so fail the build here rather than lose semantic
-# search silently when the platform package was not installed.
-RUN cd packages/server && node -e "import('sqlite-vec').then((m) => console.log('sqlite-vec:', m.getLoadablePath()))"
+# ---------- skeleton: every crate's Cargo.toml with an empty source, so the dependency layer only changes with them ----------
+FROM rust:${RUST_VERSION}-bookworm AS skeleton
+WORKDIR /src
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+# .cargo/config.toml carries the SQLite compile flags; the dependency layer must be built with them.
+COPY .cargo ./.cargo
+COPY crates ./crates
+RUN set -e; mkdir /skel; cp -r Cargo.toml Cargo.lock rust-toolchain.toml .cargo /skel/; \
+    for d in crates/*/; do \
+      mkdir -p /skel/$d/src; cp $d/Cargo.toml /skel/$d/; \
+      if [ -f $d/src/main.rs ]; then echo 'fn main() {}' > /skel/$d/src/main.rs; else : > /skel/$d/src/lib.rs; fi; \
+    done
+
+# ---------- rust-deps: compile all dependencies against the skeleton ----------
+FROM rust:${RUST_VERSION}-bookworm AS rust-build
+WORKDIR /src
+COPY --from=skeleton /skel ./
+RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
+    cargo build --release --locked -p awm-cli
+# ---------- rust-build: the real sources (touched: the copy keeps their older mtimes, cargo would keep the stubs) ----------
+COPY crates ./crates
+RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
+    find crates -name '*.rs' -exec touch {} + \
+    && cargo build --release --locked -p awm-cli \
+    && strip target/release/awm
 
 # ---------- runtime ----------
-FROM base AS runtime
-ENV NODE_ENV=production \
-    AWM_HOST=0.0.0.0 \
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1000 --home-dir /data awm \
+    && mkdir -p /data && chown awm /data
+ENV AWM_HOST=0.0.0.0 \
     AWM_PORT=4000 \
-    AWM_DB_PATH=/data/awm.db
-COPY --from=prod-deps /app/node_modules                 ./node_modules
-COPY --from=prod-deps /app/packages/shared/node_modules ./packages/shared/node_modules
-COPY --from=prod-deps /app/packages/server/node_modules ./packages/server/node_modules
-COPY package.json ./
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/server/package.json ./packages/server/
-COPY --from=build /app/packages/shared/dist ./packages/shared/dist
-COPY --from=build /app/packages/server/dist ./packages/server/dist
-COPY --from=build /app/packages/web/dist    ./packages/web/dist
-RUN mkdir -p /data && chown -R node:node /data /app
-USER node
+    AWM_DB_PATH=/data/awm.db \
+    AWM_HOME=/data \
+    AWM_STATIC_DIR=/app/web
+COPY --from=rust-build /src/target/release/awm /usr/local/bin/awm
+COPY --from=web /app/packages/web/dist /app/web
+USER awm
 VOLUME ["/data"]
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-  CMD node -e "fetch('http://127.0.0.1:'+process.env.AWM_PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-ENTRYPOINT ["node", "packages/server/dist/cli.js"]
+  CMD curl -fsS "http://127.0.0.1:${AWM_PORT}/api/health" >/dev/null || exit 1
+ENTRYPOINT ["awm"]
 CMD ["serve"]

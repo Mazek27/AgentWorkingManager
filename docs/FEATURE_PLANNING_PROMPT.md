@@ -10,7 +10,8 @@ Usage: paste the **Master prompt** into Claude Code (run from the AWM root), rep
 
 You are planning a new feature for AgentWorkingManager (AWM). Read `CLAUDE.md`, `README.md`
 and `docs/CONTRACT.md` first, then inspect the code that the feature touches
-(`packages/shared/src`, `packages/server/src/{db,services,mcp,http,cli}`, `packages/web/src`).
+(`packages/shared/src`, the Rust server in `crates/awm-{db,core,http,cli,integrations,jobs,shared}`,
+`packages/web/src`).
 Do NOT write implementation code. Produce a single Markdown plan at `docs/plans/<slug>.md`.
 
 Feature to plan:
@@ -22,10 +23,11 @@ Constraints you must respect:
   starts there. JSON camelCase, ISO-8601 timestamps, nanoid ids.
 - Every state change goes through a service that writes the activity log and emits a bus event.
   REST and MCP stay thin. Domain errors: `NotFoundError`/`ConflictError`.
-- SQLite via Drizzle: new tables/columns need a migration; existing DBs must migrate cleanly.
+- SQLite via sqlx (`crates/awm-db`): new tables/columns need a migration (`src/migrations/list.rs` +
+  `migrations/<id>.sql`, row type in `src/rows.rs`); existing DBs must migrate cleanly.
 - `docs/CONTRACT.md` must be updated with any REST/SSE/activity/status-rule change.
 - If the agent protocol changes, the CLAUDE.md block in
-  `packages/server/src/cli/claude-md-block.ts` changes too and `awm init` must re-apply it.
+  `crates/awm-core/protocol/claude-md-block.txt` changes too and `awm init` must re-apply it.
 - Keep the feature usable by an LLM agent: tool names, args and result shapes must be obvious
   from a one-line description, and results should be small (token-cheap).
 - The Claude Code plugin in `plugin/` must stay in sync: `hooks/scripts/capture-state.mjs`
@@ -40,7 +42,7 @@ The plan must contain these sections, in this order:
 1. **Problem** – 2–4 sentences: what goes wrong today without this feature (cite current code
    paths).
 2. **Scope** – in / out, as bullet lists. Explicit non-goals.
-3. **Data model** – new/changed tables and columns (Drizzle), zod schema changes in `shared`,
+3. **Data model** – new/changed tables and columns (migration SQL, row types), zod schema changes in `shared`,
    migration notes, backfill for existing rows.
 4. **Services** – new/changed functions with signatures, invariants, concurrency concerns
    (SQLite transactions), activity types + payloads, bus events.
@@ -55,7 +57,8 @@ The plan must contain these sections, in this order:
    to what the feature needs.
 9. **Status rules / edge cases** – interactions with `todo | in_progress | done | blocked`,
    agents disappearing, UI-originated changes (`agentId = null`), deletes.
-10. **Tests** – vitest cases for services and MCP (name them), plus a manual UI checklist.
+10. **Tests** – Rust tests for services and MCP (`node scripts/cargo.mjs test -p <crate>`, name them), parity
+    scenarios (`pnpm parity`) for a changed API, plus a manual UI checklist.
 11. **Implementation steps** – ordered checklist, each step small enough for one commit, in
     build order (shared → db → services → mcp/http → plugin → web → docs). Estimate size (S/M/L).
 12. **Open questions** – decisions that need the maintainer; propose a default for each.
@@ -72,7 +75,7 @@ therefore the plugin; **[MCP-cfg]** = changes transport/config only; no tag = se
 
 ## Rolling out MCP / plugin changes
 
-1. `pnpm build`, restart `pnpm serve`.
+1. `pnpm build` (UI), restart `pnpm serve` (it rebuilds the server).
 2. Open sessions: `/mcp` → reconnect the `plugin:awm:awm` server (tool list is fetched on
    connect). New sessions pick it up automatically.
 3. Hook scripts (`plugin/hooks/scripts/*.mjs`) take effect immediately (run per event);

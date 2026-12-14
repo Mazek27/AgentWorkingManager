@@ -7,7 +7,9 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
-const CLI = join(REPO_ROOT, 'packages/server/dist/cli.js');
+// The server under test: the release build of `awm` (AWM_E2E_BIN overrides it).
+const BIN =
+  process.env.AWM_E2E_BIN ?? join(REPO_ROOT, 'target/release', process.platform === 'win32' ? 'awm.exe' : 'awm');
 
 export interface TestServer {
   baseURL: string;
@@ -61,9 +63,8 @@ export async function startServer(): Promise<TestServer> {
 
   const start = async (): Promise<void> => {
     proc = spawn(
-      process.env.AWM_E2E_BIN ?? process.execPath,
+      BIN,
       [
-        ...(process.env.AWM_E2E_BIN ? [] : [CLI]),
         'serve',
         '--host',
         '127.0.0.1',
