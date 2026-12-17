@@ -48,6 +48,7 @@ import {
   protocolLines,
   protocolMismatchLine,
   pruneLocks,
+  pruneSessionState,
   pruneSubagentFiles,
   rememberControl,
   reviewGateLine,
@@ -58,6 +59,7 @@ import {
   verifySubagent,
   versionsLine,
 } from './lib.mjs';
+import { failedWritesLine } from './outbox.mjs';
 import { autoClaimLine, inboxDigestMin, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
 
 const MAX_TASKS = 15;
@@ -217,6 +219,7 @@ await main(async (input) => {
   }
   pruneLocks();
   pruneSubagentFiles();
+  pruneSessionState();
   const cwd = input.cwd || process.cwd();
   const url = baseUrl();
   const state = loadState(input.session_id);
@@ -437,6 +440,8 @@ await main(async (input) => {
   const settingsWarn = settingsWarnings(cwd);
   if (settingsWarn.length > 0)
     lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
+  const dropped = failedWritesLine();
+  if (dropped) lines.push(dropped);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.
