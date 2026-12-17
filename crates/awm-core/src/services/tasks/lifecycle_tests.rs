@@ -1207,6 +1207,29 @@ async fn add_links_tx_returns_overlap_warnings() {
     assert_eq!(r.warnings.as_ref().map(Vec::len), Some(1));
 }
 
+// The public `add_links` passes the overlap service itself (AWM-815).
+#[tokio::test]
+async fn add_links_returns_overlap_warnings() {
+    let (f, agent, p, t) = link_fx().await;
+    let other = f.create(json!({"projectId": p.id, "title": "O"})).await;
+    f.sql(&format!(
+        "UPDATE tasks SET status = 'in_progress', files = '[\"shared.ts\"]' WHERE id = '{}'",
+        other.task.id
+    ))
+    .await;
+    let r = f
+        .svc
+        .add_links(
+            &t.task.id,
+            &links(json!({"files": ["shared.ts"]})),
+            &Actor::agent(&agent.id),
+            &AddLinksOptions::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.warnings.as_ref().map(Vec::len), Some(1));
+}
+
 // --- notes
 
 // Ported from services.test.ts "addNote writes note entries (task and subtask) and leaves the notes scratchpad alone"

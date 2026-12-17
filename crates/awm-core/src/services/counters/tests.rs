@@ -595,14 +595,15 @@ async fn releases_a_tasks_reservations_when_done_or_deleted() {
             .unwrap()
             .counters
             .remove(0);
-    assert_eq!(mig.floor.as_deref(), Some("0073"));
-    assert_eq!(mig.current.as_deref(), Some("0073"));
-    assert_eq!(mig.next.as_deref(), Some("0074"));
+    // a done task's number is not proof it merged: the floor stays, the value is free again
+    assert_eq!(mig.floor.as_deref(), Some("0072"));
+    assert_eq!(mig.current.as_deref(), Some("0072"));
+    assert_eq!(mig.next.as_deref(), Some("0073"));
     assert!(mig.reservations.is_empty());
     let r = f
         .reserve(&a, json!({"counter": "migration", "taskId": other}))
         .await;
-    assert_eq!(r.reservation.value, "0074");
+    assert_eq!(r.reservation.value, "0073");
 
     release_task(
         &f,
@@ -869,4 +870,27 @@ async fn two_instances_on_one_file_never_share_a_value() {
     for ext in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(format!("{file}{ext}"));
     }
+}
+
+#[tokio::test]
+async fn set_floor_sets_exactly_and_may_lower() {
+    let f = fx().await;
+    let a = f.agent("alice", "demo").await;
+    let t = f.task(&a.project_id).await;
+    f.reserve(
+        &a,
+        json!({"counter": "migration", "taskId": t, "floor": "0090"}),
+    )
+    .await;
+    let c =
+        f.c.set_floor(&a.project_id, "migration", "72")
+            .await
+            .unwrap();
+    assert_eq!(c.floor.as_deref(), Some("0072"));
+    assert!(
+        f.c.set_floor(&a.project_id, "migration", "x")
+            .await
+            .is_err()
+    );
+    assert!(f.c.set_floor(&a.project_id, "nope", "1").await.is_err());
 }
