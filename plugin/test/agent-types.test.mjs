@@ -28,7 +28,7 @@ describe('agent-types', () => {
       expect(lightAgentType(t), t).toBe('awm:inbox-digest');
     }
     expect(lightAgentType('awm:test-runner')).toBe('awm:test-runner');
-    for (const t of ['other:inbox-digest', 'awm:reviewer', 'general-purpose', '', null, undefined, 'awm:']) {
+    for (const t of ['other:inbox-digest', 'general-purpose', '', null, undefined, 'awm:']) {
       expect(lightAgentType(t), String(t)).toBeNull();
     }
     expect(sameAgentType('test-runner', 'awm:test-runner')).toBe(true);

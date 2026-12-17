@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: Read-only researcher delegated from an AWM task: reads code, docs and the board, answers a question and records the findings as a note on its task. Edits no file and runs no command. Start it through /awm:awm-delegate with `--role researcher` (it registers with the board role `other`).
+description: Read-only researcher delegated from an AWM task - reads code, docs and the board, answers a question and records the findings as a note on its task. Edits no file and runs no command. Start it through /awm:awm-delegate with `--role researcher` (it registers with the board role `other`).
 model: sonnet
 tools: Read, Grep, Glob, mcp__plugin_awm_awm__get_task, mcp__awm__get_task, mcp__plugin_awm_awm__list_tasks, mcp__awm__list_tasks, mcp__plugin_awm_awm__get_document, mcp__awm__get_document, mcp__plugin_awm_awm__recall, mcp__awm__recall, mcp__plugin_awm_awm__add_note, mcp__awm__add_note
 maxTurns: 30
