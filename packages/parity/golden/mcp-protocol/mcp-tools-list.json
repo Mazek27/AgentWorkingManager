@@ -84,6 +84,11 @@
                   "maxLength": 40,
                   "type": "string"
                 },
+                "assignee": {
+                  "description": "Agent id or \"none\".",
+                  "maxLength": 50,
+                  "type": "string"
+                },
                 "compact": {
                   "default": true,
                   "description": "false = fuller items.",
@@ -154,7 +159,6 @@
                 },
                 "limit": {
                   "default": 25,
-                  "description": "Default 25.",
                   "maximum": 200,
                   "minimum": 1,
                   "type": "integer"
@@ -163,6 +167,14 @@
                   "description": "Name or \"none\".",
                   "maxLength": 50,
                   "type": "string"
+                },
+                "needsInput": {
+                  "description": "Only with open questions.",
+                  "type": "boolean"
+                },
+                "orphaned": {
+                  "description": "Only orphaned.",
+                  "type": "boolean"
                 },
                 "parentId": {
                   "description": "Children of this task (id or key), or \"none\" = top-level.",
@@ -179,7 +191,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "role": {
@@ -205,6 +217,11 @@
                     "done",
                     "blocked"
                   ],
+                  "type": "string"
+                },
+                "updatedSince": {
+                  "description": "ISO datetime.",
+                  "maxLength": 40,
                   "type": "string"
                 }
               },
@@ -331,7 +348,7 @@
                   "type": "object"
                 },
                 "labelIds": {
-                  "description": "UI use; prefer the name field.",
+                  "description": "UI use; prefer name.",
                   "items": {
                     "type": "string"
                   },
@@ -352,7 +369,7 @@
                   "type": "string"
                 },
                 "milestoneId": {
-                  "description": "UI use; prefer the name field.",
+                  "description": "UI use; prefer name.",
                   "type": "string"
                 },
                 "parentId": {
@@ -370,7 +387,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "sprint": {
@@ -379,7 +396,7 @@
                   "type": "string"
                 },
                 "sprintId": {
-                  "description": "UI use; prefer the name field.",
+                  "description": "UI use; prefer name.",
                   "type": "string"
                 },
                 "status": {
@@ -479,7 +496,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "tasks": {
@@ -574,7 +591,7 @@
                         "type": "string"
                       },
                       "labelIds": {
-                        "description": "UI use; prefer the name field.",
+                        "description": "UI use; prefer name.",
                         "items": {
                           "type": "string"
                         },
@@ -595,7 +612,7 @@
                         "type": "string"
                       },
                       "milestoneId": {
-                        "description": "UI use; prefer the name field.",
+                        "description": "UI use; prefer name.",
                         "type": "string"
                       },
                       "parentId": {
@@ -618,7 +635,7 @@
                         "type": "string"
                       },
                       "sprintId": {
-                        "description": "UI use; prefer the name field.",
+                        "description": "UI use; prefer name.",
                         "type": "string"
                       },
                       "status": {
@@ -910,7 +927,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "UI use; prefer the name field."
+                  "description": "UI use; prefer name."
                 },
                 "notes": {
                   "anyOf": [
@@ -979,7 +996,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "UI use; prefer the name field."
+                  "description": "UI use; prefer name."
                 },
                 "status": {
                   "description": "To finish a task use \"done\" (\"in_review\" only when register_agent reviewRequired is true).",
@@ -2452,7 +2469,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -2484,7 +2501,7 @@
                   "type": "array"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -2513,7 +2530,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "text": {
@@ -2552,7 +2569,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "supersedes": {
@@ -2586,7 +2603,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "status": {
@@ -2616,7 +2633,7 @@
                   "type": "integer"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "vote": {
@@ -2692,7 +2709,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -2806,7 +2823,7 @@
                   ]
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "subtasks": {
@@ -2914,7 +2931,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -2933,7 +2950,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -2987,7 +3004,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3010,7 +3027,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3029,7 +3046,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3079,7 +3096,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "start": {
@@ -3121,7 +3138,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "toSprint": {
@@ -3145,7 +3162,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3207,7 +3224,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "template": {
@@ -3252,7 +3269,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3275,7 +3292,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3294,7 +3311,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3331,7 +3348,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3354,7 +3371,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3373,7 +3390,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3410,7 +3427,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3433,7 +3450,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3452,7 +3469,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 }
               },
@@ -3497,7 +3514,7 @@
                   "type": "array"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "required": {
@@ -3561,7 +3578,7 @@
                   "type": "string"
                 },
                 "projectId": {
-                  "description": "Default: the project of agentId.",
+                  "description": "Default: agent's project.",
                   "type": "string"
                 },
                 "text": {
