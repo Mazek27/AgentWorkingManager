@@ -366,8 +366,9 @@ describe('awm-ask skill', () => {
     expect(text).toContain('end the turn with the question repeated in chat');
     expect(text).toContain('No answer yet to <questionId> after <timeout> min');
     expect(text).toContain('leave the task `in_progress`');
-    // A cancel records the decision, who made it and where, as a note before cancel_question.
-    expect(text).toContain('Cancelled <questionId>: <the decision or why it is moot>; decided by <who>, in <where>');
+    // A cancel carries a reason naming the decision, who made it and where.
+    expect(text).toContain('cancel_question { questionId, reason, agentId }');
+    expect(text).toContain('decided by <who>, in <where>');
     expect(text).toContain('ask_human');
     expect(text).toContain('wait_for_answer');
     expect(text).toContain('timeoutSec: 50');
