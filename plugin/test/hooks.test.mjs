@@ -2819,6 +2819,103 @@ describe('stop-reminder', () => {
 // precompact-note
 // ---------------------------------------------------------------------------
 
+// A subagent's own compaction (Claude Code 2.1.323+): PreCompact and SessionStart (source compact) carry its agent_id.
+describe('compaction inside a subagent', () => {
+  const SESSION = {
+    agentId: 'a1',
+    agentSecret: 'parentsecret',
+    projectId: 'p1',
+    taskId: 't1',
+    taskTitle: 'Build plugin',
+  };
+  const compact = (sid, over = {}) => ({
+    session_id: sid,
+    cwd: awmHome,
+    hook_event_name: 'SessionStart',
+    source: 'compact',
+    agent_id: 'agent-1',
+    agent_type: 'awm:implementer',
+    ...over,
+  });
+
+  it('session-start restores the identity and step of the subagent, never those of its parent', async () => {
+    writeState('cs1', SESSION);
+    writeSubagent('cs1', 'agent-1', {
+      agentId: 'a2',
+      agentName: 'claude-code-x/sub-1',
+      agentSecret: 'subsecret',
+      taskId: 't2',
+      subtaskId: 's9',
+      title: 'Write tests',
+    });
+    const before = readState('cs1');
+    const { code, json } = await runHook('session-start.mjs', compact('cs1'));
+    expect(code).toBe(0);
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('agent "claude-code-x/sub-1" (agentId a2.subsecret, projectId p1)');
+    expect(ctx).toContain('subtask #s9 of task #t2');
+    expect(ctx).not.toContain('a1');
+    expect(ctx).not.toContain('parentsecret');
+    expect(ctx).not.toContain('#t1');
+    expect(json.systemMessage).toBeUndefined();
+    expect(readState('cs1')).toEqual(before);
+    expect(requests).toEqual([]);
+  });
+
+  it('session-start names the own task of a delegate without a subtask', async () => {
+    writeState('cs2', SESSION);
+    writeSubagent('cs2', 'agent-1', { agentId: 'a2', agentName: 'sub', taskId: 't2', subtaskId: null });
+    const { json } = await runHook('session-start.mjs', compact('cs2'));
+    const ctx = json.hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('Your AWM task is #t2');
+    expect(ctx).not.toContain('subtask #');
+  });
+
+  it('session-start stays silent for a subagent without an AWM identity', async () => {
+    writeState('cs3', SESSION);
+    const unknown = await runHook('session-start.mjs', compact('cs3', { agent_type: 'Explore' }));
+    expect(unknown.stdout).toBe('');
+    writeSubagent('cs3', 'agent-1', { agentId: null, agentName: null, taskId: 't1', subtaskId: 's1' });
+    const unregistered = await runHook('session-start.mjs', compact('cs3'));
+    expect(unregistered.stdout).toBe('');
+    expect(requests).toEqual([]);
+  });
+
+  it('precompact-note writes to the step of the subagent as the subagent, with its own todos only', async () => {
+    writeState('cs4', { ...SESSION, claudeTasks: { 1: 'Parent todo' }, claudeTaskStatus: { 1: 'pending' } });
+    writeSubagent('cs4', 'agent-1', { agentId: 'a2', agentSecret: 'subsecret', taskId: 't2', subtaskId: 's9' });
+    routes['POST /api/tasks/t2/notes'] = () => [200, task({ id: 't2' })];
+    const todo = (content) =>
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [{ type: 'tool_use', name: 'TodoWrite', input: { todos: [{ content, status: 'pending' }] } }],
+        },
+      });
+    const transcript = writeSubagentMeta('cs4', 'agent-1', { agentType: 'awm:implementer' });
+    writeFileSync(transcript, todo('Parent transcript todo'));
+    writeFileSync(join(awmHome, 'cs4', 'subagents', 'agent-1.jsonl'), todo('Own todo'));
+    await runHook('precompact-note.mjs', {
+      session_id: 'cs4',
+      transcript_path: transcript,
+      trigger: 'auto',
+      agent_id: 'agent-1',
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe('/api/tasks/t2/notes');
+    expect(requests[0].headers['x-awm-agent-id']).toBe('a2');
+    expect(requests[0].body.subtaskId).toBe('s9');
+    expect(requests[0].body.text).toContain('- [ ] Own todo');
+    expect(requests[0].body.text).not.toContain('Parent');
+  });
+
+  it('precompact-note writes nothing for a subagent without a mapping', async () => {
+    writeState('cs5', SESSION);
+    await runHook('precompact-note.mjs', { session_id: 'cs5', trigger: 'auto', agent_id: 'agent-1' });
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('precompact-note', () => {
   it('posts a note with the last TodoWrite snapshot from the transcript', async () => {
     writeState('s10', { agentId: 'a1', taskId: 't1' });
