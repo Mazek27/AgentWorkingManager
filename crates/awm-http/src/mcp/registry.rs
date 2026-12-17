@@ -105,7 +105,7 @@ impl Registry {
 
 /// The `tools/list` result (`contract/mcp-tools.json`, first exported from the Node server; edited by hand now).
 const FIXTURE: &str = include_str!("../../contract/mcp-tools.json");
-const PROJECT_DEFAULT_TEXT: &str = "Default: the project of agentId.";
+const PROJECT_DEFAULT_TEXT: &str = "Default: agent's project.";
 
 /// The process-wide table (handlers are stateless: the services come with each call).
 pub fn registry() -> &'static Registry {

@@ -345,6 +345,17 @@ fn children_warning(open: &[Obj]) -> Option<String> {
 
 // --- list_tasks / get_task
 
+/// `updatedSince` as the UTC millisecond form the filter compares against.
+fn since_utc(v: &str) -> Result<String, ToolError> {
+    chrono::DateTime::parse_from_rfc3339(v)
+        .map(|d| {
+            d.with_timezone(&chrono::Utc)
+                .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+                .to_string()
+        })
+        .map_err(|_| AwmError::InvalidInput("updatedSince: Invalid ISO datetime".into()).into())
+}
+
 async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     let i: ListTasksInput = input(&a)?;
     validate_list_tasks_input(&i).map_err(at(&a))?;
@@ -425,6 +436,8 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
         app_type,
         role: i.role,
         due: i.due,
+        agent: i.assignee.clone(),
+        updated_from: i.updated_since.as_deref().map(since_utc).transpose()?,
         ..Default::default()
     };
     filter.parent = i.parent_id.as_ref().map(|p| {
@@ -438,8 +451,8 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
         filter,
         limit: i.limit,
         cursor: i.cursor.clone(),
-        orphaned: None,
-        needs_input: None,
+        orphaned: i.orphaned,
+        needs_input: i.needs_input,
         sort: awm_shared::model_a::TaskPageSort::Builtin(awm_shared::model_a::TaskSort::Position),
         view: None,
     };

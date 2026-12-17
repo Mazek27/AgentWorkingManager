@@ -92,6 +92,15 @@ parity(
     await ok(s.tool('list_tasks', { projectId, limit: 3 }));
     await bad(s.tool('list_tasks', { projectId, limit: 1, cursor: 'garbage' }));
     await ok(s.tool('list_tasks', { projectId, status: 'done' }));
+    await ok(s.tool('list_tasks', { projectId, assignee: agentId }));
+    await ok(s.tool('list_tasks', { projectId, assignee: 'none', orphaned: false, needsInput: true }));
+    await ok(s.tool('list_tasks', { projectId, orphaned: true }));
+    await ok(s.tool('list_tasks', { projectId, updatedSince: '2000-01-01T00:00:00Z' }));
+    await ok(s.tool('list_tasks', { projectId, updatedSince: '2999-01-01T00:00:00Z' }));
+    await bad(s.tool('list_tasks', { projectId, updatedSince: 'yesterday' }));
+    // An unknown argument is an error that names the nearest valid one, not a silent drop.
+    await bad(s.tool('update_task', { taskId: t1.id, agentId, summry: { changed: 'x' } }));
+    await bad(s.tool('list_tasks', { projectId, asignee: agentId }));
     await ok(s.tool('list_tasks', { projectId, includeDone: true, includeArchived: true, deleted: true }));
     await ok(s.tool('list_tasks', { projectId, milestone: 'none', label: 'none', sprint: 'none' }));
     // Errors.

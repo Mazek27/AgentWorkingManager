@@ -3209,6 +3209,16 @@ pub struct ListTasksInput {
     pub fields: Option<BTreeMap<String, FieldFilterValue>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sprint: Option<String>,
+    /// An agent id, or `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orphaned: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_input: Option<bool>,
+    /// ISO-8601 datetime with offset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_since: Option<String>,
     #[serde(default = "default_list_limit")]
     pub limit: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3223,6 +3233,8 @@ pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
     a.add("label", chk_o(&v.label, 1, 40, true));
     a.add("appType", chk_o(&v.app_type, 1, 40, true));
     a.add("parentId", chk_o(&v.parent_id, 1, 50, true));
+    a.add("assignee", chk_o(&v.assignee, 1, 50, true));
+    a.add("updatedSince", chk_o(&v.updated_since, 1, 40, true));
     if let Some(f) = &v.fields {
         let mut fa = Acc::new();
         for (k, val) in f {
