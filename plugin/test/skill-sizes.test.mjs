@@ -14,13 +14,10 @@ describe('skill size budgets', () => {
     for (const name of ['awm-plan', 'awm-start', 'awm-orchestrate']) expect(size(name), name).toBeLessThan(6000);
   });
 
-  // Raised from 45000 to 50000 (AWM-570): the nine skills sat at 44982 bytes, so every SKILL.md edit broke this
-  // test. Skills load one at a time on demand (never all together), and the per-skill caps (6000 for plan, start,
-  // orchestrate) already bound what one invocation costs; the total only guards against slow growth. Moving
-  // rules out into README/--help would hide them from the agent, so the cap was raised instead of trimming.
-  it('all skills together are under 50000 bytes', () => {
-    const total = readdirSync(SKILLS).reduce((sum, name) => sum + size(name), 0);
-    expect(total).toBeLessThan(50000);
+  // A per-skill cap instead of a total (AWM-818): skills load one at a time on demand, so one invocation's cost is
+  // what matters; a total cap made every new skill fight the others for bytes.
+  it('every skill is under 7000 bytes', () => {
+    for (const name of readdirSync(SKILLS)) expect(size(name), name).toBeLessThan(7000);
   });
 
   it('awm-start and awm-plan name the protocol version they register with', () => {
@@ -28,5 +25,14 @@ describe('skill size budgets', () => {
       expect(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8'), name).toMatch(
         new RegExp(`protocolVersion\\W+(= )?\`?${PROTOCOL_VERSION}\\b`),
       );
+  });
+});
+
+describe('awm-ship skill', () => {
+  it('names the lease script, the gate script and the number re-check', () => {
+    const text = readFileSync(join(SKILLS, 'awm-ship', 'SKILL.md'), 'utf8');
+    for (const s of ['awm-lock.mjs', 'awm-gate.mjs', 'acquire_lease', 'reserve_number', 'gh pr merge'])
+      expect(text, s).toContain(s);
+    expect(readFileSync(join(SKILLS, 'awm-handoff', 'SKILL.md'), 'utf8')).toContain('/awm:awm-ship');
   });
 });
