@@ -1212,6 +1212,224 @@
   },
   {
     "args": {
+      "assignee": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"title\":\"First task\",\"status\":\"todo\",\"priority\":\"p1\",\"isReady\":true,\"key\":\"PTP-1\",\"assignee\":\"agent-a\",\"subtasks\":{\"done\":0,\"total\":2}},{\"id\":\"<id:18>\",\"title\":\"Third task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":false,\"key\":\"PTP-3\",\"assignee\":\"agent-a\",\"blockedBy\":[\"PTP-1\"]}],\"total\":2,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtasks": {
+              "done": 0,
+              "total": 2
+            },
+            "title": "First task"
+          },
+          {
+            "assignee": "agent-a",
+            "blockedBy": [
+              "PTP-1"
+            ],
+            "id": "<id:18>",
+            "isReady": false,
+            "key": "PTP-3",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "total": 2,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "assignee": "none",
+      "needsInput": true,
+      "orphaned": false,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[],\"total\":0,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [],
+        "total": 0,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "orphaned": true,
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[],\"total\":0,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [],
+        "total": 0,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "updatedSince": "<ts>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[{\"id\":\"<id:8>\",\"title\":\"First task\",\"status\":\"todo\",\"priority\":\"p1\",\"isReady\":true,\"key\":\"PTP-1\",\"assignee\":\"agent-a\",\"subtasks\":{\"done\":0,\"total\":2}},{\"id\":\"<id:15>\",\"title\":\"Second task\",\"status\":\"blocked\",\"priority\":\"p3\",\"isReady\":true,\"key\":\"PTP-2\"},{\"id\":\"<id:18>\",\"title\":\"Third task\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":false,\"key\":\"PTP-3\",\"assignee\":\"agent-a\",\"blockedBy\":[\"PTP-1\"]}],\"total\":3,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [
+          {
+            "assignee": "agent-a",
+            "id": "<id:8>",
+            "isReady": true,
+            "key": "PTP-1",
+            "priority": "p1",
+            "status": "todo",
+            "subtasks": {
+              "done": 0,
+              "total": 2
+            },
+            "title": "First task"
+          },
+          {
+            "id": "<id:15>",
+            "isReady": true,
+            "key": "PTP-2",
+            "priority": "p3",
+            "status": "blocked",
+            "title": "Second task"
+          },
+          {
+            "assignee": "agent-a",
+            "blockedBy": [
+              "PTP-1"
+            ],
+            "id": "<id:18>",
+            "isReady": false,
+            "key": "PTP-3",
+            "priority": "p2",
+            "status": "todo",
+            "title": "Third task"
+          }
+        ],
+        "total": 3,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "updatedSince": "<ts>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "{\"tasks\":[],\"total\":0,\"nextCursor\":null,\"truncated\":false}",
+          "type": "text"
+        }
+      ],
+      "structuredContent": {
+        "nextCursor": null,
+        "tasks": [],
+        "total": 0,
+        "truncated": false
+      }
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "projectId": "<id:2>",
+      "updatedSince": "yesterday"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "updatedSince: Invalid ISO datetime",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
+      "agentId": "<id:1>",
+      "summry": {
+        "changed": "x"
+      },
+      "taskId": "<id:8>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool update_task: Unrecognized key \"summry\" (did you mean \"summary\"?)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "update_task"
+  },
+  {
+    "args": {
+      "asignee": "<id:1>",
+      "projectId": "<id:2>"
+    },
+    "res": {
+      "content": [
+        {
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_tasks: Unrecognized key \"asignee\" (did you mean \"assignee\"?)",
+          "type": "text"
+        }
+      ],
+      "isError": true
+    },
+    "tool": "list_tasks"
+  },
+  {
+    "args": {
       "deleted": true,
       "includeArchived": true,
       "includeDone": true,
