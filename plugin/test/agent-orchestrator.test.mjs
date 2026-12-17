@@ -12,12 +12,12 @@ const front = Object.fromEntries(
 );
 
 describe('agents/orchestrator.md', () => {
-  it('has the frontmatter: name, description, model opus; inherits all tools', () => {
+  it('has the frontmatter: name, description, model sonnet; inherits all tools', () => {
     expect(m).not.toBeNull();
     expect(text).not.toContain('\r');
     expect(front.name).toBe('orchestrator');
     expect(front.description.length).toBeGreaterThan(20);
-    expect(front.model).toBe('opus');
+    expect(front.model).toBe('sonnet');
     for (const key of ['tools', 'isolation', 'hooks', 'mcpServers', 'permissionMode'])
       expect(front).not.toHaveProperty(key);
   });

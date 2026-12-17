@@ -10,7 +10,8 @@ const MARKER_RE = /^[ \t>*-]*AWM-Delegate:[ \t]*(.*)$/im;
 
 /** `value` when it is a known role (case-insensitive, trimmed), else null. */
 export function normalizeRole(value) {
-  const role = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  let role = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (role === 'researcher') role = 'other'; // awm:researcher: the board has no researcher role
   return AGENT_ROLES.includes(role) ? role : null;
 }
 

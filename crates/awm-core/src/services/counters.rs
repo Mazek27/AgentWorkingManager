@@ -496,9 +496,8 @@ impl CountersService {
     }
 
     /// Releases the active reservations of a task that was finished (`TaskDone`) or trashed (`TaskDeleted`), inside the
-    /// caller's transaction (the tasks service's update / delete). A finished task's values count as used: the counter
-    /// floor is raised to them, so a later reserve with a stale floor never hands one out again. A trashed task's
-    /// values are only freed. Emits `reservation.changed {project_id}` when any was released. Returns the number
+    /// caller's transaction (the tasks service's update / delete). The counter floor is never touched here: only a reserve whose
+    /// `floor` comes from main (reason `merged`) proves a number is used, a finished task may never have merged it. Emits `reservation.changed {project_id}` when any was released. Returns the number
     /// released. `reason` is `TaskDone` or `TaskDeleted` (as Node's `'task_done' | 'task_deleted'`).
     pub async fn release_for_task(
         &self,
@@ -515,19 +514,51 @@ impl CountersService {
         let ts = now();
         for r in &rows {
             self.release_row(tx, r, reason, actor, &ts).await?;
-            if reason != ReservationReleaseReason::TaskDone {
-                continue;
-            }
-            if let Some(c) = repo::counter(tx.conn(), &r.project_id, &r.counter).await?
-                && c.floor
-                    .as_deref()
-                    .is_none_or(|f| cmp(hkind(&c.kind), &r.value, f) > 0)
-            {
-                repo::set_floor(tx.conn(), &r.project_id, &r.counter, &r.value, &ts).await?;
-            }
         }
         tx.emit(reserved_event(project_id));
         Ok(rows.len())
+    }
+
+    /// Sets a counter's floor to exactly `raw` (a human correction: unlike `reserve`, it may lower it). NotFound for an
+    /// unknown counter, InvalidInput for a value that does not fit the counter kind. No activity row (shortcut: a
+    /// dedicated activity type when the audit trail matters).
+    pub async fn set_floor(
+        &self,
+        project_id: &str,
+        name: &str,
+        raw: &str,
+    ) -> Result<CounterState, AwmError> {
+        let (project_id, name, raw) = (project_id.to_string(), name.to_string(), raw.to_string());
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let c = repo::counter(tx.conn(), &project_id, &name)
+                        .await?
+                        .ok_or_else(|| AwmError::not_found("Counter", &name, None))?;
+                    let kind = hkind(&c.kind);
+                    let parsed = if raw.trim() == "0" {
+                        Some(match kind {
+                            h::CounterKind::Semver => CounterValue::Semver([0, 0, 0]),
+                            h::CounterKind::Int => CounterValue::Int(0),
+                        })
+                    } else {
+                        parse_counter_value(kind, &raw)
+                    }
+                    .ok_or_else(|| {
+                        AwmError::InvalidInput(format!(
+                            "Floor \"{raw}\" does not fit counter \"{name}\""
+                        ))
+                    })?;
+                    let floor = format_counter_value(c.width as usize, parsed);
+                    repo::set_floor(tx.conn(), &project_id, &name, &floor, &now()).await?;
+                    tx.emit(reserved_event(&project_id));
+                    let c = repo::counter(tx.conn(), &project_id, &name)
+                        .await?
+                        .ok_or_else(|| AwmError::Internal("counter row missing".into()))?;
+                    state_of(tx.conn(), &c, false).await
+                })
+            })
+            .await
     }
 
     /// One reservation by id (any status), or None.

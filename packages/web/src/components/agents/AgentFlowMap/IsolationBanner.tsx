@@ -6,7 +6,8 @@ export function IsolationBanner({ name, onClear }: { name: string; onClear: () =
   return (
     <div
       role="status"
-      className="absolute left-1/2 top-3 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-board border border-line bg-surface px-3 py-1.5 text-xs text-fg-body"
+      // Left of the docked preview (380px + insets): isolation is only on while it is open.
+      className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-416px)] items-center gap-2 rounded-board border border-line bg-surface px-3 py-1.5 text-xs text-fg-body"
     >
       <Icon name="eye" className="size-4 shrink-0 text-accent" />
       <span className="min-w-0 truncate">

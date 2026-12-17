@@ -2637,7 +2637,7 @@
             "name": "vote_decision"
           },
           {
-            "description": "Searches the whole board (tasks, handoffs, notes, decisions, documents, messages) for earlier work on a topic, semantic + keyword. Returns { mode, hits }.",
+            "description": "Searches the whole board (tasks, handoffs, notes, decisions, documents, messages) for earlier work on a topic, keyword (all words, else any). Returns { mode, hits }.",
             "inputSchema": {
               "properties": {
                 "agentId": {

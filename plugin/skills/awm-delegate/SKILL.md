@@ -7,7 +7,7 @@ description: This skill should be used when the user says "awm delegate", "deleg
 
 Delegate one piece of work to a subagent tracked on the board (its own task or a subtask of yours, a role, a short brief); you read its handoff when done. Reuse this session's `agentId` (none: run `/awm:awm-start`).
 
-Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestrator] [description]` (`--orchestrator`: a whole planned task to an `awm:orchestrator`, see "Orchestrating a planned task"). No description: delegate what the user just asked for.
+Arguments: `[--role planner|implementer|reviewer|researcher|other] [--subtask] [--orchestrator] [description]` (`--orchestrator`: a whole planned task to an `awm:orchestrator`, see "Orchestrating a planned task"). No description: delegate what the user just asked for.
 
 ## Roles
 
@@ -21,7 +21,7 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestra
 
 **Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`.
 
-Board roles are closed: the orchestrator registers as `implementer`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
+Board roles are closed: the orchestrator registers as `implementer`, `researcher` (read-only `awm:researcher`) as `other`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
 
 ## Steps
 

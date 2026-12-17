@@ -11,7 +11,6 @@ import {
 } from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
-import { Button } from '@/components/ui/Button';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import {
@@ -361,24 +360,18 @@ export function AgentFlowMap({
         className="absolute bottom-16 right-3 top-3 z-10 w-[380px] max-w-[calc(100%-24px)] overflow-auto rounded-board border border-line bg-surface"
       >
         {openNode && openId && (
-          <>
-            <div className="flex justify-end px-1 pt-1">
-              <Button variant="icon" aria-label="Close the preview" onClick={() => close(openId)}>
-                ×
-              </Button>
-            </div>
-            <AgentFlowNodePreview
-              node={openNode}
-              row={rowOf(openId)}
-              now={now}
-              traceOn={traceOn(openNode.agent.projectId)}
-              stateOf={stateOf}
-              onOpenChild={
-                // A folded branch has no child nodes to open.
-                folded.has(openId) ? undefined : openAndIsolate
-              }
-            />
-          </>
+          <AgentFlowNodePreview
+            node={openNode}
+            row={rowOf(openId)}
+            now={now}
+            traceOn={traceOn(openNode.agent.projectId)}
+            stateOf={stateOf}
+            onOpenChild={
+              // A folded branch has no child nodes to open.
+              folded.has(openId) ? undefined : openAndIsolate
+            }
+            onClose={() => close(openId)}
+          />
         )}
       </aside>
     </div>
