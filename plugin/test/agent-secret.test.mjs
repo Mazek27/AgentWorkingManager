@@ -646,7 +646,7 @@ describe('SubagentStart: an own credential or an explicit no-identity context (A
   });
 
   describe('light agents acting as the parent (inbox-digest, board-review)', () => {
-    for (const type of ['awm:inbox-digest', 'awm:board-review']) {
+    for (const type of ['awm:inbox-digest', 'awm:board-review', 'awm:reviewer']) {
       it(`${type}: the parent's full credential when its secret is in the hook state`, async () => {
         session('lk');
         const out = await start('lk', SUB, type);

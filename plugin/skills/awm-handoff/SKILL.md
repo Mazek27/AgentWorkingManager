@@ -30,7 +30,7 @@ Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval questio
 4. **Definition of Done.** Use `dod` (else the project's `definitionOfDone`). List `- [ ] <text> #<id>` and say which were verified this session and how; only those go into `dodConfirmed`. Hook test evidence ("AWM: tests green ...", "Test evidence: ...") counts unless a later run failed. `dodRequired`: never finish with an empty `dodConfirmed`; nothing verifiable: hand off unfinished (7 (c)).
    **Criteria:** list `openCriteria` as `- [ ] <text>`; tick the verified ones with `update_criterion` (`done: true`, ids from `get_task` `criteria`), explain the rest in `remaining` or `add_note`.
 
-5. **Uncommitted and unpushed changes.** Non-empty `uncommitted`: warn ("N files are not committed: ..."), offer to commit (then `add_links`, re-run the script). Non-empty `unpushed`: push (and merge) before finishing.
+5. **Uncommitted and unpushed changes.** Non-empty `uncommitted`: warn ("N files are not committed: ..."), offer to commit (then `add_links`, re-run the script). Non-empty `unpushed` or an unmerged PR: run `/awm:awm-ship` (PR, gates, lease, merge, deploy) before finishing.
 
 6. **Approval.** Show the draft (summary, DoD checklist with the ids to confirm); wait for approval or edits (`--yes` skips this).
 

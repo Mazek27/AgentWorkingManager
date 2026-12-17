@@ -812,8 +812,8 @@ impl TasksService {
     }
 
     /// Appends files / commits (and task-level PR URLs) to the task or its subtask `input.subtask_id` (CONTRACT
-    /// "Links"); duplicates only record nothing. Over the per-entity cap -> Conflict. No overlap warnings yet (see
-    /// `add_links_tx`).
+    /// "Links"); duplicates only record nothing. Over the per-entity cap -> Conflict. Returns the file-overlap warnings of the new
+    /// files.
     pub async fn add_links(
         &self,
         id: &str,
@@ -832,7 +832,8 @@ impl TasksService {
             .ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    this.add_links_tx(tx, &id_c, &input_c, &actor_c, &opts_c, None)
+                    let overlap = this.overlap_svc();
+                    this.add_links_tx(tx, &id_c, &input_c, &actor_c, &opts_c, Some(&overlap))
                         .await
                 })
             })

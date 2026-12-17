@@ -61,6 +61,7 @@ import {
   isDelegateAgentType,
   isToollessAgentType,
   lightAgentType,
+  REVIEWER_AGENT_TYPE,
 } from './agent-types.mjs';
 import { parseDelegateMarker } from './delegate-marker.mjs';
 import {
@@ -406,7 +407,7 @@ function emitContext(additionalContext) {
  * the session's agent.
  */
 function lightStart(light, state, sessionId) {
-  if ((light !== INBOX_DIGEST_AGENT_TYPE && light !== BOARD_REVIEW_AGENT_TYPE) || !state.agentId) return;
+  if (!light || light === 'awm:test-runner' || !state.agentId) return;
   const credential = agentSecretFor(state.agentId, sessionId) ? agentCredentialOf(state.agentId, sessionId) : '';
   if (!credential) {
     emitContext(NO_AWM_IDENTITY);
@@ -417,7 +418,9 @@ function lightStart(light, state, sessionId) {
   const what =
     light === INBOX_DIGEST_AGENT_TYPE
       ? '(read_messages and the like); the inbox belongs to it'
-      : 'unless your prompt names another agentId; your notes and message are written as it';
+      : light === REVIEWER_AGENT_TYPE
+        ? 'and pass it as --agent to awm-review.mjs apply; the review subtasks are filed as it'
+        : 'unless your prompt names another agentId; your notes and message are written as it';
   emit({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',
@@ -661,7 +664,9 @@ async function subagentStop(input) {
   // which no longer finds the mapping once it is removed here. An unmarked subagent that had taken a delegated call
   // gets its step subtask restored first, so its report is recorded.
   const sub = await restoreStepSubtask(input, await removeStraySubtask(input, verifySubagent(input, loaded)));
-  // A delegated subagent with its own task reports through that task's handoff: only forget the mapping.
+  // A delegated subagent with its own task reports through that task's handoff: only forget the mapping. Its task is not
+  // released here: an orchestrator also stops each time it waits for its background subagents and is started again
+  // (AWM-816); the board orphans the task of an agent that stays silent.
   // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
   if (!sub.subtaskId || !sub.taskId) {
     removeSubagent(sessionId, subagentId);

@@ -101,6 +101,7 @@ fn expected_snapshot(files: &Value) -> BTreeMap<String, Option<(String, Option<b
 #[cfg(unix)]
 fn init_matches_the_recorded_node_cli() {
     let golden: Value = serde_json::from_str(include_str!("../../../golden/init.json")).unwrap();
+    let mut updated = golden.clone();
     let scenarios = golden.as_array().unwrap();
     assert!(scenarios.len() > 30, "golden/init.json looks truncated");
     let base = std::env::temp_dir().join(format!("awm-init-parity-{}", std::process::id()));
@@ -143,6 +144,14 @@ fn init_matches_the_recorded_node_cli() {
                 .iter()
                 .map(|(k, v)| (k.clone(), subst(v.as_str().unwrap(), &t)))
                 .collect();
+            // In a linked worktree the test binary is built into the main checkout's target/ (scripts/cargo.mjs), so
+            // the walk up from the binary would find that checkout's plugin/, not this one's (AWM-833).
+            let exe = std::env::current_exe().unwrap();
+            if !exe.starts_with(plugin_dir().parent().unwrap()) {
+                ctx.env
+                    .entry("AWM_PLUGIN_DIR".into())
+                    .or_insert_with(|| plugin_dir().display().to_string());
+            }
             let (o, e) = (out.clone(), err.clone());
             ctx.stdout = Arc::new(move |s| o.lock().unwrap().push_str(s));
             ctx.stderr = Arc::new(move |s| e.lock().unwrap().push_str(s));
@@ -177,6 +186,25 @@ fn init_matches_the_recorded_node_cli() {
                 ));
             }
             let (got, want) = (snapshot(&t), expected_snapshot(&step["files"]));
+            let files: serde_json::Map<String, Value> = got
+                .iter()
+                .map(|(k, v)| {
+                    let entry = v.as_ref().map_or(Value::Null, |(text, exec)| {
+                        let mut o =
+                            serde_json::Map::from_iter([("text".into(), text.clone().into())]);
+                        if let Some(x) = exec {
+                            o.insert("exec".into(), (*x).into());
+                        }
+                        Value::Object(o)
+                    });
+                    (k.clone(), entry)
+                })
+                .collect();
+            let new = &mut updated[i]["steps"][n];
+            new["exit"] = code.into();
+            new["stdout"] = stdout.clone().into();
+            new["stderr"] = stderr.clone().into();
+            new["files"] = Value::Object(files);
             if got != want {
                 let keys: std::collections::BTreeSet<_> = got.keys().chain(want.keys()).collect();
                 for k in keys {
@@ -192,6 +220,13 @@ fn init_matches_the_recorded_node_cli() {
         }
     }
     let _ = std::fs::remove_dir_all(&base);
+    // A deliberate change of the hooks template or the output: rerun with AWM_UPDATE_FIXTURES=1, then `pnpm format`,
+    // and review the diff.
+    if std::env::var_os("AWM_UPDATE_FIXTURES").is_some() {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden/init.json");
+        std::fs::write(file, serde_json::to_string_pretty(&updated).unwrap() + "\n").unwrap();
+        return;
+    }
     assert!(
         failures.is_empty(),
         "{} differences:\n{}",

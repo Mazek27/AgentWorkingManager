@@ -84,6 +84,7 @@ pub struct AppMetrics {
     outbox: [AtomicI64; 4],
     sweeps: Mutex<[u64; 5]>,
     last_sweep: Mutex<f64>,
+    last_backup_ok: Mutex<f64>,
     agent_auth: Mutex<BTreeMap<String, u64>>,
     unhandled: Mutex<BTreeMap<String, u64>>,
 }
@@ -105,6 +106,7 @@ impl AppMetrics {
             outbox: Default::default(),
             sweeps: Mutex::new([0; 5]),
             last_sweep: Mutex::new(0.0),
+            last_backup_ok: Mutex::new(0.0),
             agent_auth: Mutex::new(
                 AGENT_AUTH_OUTCOMES
                     .iter()
@@ -175,6 +177,13 @@ impl AppMetrics {
         s[3] += r.tasks_orphaned;
         s[4] += r.agents_removed;
         *lock(&self.last_sweep) = chrono::Utc::now().timestamp_millis() as f64 / 1000.0;
+    }
+
+    /// Unix seconds of a successful backup run; only moves forward (the state file keeps just the last run, so a
+    /// later failure must not erase it). shortcut: lost on restart while the last run is a failure, 0 then alerts too.
+    pub fn note_backup_success(&self, secs: f64) {
+        let mut v = lock(&self.last_backup_ok);
+        *v = v.max(secs);
     }
 
     pub fn record_agent_auth(&self, outcome: &str) {
@@ -370,6 +379,12 @@ impl AppMetrics {
             "awm_stale_sweep_last_run_timestamp_seconds",
             "Unix time of the last stale-sweeper tick (0 = none yet on this instance).",
             last,
+        );
+        gauge(
+            &mut o,
+            "awm_backup_last_success_timestamp_seconds",
+            "Unix time of the last successful backup run seen by this instance (0 = none yet).",
+            *lock(&self.last_backup_ok),
         );
         o
     }

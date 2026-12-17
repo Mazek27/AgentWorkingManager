@@ -713,6 +713,25 @@ export function pruneSubagentFiles(now = Date.now()) {
   }
 }
 
+const SESSION_STATE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Deletes session state files (`<sid>.json`) not touched for 30 days. Called from SessionStart. Never throws. */
+export function pruneSessionState(now = Date.now()) {
+  try {
+    for (const name of readdirSync(stateDir())) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const file = join(stateDir(), name);
+        if (now - statSync(file).mtimeMs > SESSION_STATE_MAX_AGE_MS) unlinkSync(file);
+      } catch {
+        // vanished
+      }
+    }
+  } catch {
+    // no state dir
+  }
+}
+
 /** A session / agent / tool-use id as a file name: anything but [A-Za-z0-9_.-] becomes `_` ('unknown' when empty). */
 export const safeName = (id) => String(id || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_') || 'unknown';
 
@@ -1475,7 +1494,7 @@ export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_V
   if (serverProtocol > pluginProtocol) {
     return `AWM server speaks protocol ${serverProtocol}, this plugin ${pluginProtocol}: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.`;
   }
-  return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): rebuild and restart AWM (pnpm build && pnpm serve).`;
+  return `AWM server is older than the plugin (protocol ${serverProtocol} < ${pluginProtocol}): redeploy the board with \`node scripts/deploy.mjs\` on its host.`;
 }
 
 /**
@@ -2512,6 +2531,21 @@ export async function trackSubtaskTransitions(sessionId, transitions, transcript
     }
   }
   return finished.length;
+}
+
+/**
+ * SessionEnd: closes every running subtask timer of the session as if its step were done now, so the time and tokens
+ * of a step that was never marked done are not lost (same effort PATCH as trackSubtaskTransitions). Returns the
+ * number of timers flushed.
+ */
+export async function flushSubtaskTimers(sessionId, transcriptPath, { now = Date.now() } = {}) {
+  const ids = Object.keys(loadSubtaskTimers(sessionId, null, now));
+  return trackSubtaskTransitions(
+    sessionId,
+    ids.map((subtaskId) => ({ subtaskId, status: 'done' })),
+    transcriptPath,
+    { now },
+  );
 }
 
 export function emit(obj) {

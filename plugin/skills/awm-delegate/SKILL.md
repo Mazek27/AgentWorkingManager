@@ -7,7 +7,7 @@ description: This skill should be used when the user says "awm delegate", "deleg
 
 Delegate one piece of work to a subagent tracked on the board (its own task or a subtask of yours, a role, a short brief); you read its handoff when done. Reuse this session's `agentId` (none: run `/awm:awm-start`).
 
-Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestrator] [description]` (`--orchestrator`: a whole planned task to an `awm:orchestrator`, see "Orchestrating a planned task"). No description: delegate what the user just asked for.
+Arguments: `[--role planner|implementer|reviewer|researcher|other] [--subtask] [--orchestrator] [description]` (`--orchestrator`: a whole planned task to an `awm:orchestrator`, see "Orchestrating a planned task"). No description: delegate what the user just asked for.
 
 ## Roles
 
@@ -21,7 +21,7 @@ Arguments: `[--role planner|implementer|reviewer|other] [--subtask] [--orchestra
 
 **Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`.
 
-Board roles are closed: the orchestrator registers as `implementer`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
+Board roles are closed: the orchestrator registers as `implementer`, `researcher` (read-only `awm:researcher`) as `other`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
 
 ## Steps
 
@@ -50,7 +50,7 @@ Board roles are closed: the orchestrator registers as `implementer`. Without the
 
 A task planned with `/awm:awm-plan` has one owning agent, never a task- and a subtask-level one. `flat` (0-2 subtasks, or only S steps, none on opus): ONE `awm:implementer` (`sonnet`) works the subtasks itself. Nested (otherwise): an `awm:orchestrator` runs an `awm:implementer` per subtask.
 
-- **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` omitted = opus). Leave the task alone while it runs; then step 6.
+- **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` omitted = the agent file's sonnet). Leave the task alone while it runs; then step 6.
 - **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` on the subtask's `model`, read the result, set the subtask `done` (or `blocked` + note). Schema / migration / contract steps first and alone; parallel only on different files (`isolation: "worktree"`). Then verify, commit, finish per the repo's CLAUDE.md (delete its branches; the main session removes its worktree), handoff.
 - **Nesting limit:** with no Agent tool the orchestrator does the subtasks itself, in order.
 

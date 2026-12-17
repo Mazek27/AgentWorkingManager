@@ -393,3 +393,20 @@ parity(
     s.db(['acceptance_criteria']);
   },
 );
+
+parity(target, ['mcp:add_links'], 'mcp add_links: file-overlap warnings', async (s) => {
+  const a = await boot(s, 'Parity Link Overlap Project');
+  const b = await boot(s, 'Parity Link Overlap Project', 'agent-b');
+  const t1 = await ok(s.tool('create_task', { agentId: a.agentId, title: 'Overlap one' }));
+  const t2 = await ok(s.tool('create_task', { agentId: b.agentId, title: 'Overlap two' }));
+  await ok(s.tool('claim_task', { taskId: t1.id, agentId: a.agentId }));
+  await ok(s.tool('claim_task', { taskId: t2.id, agentId: b.agentId }));
+  await ok(s.tool('add_links', { taskId: t1.id, agentId: a.agentId, files: ['src/shared.ts'] }));
+  // Second task links the same file: the ack carries `warnings`.
+  const r = await ok(
+    s.tool('add_links', { taskId: t2.id, agentId: b.agentId, files: ['src/shared.ts', 'src/own.ts'] }),
+  );
+  if (!Array.isArray(r.warnings) || r.warnings.length !== 1)
+    throw new Error(`expected one warning: ${JSON.stringify(r)}`);
+  s.db(['note_entries']);
+});
