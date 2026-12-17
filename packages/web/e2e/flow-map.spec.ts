@@ -55,7 +55,7 @@ test.describe('agent flow map', () => {
     const panel = map.getByRole('complementary', { name: 'Agent preview' });
     await expect(panel).toBeVisible();
     await expect(page).toHaveURL(/open=/);
-    await panel.getByRole('button', { name: 'Close the preview' }).focus();
+    await panel.getByRole('button', { name: 'Close preview' }).focus();
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     await expect(control).toBeFocused();
@@ -99,7 +99,7 @@ test.describe('agent flow map', () => {
     await page.mouse.click(spot.x - 100, spot.y - 20);
     await expect(page).toHaveURL(/open=/);
     await expect(map.getByRole('complementary', { name: 'Agent preview' })).toBeVisible();
-    await map.getByRole('button', { name: 'Close the preview' }).click();
+    await map.getByRole('button', { name: 'Close preview' }).click();
     await expect(page).not.toHaveURL(/open=/);
 
     // Pressing the list's fold control folds the branch: the subagent leaves the list.
