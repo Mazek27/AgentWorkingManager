@@ -13,22 +13,22 @@ The `awm:board-review` agent only comments on tasks; this skill is the one that 
 
 ## Steps
 
-1. **Collect.** `get_board_review { projectId }` and `list_tasks { projectId, limit: 200, compact: false }` (follow `nextCursor` until it is gone). Keep the total: the list in step 3 accounts for all of it.
+1. **Collect.** `get_board_review { projectId }` and `list_tasks { projectId, limit: 200, compact: false }` (follow `nextCursor` until it is gone; a large result lands in a file, read it with `jq`). Keep the total: the list in step 3 accounts for all of it.
 
-   Set aside every task a live agent holds: it has an assignee, is `in_progress` or `in_review`, and `orphaned` is false. Also set aside this session's own current task. They get the verdict `keep` whatever their age.
+   Set aside every task a live agent holds: `assignedAgentId` is set, `status` is `in_progress` or `in_review`, and `orphaned` is false. Also set aside this session's own current task. They get the verdict `keep` whatever their age.
 
-2. **Verify.** Read the rest by title and description, and pick the candidates: flagged by the review as stale, orphaned or duplicate; naming files, features or tools that may be gone; follow-ups older than a later rewrite; two tasks with the same goal. For each candidate `get_task` (notes, open steps, answered questions, `blocks`), then look in the project's repo (its `rootPath`), on an up-to-date default branch: does the file or symbol still exist, does `git log --grep=<key>` show the fix, is the linked PR merged. More than about 15 candidates: split the checks over read-only subagents, which return evidence and write nothing.
+2. **Verify.** Read the rest by title and description, and pick the candidates: flagged by the review as stale, orphaned or duplicate; naming files, features or tools that may be gone; follow-ups older than a later rewrite; two tasks with the same goal. For each candidate `get_task` (notes, open steps, answered questions, `blocks`), then look in the project's repo (its `rootPath`), on the default branch as fetched (`git fetch`, then `git grep` / `git log` on `origin/<default>`; the checkout may be on another branch): does the file or symbol still exist, does `git log --grep=<key>` show the fix, is the linked PR merged. More than about 15 candidates: split the checks over read-only subagents, which return evidence and write nothing.
 
    | Verdict | Evidence it needs | Change in step 4 |
    |---|---|---|
    | `done` | commit, PR or code that delivers what the task asks, and no open step or criterion with real work left | close |
    | `obsolete` | the code, feature or plan it is about is gone, or an accepted decision or the user dropped it | close |
    | `duplicate` | both tasks read; same goal | link to the one that stays and close |
-   | `free` | `in_progress` or assigned, holder stale or none, work still needed | back to `todo`, unassigned |
+   | `free` | work still needed, and `orphaned` is true (`todo` too) or it is `in_progress` with nobody assigned | unassigned, `todo` |
    | `ask` | looks dead, but only the user can tell (priority, plans, another machine) | none until the user decides |
    | `keep` | everything else | none |
 
-   Age, a thin description and a stale holder are reasons to look, never evidence for closing. An orchestration task and its epic are not duplicates. An epic with open children is `keep`. No local checkout of the project: `done` and `obsolete` need evidence on the board itself (merged PR, handoff, decision), else `ask`.
+   Age, a thin description and a stale holder are reasons to look, never evidence for closing. An orchestration task and its epic are not duplicates. An orchestration task whose remaining work all has its own open tasks is `done`, even with unticked steps; name those tasks in the evidence. An epic with open children (open tasks whose `parentId` is its id) is `keep`. No local checkout of the project: `done` and `obsolete` need evidence on the board itself (merged PR, handoff, decision), else `ask`.
 
 3. **Show the list and ask once.** One table with every task that is not `keep`, grouped by verdict:
 
@@ -37,7 +37,7 @@ The `awm:board-review` agent only comments on tasks; this skill is the one that 
    | AWM-12 | Fix the Node search test | 40 d | obsolete | packages/server removed in PR #550 |
    ```
 
-   Below it: the counts per verdict, which add up to the total of step 1 (`keep`: the number, and how many of those were judged by title only), what closing unblocks (`blocks`), and work that would be lost by closing (put it on the task that stays, or offer a new task). Then ask: apply all, some (by key), or none; put the `ask` rows as short questions. End the turn and wait. Without the user's answer in this chat nothing changes: a routine, a `/loop` or a subagent ends here with the list as its result.
+   Below it: the counts per verdict, which add up to the total of step 1 (`keep`: the number, and how many of those were kept without `get_task` or a code check), what closing unblocks (`blocks`), and work that would be lost by closing (put it on the task that stays, or offer a new task). Then ask: apply all, some (by key), or none; put the `ask` rows as short questions. End the turn and wait. Without the user's answer in this chat nothing changes: a routine, a `/loop` or a subagent ends here with the list as its result.
 
 4. **Apply the approved rows only.** Another project than this session's: the server refuses this session's `agentId` there; `register_agent` with that `project` first and use the `agentId` it returns for these calls. For each, `get_task` again first; skip it when it changed since step 1 (new holder, newer activity) and say so.
    - `done` / `obsolete`: `update_task { taskId, agentId, status: "done", summary: { changed: "Closed by cleanup (<verdict>): <evidence>", files: [], remaining: "" } }`. No `dodConfirmed` and no ticked criteria: this session did not do the work. Open questions on it: `cancel_question` with the same reason.
