@@ -58,3 +58,8 @@ web-push-native = "0.6.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Backtraces keep file and line; build dir 9.2 -> 6.2 GB, builds about 10 % faster (AWM-840). To inspect variables in a
+# debugger: CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
