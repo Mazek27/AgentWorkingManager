@@ -14,7 +14,7 @@ Arguments: `[--role planner|implementer|reviewer|researcher|other] [--subtask] [
 | Role | For | `subagent_type` | Model |
 | --- | --- | --- | --- |
 | `planner` | breaking a feature into tasks and steps, research before code | `general-purpose` | `opus` |
-| `implementer` | code of a well-defined task (the default) | `awm:implementer` | `sonnet` (default); `opus` for risky or cross-cutting changes |
+| `implementer` | code of a well-defined task (the default) | `awm:implementer` | `sonnet` (default); `opus` only where a mistake is costly and tests would not catch it |
 | `reviewer` | reviewing a diff or design | `general-purpose` | `sonnet` (`/awm:awm-review` is the specialised flow) |
 | `other` | docs, data fixes, investigations | `general-purpose` | `sonnet`, `haiku` for mechanical work |
 | task orchestrator (role `implementer`) | a whole planned task, one subagent per subtask | `awm:orchestrator` | `sonnet` (default); `opus` for risky plans |

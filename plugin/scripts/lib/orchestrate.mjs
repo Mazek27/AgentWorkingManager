@@ -14,8 +14,8 @@ export const DEFAULT_MAX = 15;
  * `--batch <n>` still sets one.
  */
 export const DEFAULT_BATCH = null;
-/** The harness's cap on concurrent subagents, nested implementers included. */
-export const HARNESS_SUBAGENT_CAP = 20;
+/** Claude Code's default cap on concurrent subagents (2.1.349+, over 4 GB of memory), nested implementers included. */
+export const HARNESS_SUBAGENT_CAP = 64;
 /** More opus agents than this need the user's confirmation (`--confirm-opus`). */
 export const OPUS_WARN_LIMIT = 5;
 /** The agent kinds of a ticket: flat = one sonnet implementer owns it, nested = an orchestrator delegates its steps. */
@@ -490,7 +490,7 @@ export function classifyResume(state, tasks) {
         detail: 'relaunch (claim_task takes it over)',
         kind,
         subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
-        model: kind === 'flat' ? 'sonnet' : tk.model || 'opus',
+        model: kind === 'flat' ? 'sonnet' : tk.model || 'sonnet',
         prompt: buildPrompt({ task, briefPath: state.brief, branch: tk.branch || '', kind }),
       });
     }

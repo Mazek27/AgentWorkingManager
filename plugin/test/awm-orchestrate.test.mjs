@@ -86,10 +86,10 @@ describe('groupOf / planWave', () => {
     expect(renderStatus(planWave(many, { batch: 3 }), 's')).toContain('(at most 3 per message)');
   });
 
-  it('defaults: 15 live orchestrators, no per-message cap, harness cap 20, the shared lock file', () => {
+  it('defaults: 15 live orchestrators, no per-message cap, harness cap 64, the shared lock file', () => {
     expect(DEFAULT_MAX).toBe(15);
     expect(DEFAULT_BATCH).toBeNull();
-    expect(HARNESS_SUBAGENT_CAP).toBe(20);
+    expect(HARNESS_SUBAGENT_CAP).toBe(64);
     expect(DEFAULT_LOCK).toBe('/tmp/awm-merge-deploy.lock');
   });
 
@@ -379,6 +379,7 @@ describe('wave state (pure)', () => {
         r: { status: 'launched' },
         o: { status: 'launched', branch: 'feat/o', kind: 'nested', model: 'sonnet' },
         td: { status: 'launched' },
+        n: { status: 'launched', kind: 'nested' },
         h: { status: 'launched' },
         gone: { status: 'launched' },
       },
@@ -388,6 +389,7 @@ describe('wave state (pure)', () => {
       t('r', { status: 'in_progress', assignedAgentId: 'x' }),
       t('o', { status: 'in_progress', assignedAgentId: 'x', orphaned: true }),
       t('td'),
+      t('n'),
       t('h', { assignedAgentId: 'y' }),
     ];
     const rows = Object.fromEntries(classifyResume(state, tasks).map((r) => [r.taskId, r]));
@@ -398,6 +400,8 @@ describe('wave state (pure)', () => {
     expect(rows.o.prompt).toBe(buildPrompt({ task: tasks[2], briefPath: '/s/brief.md', branch: 'feat/o' }));
     expect(rows.o).toMatchObject({ kind: 'nested', subagentType: 'awm:orchestrator', model: 'sonnet' });
     expect(rows.td.action).toBe('relaunch');
+    // No recorded model: the default of `next`.
+    expect(rows.n).toMatchObject({ action: 'relaunch', kind: 'nested', model: 'sonnet' });
     // No recorded kind: the rule decides (a ticket without subtasks is flat).
     expect(rows.td).toMatchObject({ kind: 'flat', subagentType: 'awm:implementer', model: 'sonnet' });
     expect(rows.td.prompt).toContain('You are the implementer who owns this whole task');
@@ -582,9 +586,9 @@ describe('awm-orchestrate.mjs', () => {
 
   it('next: --max above the harness cap is refused; an in-progress step keeps a ticket out of the launch', async () => {
     board();
-    const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--max', '21']);
+    const r = await runOrchestrate(['next', '--milestone', 'm1', '--project', 'p1', '--brief', '/b.md', '--max', '65']);
     expect(r.code).toBe(1);
-    expect(r.stderr).toContain('harness cap of 20');
+    expect(r.stderr).toContain('harness cap of 64');
     tasks.push(t('busy', { position: 0, subtaskCounts: { total: 2, in_progress: 1 } }));
     try {
       board();
@@ -811,7 +815,7 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('isolation: "worktree"');
     expect(text).toContain('all free slots in one message');
     expect(text).not.toContain('at most 8');
-    expect(text).toContain('20');
+    expect(text).toContain('64');
     expect(text).toContain('flock');
     expect(text).toContain('awm-lock.mjs');
     expect(text).toContain('never delete that file');
