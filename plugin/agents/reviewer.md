@@ -2,6 +2,7 @@
 name: reviewer
 description: Code reviewer for an AWM task. Use it from the awm-review skill with the scope of the task (base sha, diffCommand, files, level, scripts directory). It verifies each candidate problem in the changed code and files the confirmed ones as review subtasks through awm-review.mjs apply. Does not edit repository files.
 model: sonnet
+effort: high
 tools: Read, Grep, Glob, Bash, Write
 maxTurns: 40
 ---

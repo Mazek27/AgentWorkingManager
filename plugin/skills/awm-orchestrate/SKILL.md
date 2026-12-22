@@ -13,7 +13,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 
 ## Limits
 
-- **Harness cap: 20 concurrent subagents, nested implementers included.** `--max` above 20 is refused; orchestrators at the cap work their subtasks alone.
+- **Harness cap: 64 concurrent subagents (32 with 4 GB of memory or less), nested implementers included.** `--max` above 64 is refused; orchestrators at the cap work their subtasks alone.
 - **Opus guard:** `next` holds nested launches beyond 5 opus agents (`opusWarning`, `heldForOpus`): ask the user, then rerun with `--confirm-opus`; never add it unasked.
 - **Launch all free slots in one message.** Each subagent reads its task from the `AWM-Delegate:` first line of its prompt.
 - **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease with the floor from the freshly pulled main.
