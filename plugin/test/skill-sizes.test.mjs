@@ -36,3 +36,14 @@ describe('awm-ship skill', () => {
     expect(readFileSync(join(SKILLS, 'awm-handoff', 'SKILL.md'), 'utf8')).toContain('/awm:awm-ship');
   });
 });
+
+describe('awm-cleanup skill', () => {
+  // The server does not check who holds a task on a status change, so these two rules live only in the skill.
+  it('asks before it writes and leaves tasks of live agents alone', () => {
+    const text = readFileSync(join(SKILLS, 'awm-cleanup', 'SKILL.md'), 'utf8');
+    expect(text).toContain('Set aside every task a live agent holds');
+    const ask = text.indexOf('ask once.**');
+    expect(ask).toBeGreaterThan(0);
+    for (const write of ['update_task {', 'link_tasks {']) expect(text.indexOf(write), write).toBeGreaterThan(ask);
+  });
+});
