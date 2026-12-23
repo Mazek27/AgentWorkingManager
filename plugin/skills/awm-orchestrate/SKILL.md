@@ -34,7 +34,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 4. **Launch:** `node "<dir>/awm-orchestrate.mjs" next --milestone "<name>" --brief "<scratchpad>/brief.md" [--running <n>] [--max <n>] [--branch-prefix feat/] [--orchestrator <taskId>] --json` records the launches in the wave state, returns one prompt per free slot. Launch all in one message: `subagent_type` = the entry's `subagentType`, `model` = its `model`, `isolation: "worktree"`, `description` and `prompt` as printed; `add_note` the ids.
 
 5. **Loop until every ticket is finished:**
-   - Wait for task notifications or a Monitor on `awm-lock.mjs status`. Then `status`: of its "Open questions", print each one (ticket, questionId, age, question, options) to the user in every cycle.
+   - Wait for task notifications or a Monitor on `awm-lock.mjs status`; to wait on the board, `get_task` `taskIds` (20 max) with `waitForChange: {since}` (newest `updatedAt` of a `view: "status"` answer) instead of re-reading tickets. Then `status`: of its "Open questions", print each one (ticket, questionId, age, question, options) to the user in every cycle.
    - A finished agent: `state set --brief <brief> --task <id> --status done|failed --worktree <path>`; read its ticket (`get_task` `view: "full"`), not only its message. Not `done`: read the notes, then relaunch, take over or ask the user.
    - A `done`, merged ticket: `git worktree remove <path>`.
    - Refill with `next`. A **stale** ticket: is its subagent still running? Then leave it.
