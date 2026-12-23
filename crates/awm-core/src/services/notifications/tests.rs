@@ -204,6 +204,31 @@ async fn agent_status_change_notifies_the_watcher_not_others() {
     assert!(!ev.iter().any(|e| e.user_id.as_deref() == Some("bo")));
 }
 
+#[tokio::test]
+async fn a_burst_of_questions_from_one_agent_notifies_once() {
+    let f = fx().await;
+    let q = f.s.get::<crate::services::questions::QuestionsService>();
+    for text in ["first?", "second?", "third?"] {
+        q.ask("t1", j!(json!({ "question": text })), &bot())
+            .await
+            .unwrap();
+    }
+    let feed = f.feed("ola").await;
+    assert_eq!(feed.len(), 1);
+    assert!(feed[0].body.contains("first?"));
+    // None of them is lost: all three are open questions.
+    f.sql("UPDATE questions SET created_at = '2000-01-01T00:00:00.000Z'")
+        .await;
+    assert_eq!(f.kinds("ola").await.len(), 1);
+    // After the window the next one notifies again.
+    let late = q
+        .ask("t1", j!(json!({"question": "fourth?"})), &bot())
+        .await
+        .unwrap();
+    assert!(!late.duplicate);
+    assert_eq!(f.kinds("ola").await.len(), 2);
+}
+
 // Ported from notifications.test.ts "kinds with scope all reach every user (subscribed); a direct question reaches its user; the acting user is skipped"
 #[tokio::test]
 async fn scope_all_subscribed_direct_question_and_the_actor_is_skipped() {

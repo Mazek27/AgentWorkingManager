@@ -427,104 +427,58 @@ async fn open_questions_count_and_lists() {
     ));
 }
 
-// Ported from services.test.ts "setting the task to done cancels open questions with reason task_done in one
-// transaction" (goes through the tasks stand-in; `cancel_open_for_task` itself is covered below).
+// CONTRACT "Questions", "Task done": closing (and archiving) a task leaves its open questions open and answerable.
 #[tokio::test]
-async fn task_done_cancels_open_questions() {
+async fn task_done_keeps_open_questions() {
     let f = fx().await;
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
-    f.tasks()
-        .answer_question(&q1.id, ans("x"), &ui(), false)
-        .await
-        .unwrap();
     f.clear();
-    let done = f
-        .tasks()
-        .update(
-            &f.task_id,
-            serde_json::from_value(json!({"status": "done"})).unwrap(),
-            &f.actor,
-        )
-        .await
-        .unwrap();
-    assert_eq!(done.task.open_questions, 0);
-    assert_eq!(
-        f.svc.get(&q1.id).await.unwrap().unwrap().status,
-        QuestionStatus::Answered
+    let update = |v: Value| {
+        let (tasks, id, actor) = (f.tasks(), f.task_id.clone(), f.actor.clone());
+        async move {
+            tasks
+                .update(&id, serde_json::from_value(v).unwrap(), &actor)
+                .await
+                .unwrap()
+        }
+    };
+    let done = update(json!({"status": "done"})).await;
+    assert_eq!(done.task.open_questions, 2);
+    let waiting = async || -> Vec<String> {
+        let items = f.svc.waiting(&VisibleProjects::All).await.unwrap();
+        items.into_iter().map(|i| i.id).collect()
+    };
+    assert_eq!(waiting().await, [q1.id.as_str(), q2.id.as_str()]);
+    assert!(
+        f.activity()
+            .await
+            .iter()
+            .all(|a| a.activity_type != ActivityType::QuestionCancelled)
     );
-    assert_eq!(
-        f.svc.get(&q2.id).await.unwrap().unwrap().status,
-        QuestionStatus::Cancelled
-    );
-    let acts = f.activity().await;
-    let c = acts
-        .iter()
-        .find(|a| a.activity_type == ActivityType::QuestionCancelled)
-        .unwrap();
-    assert_eq!(c.payload["questionId"], json!(q2.id));
-    assert_eq!(c.payload["reason"], "task_done");
-    assert!(f.has(&f.changed(&q2.id)));
-    // Re-opening keeps cancelled questions cancelled.
-    f.tasks()
-        .update(
-            &f.task_id,
-            serde_json::from_value(json!({"status": "in_progress"})).unwrap(),
-            &ui(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        f.svc.get(&q2.id).await.unwrap().unwrap().status,
-        QuestionStatus::Cancelled
-    );
-}
-
-// The public replacement of the tasks stand-in `cancel_open_questions`: same rows, payload and events.
-#[tokio::test]
-async fn cancel_open_for_task_in_the_callers_transaction() {
-    let f = fx().await;
-    let q1 = f
-        .ask(json!({"question": "a", "subtaskId": f.subtask_id}))
+    let again = f
+        .svc
+        .ask(&f.task_id, ask_input(json!({"question": "a"})), &f.actor)
         .await;
-    let q2 = f.ask(json!({"question": "b"})).await;
+    assert_eq!(msg(again), AwmError::Conflict("Task is done".into()));
+
+    update(json!({"archived": true})).await;
+    assert_eq!(waiting().await, [q1.id.as_str(), q2.id.as_str()]);
     f.tasks()
         .answer_question(&q1.id, ans("x"), &ui(), false)
         .await
         .unwrap();
-    let q3 = f.ask(json!({"question": "c"})).await;
-    f.clear();
-    let (svc, tid, actor) = (f.svc.clone(), f.task_id.clone(), f.actor.clone());
-    f.ctx
-        .mutate(|tx| {
-            Box::pin(async move {
-                svc.cancel_open_for_task(tx, &tid, &actor, CancelReason::TaskDone)
-                    .await
-            })
-        })
+    // The asking agent still gets the answer; the task stays done.
+    let agent = f.actor.agent_id.as_deref().unwrap();
+    let got = f.svc.list_answered_by(agent, None).await.unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id, q1.id);
+    f.svc
+        .cancel(&q2.id, &f.actor, CancelReason::Cancelled, Some("moot"))
         .await
         .unwrap();
-    for q in [&q2, &q3] {
-        assert_eq!(
-            f.svc.get(&q.id).await.unwrap().unwrap().status,
-            QuestionStatus::Cancelled
-        );
-        assert!(f.has(&f.changed(&q.id)));
-    }
-    let acts = f.activity().await;
-    let cancelled: Vec<_> = acts
-        .iter()
-        .filter(|a| a.activity_type == ActivityType::QuestionCancelled)
-        .map(|a| serde_json::to_string(&a.payload).unwrap())
-        .collect();
-    // Newest question first, so its row is the older one.
-    assert_eq!(
-        cancelled,
-        [
-            serde_json::to_string(&json!({"questionId": q2.id, "reason": "task_done"})).unwrap(),
-            serde_json::to_string(&json!({"questionId": q3.id, "reason": "task_done"})).unwrap(),
-        ]
-    );
+    assert!(waiting().await.is_empty());
+    assert_eq!(f.detail(&f.task_id).await["status"], "done");
 }
 
 // Ported from services.test.ts "deleting the task keeps its questions (hidden) and emits question.changed for open ones"
@@ -804,9 +758,9 @@ async fn wait_rejects_when_the_task_is_deleted() {
     assert_eq!(f.ctx.bus.listener_count(), baseline);
 }
 
-// Ported from services.test.ts "waitForAnswer wakes with cancelled when the task is set to done"
+// Closing the task does not end a wait: the later answer does.
 #[tokio::test]
-async fn wait_wakes_when_the_task_is_done() {
+async fn wait_outlives_task_done() {
     let f = fx().await;
     let baseline = f.ctx.bus.listener_count();
     let q = f.ask(json!({"question": "a"})).await;
@@ -831,9 +785,13 @@ async fn wait_wakes_when_the_task_is_done() {
         )
         .await
         .unwrap();
+    f.tasks()
+        .answer_question(&q.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     let r = pending_wait.await.unwrap().unwrap();
     assert!(!r.timed_out);
-    assert_eq!(r.question.status, QuestionStatus::Cancelled);
+    assert_eq!(r.question.status, QuestionStatus::Answered);
 }
 
 // Ported from users.test.ts "activity, note entries, messages and answers of a human carry the user; agent writes do
@@ -1122,6 +1080,13 @@ fn decision() -> Value {
         "ifNoAnswer": " start with sqlite "})
 }
 
+/// The same decision about something else (a repeat of one text is a duplicate).
+fn decision_about(question: &str) -> Value {
+    let mut v = decision();
+    v["question"] = json!(question);
+    v
+}
+
 #[tokio::test]
 async fn away_answers_with_the_recommended_option() {
     let f = fx().await;
@@ -1140,7 +1105,7 @@ async fn away_answers_with_the_recommended_option() {
 
     f.away(json!({"until": null})).await;
     f.clear();
-    let r = f.ask_away(decision()).await;
+    let r = f.ask_away(decision_about("Which cache?")).await;
     let q = r.question;
     assert!(r.away);
     assert_eq!(q.status, QuestionStatus::Answered);
@@ -1213,6 +1178,8 @@ async fn away_does_not_proceed_without_an_explicit_kind_and_advice() {
         with_kind("approval"),
         with_kind("blocker"),
     ] {
+        let mut v = v;
+        v["question"] = json!(format!("q{n}"));
         let r = f.ask_away(v.clone()).await;
         assert!(r.away);
         assert_eq!(r.question.status, QuestionStatus::Open, "{v}");
@@ -1220,13 +1187,14 @@ async fn away_does_not_proceed_without_an_explicit_kind_and_advice() {
     }
     assert_eq!(n, 4);
     f.ask_away(without("kind")).await;
+    let mut sixth = without("kind");
+    sixth["question"] = json!("One more?");
     // Five open: the limit holds for open questions, not for ones that proceed.
-    let r = f
-        .svc
-        .ask(&f.task_id, ask_input(without("kind")), &f.actor)
-        .await;
+    let r = f.svc.ask(&f.task_id, ask_input(sixth), &f.actor).await;
     assert!(matches!(r, Err(AwmError::Conflict(_))));
-    let r = f.ask_away(with_kind("info")).await;
+    let mut info = with_kind("info");
+    info["question"] = json!("Which region?");
+    let r = f.ask_away(info).await;
     assert_eq!(r.question.provisional, Some(QuestionProvisional::Pending));
 
     // An expired setting means nothing.
@@ -1241,7 +1209,7 @@ async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
     let f = fx().await;
     f.away(json!({"until": null})).await;
     let q1 = f.ask_away(decision()).await.question;
-    let q2 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision_about("Which queue?")).await.question;
     let r = f
         .svc
         .cancel(&q1.id, &ui(), CancelReason::Cancelled, None)
@@ -1320,7 +1288,7 @@ async fn overturning_puts_the_work_back_on_the_task() {
     let f = fx().await;
     f.away(json!({"until": null})).await;
     let q1 = f.ask_away(decision()).await.question;
-    let q2 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision_about("Which queue?")).await.question;
     f.clear();
     // "sqlite3" is another answer, not the recommended option with a note.
     let a = f.answer(&q1.id, "sqlite3").await;
@@ -1486,4 +1454,113 @@ async fn waiting_lists_handoff_owner_actions_of_done_tasks() {
             .unwrap()
             .is_empty()
     );
+}
+
+// --- duplicate questions (CONTRACT "Duplicate questions")
+
+#[tokio::test]
+async fn a_repeated_question_returns_the_open_one_and_writes_nothing() {
+    let f = fx().await;
+    let first = f
+        .ask(json!({"question": "Delete the `users` table?", "options": ["yes", "no"]}))
+        .await;
+    let rows = f.activity().await.len();
+    f.clear();
+    // A child asking again, with the step named and other case, spacing and punctuation.
+    let input = json!({"question": "delete  the users table", "subtaskId": f.subtask_id});
+    let r = f
+        .svc
+        .ask(&f.task_id, ask_input(input), &f.actor)
+        .await
+        .unwrap();
+    assert!(r.duplicate);
+    assert_eq!(r.question.id, first.id);
+    assert_eq!(f.activity().await.len(), rows);
+    assert!(!f.events.lock().unwrap().iter().any(|e| {
+        matches!(
+            e.r#type,
+            ServerEventType::QuestionChanged | ServerEventType::ActivityAdded
+        )
+    }));
+    // At the limit a repeat still finds its question.
+    for i in 0..MAX_OPEN_QUESTIONS_PER_TASK - 1 {
+        f.ask(json!({"question": format!("q{i}")})).await;
+    }
+    assert_eq!(
+        f.ask(json!({"question": "Delete the users table?"}))
+            .await
+            .id,
+        first.id
+    );
+}
+
+#[tokio::test]
+async fn different_questions_are_not_duplicates() {
+    let f = fx().await;
+    for (a, b) in [
+        ("delete table users?", "delete table orders?"),
+        ("Merge PR #12?", "Merge PR #13?"),
+        ("Use port 4000?", "Use port 4001?"),
+        ("Should I deploy now?", "Should I not deploy now?"),
+        ("Move it from staging?", "Move it to staging?"),
+        ("Set x > 5?", "Set x < 5?"),
+    ] {
+        let q = f.ask(json!({"question": a})).await;
+        let p = f.ask(json!({"question": b})).await;
+        assert_ne!(q.id, p.id, "{a} / {b}");
+        for id in [q.id, p.id] {
+            f.svc
+                .cancel(&id, &f.actor, CancelReason::Cancelled, None)
+                .await
+                .unwrap();
+        }
+    }
+    let q = f
+        .ask(json!({"question": "Which?", "options": ["a", "b"]}))
+        .await;
+    let p = f
+        .ask(json!({"question": "Which?", "options": ["c", "d"]}))
+        .await;
+    assert_ne!(q.id, p.id);
+    // A cancelled question is not repeated: asking again opens a new one.
+    f.svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    let again = f
+        .ask(json!({"question": "Which?", "options": ["a", "b"]}))
+        .await;
+    assert_ne!(again.id, q.id);
+}
+
+#[tokio::test]
+async fn concurrent_asks_create_one_question() {
+    let f = fx().await;
+    let ask = || {
+        f.svc
+            .ask(&f.task_id, ask_input(json!({"question": "Go?"})), &f.actor)
+    };
+    let (a, b) = tokio::join!(ask(), ask());
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(a.question.id, b.question.id);
+    assert!(a.duplicate != b.duplicate);
+}
+
+#[tokio::test]
+async fn a_repeated_provisional_decision_is_returned_while_it_would_proceed_again() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let first = f.ask_away(decision()).await.question;
+    let r = f.ask_away(decision()).await;
+    assert!(r.duplicate);
+    assert_eq!(r.question.id, first.id);
+    // Other advice is another decision.
+    let mut other = decision();
+    other["recommended"] = other["options"][1].clone();
+    assert!(!f.ask_away(other).await.duplicate);
+    // With the owner back the same ask waits for an answer of its own.
+    f.away(Value::Null).await;
+    let open = f.ask_away(decision()).await;
+    assert!(!open.duplicate);
+    assert_eq!(open.question.status, QuestionStatus::Open);
 }

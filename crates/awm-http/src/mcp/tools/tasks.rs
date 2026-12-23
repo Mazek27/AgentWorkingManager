@@ -361,6 +361,25 @@ fn children_warning(open: &[Obj]) -> Option<String> {
     ))
 }
 
+/// `questionsWarning`: questions a done task leaves open (CONTRACT "Questions", "Task done").
+fn questions_warning(detail: &Obj) -> Option<String> {
+    let open: Vec<&str> = detail
+        .get("questions")?
+        .as_array()?
+        .iter()
+        .filter(|q| q.get("status").is_some_and(|s| s == "open"))
+        .filter_map(|q| q.get("id").and_then(Value::as_str))
+        .collect();
+    if open.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} question(s) still open: {}. They stay in the owner's inbox; cancel_question any that is moot.",
+        open.len(),
+        open.join(", ")
+    ))
+}
+
 // --- list_tasks / get_task
 
 /// `updatedSince` as the UTC millisecond form the filter compares against.
@@ -879,6 +898,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     .await?;
     let tasks = c.services.get::<TasksService>();
     let actor = actor(&c);
+    let finishes_done = i.status == Some(Status::Done);
     if ids.is_some() && criteria_done.is_some() {
         return Err(AwmError::InvalidInput(
             "update_task: criteriaDone needs a single taskId".into(),
@@ -899,6 +919,9 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
                     r.insert("key".into(), json!(k));
                 }
                 r.insert("status".into(), json!(d.task.status));
+                if finishes_done && let Some(w) = questions_warning(&obj(d)) {
+                    r.insert("questionsWarning".into(), json!(w));
+                }
                 Value::Object(r)
             })
             .collect();
@@ -981,6 +1004,9 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     }
     if let Some(w) = c_warning {
         out.insert("criteriaWarning".into(), json!(w));
+    }
+    if finishes_done && let Some(w) = questions_warning(&raw) {
+        out.insert("questionsWarning".into(), json!(w));
     }
     Ok(Value::Object(out))
 }

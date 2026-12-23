@@ -991,7 +991,6 @@ impl TasksService {
             None => cur.assigned_agent_id.clone(),
         };
         if status_changed && next_status == Status::Done {
-            self.cancel_open_questions(tx, &cur, actor).await?;
             self.release_reservations(tx, &cur, actor).await?;
             self.release_done_task_paths(tx, &cur, actor).await?;
             self.agents
@@ -1668,23 +1667,6 @@ async fn add_note_entry(
 }
 
 impl TasksService {
-    /// `questions.cancelOpenForTask(task, actor, 'task_done')`.
-    async fn cancel_open_questions(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        task: &TasksRow,
-        actor: &Actor,
-    ) -> Result<(), AwmError> {
-        self.questions
-            .cancel_open_for_task(
-                tx,
-                &task.id,
-                actor,
-                crate::services::questions::CancelReason::TaskDone,
-            )
-            .await
-    }
-
     /// `counters.releaseForTask(task, 'task_done', actor)`.
     async fn release_reservations(
         &self,

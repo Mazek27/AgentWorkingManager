@@ -558,44 +558,6 @@ async fn agent_cannot_start_a_task_that_is_not_ready() {
     );
 }
 
-// Ported from services.test.ts "setting the task to done cancels open questions with reason task_done in one
-// transaction" (questions are inserted as rows; `ask` / `answer` are not ported)
-#[tokio::test]
-async fn done_cancels_open_questions() {
-    let f = fx().await;
-    let (agent, project) = f.register("alice", "demo").await;
-    let task = f
-        .create(json!({"projectId": project.id, "title": "T"}), &ui())
-        .await;
-    let q1 = f
-        .question(&project.id, &task.task.id, "2026-01-01T00:00:00.000Z")
-        .await;
-    f.sql(&format!(
-        "UPDATE questions SET status = 'answered' WHERE id = '{q1}'"
-    ))
-    .await;
-    let q2 = f
-        .question(&project.id, &task.task.id, "2026-01-01T00:00:01.000Z")
-        .await;
-    f.clear();
-    let done = f
-        .up(&task.task.id, json!({"status": "done"}), &ag(&agent.id))
-        .await;
-    assert_eq!(done.task.open_questions, 0);
-    assert_eq!(f.question_status(&q1).await, "answered");
-    assert_eq!(f.question_status(&q2).await, "cancelled");
-    assert_eq!(
-        f.payloads(&task.task.id, "question.cancelled").await,
-        vec![json!({"questionId": q2, "reason": "task_done"})]
-    );
-    assert!(f.events().contains(&json!({
-        "type": "question.changed", "projectId": project.id, "taskId": task.task.id, "questionId": q2
-    })));
-    f.up(&task.task.id, json!({"status": "in_progress"}), &ui())
-        .await;
-    assert_eq!(f.question_status(&q2).await, "cancelled");
-}
-
 // --- tasks.summary
 
 fn handoff(changed: &str, files: &[&str], remaining: &str) -> Value {
@@ -1835,7 +1797,7 @@ async fn move_appends_after_the_last_task_of_the_status() {
     );
 }
 
-// Ported from services.test.ts "status: goes through the update rules (DoD snapshot, question cancel, unarchive,
+// Ported from services.test.ts "status: goes through the update rules (DoD snapshot, open questions stay, unarchive,
 // readiness)"
 #[tokio::test]
 async fn move_goes_through_the_update_rules() {
@@ -1852,7 +1814,7 @@ async fn move_goes_through_the_update_rules() {
         .await;
     let done = f.mv(id, json!({"status": "done"})).await;
     assert_eq!(confirmed(&done), [false]);
-    assert_eq!(f.question_status(&q).await, "cancelled");
+    assert_eq!(f.question_status(&q).await, "open");
     f.up(id, json!({"archived": true}), &ui()).await;
     let reopened = f.mv(id, json!({"status": "todo"})).await;
     assert_eq!(

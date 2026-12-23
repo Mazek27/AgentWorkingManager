@@ -71,12 +71,19 @@ async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
         }
     }
     validate_ask_human_input(&i.rest)?;
-    let AskResult { question: q, away } = c
+    let AskResult {
+        question: q,
+        away,
+        duplicate,
+    } = c
         .services
         .get::<QuestionsService>()
         .ask(&i.task_id, i.rest, &actor(&c))
         .await?;
     let mut out = question_result(&q);
+    if duplicate {
+        out["duplicateOf"] = json!(q.id);
+    }
     if away {
         out["away"] = json!(true);
         if q.provisional.is_some() {
