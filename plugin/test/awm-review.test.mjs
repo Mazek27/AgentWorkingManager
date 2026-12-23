@@ -817,19 +817,22 @@ describe('awm-review.mjs apply: review record', () => {
     expect(requests.find((q) => q.url === '/api/tasks/t1/notes').body.text).toBe('Severity: high\n\ns');
   });
 
-  it.skipIf(!HAS_GIT)('a gate that forces a model rejects a missing or different --model, nothing written', async () => {
-    const { repo } = repoWithCommit();
-    setup({
-      enabled: true,
-      review: { enabled: true, focus: 'any', model: 'fable', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
-    });
-    for (const extra of [['--model', 'haiku'], []]) {
-      const r = await apply(repo, ['--level', 'low', ...extra]);
-      expect(r.code).toBe(1);
-      expect(r.stderr).toContain('--model fable');
-    }
-    expect(requests.filter((q) => q.method === 'POST')).toEqual([]);
-  });
+  it.skipIf(!HAS_GIT)(
+    'a gate that forces a model rejects a missing or different --model, nothing written',
+    async () => {
+      const { repo } = repoWithCommit();
+      setup({
+        enabled: true,
+        review: { enabled: true, focus: 'any', model: 'fable', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
+      });
+      for (const extra of [['--model', 'haiku'], []]) {
+        const r = await apply(repo, ['--level', 'low', ...extra]);
+        expect(r.code).toBe(1);
+        expect(r.stderr).toContain('--model fable');
+      }
+      expect(requests.filter((q) => q.method === 'POST')).toEqual([]);
+    },
+  );
 
   it.skipIf(!HAS_GIT)(
     'fails above the tolerated severity (default low); --model/--focus are used without a gate model; dirty is flagged',
