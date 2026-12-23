@@ -195,6 +195,16 @@ pub async fn open_question_counts(conn: &mut SqliteConnection) -> R<Vec<(String,
     .await
 }
 
+/// Owner-action tasks per project, the task half of `GET /api/waiting` (same rule as `questions::owner_tasks`).
+pub async fn owner_action_counts(conn: &mut SqliteConnection) -> R<Vec<(String, i64)>> {
+    sqlx::query_as(
+        "SELECT project_id, COUNT(*) FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL GROUP BY project_id",
+    )
+    .fetch_all(conn)
+    .await
+}
+
 /// `orphanedTask` of `task-queries.ts` (NOT_ORPHANABLE_STATUSES = done, in_review).
 pub async fn orphaned_counts(conn: &mut SqliteConnection) -> R<Vec<(String, i64)>> {
     sqlx::query_as(

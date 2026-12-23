@@ -28,6 +28,7 @@ use crate::model_a::{
     MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority,
     Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts,
     SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort,
+    TaskRef,
     TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX, validate_app_type_name,
     validate_budget_usd, validate_commit_meta_input, validate_commit_sha, validate_criteria_texts,
     validate_due_date, validate_effort_input, validate_field_values_by_id,
@@ -47,6 +48,14 @@ const LINK_PRS_PER_ENTITY: usize = 20;
 const LINK_FILES_PER_CALL: usize = 100;
 const LINK_COMMITS_PER_CALL: usize = 50;
 const LINK_PRS_PER_CALL: usize = 20;
+
+/// What a `WaitingItem` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitingKind {
+    Question,
+    Task,
+}
 
 macro_rules! structs {
     ($($i:item)*) => { $(
@@ -741,6 +750,8 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[serde(serialize_with = "crate::js_num::opt")]
         pub budget_usd: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub owner_action: Option<bool>,
     }
     pub struct CreateTaskInput {
         pub project_id: Id,
@@ -859,6 +870,8 @@ structs! {
         #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub budget_usd: Option<Option<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub owner_action: Option<bool>,
     }
     /// Fields a bulk update sets on every selected task (omitted = unchanged).
     pub struct BulkTaskPatch {
@@ -1104,6 +1117,20 @@ structs! {
         pub project_name: String,
         pub task_key: Option<String>,
         pub task_title: String,
+    }
+    /// A row of `GET /api/waiting`: an open question or an owner-action task.
+    pub struct WaitingItem {
+        pub kind: WaitingKind,
+        /// Question id or task id, by `kind`.
+        pub id: Id,
+        pub project_id: Id,
+        pub project_name: String,
+        pub task_id: Id,
+        pub task_key: Option<String>,
+        pub task_title: String,
+        pub since: Timestamp,
+        pub blocks: Vec<TaskRef>,
+        pub question: Option<QuestionWithProject>,
     }
     pub struct PostMessageInput {
         pub project_id: Id,

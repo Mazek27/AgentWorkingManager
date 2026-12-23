@@ -48,12 +48,15 @@ fn is_null(row: &Obj, k: &str) -> bool {
     matches!(row.get(k), Some(Value::Null))
 }
 
-/// `lean`: drops the NULLABLE_LEAN fields while they are null.
+/// `lean`: drops the NULLABLE_LEAN fields while they are null and `ownerAction` while false.
 pub fn lean(row: &mut Obj) {
     for k in NULLABLE_LEAN {
         if is_null(row, k) {
             row.shift_remove(k);
         }
+    }
+    if row.get("ownerAction") == Some(&Value::Bool(false)) {
+        row.shift_remove("ownerAction");
     }
 }
 
@@ -336,6 +339,7 @@ pub const BRIEF_FIELDS: &[(&str, Brief)] = &[
     ("parentId", Keep),
     ("estimate", Keep),
     ("dueDate", Keep),
+    ("ownerAction", Keep),
     ("isReady", Keep),
     ("orphaned", Keep),
     ("openQuestions", Keep),

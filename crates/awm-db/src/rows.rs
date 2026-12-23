@@ -538,11 +538,12 @@ pub struct TasksRow {
     pub gate_check: Option<String>,
     pub budget_usd: Option<f64>,
     pub app_type_id: Option<String>,
+    pub owner_action: bool,
 }
 
 impl TasksRow {
     pub const TABLE: &str = "tasks";
-    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id";
+    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for TasksRow {
@@ -576,6 +577,7 @@ impl<'r> FromRow<'r, SqliteRow> for TasksRow {
             gate_check: row.try_get("gate_check")?,
             budget_usd: row.try_get("budget_usd")?,
             app_type_id: row.try_get("app_type_id")?,
+            owner_action: row.try_get("owner_action")?,
         })
     }
 }

@@ -311,6 +311,10 @@ impl ProjectsService {
             .await?
             .into_iter()
             .collect();
+        let owner: HashMap<_, _> = repo::owner_action_counts(&mut c)
+            .await?
+            .into_iter()
+            .collect();
         let orphaned: HashMap<_, _> = repo::orphaned_counts(&mut c).await?.into_iter().collect();
         let members: HashMap<_, _> = repo::member_counts(&mut c).await?.into_iter().collect();
         rows.into_iter()
@@ -321,6 +325,9 @@ impl ProjectsService {
                     task_counts: counts.get(&id).copied().unwrap_or_else(empty_counts),
                     archived_count: archived.get(&id).copied().unwrap_or(0),
                     open_questions: open.get(&id).copied().unwrap_or(0),
+                    waiting_count: Some(
+                        open.get(&id).copied().unwrap_or(0) + owner.get(&id).copied().unwrap_or(0),
+                    ),
                     member_count: Some(members.get(&id).copied().unwrap_or(0)),
                     orphaned_count: Some(orphaned.get(&id).copied().unwrap_or(0)),
                 })
