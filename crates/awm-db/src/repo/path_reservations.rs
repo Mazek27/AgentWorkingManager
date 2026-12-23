@@ -1,5 +1,6 @@
 //! Queries of the `path-reservations` service (`services/path-reservations.ts`).
 
+use crate::repo::overlap::live_assignee_sql;
 use crate::rows::TaskPathReservationsRow;
 use sqlx::{FromRow, Row, SqliteConnection};
 
@@ -10,6 +11,8 @@ type R<T> = Result<T, sqlx::Error>;
 pub struct OpenReservation {
     pub row: TaskPathReservationsRow,
     pub task_key: Option<String>,
+    /// The task may be named in a warning: `in_review`, or it has a live assignee.
+    pub live: bool,
 }
 
 /// `(project_id, deleted_at, status)` of the task row, trashed rows included.
@@ -41,14 +44,16 @@ pub async fn open_rows(
     project_id: &str,
     exclude_task_id: Option<&str>,
 ) -> R<Vec<OpenReservation>> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT r.id, r.task_id, r.project_id, r.agent_id, r.pattern, r.created_at, \
-         (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number AS task_key \
+         (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number AS task_key, ",
+        live_assignee_sql!("t"),
+        " AS live \
          FROM task_path_reservations r INNER JOIN tasks t ON t.id = r.task_id \
          WHERE r.project_id = ? AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done' \
          AND (? IS NULL OR r.task_id <> ?) \
-         ORDER BY r.created_at, r.pattern",
-    )
+         ORDER BY r.created_at, r.pattern"
+    ))
     .bind(project_id)
     .bind(exclude_task_id)
     .bind(exclude_task_id)
@@ -59,6 +64,7 @@ pub async fn open_rows(
             Ok(OpenReservation {
                 row: TaskPathReservationsRow::from_row(r)?,
                 task_key: r.try_get("task_key")?,
+                live: r.try_get("live")?,
             })
         })
         .collect()
