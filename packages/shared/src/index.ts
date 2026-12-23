@@ -2236,9 +2236,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   childCounts: ChildCountsSchema,
   /**
    * Current file overlaps (AWM-586, CONTRACT "Task list items"): the other open (in_progress / in_review) tasks of the
-   * project that link some of the same files; only on open tasks and only while there are any (absent otherwise).
+   * project that link some of the same files; only on todo / open tasks and only while there are any (absent otherwise).
    */
   overlaps: z.array(TaskOverlapRefSchema).optional(),
+  /** Orphan auto-resume attempts so far; on list items only while the task is not done and there is at least one. */
+  autoResumeAttempts: z.number().int().optional(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
