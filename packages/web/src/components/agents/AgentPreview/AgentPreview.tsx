@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
-import { CheckIcon, CrossIcon } from '@/components/common/BadgeIcons';
+import { CheckIcon, CrossIcon, QuestionIcon } from '@/components/common/BadgeIcons';
 import { LiveDot } from '@/components/common/LiveDot';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Badge } from '@/components/ui/Badge';
@@ -81,7 +81,7 @@ const SECTION = 'flex min-w-0 flex-col gap-1.5 border-b border-divider px-3 py-2
 const LABEL = 'm-0 text-[11px] font-semibold uppercase tracking-wider text-muted';
 const LINK = 'text-accent-text underline-offset-2 hover:underline';
 
-function Section({ label, aside, children }: { label?: string; aside?: ReactNode; children: ReactNode }) {
+function Section({ label, aside, children }: { label?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
     <div className={SECTION}>
       {(label || aside) && (
@@ -164,7 +164,14 @@ function QuestionBlock({
   touch?: boolean;
 }) {
   return (
-    <Section label="Asked">
+    <Section
+      label={
+        <span className="flex items-center gap-1.5 text-amber-text">
+          <QuestionIcon />
+          Asked
+        </span>
+      }
+    >
       <p className="m-0 text-[13px] leading-[18px] text-fg">{question.question}</p>
       {question.options && question.options.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -183,7 +190,11 @@ function QuestionBlock({
         </div>
       )}
       {answerHref && (
-        <Link to={answerHref} className={cn('text-xs', LINK, touch && 'inline-flex min-h-11 items-center')}>
+        <Link
+          to={answerHref}
+          className={cn('inline-flex items-center gap-1.5 self-start text-xs', LINK, touch && 'min-h-11')}
+        >
+          <OpenIcon />
           Answer in Inbox
         </Link>
       )}
@@ -244,14 +255,14 @@ function ChildRow({ child, max, onOpen }: { child: AgentPreviewChild; max: numbe
       type="button"
       onClick={() => onOpen?.(child.id)}
       aria-label={`Preview ${child.name}${suffix}`}
-      className="grid w-full grid-cols-[8px_minmax(0,auto)_minmax(24px,1fr)_auto] items-center gap-2 py-1 text-left text-xs text-fg-body"
+      className="col-span-4 grid grid-cols-subgrid items-center py-1 text-left text-xs text-fg-body"
     >
       <LiveDot state={child.finished ? 'idle' : child.state} label={child.name} />
       <span className="truncate font-mono text-[11px]">{child.name}</span>
       <span className="block h-1 overflow-hidden rounded-sm bg-line">
         {pct > 0 && <span className="block h-full rounded-sm bg-accent" style={{ width: `${pct}%` }} />}
       </span>
-      <span className="font-mono text-[11px]">{formatCost(child.costUsd)}</span>
+      <span className="text-right font-mono text-[11px]">{formatCost(child.costUsd)}</span>
     </button>
   );
 }
@@ -396,7 +407,8 @@ export function AgentPreview({
             </span>
           }
         >
-          <div className="flex flex-col">
+          {/* One grid for all rows, so every bar track has the same width. */}
+          <div className="grid grid-cols-[8px_minmax(0,auto)_minmax(24px,1fr)_auto] gap-x-2">
             {branch.map((c) => (
               <ChildRow key={c.id} child={c} max={maxChildCost} onOpen={onOpenChild} />
             ))}
