@@ -8,6 +8,7 @@
 
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
+use super::access::AccessService;
 use super::context::{Actor, ServiceContext};
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
@@ -71,6 +72,7 @@ pub struct UpdateOpts {
 pub struct ProjectsService {
     ctx: ServiceContext,
     activity: Arc<ActivityService>,
+    access: Arc<AccessService>,
 }
 
 impl Service for ProjectsService {
@@ -78,6 +80,7 @@ impl Service for ProjectsService {
         Self {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
+            access: svc.get::<AccessService>(),
         }
     }
 }
@@ -1094,18 +1097,21 @@ impl ProjectsService {
     // --- delete
 
     /// Deletes an empty project with every row that names it, and emits `project.deleted {projectId}`. NotFound when
-    /// unknown or hidden from the request's user; Conflict naming what is left when it has a task that is not in the
+    /// unknown or hidden from the request's user; Forbidden for an agent or a user who may not manage it (`access`
+    /// `assert_manage`: admin, owner or the anonymous local owner); Conflict naming what is left when it has a task that is not in the
     /// trash (archived ones count), project notes or a decision of any status. Trashed tasks go with it. No activity
     /// row (the log goes too), only a server log line. Irreversible.
     pub async fn delete(&self, project_id: &str, actor: &Actor) -> Result<(), AwmError> {
-        let (id, agent_id) = (project_id.to_string(), actor.agent_id.clone());
+        let (id, is_agent) = (project_id.to_string(), actor.is_agent());
+        let access = self.access.clone();
         self.ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    let project = Self::must_get_in(tx, &id).await?;
-                    if !Self::can_see_project(tx, &id).await? {
-                        return Err(AwmError::not_found("Project", &id, None));
+                    access.assert_manage(tx.conn(), &id, None).await?;
+                    if is_agent {
+                        return Err(AwmError::Forbidden("Agents cannot delete projects".into()));
                     }
+                    let project = Self::must_get_in(tx, &id).await?;
                     let (tasks, archived, decisions) = repo::delete_blockers(tx.conn(), &id).await?;
                     let notes = Self::notes_of(&id, repo::notes(tx.conn(), &id).await?).notes;
                     let mut left = Vec::new();
@@ -1131,7 +1137,7 @@ impl ProjectsService {
                     tx.after_commit(move || {
                         logger("server").info(
                             "project deleted",
-                            json!({"projectId": id, "name": project.name, "agentId": agent_id, "user": user}),
+                            json!({"projectId": id, "name": project.name, "user": user}),
                         );
                     });
                     Ok(())

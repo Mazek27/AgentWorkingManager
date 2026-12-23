@@ -1472,6 +1472,38 @@ async fn delete_answers_not_found_for_an_unknown_or_hidden_project() {
 }
 
 #[tokio::test]
+async fn delete_is_forbidden_to_an_agent_and_to_a_user_who_cannot_manage_the_project() {
+    let f = fx().await;
+    let open = f.create("open").await;
+    let restricted = f.create("restricted").await;
+    mk_user(&f, "u", "member").await;
+    f.sql(&format!(
+        "UPDATE projects SET visibility = 'restricted' WHERE id = '{}'",
+        restricted.id
+    ))
+    .await;
+    f.sql(&format!(
+        "INSERT INTO project_members (project_id, user_id, role, created_at, updated_at) VALUES ('{}', 'u', 'member', 't', 't')",
+        restricted.id
+    ))
+    .await;
+    f.clear();
+    let forbidden = |r: Result<(), AwmError>| assert!(matches!(r, Err(AwmError::Forbidden(_))), "{r:?}");
+    forbidden(f.svc.delete(&open.id, &Actor::agent("a1")).await);
+    for p in [&open, &restricted] {
+        forbidden(
+            run_as_user(
+                Some(user("u", UserRole::Member)),
+                f.svc.delete(&p.id, &Actor::default()),
+            )
+            .await,
+        );
+        assert!(f.svc.get(&p.id).await.unwrap().is_some());
+    }
+    assert!(f.no_events());
+}
+
+#[tokio::test]
 async fn delete_leaves_no_row_of_the_project_in_any_table_and_no_other_project_changes() {
     let f = fx().await;
     let (gone, kept) = (f.create("gone").await, f.create("kept").await);
