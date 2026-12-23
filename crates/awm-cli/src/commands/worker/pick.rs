@@ -5,6 +5,7 @@ use super::api::{WorkerApi, http_status};
 use crate::client::CliError;
 use awm_shared::model_a::{PRIORITIES, Status, TaskWithCounts};
 use awm_shared::model_b::ClaimTaskResult;
+use chrono::{DateTime, Utc};
 use std::collections::HashSet;
 
 /// Why a task is a candidate for the agent (shown by `--dry-run`).
@@ -36,14 +37,23 @@ pub fn candidate_reason(task: &TaskWithCounts, mine: &HashSet<String>) -> Option
     match &task.assigned_agent_id {
         None => Some(CandidateReason::Unassigned),
         Some(a) if mine.contains(a) => Some(CandidateReason::Mine),
-        Some(_) if task.orphaned => Some(CandidateReason::Orphaned),
+        Some(_) if task.orphaned && !parked(task) => Some(CandidateReason::Orphaned),
         Some(_) => None,
     }
 }
 
+/// A park with a deadline still ahead: the wait may still be running, so a run must not start again (as `autoResume`).
+// shortcut: any agent's park counts (autoResume: the assignee's agent tree only, which the list does not carry);
+// fetch the agents' parents if an unrelated park ever holds a task back.
+fn parked(task: &TaskWithCounts) -> bool {
+    task.parked.iter().flatten().any(|p| {
+        DateTime::parse_from_rfc3339(&p.deadline).is_ok_and(|deadline| deadline > Utc::now())
+    })
+}
+
 /// Tasks the agent may take, best first: its own (a send-back from review, or a run interrupted earlier), then by
 /// priority (`p0` first), then board position. Keeps only ready `todo` / `in_progress` tasks that are unassigned,
-/// the agent's own or orphaned (held by a stale agent); `in_review`, `blocked` and `done` never qualify.
+/// the agent's own or orphaned (held by a stale agent, not parked); `in_review`, `blocked` and `done` never qualify.
 /// `mine` may hold several ids (`--dry-run` lists for every slot of this host).
 pub fn pick_candidates(tasks: &[TaskWithCounts], mine: &HashSet<String>) -> Vec<TaskWithCounts> {
     let rank = |t: &TaskWithCounts| {
@@ -203,6 +213,26 @@ mod tests {
             ids(&pick_candidates(&tasks, &me())),
             ["mine", "free", "orphan"]
         );
+    }
+
+    #[test]
+    fn skips_an_orphaned_task_that_is_parked_until_its_deadline() {
+        let orphan = |id: &str, deadline: &str| {
+            let park = json!({"agentId": "dead", "agentName": "dead", "subtaskId": null, "kind": "command",
+                "target": "t", "since": "2026-01-01T00:00:00Z", "deadline": deadline, "wakeClaimedAt": null});
+            task(
+                id,
+                json!({"status": "in_progress", "assignedAgentId": "dead", "orphaned": true, "parked": [park]}),
+            )
+        };
+        let tasks = vec![
+            orphan("running", "2999-01-01T00:00:00Z"),
+            orphan("overdue", "2026-01-01T00:00:00Z"),
+        ];
+        assert_eq!(ids(&pick_candidates(&tasks, &me())), ["overdue"]);
+        // The holder's own task stays a candidate (a send-back from review keeps the record).
+        let own = HashSet::from(["dead".to_string()]);
+        assert_eq!(ids(&pick_candidates(&tasks, &own)), ["running", "overdue"]);
     }
 
     #[test]
