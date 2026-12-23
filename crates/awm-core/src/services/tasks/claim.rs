@@ -7,6 +7,7 @@ use super::standins::{self as si, agent_of};
 use super::{TasksService, clip_utf16, obj};
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
+use crate::services::agent_parks::UnparkReason;
 use crate::services::agents::{RegisterTail, is_task_claimable_by};
 use crate::services::container::Services;
 use crate::services::context::Actor;
@@ -21,7 +22,7 @@ use awm_db::repo::agents as agents_repo;
 use awm_db::repo::tasks::claim as sql;
 use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{ActivityType, Agent, Project, Status, TaskWithCounts};
+use awm_shared::model_a::{ActivityType, Agent, Project, Status, TaskParkDetail, TaskWithCounts};
 use awm_shared::model_b::{
     CLAIM_DEPENDENCY_HANDOFF_LIMIT, FieldBrief, HandoffBrief, HandoffEventType, OverlapWarning,
     REGISTER_HANDOFF_LIMIT, Retro, TaskDetail, TaskHandoff, TaskHandoffEvent, TaskHandoffHistory,
@@ -44,6 +45,8 @@ const WIP_TITLE_MAX: usize = 60;
 pub struct ClaimOutcome {
     pub task: TaskDetail,
     pub warnings: Vec<OverlapWarning>,
+    /// The waits a previous holder left on the task, removed by this claim: look for those runs first.
+    pub parked: Vec<TaskParkDetail>,
 }
 
 /// `release`: `{taskId, status}`.
@@ -166,7 +169,7 @@ impl TasksService {
         }
         self.agents.assert_agent_active(agent_id).await?; // CONTRACT "Agent pause and stop"
         let (this, id_c, agent_c) = (self.clone(), id.to_string(), agent_id.to_string());
-        let warnings = self
+        let (warnings, parked) = self
             .ctx
             .mutate(|tx| Box::pin(async move { this.claim_in(tx, &id_c, &agent_c).await }))
             .await?;
@@ -174,6 +177,7 @@ impl TasksService {
         Ok(ClaimOutcome {
             task: self.must_get(id, Default::default()).await?,
             warnings,
+            parked,
         })
     }
 
@@ -182,7 +186,7 @@ impl TasksService {
         tx: &mut Tx<ServerEvent>,
         id: &str,
         agent_id: &str,
-    ) -> Result<Vec<OverlapWarning>, AwmError> {
+    ) -> Result<(Vec<OverlapWarning>, Vec<TaskParkDetail>), AwmError> {
         let cur = Self::must_get_task(tx.conn(), id).await?;
         let from: Status = parse_enum!(&cur.status)?;
         match from {
@@ -223,14 +227,27 @@ impl TasksService {
                 write: false,
                 ..WarnFileOverlapsInput::new(task, actor)
             };
-            return self.overlap_svc().warn_file_overlaps(tx, input).await;
+            let warnings = self.overlap_svc().warn_file_overlaps(tx, input).await?;
+            return Ok((warnings, Vec::new()));
         }
         sql::set_claimed(tx.conn(), id, agent_id, &now()).await?;
+        let mut parked = Vec::new();
         if assignee_changed {
             // Reaching here with another assignee means live_other_holder found it stale.
             let previous = cur.assigned_agent_id.clone();
             let payload = json!({"previousAgentId": previous, "stale": previous.is_some()});
             self.record_task(tx, &cur, agent_id, ActivityType::TaskClaimed, payload)
+                .await?;
+            parked = self
+                .parks
+                .clear_for_task(
+                    tx,
+                    id,
+                    &cur.project_id,
+                    Some(agent_id),
+                    UnparkReason::TaskClaimed,
+                    &actor,
+                )
                 .await?;
         }
         if status_changed {
@@ -251,9 +268,11 @@ impl TasksService {
             status: Status::InProgress,
             ..task
         };
-        self.overlap_svc()
+        let warnings = self
+            .overlap_svc()
             .warn_file_overlaps(tx, WarnFileOverlapsInput::new(task, actor))
-            .await
+            .await?;
+        Ok((warnings, parked))
     }
 
     /// Current file-overlap warnings of the task (read-only; nothing is written).
@@ -452,6 +471,16 @@ impl TasksService {
                 id,
                 &cur.project_id,
                 "task_released",
+                &Actor::agent(agent_id),
+            )
+            .await?;
+        self.parks
+            .clear_for_task(
+                tx,
+                id,
+                &cur.project_id,
+                None,
+                UnparkReason::TaskReleased,
                 &Actor::agent(agent_id),
             )
             .await?;
