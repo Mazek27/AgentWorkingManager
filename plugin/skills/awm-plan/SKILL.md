@@ -28,7 +28,7 @@ Create an AWM task with a concrete subtask plan from the user's spec, then start
 5. **Confirm briefly:** the numbered plan with estimates and models and the `#id`, two to five lines. Proceed at once unless the user asked to wait.
 
 6. **Begin.** `isReady: false`: do not start, name the blockers and offer one of them.
-   - **Task orchestrator** (default for 3+ code steps or M-sized and up): create the task without `agentId` (or `release_task` it right after) and hand it to one `awm:orchestrator` via `/awm:awm-delegate` ("Orchestrating a planned task"). It owns status, commits and handoff; say in one line you are launching it, then read and relay its handoff.
+   - **Delegate** (default): create the task without `agentId` (or `release_task` it right after) and hand it via `/awm:awm-delegate` ("Orchestrating a planned task") to one `awm:implementer` that works the subtasks (flat); `awm:orchestrator` only with 3+ subtasks estimated above 8 h in total. It owns status, commits and handoff; say in one line you are launching it, then read and relay its handoff.
    - **Inline** (one or two short steps, docs/config only, or on request): keep the task, set the first subtask `in_progress` and work.
 
 ## Executing inline
