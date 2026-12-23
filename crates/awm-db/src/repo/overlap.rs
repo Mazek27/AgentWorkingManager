@@ -5,8 +5,35 @@ use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
-/// An open (`in_progress` / `in_review`, live, not archived) task of a project: `(id, number, title, status, files)`.
-pub type OpenTask = (String, Option<i64>, String, String, String);
+/// An open (`in_progress` / `in_review`, live, not archived) task of a project:
+/// `(id, number, title, status, files, source)`. `source` = it may be named in another task's warning: it has no
+/// child tasks, and when `in_progress` its assignee is neither stale nor removed.
+pub type OpenTask = (String, Option<i64>, String, String, String, bool);
+
+macro_rules! open_tasks_sql {
+    ($filter:literal) => {
+        concat!(
+            "SELECT id, number, title, status, files, \
+             (status = 'in_review' OR EXISTS (SELECT 1 FROM agents a \
+              WHERE a.id = tasks.assigned_agent_id AND a.stale_at IS NULL AND a.removed_at IS NULL)) \
+             AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = tasks.id AND c.deleted_at IS NULL) \
+             FROM tasks WHERE project_id = ? ",
+            $filter,
+            "AND status IN ('in_progress', 'in_review') \
+             AND deleted_at IS NULL AND archived_at IS NULL ORDER BY number, id"
+        )
+    };
+}
+
+/// Whether the task has child tasks (trashed ones do not count).
+pub async fn has_children(conn: &mut SqliteConnection, task_id: &str) -> R<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ? AND deleted_at IS NULL)",
+    )
+    .bind(task_id)
+    .fetch_one(conn)
+    .await
+}
 
 /// The `files` column of a task; `None` for an unknown task.
 pub async fn task_files(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
@@ -32,25 +59,17 @@ pub async fn open_tasks(
 ) -> R<Vec<OpenTask>> {
     match except {
         Some(id) => {
-            sqlx::query_as(
-                "SELECT id, number, title, status, files FROM tasks \
-                 WHERE project_id = ? AND id <> ? AND status IN ('in_progress', 'in_review') \
-                 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY number, id",
-            )
-            .bind(project_id)
-            .bind(id)
-            .fetch_all(conn)
-            .await
+            sqlx::query_as(open_tasks_sql!("AND id <> ? "))
+                .bind(project_id)
+                .bind(id)
+                .fetch_all(conn)
+                .await
         }
         None => {
-            sqlx::query_as(
-                "SELECT id, number, title, status, files FROM tasks \
-                 WHERE project_id = ? AND status IN ('in_progress', 'in_review') \
-                 AND deleted_at IS NULL AND archived_at IS NULL ORDER BY number, id",
-            )
-            .bind(project_id)
-            .fetch_all(conn)
-            .await
+            sqlx::query_as(open_tasks_sql!(""))
+                .bind(project_id)
+                .fetch_all(conn)
+                .await
         }
     }
 }
