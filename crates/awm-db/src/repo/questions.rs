@@ -35,7 +35,8 @@ pub struct Filter<'a> {
     pub project_id: Option<&'a str>,
     /// `None` = every project; `Some(ids)` = these projects only.
     pub project_ids: Option<&'a [String]>,
-    pub asked_by_agent_id: Option<&'a str>,
+    /// Asked by this agent or by any agent below it (`agents.parent_agent_id`).
+    pub asked_by_or_under: Option<&'a str>,
     pub status: Option<&'a str>,
     /// `answered_at > since`.
     pub answered_after: Option<&'a str>,
@@ -56,13 +57,20 @@ pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<Questio
         ("q.id", f.id),
         ("q.task_id", f.task_id),
         ("q.project_id", f.project_id),
-        ("q.asked_by_agent_id", f.asked_by_agent_id),
         ("q.status", f.status),
     ] {
         if let Some(v) = v {
             sql.push_str(&format!(" AND {col} = ?"));
             binds.push(v);
         }
+    }
+    if let Some(id) = f.asked_by_or_under {
+        // UNION (not UNION ALL) also ends a corrupt parent cycle.
+        sql.push_str(
+            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (?) UNION \
+             SELECT c.id FROM agents c JOIN tree ON c.parent_agent_id = tree.id) SELECT id FROM tree)",
+        );
+        binds.push(id);
     }
     if let Some(since) = f.answered_after {
         sql.push_str(" AND q.answered_at > ?");

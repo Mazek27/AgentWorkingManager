@@ -540,8 +540,8 @@ const clipText = (t, max) => {
 };
 
 /**
- * Answers of the human to this session's agent's questions that were not delivered yet (CONTRACT "Questions", answer
- * delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
+ * Answers of the human to the questions of this session's agent and its subagents that were not delivered yet (CONTRACT
+ * "Questions", answer delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
  * never replayed). The cursor and the delivered ids (`answersDelivered`) live in the session state and advance only
  * when a line is returned, so the same answer is not shown twice by UserPromptSubmit and Stop. Returns the line
  * (`AWM: ...`) or ''; silent on any error (unreachable server, old server without the route).
@@ -571,10 +571,17 @@ export async function undeliveredAnswers(sessionId, state) {
     answersSeenAt: newest,
     answersDelivered: [...done, ...fresh.map((q) => q.id)].slice(-ANSWERS_KEEP),
   });
-  const items = fresh.map(
-    (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
-  );
-  return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
+  const own = plainAgentId(state.agentId);
+  const bySubagent = (q) => Boolean(q.askedByAgentId) && q.askedByAgentId !== own;
+  const items = fresh.map((q) => {
+    const asker = bySubagent(q) ? `asked by your subagent ${clipText(q.askedByName || q.askedByAgentId, 60)}: ` : '';
+    return `questionId ${q.id} (${asker}'${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`;
+  });
+  const many = fresh.length > 1;
+  const fromSub = fresh.some(bySubagent);
+  const whose = fromSub ? `question${many ? 's' : ''} of yours or your subagents'` : `your question${many ? 's' : ''}`;
+  const relay = fromSub ? ' A subagent that has ended never sees its answer: act on it yourself or pass it on.' : '';
+  return `AWM: the human answered ${whose} on the board: ${items.join('; ')}. No wait_for_answer needed for ${many ? 'them' : 'it'}; act on the answer.${relay}`;
 }
 
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */

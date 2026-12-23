@@ -114,6 +114,14 @@ describe('answer delivery', () => {
     expect((await stop('an1')).stdout).toBe('');
   });
 
+  it("names the asking subagent for a subagent's answer", async () => {
+    writeState('an4', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    routes[answersUrl(SINCE)] = () => [200, [{ ...answered, askedByAgentId: 'c1', askedByName: 'x/sub-1234' }]];
+    const res = await stop('an4');
+    expect(res.json.reason).toMatch(/questionId q1 \(asked by your subagent x\/sub-1234: 'Ship it\?'\)/);
+    expect(res.json.reason).toMatch(/pass it on/);
+  });
+
   it('the Stop hook blocks once with a new answer; a server without the route stays silent', async () => {
     writeState('an2', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
     routes[answersUrl(SINCE)] = () => [200, [answered]];
