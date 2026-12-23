@@ -188,7 +188,7 @@ async fn meta_and_health_details() {
     let r = f.send(Method::GET, "/api/meta", Some(TOKEN), None).await;
     let m = r.json();
     assert_eq!(m["name"], "awm");
-    assert_eq!(m["protocolVersion"], 53);
+    assert_eq!(m["protocolVersion"], 56);
     assert_eq!(m["features"]["email"], false);
     assert_eq!(m["embeddings"]["enabled"], false);
     assert!(m.get("status").is_none());

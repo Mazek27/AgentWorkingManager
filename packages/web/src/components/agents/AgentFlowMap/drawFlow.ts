@@ -6,6 +6,7 @@ import {
   runningBubbles,
 } from '@/lib/agents/flowBubbles';
 import { ellipsize, FLOW_ZOOM_DETAIL, type FlowLevel, flowLevel, knobRadius, wrapLines } from '@/lib/agents/flowCanvas';
+import { FLOW_FADE_MS } from '@/lib/agents/flowGhosts';
 import { toolDisplayName } from '@/lib/agents/toolCalls';
 
 export type FlowNodeState = 'live' | 'waiting' | 'idle' | 'stale';
@@ -42,6 +43,8 @@ export interface FlowSceneNode {
   dimmed: boolean;
   /** A tool call just failed: a red border for the flash. */
   failing: boolean;
+  /** Finished and about to drop out: fades out, takes no clicks. */
+  leaving?: boolean;
 }
 
 export interface FlowSceneLink {
@@ -142,6 +145,8 @@ export interface FlowNodePosition {
   y: number;
   /** Clock time it first appeared; 0 = was there from the start. */
   bornAt: number;
+  /** Clock time it started leaving. */
+  leftAt?: number;
 }
 
 export interface DrawInput {
@@ -159,6 +164,12 @@ export interface DrawInput {
   hoverId: string | null;
   openId: string | null;
   focusId: string | null;
+}
+
+/** 1, or less while the node is leaving. */
+function fade(input: DrawInput, id: string): number {
+  const leftAt = input.positions.get(id)?.leftAt;
+  return leftAt === undefined ? 1 : Math.max(0, 1 - (input.now - leftAt) / FLOW_FADE_MS);
 }
 
 function dotColor(p: FlowPalette, s: FlowNodeState | undefined): string {
@@ -230,6 +241,7 @@ function drawLink(
   const grey = link.dashed || child.dimmed;
   const color = grey ? input.palette.flowStale : dotColor(input.palette, child.state);
   c.save();
+  c.globalAlpha *= fade(input, link.childId);
   c.strokeStyle = color;
   c.lineWidth = 2 / Math.max(input.view.k, 0.6);
   c.setLineDash(grey ? [5, 4] : []);
@@ -537,7 +549,10 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   const { x, y } = pos;
   const grow = reduced || pos.bornAt === 0 ? 1 : Math.min(1, (now - pos.bornAt) / NODE_IN_MS);
   c.save();
-  c.globalAlpha = (n.dimmed ? STALE_ALPHA : 1) * (1 - (1 - grow) ** 3);
+  // Around the whole node: the knob and the selection ring are drawn after the inner restore.
+  c.globalAlpha *= fade(input, n.id);
+  c.save();
+  c.globalAlpha *= (n.dimmed ? STALE_ALPHA : 1) * (1 - (1 - grow) ** 3);
   const hovered = input.hoverId === n.id;
   const selected = input.openId === n.id || input.focusId === n.id;
   const lit = n.kind === 'agent' && !n.dimmed && (n.state === 'live' || n.state === 'waiting');
@@ -582,12 +597,13 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
     c.save();
     c.strokeStyle = p.accent;
     c.lineWidth = 1.5 / view.k;
-    c.globalAlpha = 0.55;
+    c.globalAlpha *= 0.55;
     glow(c, input, p.accent, 14);
     box(c, x - gap, y - gap, n.width + gap * 2, n.height + gap * 2, RADIUS + gap);
     c.stroke();
     c.restore();
   }
+  c.restore();
 }
 
 /** Longest summary on a bubble, in characters. */
@@ -808,7 +824,7 @@ export function drawFlow(c: CanvasRenderingContext2D, input: DrawInput): void {
   // After every node: a bubble stands in the gap above its node and must not be covered by the one above.
   for (const n of scene.nodes) {
     const bubbles = scene.bubbles.get(n.id);
-    if (!bubbles || !inView(n)) continue;
+    if (!bubbles || n.leaving || !inView(n)) continue;
     if (level === 'overview') drawBubbleCount(c, input, n, runningBubbles(bubbles));
     else drawBubbles(c, input, n, bubbles, level);
   }

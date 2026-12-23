@@ -286,10 +286,10 @@ describe('priorityRank', () => {
 });
 
 describe('protocolLines (short form + awm://guide)', () => {
-  it('keeps at most 8 numbered rules under 3 KB and points to awm://guide for priority, labels and WIP', () => {
+  it('keeps at most 8 numbered rules under 3200 chars and points to awm://guide for priority, labels and WIP', () => {
     const lines = protocolLines('claude-code');
     const text = lines.join('\n');
-    expect(text.length).toBeLessThan(3000);
+    expect(text.length).toBeLessThan(3200);
     expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(8);
     expect(text).toContain('claim_task the highest-priority ready task');
     expect(text).toMatch(/^More in the MCP resource awm:\/\/guide: .*priority, labels, WIP limit/m);
@@ -926,7 +926,9 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('- [in_progress] Pick DB (1/3 subtasks) #q1 [needs input: 2]');
     expect(ctx).toMatch(/- \[todo\] Plain \(1\/3 subtasks\) #q2$/m);
-    expect(ctx).toContain('5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer');
+    expect(ctx).toContain(
+      '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer',
+    );
   });
 
   it('marks tasks held by a live other agent', async () => {
@@ -1866,6 +1868,26 @@ describe('capture-state', () => {
     expect(readState('s2')).toMatchObject({ agentId: 'a1', projectId: 'p1', projectName: 'MyRepo' });
   });
 
+  it('reads an oversized register_agent result from the saved file, only next to the transcript', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'awm-big-'));
+    const json = JSON.stringify({ agentId: 'a9', projectId: 'p9', projectName: 'MyRepo', toolTrace: true });
+    mkdirSync(join(dir, 's2', 'tool-results'), { recursive: true });
+    writeFileSync(join(dir, 's2', 'tool-results', 'r.txt'), json);
+    const run = (transcript) =>
+      runHook('capture-state.mjs', {
+        session_id: 's2',
+        transcript_path: transcript,
+        tool_name: 'mcp__plugin_awm_awm__register_agent',
+        tool_input: { name: 'claude-code-s2', project: 'MyRepo' },
+        tool_response: `Error: result (59,858 characters across 1 line) exceeds maximum allowed tokens. Output has been saved to ${join(dir, 's2', 'tool-results', 'r.txt')}.\nFormat: Plain text\n`,
+      });
+    await run(join(dir, 'elsewhere', 's2.jsonl'));
+    expect(existsSync(statePath('s2'))).toBe(false);
+    await run(join(dir, 's2.jsonl'));
+    expect(readState('s2')).toMatchObject({ agentId: 'a9', projectId: 'p9', toolTrace: true });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('register_agent result with protocolNotice still stores agent/project', async () => {
     await runHook('capture-state.mjs', {
       session_id: 's2',
@@ -2189,7 +2211,7 @@ describe('capture-state', () => {
       tool_input: { questionId: 'q9', agentId: 'a1' },
       tool_response: mcpResult({ questionId: 'q9', taskId: 't8', status: 'answered', answer: 'yes', timedOut: false }),
     });
-    expect(readState('c5')).toMatchObject({ taskId: 't8' });
+    expect(readState('c5')).toMatchObject({ taskId: 't8', answersDelivered: ['q9'] });
 
     await runHook('capture-state.mjs', {
       session_id: 'c5',

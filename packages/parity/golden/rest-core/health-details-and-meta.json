@@ -10,7 +10,7 @@
         "wsReads": true
       },
       "name": "awm",
-      "protocolVersion": 53,
+      "protocolVersion": 56,
       "serverVersion": "<volatile>",
       "status": "ok"
     },
@@ -31,7 +31,7 @@
         "wsReads": true
       },
       "name": "awm",
-      "protocolVersion": 53,
+      "protocolVersion": 56,
       "serverVersion": "<volatile>",
       "status": "ok"
     },
@@ -54,7 +54,7 @@
         "wsReads": true
       },
       "name": "awm",
-      "protocolVersion": 53,
+      "protocolVersion": 56,
       "serverVersion": "<volatile>"
     },
     "status": 200
@@ -86,7 +86,7 @@
           "pending": 0
         }
       },
-      "protocolVersion": 53,
+      "protocolVersion": 56,
       "serverVersion": "<volatile>",
       "startedAt": "<volatile>",
       "status": "ok",
@@ -132,7 +132,7 @@
         "wsReads": true
       },
       "name": "awm",
-      "protocolVersion": 53,
+      "protocolVersion": 56,
       "serverVersion": "<volatile>"
     },
     "status": 200

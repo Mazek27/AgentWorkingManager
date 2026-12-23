@@ -356,7 +356,7 @@ async fn unknown_tool_and_bad_arguments_are_is_error_results() {
         .await;
     assert_eq!(
         r["content"][0]["text"],
-        "MCP error -32602: Input validation error: Invalid arguments for tool get_task: Invalid option: expected one of \"brief\"|\"full\" at view"
+        "MCP error -32602: Input validation error: Invalid arguments for tool get_task: Invalid option: expected one of \"brief\"|\"full\"|\"status\" at view"
     );
     let r = fx
         .call("update_task", json!({"taskId": "x", "summry": {}}))
@@ -382,7 +382,7 @@ async fn register_agent_and_list_projects_end_to_end() {
     let r = fx
         .call(
             "register_agent",
-            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 53}),
+            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 56}),
         )
         .await;
     assert!(r.get("isError").is_none(), "{r}");

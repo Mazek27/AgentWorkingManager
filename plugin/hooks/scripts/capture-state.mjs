@@ -10,8 +10,12 @@
 // whose step subagent-lifecycle measures.
 // Results also tell the pause / stop state (CONTRACT "Agent pause and stop"): `agentControl` of a call with agentId
 // (absent = working normally) and the register_agent flags refresh the pause gate's cache (rememberControl).
+// A result over Claude Code's token limit arrives as a notice naming the file it was saved to: read that file.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
+import { readFileSync } from 'node:fs';
+import { basename, dirname, resolve, sep } from 'node:path';
 import {
+  deliveredAnswers,
   FINISHED_STATUSES,
   loadState,
   loadSubagent,
@@ -73,6 +77,26 @@ function fromContent(blocks) {
     }
   }
   return null;
+}
+
+const SAVED_RE = /^Error: result \([^)]*\) exceeds maximum allowed tokens\. Output has been saved to (.+?)\.\r?\n/;
+
+/**
+ * The `tool_response` itself, or for an oversized result (a string notice instead of it) the parsed content of the
+ * saved file. Only a file in a `tool-results` folder next to this session's transcript is read.
+ */
+function savedResponse(input) {
+  const resp = input.tool_response;
+  const m = typeof resp === 'string' && SAVED_RE.exec(resp);
+  if (!m || typeof input.transcript_path !== 'string') return resp;
+  const file = resolve(m[1]);
+  if (!file.startsWith(dirname(resolve(input.transcript_path)) + sep) || basename(dirname(file)) !== 'tool-results')
+    return resp;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return resp;
+  }
 }
 
 /**
@@ -164,7 +188,7 @@ await main(async (input) => {
   if (!m || !sessionId) return;
   const tool = m[1];
   const args = isObj(input.tool_input) ? input.tool_input : {};
-  const result = extractResult(input.tool_response);
+  const result = extractResult(savedResponse(input));
   const state = loadState(sessionId);
   const patch = {};
 
@@ -180,6 +204,13 @@ await main(async (input) => {
     rememberControl(sessionId, result.agentId, normalizeControl(result));
   } else if (result && typeof args.agentId === 'string' && args.agentId) {
     rememberControl(sessionId, plainAgentId(args.agentId), normalizeControl(result.agentControl));
+  }
+
+  // The model has this answer: the UserPromptSubmit / Stop hooks must not deliver it again. A pending provisional one
+  // is the agent's own advice: the owner's confirm / overturn under the same id must still arrive.
+  const answered = tool === 'wait_for_answer' && result && result.status === 'answered' && result.questionId;
+  if (answered && result.provisional !== 'pending') {
+    patch.answersDelivered = deliveredAnswers(state, [result.questionId]);
   }
 
   if (tool === 'register_agent' && result && result.agentId) {

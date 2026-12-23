@@ -214,7 +214,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only; with waitForChange it waits for a change instead of polling. May warn of open tasks linking the same files.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -224,18 +224,39 @@
                   "description": "Task id or key (AWM-12).",
                   "type": "string"
                 },
+                "taskIds": {
+                  "description": "Instead of taskId; view \"status\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "view": {
-                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
                   "enum": [
                     "brief",
-                    "full"
+                    "full",
+                    "status"
                   ],
                   "type": "string"
+                },
+                "waitForChange": {
+                  "description": "View \"status\": returns once updatedAt > since, else timedOut: true.",
+                  "properties": {
+                    "since": {
+                      "description": "updatedAt of the last status answer.",
+                      "type": "string"
+                    },
+                    "timeoutSec": {
+                      "description": "0-50, default 45.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "since"
+                  ],
+                  "type": "object"
                 }
               },
-              "required": [
-                "taskId"
-              ],
               "type": "object"
             },
             "name": "get_task"
@@ -1945,10 +1966,14 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
+                  "type": "string"
+                },
+                "ifNoAnswer": {
+                  "description": "What you do meanwhile.",
                   "type": "string"
                 },
                 "kind": {
@@ -1970,6 +1995,10 @@
                 },
                 "question": {
                   "description": "Max 2000 chars.",
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The option you advise.",
                   "type": "string"
                 },
                 "subtaskId": {

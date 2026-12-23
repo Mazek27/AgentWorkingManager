@@ -168,6 +168,20 @@ fn agent_ref(v: &Value) -> Value {
     }
 }
 
+/// `get_task` view "status": the few fields a poller needs.
+pub fn status_task(task: &Obj) -> Obj {
+    let pick = |k: &str| task.get(k).cloned().unwrap_or(Value::Null);
+    let mut out = Obj::new();
+    for k in ["id", "key", "status"] {
+        out.insert(k.into(), pick(k));
+    }
+    out.insert("assignee".into(), agent_ref(&pick("assignedAgent")));
+    for k in ["subtaskCounts", "openQuestions", "updatedAt"] {
+        out.insert(k.into(), pick(k));
+    }
+    out
+}
+
 /// `listItem`: a task list item for agents (CONTRACT "Task list items"): `lean`, minus `dodCheck`, `externalRef` and
 /// `archivedAt` while null, `subtaskModels` while the task has no subtasks, `assignedAgent` as `{id, name}` and
 /// `description` cut to MCP_LIST_DESCRIPTION_CHARS with `descriptionTruncated: true`.

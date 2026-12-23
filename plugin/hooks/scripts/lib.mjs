@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 53;
+export const PROTOCOL_VERSION = 56;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -542,11 +542,15 @@ const clipText = (t, max) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
+/** The `answersDelivered` list with `ids` added (answers the model has already seen). */
+export const deliveredAnswers = (state, ids) =>
+  [...new Set([...(Array.isArray(state.answersDelivered) ? state.answersDelivered : []), ...ids])].slice(-ANSWERS_KEEP);
+
 /**
- * Answers of the human to this session's agent's questions that were not delivered yet (CONTRACT "Questions", answer
- * delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
- * never replayed). The cursor and the delivered ids (`answersDelivered`) live in the session state and advance only
- * when a line is returned, so the same answer is not shown twice by UserPromptSubmit and Stop. Returns the line
+ * Answers of the human to the questions of this session's agent and its subagents that were not delivered yet (CONTRACT
+ * "Questions", answer delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
+ * never replayed). The cursor and the delivered ids (`answersDelivered`, also written by capture-state for answers
+ * `wait_for_answer` returned) live in the session state, so no answer is shown twice. Returns the line
  * (`AWM: ...`) or ''; silent on any error (unreachable server, old server without the route).
  */
 export async function undeliveredAnswers(sessionId, state) {
@@ -567,17 +571,32 @@ export async function undeliveredAnswers(sessionId, state) {
     return '';
   }
   const done = new Set(Array.isArray(state.answersDelivered) ? state.answersDelivered : []);
-  const fresh = (Array.isArray(rows) ? rows : []).filter((q) => q && q.id && !done.has(q.id));
-  if (fresh.length === 0) return '';
-  const newest = fresh.reduce((m, q) => (q.answeredAt && q.answeredAt > m ? q.answeredAt : m), seeded);
+  const all = (Array.isArray(rows) ? rows : []).filter((q) => q && q.id);
+  if (all.length === 0) return '';
+  const fresh = all.filter((q) => !done.has(q.id));
+  // Past every row, delivered ones too: the server answers at most 20, so seen rows must not fill the window.
   saveState(sessionId, {
-    answersSeenAt: newest,
-    answersDelivered: [...done, ...fresh.map((q) => q.id)].slice(-ANSWERS_KEEP),
+    answersSeenAt: all.reduce((m, q) => (q.answeredAt && q.answeredAt > m ? q.answeredAt : m), seeded),
+    answersDelivered: deliveredAnswers(
+      state,
+      fresh.map((q) => q.id),
+    ),
   });
-  const items = fresh.map(
-    (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
-  );
-  return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
+  if (fresh.length === 0) return '';
+  const own = plainAgentId(state.agentId);
+  const bySubagent = (q) => Boolean(q.askedByAgentId) && q.askedByAgentId !== own;
+  const items = fresh.map((q) => {
+    const asker = bySubagent(q) ? `asked by your subagent ${clipText(q.askedByName || q.askedByAgentId, 60)}: ` : '';
+    const item = `questionId ${q.id} (${asker}'${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`;
+    return q.provisional === 'overturned'
+      ? `${item} (overturns your provisional "${clipText(q.recommended, 80)}")`
+      : item;
+  });
+  const many = fresh.length > 1;
+  const fromSub = fresh.some(bySubagent);
+  const whose = fromSub ? `question${many ? 's' : ''} of yours or your subagents'` : `your question${many ? 's' : ''}`;
+  const relay = fromSub ? ' A subagent that has ended never sees its answer: act on it yourself or pass it on.' : '';
+  return `AWM: the human answered ${whose} on the board: ${items.join('; ')}. No wait_for_answer needed for ${many ? 'them' : 'it'}; act on the answer.${relay}`;
 }
 
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
@@ -1494,12 +1513,12 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     `Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`,
     `1. Identity: registered by the plugin ("You are registered on the AWM board" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name "${name}", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion ${PROTOCOL_VERSION}; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from the context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).`,
     '2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task that your task is still yours.',
-    '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note); reservations clear when it is done or released. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).',
-    '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it; add_subtasks when the plan grows. Stuck on something external: blocked + add_note why.',
-    '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout); never blocked for questions.',
+    '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note); they clear on done or release. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).',
+    '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it; add_subtasks as the plan grows. Stuck externally: blocked + add_note why.',
+    '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer; kind decision|info proceeds while the owner is away, approval for sign-offs), then wait_for_answer once (open: work on, a hook or get_task brings it); on proceedWith do it, no wait, no re-ask; never blocked for questions.',
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its own commits and gh PRs.',
     '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} + dodConfirmed (Definition-of-Done ids you verified); tick verified acceptance criteria with update_criterion; never confirm or tick what you did not check. Stopping unfinished: release_task with a note.',
-    '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page with cursor while nextCursor is set); agent broadcasts are informational. post_message (no toAgentId = everyone) what you change or finish when it affects others.',
+    '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page while nextCursor is set); agent broadcasts are informational. post_message (no toAgentId = everyone) what you change or finish when it affects others.',
     `More in the MCP resource awm://guide: pause/stop, leases + reserve_number, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>.`,
   ];
 }
