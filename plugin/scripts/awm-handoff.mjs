@@ -4,7 +4,15 @@ import { headSha, isDirty, openReviewSubtasks, reviewState } from '../hooks/scri
 // git changes since the agent claimed the task. Read-only: no agent needed, nothing is written to AWM or the repo.
 // Exit 0 = done (one JSON line on stdout), 1 = bad usage or input, 2 = server, network or git error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
-import { fetchProject, fetchTask, fetchTaskActivity, parseArgs, runCli, UsageError } from './lib/cli.mjs';
+import {
+  fetchProject,
+  fetchTask,
+  fetchTaskActivity,
+  fetchToolCalls,
+  parseArgs,
+  runCli,
+  UsageError,
+} from './lib/cli.mjs';
 import {
   claimTime,
   commitsSince,
@@ -27,6 +35,16 @@ async function readProject(task) {
     return (await fetchProject(task.projectId)) ?? null;
   } catch {
     return null;
+  }
+}
+
+/** The assignee's traced tool calls; [] without one, with the trace off or unreadable (only drafts friction lines). */
+async function readToolCalls(task) {
+  if (!task.assignedAgentId) return [];
+  try {
+    return (await fetchToolCalls(task.assignedAgentId))?.calls ?? [];
+  } catch {
+    return [];
   }
 }
 
@@ -79,8 +97,9 @@ async function run(argv) {
   } catch {
     unpushed = null; // unknown: the handoff does not depend on it
   }
+  const toolCalls = await readToolCalls(task);
   return {
-    ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod, unpushed }),
+    ...buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod: dod, unpushed, toolCalls }),
     reviewGate: reviewGate(project, task, top),
   };
 }

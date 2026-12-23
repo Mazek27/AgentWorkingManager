@@ -24,8 +24,8 @@ While you work:
 Finish:
 
 - Tick the acceptance criteria you verified (`update_criterion` `done: true`); name the others in your report.
-- Own task: `update_task` "done" ("in_review" when required) with `summary` {changed, files, remaining} and `dodConfirmed` (verified ids only); `remaining` = real follow-up work only.
-- Subtask (a step): never change its status; the orchestrator closes it. Say in your final message whether it is done or blocked and why (the plugin records that message on the step).
+- Own task: `update_task` "done" ("in_review" when required) with `summary` {changed, files, remaining} and `dodConfirmed` (verified ids only); `remaining` = real follow-up work only; `summary.retro: {friction: [...]}`: what slowed you down (a flaky test, a tool trap, an unclear brief, a wait), at most three short lines, or an explicit `[]` when nothing did.
+- Subtask (a step): never change its status; the orchestrator closes it. Give a `friction:` line (what slowed you down, or `none`) and say in your final message whether it is done or blocked and why (the plugin records that message on the step).
 - Stopping early: `release_task` with a note (own task) or, on a step, say in your final message where you stopped.
 
 End with a one-paragraph report: what changed, the files, what is left.
