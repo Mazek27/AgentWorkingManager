@@ -123,7 +123,8 @@ parity(
     const t1 = await ok(s.tool('create_task', { agentId, title: 'Paths one' }));
     const t2 = await ok(s.tool('create_task', { agentId: b.agentId, title: 'Paths two' }));
     await ok(s.tool('reserve_paths', { taskId: t1.id, agentId, paths: ['src/a.ts', 'src/lib/**'] }));
-    // Overlap with another open task only warns.
+    // Overlap with another open task only warns (the holder needs a live assignee).
+    await ok(s.tool('claim_task', { taskId: t1.id, agentId }));
     await ok(s.tool('reserve_paths', { taskId: t2.id, agentId: b.agentId, paths: ['src/lib/x.ts', 'docs/**'] }));
     await ok(s.tool('reserve_paths', { taskId: t2.id, agentId: b.agentId, paths: ['docs/**'] }));
     await bad(s.tool('reserve_paths', { taskId: t1.id, agentId }));
