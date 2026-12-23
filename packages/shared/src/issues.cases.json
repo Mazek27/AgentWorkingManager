@@ -11427,16 +11427,16 @@
     "name": "milestone: too long",
     "input": {
       "projectId": "x",
-      "milestone": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      "milestone": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     },
     "issues": [
       {
         "origin": "string",
         "code": "too_big",
-        "maximum": 50,
+        "maximum": 80,
         "inclusive": true,
         "path": ["milestone"],
-        "message": "Too big: expected string to have <=50 characters"
+        "message": "Too big: expected string to have <=80 characters"
       }
     ]
   },

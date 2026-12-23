@@ -81,8 +81,23 @@ fn arg_aliases(tool: &str) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// Names agents use for `text` (post_message `content`, add_note `note`): mapped without a schema field.
-const TEXT_ALIASES: [&str; 3] = ["content", "message", "note"];
+/// Names agents use for `text` (post_message `content`, add_note `note` / `body`): mapped without a schema field.
+const TEXT_ALIASES: [&str; 4] = ["content", "message", "note", "body"];
+
+/// Guesses that are not safe to map: (tool, guessed name, what the tool takes instead).
+const MISNAMED_ARGS: [(&str, &str, &str); 3] = [
+    ("add_links", "links", "commits, files or prs"),
+    (
+        "attach_document",
+        "title",
+        "name (a file name ending in .md)",
+    ),
+    (
+        "wait_for_answer",
+        "taskId",
+        "questionId (returned by ask_human)",
+    ),
+];
 
 fn properties(spec: &ToolSpec) -> Option<&Map<String, Value>> {
     spec.tool
@@ -127,9 +142,9 @@ fn accepts(schema: &Value, v: &Value) -> bool {
     }
 }
 
-/// `normalizeToolArgs`: `content` / `message` / `note` become `text` when the tool has a `text` field, `text` is missing
+/// `normalizeToolArgs`: `content` / `message` / `note` / `body` become `text` when the tool has a `text` field, `text` is missing
 /// and the alias is no field of its own; a string that parses as a JSON array or object replaces itself where the field
-/// accepts the parsed value but not the string.
+/// accepts the parsed value but not the string; a `summary.files` string is split at commas and newlines into the array.
 pub fn normalize_args(shape: &Map<String, Value>, mut args: Args) -> Args {
     if shape.contains_key("text")
         && !args.contains_key("text")
@@ -158,6 +173,20 @@ pub fn normalize_args(shape: &Map<String, Value>, mut args: Args) -> Args {
             continue;
         }
         args.insert(key, parsed);
+    }
+    if shape.contains_key("summary")
+        && let Some(files) = args.get_mut("summary").and_then(|s| s.get_mut("files"))
+        && let Value::String(s) = files
+    {
+        *files = serde_json::from_str::<Vec<String>>(s)
+            .unwrap_or_else(|_| {
+                s.split([',', '\n'])
+                    .map(str::trim)
+                    .filter(|f| !f.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .into();
     }
     args
 }
@@ -258,6 +287,15 @@ fn edit_distance(a: &str, b: &str) -> usize {
 /// ranges, formats) is the handler's serde input struct: it answers `ToolError::Invalid`.
 pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
     let name = spec.tool.name.as_ref();
+    // Before the required check, which would name the missing field but not the one that was sent in its place.
+    if let Some((_, got, takes)) = MISNAMED_ARGS
+        .iter()
+        .find(|(t, got, _)| *t == name && args.contains_key(*got))
+    {
+        return Err(format!(
+            "Input validation error: Invalid arguments for tool {name}: {name} takes {takes}; got {got}"
+        ));
+    }
     let required = spec
         .tool
         .input_schema
