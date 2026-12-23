@@ -305,7 +305,7 @@ parity(
     st(await s.rest('GET', '/api/meta', undefined, { headers: bearer(viewer.token) }), 200);
   },
   {
-    volatile: ['embeddings', 'serverVersion', 'db', 'backup', 'queues', 'errors'],
+    volatile: ['embeddings', 'latestPluginVersion', 'serverVersion', 'db', 'backup', 'queues', 'errors'],
   },
 );
 
