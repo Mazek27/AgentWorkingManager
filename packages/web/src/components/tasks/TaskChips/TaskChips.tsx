@@ -15,6 +15,7 @@ import { MilestoneChip } from '@/components/tasks/MilestoneChip';
 import { ModelMixChip } from '@/components/tasks/ModelMixChip';
 import { NeedsInputBadge } from '@/components/tasks/NeedsInputBadge';
 import { OrphanedPill } from '@/components/tasks/OrphanedPill';
+import { ParkedChip } from '@/components/tasks/ParkedChip';
 import { PriorityBadge } from '@/components/tasks/PriorityBadge';
 import { PrRollupChip } from '@/components/tasks/PrRollupChip';
 import { ReviewVerdictChip } from '@/components/tasks/ReviewVerdictChip';
@@ -26,6 +27,7 @@ import { type FieldSurface, fieldsFor } from '@/lib/fields/fields';
 import { countLabel, timeAgo } from '@/lib/format';
 import { externalRefChip, externalRefLabel } from '@/lib/links/github';
 import { localToday } from '@/lib/tasks/dueDate';
+import { isParkOverdue } from '@/lib/tasks/park';
 import { FieldDefsContext } from './FieldDefsContext';
 import { MilestoneNamesContext } from './MilestoneNamesContext';
 import { ProjectGatesContext } from './ProjectGatesContext';
@@ -71,12 +73,13 @@ interface AlertChip {
  * The chip row of a task card / list row (spec 3.1), in the five-family order of `packages/web/CLAUDE.md` "Badges: five
  * families" (most urgent left, so Meta falls off first when the row truncates):
  *
- * 1. **Alert**: `needs input` (open questions), `3d overdue` (DueChip `only="alert"`), `orphaned`, `agent idle` (only
- *    with `idleHint`: an in-progress task whose assignee is idle, not live and not yet stale). At most
+ * 1. **Alert**: `needs input` (open questions), `3d overdue` (DueChip `only="alert"`), `orphaned`, `parked 42m, overdue` (a
+ *    parked agent past its deadline), `agent idle` (only with `idleHint`: an in-progress task whose assignee is idle, not live and not yet stale). At most
  *    ALERT_CHIPS_SHOWN; the rest collapse into a neutral `+N` chip right after them whose tip names the hidden ones
  *    (`Also: orphaned`).
  * 2. **Priority**: `P0` / `P1` / `P3` square (none for `p2`).
- * 3. **State**: the caller's `state` node first (e.g. the sprint row's StatusBadge), then the PR rollup (`open` / `draft` /
+ * 3. **State**: the caller's `state` node first (e.g. the sprint row's StatusBadge), then `parked 42m` (a
+ *    parked agent within its deadline), the PR rollup (`open` / `draft` /
  *    `merged` / `closed` with the CI dot, see PrRollupChip), the latest gate check (GateChip: `gates ok` / `gates N failed`
  *    / `gates stale` / `gates skipped`; stale against `ProjectGatesContext`) and the second-model review
  *    (ReviewVerdictChip). Gate and review results are State chips (tint, 600, dot = the result), not Data rings.
@@ -141,6 +144,10 @@ export function TaskChips({
   if (idleHint && task.status === 'in_progress' && agent && agentState(agent, now) === 'idle') {
     alerts.push({ name: 'agent idle', node: <AgentIdleBadge agent={agent} now={now} /> });
   }
+  // The server removes a park when the task ends; the status check covers the optimistic "done" before the refetch.
+  const parks = task.status === 'done' ? [] : (task.parked ?? []);
+  const parkLate = parks.some((p) => isParkOverdue(p, now));
+  if (parkLate) alerts.push({ name: 'wait overdue', node: <ParkedChip parks={parks} now={now} /> });
   // Narrow card: what folds into the `+N` Meta chip (one entry per parent / milestone / label).
   const folded: string[] = [];
   if (parent) folded.push(`Parent: ${parent.title}`);
@@ -167,6 +174,7 @@ export function TaskChips({
       <PriorityBadge priority={task.priority} />
       {/* State */}
       {state}
+      {!parkLate && <ParkedChip parks={parks} now={now} />}
       {task.prCount > 0 && <PrRollupChip state={task.prState} checks={task.prChecks} />}
       <GateChip check={task.gateCheck} gates={projectGates} />
       <ReviewVerdictChip check={task.gateCheck} />
