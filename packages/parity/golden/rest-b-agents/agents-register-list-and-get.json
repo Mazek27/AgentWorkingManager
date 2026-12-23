@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -83,7 +85,7 @@
     "body": {
       "name": "rb-agent-one",
       "project": "rb-agents",
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "repoUrl": "git@github.com:Example/Repo.git",
       "role": "implementer",
       "rootPath": "/work/rb",
@@ -100,10 +102,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -150,7 +154,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agents",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -180,10 +184,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -230,8 +236,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-agents",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -251,7 +257,7 @@
     "body": {
       "name": "rb-agent-two",
       "project": "rb-agents",
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "role": null
     },
     "req": "POST /api/agents/register",
@@ -265,10 +271,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -320,7 +328,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agents",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -352,10 +360,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -411,8 +421,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-agents",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -445,10 +455,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -508,8 +520,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-agents",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -623,10 +635,12 @@
       "definitionOfDone": [
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:11>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -673,8 +687,8 @@
       "projectId": "<id:13>",
       "projectName": "rb-agents-auto",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

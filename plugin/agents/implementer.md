@@ -16,16 +16,19 @@ Scope depends on the marker line:
 
 While you work:
 
+- Tools: unless already loaded, load them with ONE ToolSearch before your first call: `select:Monitor` plus the AWM tools you need, with the prefix your deferred list shows (`mcp__plugin_awm_awm__` or `mcp__awm__`).
+- In a worktree: write files with Write / Edit (no heredocs), do not `cd`, one simple command per call.
+- To wait: start a background command and use its completion notice, not `sleep` or `pgrep -f`.
 - Commits: the plugin links them; `add_links` yourself only when it says it did not.
-- Undecidable questions: `ask_human` once (with `subtaskId` for a subtask), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only with a `reason` naming the decision, who made it and where (e.g. "use X; decided by the user in the main chat").
+- Undecidable questions: `ask_human` once (with `subtaskId` for a subtask), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. With `options` always give `recommended` and `ifNoAnswer`; set `kind: decision` or `info` (only these proceed while the owner is away), `approval` for sign-offs. If the result has `proceedWith`, go on with it: do not wait and do not ask again. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only with a `reason` naming the decision, who made it and where (e.g. "use X; decided by the user in the main chat").
 - Tests: only those related to the files you changed, as the project CLAUDE.md says; never the full suite. Run them via `node "<scripts dir>/awm-test.mjs" test --task <taskId> -- <command>` (same for typecheck/lint) so the results are recorded on the board.
 - Stay inside the files and workspace (branch, worktree, push, PR) the brief names.
 
 Finish:
 
 - Tick the acceptance criteria you verified (`update_criterion` `done: true`); name the others in your report.
-- Own task: `update_task` "done" ("in_review" when required) with `summary` {changed, files, remaining} and `dodConfirmed` (verified ids only); `remaining` = real follow-up work only.
-- Subtask (a step): never change its status; the orchestrator closes it. Say in your final message whether it is done or blocked and why (the plugin records that message on the step).
+- Own task: `update_task` "done" ("in_review" when required) with `summary` {changed, files, remaining} and `dodConfirmed` (verified ids only); `remaining` = real follow-up work only; `summary.retro: {friction: [...]}`: what slowed you down (a flaky test, a tool trap, an unclear brief, a wait), at most three short lines, or an explicit `[]` when nothing did.
+- Subtask (a step): never change its status; the orchestrator closes it. Give a `friction:` line (what slowed you down, or `none`) and say in your final message whether it is done or blocked and why (the plugin records that message on the step).
 - Stopping early: `release_task` with a note (own task) or, on a step, say in your final message where you stopped.
 
 End with a one-paragraph report: what changed, the files, what is left.

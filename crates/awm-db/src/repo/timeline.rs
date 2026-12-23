@@ -80,7 +80,8 @@ pub async fn efforts(
     Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
-/// Agent-asked questions of live tasks: every open one plus the closed ones overlapping `[from, to]`.
+/// Agent-asked questions of live tasks: every open one plus the closed ones overlapping `[from, to]`. Provisional ones
+/// are left out: the agent never waited for them.
 pub async fn questions(
     conn: &mut SqliteConnection,
     project_id: &str,
@@ -91,6 +92,7 @@ pub async fn questions(
         "SELECT q.id, q.task_id, q.subtask_id, q.asked_by_agent_id, q.status, q.created_at, q.answered_at, q.updated_at \
          FROM questions q INNER JOIN tasks t ON q.task_id = t.id \
          WHERE q.project_id = ? AND t.deleted_at IS NULL AND q.asked_by_agent_id IS NOT NULL \
+         AND q.provisional IS NULL \
          AND (q.status = 'open' OR (q.created_at <= ? AND coalesce(q.answered_at, q.updated_at) >= ?))",
     )
     .bind(project_id)

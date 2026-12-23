@@ -144,6 +144,19 @@ describe('AgentPreview', () => {
     expect(html).toContain('Last calls');
   });
 
+  it('running calls come first, newest first, and count as used', () => {
+    const run = (toolUseId: string, summary: string) => ({ toolUseId, tool: 'Bash', summary, at: at(1_000) });
+    const html = render({
+      row: rowOf('live'),
+      toolCalls: calls,
+      running: [run('r1', 'older run'), run('r2', 'newer run')],
+    });
+    expect(html.indexOf('newer run')).toBeLessThan(html.indexOf('older run'));
+    expect(html.indexOf('older run')).toBeLessThan(html.indexOf('data-status="ok"'));
+    expect(html).toContain('data-status="running"');
+    expect(html).toContain(`Used ${calls.length + 2} tools`);
+  });
+
   it('trace off: a hint with a link to the project settings', () => {
     const html = render({ row: rowOf('live'), task, traceOn: false, toolCalls: calls });
     expect(html).toContain('does not record tool calls');
@@ -166,6 +179,28 @@ describe('AgentPreview', () => {
     expect(html).toContain('aria-label="All 5 steps done"');
     expect(html).toContain('ran 9m');
     expect(html).toContain('$0.47 own · $0.57 branch');
+  });
+
+  it('finished without a handoff: the task is not labelled as one', () => {
+    const html = render({ row: rowOf('idle', { removedAt: at(0) }), task, handoff: null });
+    expect(html).not.toContain('Handoff');
+    expect(html).toContain('>Task</p>');
+  });
+
+  it('removed with an unfinished task: the stale view, no handoff, no controls', () => {
+    const html = render({
+      row: rowOf('stale', { removedAt: at(0) }),
+      task: { ...task, current: 1, steps: ['A', 'B', 'C'], unfinished: true },
+      handoff: 'Old text',
+      onUnassign: () => {},
+      controls: <span>controls-here</span>,
+    });
+    expect(html).not.toContain('Handoff');
+    expect(html).not.toContain('Old text');
+    expect(html).not.toContain('controls-here');
+    expect(html).toContain('removed');
+    expect(html).toContain('Stopped at step 2/3: B');
+    expect(html).toContain('Unassign the task');
   });
 
   it('branch bars: own/branch split, no fill at zero cost; trace rows carry a result icon', () => {

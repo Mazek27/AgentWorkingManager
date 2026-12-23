@@ -30,6 +30,9 @@ describe('autoResumeState', () => {
     expect(s).toEqual({ attempt: 2, maxAttempts: 3, gaveUp: false });
     expect(s && autoResumeLabel(s)).toBe('auto-resumed 2/3');
   });
+  it('takes the server count over the loaded activity', () => {
+    expect(autoResumeState([], 2)).toEqual({ attempt: 2, maxAttempts: 0, gaveUp: false });
+  });
   it('detects give-up', () => {
     const s = autoResumeState([act('task.auto_resume_gave_up', { attempts: 2, maxAttempts: 2 })]);
     expect(s).toEqual({ attempt: 2, maxAttempts: 2, gaveUp: true });

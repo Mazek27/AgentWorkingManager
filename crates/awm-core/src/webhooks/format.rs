@@ -210,6 +210,7 @@ pub fn summary_line(env: &Envelope) -> String {
         "task.relations_changed" => relations_text(d, &target),
         "task.gate_checked" => gate_checked_text(d, &on),
         "task.review_recorded" => review_recorded_text(d, &on),
+        "task.check_reported" => check_reported_text(d, &on),
         "message.posted" => match truthy(d, "toName") {
             Some(to) => format!("messaged {to}"),
             None => "posted a message".into(),
@@ -313,6 +314,22 @@ fn review_recorded_text(d: &Data, on: &str) -> String {
         format!(" ({how})")
     };
     format!("{result} on{on}{sha}{how}")
+}
+
+/// `task.check_reported`: `test passed on task "A"` / `lint failed (2 failures) on task "A"`.
+fn check_reported_text(d: &Data, on: &str) -> String {
+    let kind = str_or(d, "kind", "check");
+    let status = str_or(d, "status", "?");
+    let failures = num_of(d, "failures")
+        .filter(|n| n.as_f64() != Some(0.0))
+        .map_or(String::new(), |n| {
+            format!(
+                " ({} failure{})",
+                number_string(n),
+                if is_one(n) { "" } else { "s" }
+            )
+        });
+    format!("{kind} {status}{failures} on{on}")
 }
 
 /// `task.gate_checked`: `gates passed on task "A" at abc1234 (push)` / `gates failed (size, test) on task "A" at abc1234
@@ -501,6 +518,7 @@ fn ntfy_tags(env: &Envelope) -> Option<&'static str> {
         _ if event.starts_with("comment.") => Some("speech_balloon"),
         "task.gate_checked" => Some(pass_fail(d.get("ok") == Some(&Value::Bool(false)))),
         "task.review_recorded" => Some(pass_fail(str_of(d, "verdict") == Some("fail"))),
+        "task.check_reported" => Some(pass_fail(str_of(d, "status") == Some("failed"))),
         "note.added" | "task.handoff" => Some("memo"),
         _ if event.starts_with("question.") => Some("question"),
         _ => None,

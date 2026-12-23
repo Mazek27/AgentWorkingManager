@@ -10,6 +10,7 @@ import {
   flowLevel,
   hitTest,
   panIntoView,
+  refitView,
   wheelFactor,
   wrapLines,
   zoomAt,
@@ -142,5 +143,22 @@ describe('text fitting', () => {
   it('has no ellipsis when the text fits the lines exactly, and no lines for no text', () => {
     expect(wrapLines('one two three', 8, 2, measure)).toEqual(['one two', 'three']);
     expect(wrapLines('', 8, 2, measure)).toEqual([]);
+  });
+});
+
+describe('refitView', () => {
+  const size = { width: 800, height: 600 };
+  const view = { k: 1, x: 0, y: -5000 };
+  const far = [{ x: 0, y: 5000, width: 100, height: 100 }];
+  const near = [{ x: 0, y: 0, width: 100, height: 100 }];
+
+  it('fits the map when a scene change takes every node out of sight', () => {
+    expect(refitView(far, near, view, size)).toEqual(fitView(flowBounds(near)!, size));
+  });
+
+  it('leaves the view alone while a node shows, and after the user panned away', () => {
+    expect(refitView(far, [...far, ...near], view, size)).toBeNull();
+    expect(refitView(near, near, view, size)).toBeNull();
+    expect(refitView(far, [], view, size)).toBeNull();
   });
 });

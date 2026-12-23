@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -83,7 +85,7 @@
     "body": {
       "name": "rb-overview-agent",
       "project": "rb-overview",
-      "protocolVersion": 52
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -96,10 +98,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -146,7 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-overview",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -265,6 +269,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -460,6 +465,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -611,6 +617,7 @@
           "number": 1,
           "openQuestions": 1,
           "orphaned": false,
+          "ownerAction": false,
           "parentId": null,
           "position": 1,
           "prChecks": null,
@@ -768,6 +775,7 @@
             "staleAt": null
           },
           "assignedAgentId": "<id:5>",
+          "claimedAt": "<ts>",
           "id": "<id:8>",
           "key": "RO-1",
           "openQuestions": 1,

@@ -101,6 +101,30 @@ export function panIntoView(view: FlowView, rect: FlowRect, size: FlowSize, righ
   return dx === 0 && dy === 0 ? view : { k: view.k, x: view.x + dx, y: view.y + dy };
 }
 
+const anyInView = (rects: readonly FlowRect[], view: FlowView, size: FlowSize): boolean =>
+  rects.some(
+    (r) =>
+      (r.x + r.width) * view.k + view.x > 0 &&
+      r.x * view.k + view.x < size.width &&
+      (r.y + r.height) * view.k + view.y > 0 &&
+      r.y * view.k + view.y < size.height,
+  );
+
+/**
+ * The fitted view when a scene change took every node out of sight (nodes were on screen with `before`, none is with
+ * `after`), else null. A view the user panned off the map stays where it is.
+ */
+export function refitView(
+  before: readonly FlowRect[],
+  after: readonly FlowRect[],
+  view: FlowView,
+  size: FlowSize,
+): FlowView | null {
+  const bounds = flowBounds(after);
+  if (!bounds || !anyInView(before, view, size) || anyInView(after, view, size)) return null;
+  return fitView(bounds, size);
+}
+
 /** A node as hit testing sees it. */
 export interface FlowHitNode extends FlowRect {
   id: string;

@@ -856,6 +856,7 @@ impl TimeTravelService {
                 status_of(to).ok_or_else(|| internal("unknown status"))?,
                 &dod,
                 Some(&[]),
+                Some(&[]),
                 ts,
             )?;
             if let Some(next) = &dod_check {

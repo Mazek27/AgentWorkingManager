@@ -784,6 +784,9 @@ m! {
         pub comment: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub mentioned_user_ids: Option<Vec<String>>,
+        /// `question.asked` only: true when it was answered provisionally (owner away); such a question never notifies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub provisional: Option<bool>,
     }
 }
 /// Length limits of an `ActivityHint` (titles / question 120, comment 200).
@@ -812,6 +815,7 @@ en! {
     /// `ServerEvent.type`.
     pub enum ServerEventType {
         #[serde(rename = "project.changed")] ProjectChanged,
+        #[serde(rename = "project.deleted")] ProjectDeleted,
         #[serde(rename = "task.changed")] TaskChanged,
         #[serde(rename = "subtask.changed")] SubtaskChanged,
         #[serde(rename = "activity.added")] ActivityAdded,
@@ -985,9 +989,20 @@ m! {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub ttl_seconds: Option<u32>,
+        /// REST only: a host process renews for the holder, so the lease outlives a removed or stale agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub process_bound: Option<bool>,
+        /// REST only: the holder's `acquiredAt` this call is meant for; another acquisition is a conflict.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub acquired_at: Option<String>,
     }
     pub struct RenewLeaseResult { pub state: LeaseState }
-    pub struct ReleaseLeaseInput { pub name: String }
+    pub struct ReleaseLeaseInput {
+        pub name: String,
+        /// REST only, as in `RenewLeaseInput`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub acquired_at: Option<String>,
+    }
     pub struct ReleaseLeaseResult {
         pub released: bool,
         /// The caller left the queue (it was a waiter).
