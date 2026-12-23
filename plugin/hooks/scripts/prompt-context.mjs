@@ -1,5 +1,7 @@
 // UserPromptSubmit: one compact line per prompt telling Claude which AWM agent it is and what its current task
-// and step are (or just who it is when it has none: the "no task claimed" reminder moved to the session's first
+// and step are. The identity part only on the first prompt, after a compaction (session-start clears
+// `identityShown`) and when the agent, task or step changed; otherwise the task / step sentence alone, or nothing
+// without a task (just who it is when it has none: the "no task claimed" reminder moved to the session's first
 // Edit / Write, see pretool-reminder.mjs), plus unread direct messages (to the agent or from a human, with the
 // read_messages advice). Unread agent broadcasts add one informational digest line, once per newest broadcast, and
 // are then marked read when no direct message is waiting. Registers the session's agent when it has none yet
@@ -52,12 +54,15 @@ function currentTask(sessionId, state, task, agentId) {
   return task;
 }
 
+const stepOf = (task) =>
+  (Array.isArray(task?.subtasks) ? task.subtasks : []).find((s) => s && s.status === 'in_progress');
+
 /** `Current task #T '<title>' [status]; step in progress: '<subtask>'. ...` */
 function taskSentence(task) {
   const title = task.title ? ` '${clip(task.title, TITLE_MAX)}'` : '';
   const status = task.status ? ` [${task.status}]` : '';
   const subs = Array.isArray(task.subtasks) ? task.subtasks : [];
-  const step = subs.find((s) => s && s.status === 'in_progress');
+  const step = stepOf(task);
   let stepPart = '';
   if (step) stepPart = `; step in progress: '${clip(step.title, STEP_MAX)}'`;
   else if (subs.some((s) => s && (s.status === 'todo' || s.status === 'blocked'))) stepPart = '; no step in progress';
@@ -84,9 +89,18 @@ await main(async (input) => {
   const who = reg.agentName ? `agent "${reg.agentName}"` : 'agent';
   const project = reg.projectId ? `, projectId ${reg.projectId}` : '';
   const current = currentTask(sessionId, state, task, reg.agentId);
-  let text = current
-    ? `AWM: you are ${who} (agentId ${reg.agentId}). ${taskSentence(current)}`
-    : `AWM: you are ${who} (agentId ${reg.agentId}${project}).`;
+  const identityKey = `${reg.agentId}|${current?.id ?? ''}|${stepOf(current)?.id ?? ''}`;
+  const changed = state.identityShown !== identityKey;
+  if (changed) saveState(sessionId, { identityShown: identityKey });
+  let text = '';
+  if (changed)
+    text = current
+      ? `AWM: you are ${who} (agentId ${reg.agentId}). ${taskSentence(current)}`
+      : `AWM: you are ${who} (agentId ${reg.agentId}${project}).`;
+  else if (current) text = `AWM: ${taskSentence(current)}`;
+  const addLine = (line) => {
+    text = text ? `${text}\n${line}` : line;
+  };
   // Direct messages (to this agent or from a human) get the read_messages advice; agent broadcasts only a digest.
   const sum = !reg.result && reg.agentId === state.agentId ? inboxSummary(box) : null;
   const unread = reg.result ? reg.result.unreadMessages : sum ? sum.unreadDirect : 0;
@@ -100,33 +114,35 @@ await main(async (input) => {
       kind,
     );
     const what = kind ? 'unread direct AWM message(s)' : 'unread AWM message(s)';
-    text += advice.startsWith('Call')
-      ? ` ${unread} ${what}: read_messages${kind ? ` kind "${kind}"` : ''}.`
-      : ` ${unread} ${what}. ${advice}.`;
+    const note = advice.startsWith('Call')
+      ? `${unread} ${what}: read_messages${kind ? ` kind "${kind}"` : ''}.`
+      : `${unread} ${what}. ${advice}.`;
+    text = text ? `${text} ${note}` : `AWM: ${note}`;
   }
   // Once per newest broadcast; settleBroadcasts marks them read when no direct message is waiting.
   const digest = broadcastDigest(sum);
   if (digest) {
-    if (sum.latestBroadcast.id !== state.broadcastDigestId) text += `\nAWM: ${digest}`;
+    if (sum.latestBroadcast.id !== state.broadcastDigestId) addLine(`AWM: ${digest}`);
     await settleBroadcasts(sessionId, state.agentId, sum);
   }
 
   // Answers of the human to this agent's questions, once (also see the Stop hook).
   if (reg.agentId === state.agentId) {
     const answers = await undeliveredAnswers(sessionId, state);
-    if (answers) text += `\n${answers}`;
+    if (answers) addLine(answers);
   }
 
   // A hook's register call got a new secret (the board rotated it): the model still holds the old credential.
   if (loadState(sessionId).credentialChanged) {
-    text = `AWM: your agent credential changed (the board issued a new secret; the old one no longer works): pass agentId ${agentCredentialOf(reg.agentId)} in every AWM call from now on and never share it.\n${text}`;
+    text = `AWM: your agent credential changed (the board issued a new secret; the old one no longer works): pass agentId ${agentCredentialOf(reg.agentId)} in every AWM call from now on and never share it.${text ? `\n${text}` : ''}`;
     saveState(sessionId, { credentialChanged: null });
   }
 
   const control = reg.agentId === state.agentId ? heartbeatControl(state.agentId) : undefined;
   if (control !== undefined) rememberControl(sessionId, state.agentId, control);
-  if (control) text = `${controlLine(control)}\n${text}`;
+  if (control) text = text ? `${controlLine(control)}\n${text}` : controlLine(control);
 
+  if (!text) return;
   const out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
   if (reg.status === 'registered')
     out.systemMessage = `AWM: registered as ${reg.agentName} · project ${reg.result.projectName}`;

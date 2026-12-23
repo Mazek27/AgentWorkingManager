@@ -285,13 +285,12 @@ pub struct ClientInfo {
     pub ip: String,
     /// Loopback or in `AWM_LOCAL_PEERS`, and known (the token / rate-limit exemption).
     pub local: bool,
-    /// `X-Forwarded-Proto` of a trusted peer: `Some(true)` = https; `None` = not forwarded.
+    /// `X-Forwarded-Proto` of a trusted peer (`Some(true)` = https), else `Some(true)` when the server serves TLS.
     pub forwarded_secure: Option<bool>,
 }
 
 impl ClientInfo {
-    /// Whether the client used https: the trusted proxy's `X-Forwarded-Proto`, else the request scheme (never https
-    /// here: TLS is terminated by the proxy; `AWM_TLS_*` is the boot ticket's).
+    /// Whether the client used https: the trusted proxy's `X-Forwarded-Proto`, else the server's own TLS.
     pub fn secure(&self) -> bool {
         self.forwarded_secure.unwrap_or(false)
     }
@@ -342,6 +341,7 @@ pub async fn client_middleware(
     } else {
         None
     };
+    let forwarded_secure = forwarded_secure.or(app.tls.then_some(true));
     let local = ip != "unknown" && is_local_ip(cfg, &ip);
     req.extensions_mut().insert(ClientInfo {
         ip,

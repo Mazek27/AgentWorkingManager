@@ -42,14 +42,16 @@ export class Normaliser {
 
   private replaceIds(s: string): string {
     if (this.ids.size === 0) return s;
+    // The CSV export guards a cell that starts with `-` with a `'`, which a random id sometimes does: drop it with the id.
+    // Only at a cell start, and not for a quoted id ('-abc' in a message).
     this.pattern ??= new RegExp(
-      [...this.ids.keys()]
+      `(?:(?<=^|[,\\n"])'(?=-[\\w-]+(?![\\w'-])))?(?:${[...this.ids.keys()]
         .sort((a, b) => b.length - a.length)
         .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-        .join('|'),
+        .join('|')})`,
       'g',
     );
-    return s.replace(this.pattern, (m) => this.ids.get(m) ?? m);
+    return s.replace(this.pattern, (m) => this.ids.get(m.replace(/^'/, '')) ?? m);
   }
 
   apply(value: unknown, key = ''): unknown {

@@ -133,7 +133,7 @@ const preTool = (toolUseId, prompt) =>
     hook_event_name: 'PreToolUse',
     tool_name: 'Agent',
     tool_use_id: toolUseId,
-    tool_input: { prompt, description: 'd', subagent_type: 'general-purpose' },
+    tool_input: { prompt, subagent_type: 'general-purpose' },
   });
 const start = (id) =>
   runHook('subagent-lifecycle.mjs', {
