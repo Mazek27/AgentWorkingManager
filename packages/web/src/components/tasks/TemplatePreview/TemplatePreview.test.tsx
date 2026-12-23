@@ -42,6 +42,10 @@ describe('TemplatePreview', () => {
     expect(html).toContain('<li>Tag</li>');
   });
 
+  it('wraps long unbroken words inside the dialog', () => {
+    expect(render(tpl())).toContain('break-words');
+  });
+
   it('omits empty description, labels and criteria', () => {
     const html = render(tpl({ description: null, labels: [], criteria: [] }));
     expect(html).not.toContain('Adds labels');

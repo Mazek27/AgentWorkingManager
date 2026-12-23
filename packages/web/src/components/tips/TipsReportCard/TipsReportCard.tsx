@@ -23,7 +23,7 @@ export function TipsItemRow({
 }) {
   const projectId = item.projectId ?? fallbackProjectId;
   return (
-    <li className="flex flex-col gap-0.5 py-1.5">
+    <li className="flex flex-col gap-0.5 py-1.5 wrap-anywhere">
       <div className="flex flex-wrap items-center gap-2">
         {item.projectId && (
           <Link to={projectHref(item.projectId)} className="text-xs text-muted hover:underline">
