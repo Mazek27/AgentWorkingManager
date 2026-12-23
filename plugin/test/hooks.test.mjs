@@ -48,6 +48,7 @@ import {
   NOTES_SHORT_MAX,
   normalizePath,
   PROTOCOL_VERSION,
+  pluginBehindLine,
   pluginVersion,
   priorityRank,
   prNumberFrom,
@@ -3222,7 +3223,7 @@ describe('follow-up tasks', () => {
   const stop = (sid, over = {}) =>
     runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, ...over });
   const REASON =
-    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
+    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: pass your agentId and assign: false (your project; unassigned and claimable), give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
 
   it('capture-state records followUpsDue for update_task done with a non-empty remaining (result, else the call)', async () => {
     writeState('f1', { agentId: 'a1', taskId: 't1' });
@@ -7047,6 +7048,15 @@ describe('version helpers', () => {
     }
   });
 
+  it('pluginBehindLine asks to update, to reload, or stays silent', () => {
+    expect(pluginBehindLine('0.97.0', '0.97.0', '0.99.0')).toContain('claude plugin update awm@awm');
+    expect(pluginBehindLine('0.97.0', '0.99.0', '0.99.0')).toContain('this session runs v0.97.0: run /reload-plugins');
+    expect(pluginBehindLine('0.97.0', '', '0.99.0')).toContain('claude plugin update awm@awm');
+    expect(pluginBehindLine('0.99.0', '', '0.99.0')).toBe('');
+    expect(pluginBehindLine('0.100.0', '', '0.99.0')).toBe('');
+    expect(pluginBehindLine('0.97.0', '', undefined)).toBe('');
+  });
+
   it('versionsLine shows plugin and server versions', () => {
     expect(versionsLine('0.19.0', { serverVersion: '0.1.0', protocolVersion: 13 }, 13)).toBe(
       'AWM plugin v0.19.0 (protocol 13); server v0.1.0 (protocol 13).',
@@ -7114,6 +7124,19 @@ describe('awm-update hooks', () => {
     routes['GET /api/meta'] = meta(PROTOCOL_VERSION, '0.2.0');
     await runHook('session-start.mjs', { session_id: 'v1', cwd, source: 'compact' });
     expect(readState('v1').versionBaseline.serverVersion).toBe('0.1.0');
+  });
+
+  it('session-start warns when the plugin is behind the latest release on the same protocol', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const latest = bump(running);
+    routes['GET /api/meta'] = () => [
+      200,
+      { name: 'awm', serverVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, latestPluginVersion: latest },
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 'v4', cwd });
+    const warning = `AWM plugin v${running} is older than the latest release v${latest}`;
+    expect(json.hookSpecificOutput.additionalContext).toContain(warning);
+    expect(json.systemMessage).toContain(warning);
   });
 
   it('capture-state flags a version check when update_task finishes a task, not when a done task is read', async () => {

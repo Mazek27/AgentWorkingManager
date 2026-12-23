@@ -262,15 +262,18 @@
             "name": "get_task"
           },
           {
-            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
+            "description": "Creates a task, assigned to you (agentId) unless assign: false, optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the task to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
                 },
                 "appType": {
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "blockedBy": {
                   "description": "Task ids that must be done first.",
@@ -462,8 +465,11 @@
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the tasks to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "projectId": {
                   "description": "Default: agent's project.",
@@ -1928,7 +1934,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
+            "description": "Returns a document's Markdown (current or older version) in chunks of 20000 chars; call again with offset: nextOffset until it is null.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1938,8 +1944,8 @@
                   "type": "string"
                 },
                 "maxChars": {
-                  "default": 60000,
-                  "description": "Max chars (default and max 60000).",
+                  "default": 20000,
+                  "description": "Max chars (default 20000, max 45000).",
                   "type": "integer"
                 },
                 "offset": {

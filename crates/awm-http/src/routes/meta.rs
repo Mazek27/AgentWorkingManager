@@ -1,7 +1,7 @@
 //! REST routes of `meta` (`http/routes/meta.ts`): `GET /api/meta` (server identity, protocol version, features and the
 //! embeddings state) and `GET /api/health/details` (admin only, CONTRACT "Health details"). `GET /api/health` is in
 //! `health.rs`. The Rust server has no embeddings (ADR-8): the embeddings part is what a Node server with
-//! `AWM_EMBED=off` reports.
+//! `AWM_EMBED=off` reports. `latestPluginVersion` is the plugin released with this build.
 
 use crate::AppState;
 use crate::auth::can_manage_users;
@@ -25,11 +25,21 @@ fn embeddings() -> Value {
     json!({ "enabled": false, "model": "bge-m3", "ready": false, "pending": 0, "embedded": 0 })
 }
 
+/// `version` of the plugin manifest in the tree this server was built from.
+fn latest_plugin_version() -> Option<String> {
+    let manifest = include_str!("../../../../plugin/.claude-plugin/plugin.json");
+    let v: Value = serde_json::from_str(manifest).ok()?;
+    v["version"].as_str().map(str::to_owned)
+}
+
 async fn meta(State(app): State<Arc<AppState>>) -> Json<Value> {
     let mut body = health_body(&app, "ok");
     if let Some(o) = body.as_object_mut() {
         o.remove("status");
         o.insert("embeddings".into(), embeddings());
+        if let Some(v) = latest_plugin_version() {
+            o.insert("latestPluginVersion".into(), v.into());
+        }
     }
     Json(body)
 }
