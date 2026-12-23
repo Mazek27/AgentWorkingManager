@@ -35,8 +35,10 @@
 //   `last_assistant_message`.
 // - SubagentStop: records the subagent's report (its SubagentHandback message, saved or read from its transcript, else
 //   `last_assistant_message`, else the last assistant text of its transcript) as the subtask's report note, its effort
-//   (seconds since SubagentStart, tokens of its whole transcript) and closes the step (done, or blocked when there is
-//   no report). Every write may be queued in the outbox.
+//   (seconds since SubagentStart, tokens of its whole transcript) and closes the step (done; blocked when there is no
+//   report or its first line is `AWM-Result: blocked`). Every write may be queued in the outbox. A park record of the
+//   subagent on the board, or a first line `AWM-Result: parked`, writes nothing and keeps the mapping (of a step or of
+//   an own task) without its hand-back; the SubagentStart of the wake moves `startedAt` by the parked time.
 // - Delegation (/awm:awm-delegate): a prompt line `AWM-Delegate: task=<id> [subtask=<id>] [role=<role>]` names the
 //   subagent's own AWM task (no subtask is created; the subagent claims and finishes the task itself) or an existing
 //   subtask (used instead of a new one), and the role it is registered with. It works without a current task.
@@ -392,6 +394,27 @@ async function transcriptReport(path, { maxBytes = TRANSCRIPT_MAX_BYTES } = {}) 
   return found;
 }
 
+/** `parked` / `done` / `blocked` of the report's first non-empty line `AWM-Result: <value> ...`, else null. */
+function resultOf(report) {
+  const m = /^AWM-Result:[ \t]*(parked|done|blocked)(?![\w-])/.exec(report.trimStart());
+  return m ? m[1] : null;
+}
+
+/**
+ * Whether the board holds a park record of `agentId` on the task. False when the board cannot be read: the report's
+ * result line then decides alone.
+ */
+async function hasParkRecord(taskId, agentId) {
+  if (!agentId) return false;
+  try {
+    const found = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { headers: agentHeaders(agentId) });
+    return Boolean(found?.parked?.some((p) => p.agentId === plainAgentId(agentId)));
+  } catch (err) {
+    debug(`park record not read: ${errText(err)}`);
+    return false;
+  }
+}
+
 /** The whole SubagentStart context of a subagent the board gave no credential: it must not call AWM tools (AWM-545). */
 export const NO_AWM_IDENTITY =
   'You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.';
@@ -444,6 +467,15 @@ async function subagentStart(input) {
   const sessionId = input.session_id;
   const subagentId = input.agent_id;
   if (!subagentId) return;
+  // The wake of a parked subagent: it keeps its mapping, identity and history, so nothing to claim, register or say.
+  // Its effort must not count the parked time.
+  const parked = loadSubagent(sessionId, subagentId);
+  if (parked?.parkedAt) {
+    const { parkedAt, ...rest } = parked;
+    const startedAt = new Date(Date.parse(rest.startedAt) + Date.now() - Date.parse(parkedAt)).toISOString();
+    saveSubagent(sessionId, subagentId, { ...rest, startedAt });
+    return;
+  }
   const state = loadState(sessionId);
   const agentType = typeof input.agent_type === 'string' ? input.agent_type : '';
   // Read once: Claude Code writes it after SubagentStart returns, so it is (so far) never there yet.
@@ -669,11 +701,8 @@ async function subagentStop(input) {
   // which no longer finds the mapping once it is removed here. An unmarked subagent that had taken a delegated call
   // gets its step subtask restored first, so its report is recorded.
   const sub = await restoreStepSubtask(input, await removeStraySubtask(input, verifySubagent(input, loaded)));
-  // A delegated subagent with its own task reports through that task's handoff: only forget the mapping. Its task is not
-  // released here: an orchestrator also stops each time it waits for its background subagents and is started again
-  // (AWM-816); the board orphans the task of an agent that stays silent.
-  // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
-  if (!sub.subtaskId || !sub.taskId) {
+  // A mapping without a task has nothing to park or close.
+  if (!sub.taskId) {
     removeSubagent(sessionId, subagentId);
     return;
   }
@@ -682,8 +711,28 @@ async function subagentStop(input) {
   const last = typeof input.last_assistant_message === 'string' ? input.last_assistant_message.trim() : '';
   const saved = typeof sub.handback === 'string' ? sub.handback.trim() : '';
   const fromTranscript = saved ? null : await transcriptReport(input.agent_transcript_path);
-  const report =
-    saved || (fromTranscript && fromTranscript.handback) || last || (fromTranscript && fromTranscript.text) || '';
+  // The transcript still ends its hand-backs with the parked one when the woken agent answers in plain text.
+  const stale = fromTranscript && clip(fromTranscript.handback, REPORT_MAX) === sub.parkedHandback;
+  const handback = fromTranscript && !stale ? fromTranscript.handback : '';
+  const report = saved || handback || last || (fromTranscript && fromTranscript.text) || '';
+  const result = resultOf(report);
+  // Parked (AWM-679): an interim stop, so the step stays in_progress and the mapping stays for the next one. Only the
+  // subagent's own record counts, never that of the session's agent.
+  if (result === 'parked' || (await hasParkRecord(sub.taskId, sub.agentId))) {
+    const { handback: _read, ...rest } = sub;
+    const seen = fromTranscript || (await transcriptReport(input.agent_transcript_path));
+    const parkedHandback = clip(seen.handback || saved, REPORT_MAX);
+    saveSubagent(sessionId, subagentId, { ...rest, parkedAt: new Date().toISOString(), parkedHandback });
+    return;
+  }
+  // A delegated subagent with its own task reports through that task's handoff: only forget the mapping. Its task is not
+  // released here: an orchestrator also stops each time it waits for its background subagents and is started again
+  // (AWM-816); the board orphans the task of an agent that stays silent.
+  // A mapping without a subtask (e.g. a delegated one that verifySubagent found unmarked) has nothing to close either.
+  if (!sub.subtaskId) {
+    removeSubagent(sessionId, subagentId);
+    return;
+  }
   const agentType = typeof input.agent_type === 'string' && input.agent_type ? input.agent_type : 'subagent';
   const text = report
     ? `Subagent report (${agentType}):\n\n${clip(report, REPORT_MAX)}`
@@ -717,7 +766,7 @@ async function subagentStop(input) {
   try {
     await sendOrQueue(`/api/subtasks/${encodeURIComponent(sub.subtaskId)}`, {
       method: 'PATCH',
-      body: { status: report ? 'done' : 'blocked' },
+      body: { status: report && result !== 'blocked' ? 'done' : 'blocked' },
       agentId,
       sessionId,
     });
