@@ -563,4 +563,10 @@ pub(super) const LIST: &[Entry] = &[
         foreign_keys_off: false,
         has_run: false,
     },
+    Entry {
+        id: "0099_search_handoff_retro",
+        sql: include_str!("../../migrations/0099_search_handoff_retro.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
 ];
