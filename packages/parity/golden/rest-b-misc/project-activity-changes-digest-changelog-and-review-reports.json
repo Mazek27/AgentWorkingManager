@@ -200,6 +200,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -442,6 +443,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -601,6 +603,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -1160,7 +1163,8 @@
         "orphaned": 0,
         "overdue_milestone": 0,
         "stale_in_progress": 0,
-        "thin_todo": 1
+        "thin_todo": 1,
+        "unassigned_in_progress": 0
       },
       "findings": {
         "items": [

@@ -34,12 +34,13 @@ use awm_shared::model_b::{
     AgentCredentialFields, AgentCredentialState, FieldBrief, HandoffBrief, RegisterAgentInput,
     RegisterAgentResult,
 };
+use awm_shared::model_c::ListAgentsQuery;
 use awm_shared::model_d::{
     AGENT_LIVE_WINDOW_MS, AGENT_STALE_AFTER_MS, ServerEvent, ServerEventType,
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// The error text when an agent writes to a task of another project (CONTRACT "Project scoping of agent writes").
@@ -436,6 +437,56 @@ impl AgentsService {
             .await?
             .into_iter()
             .map(to_agent)
+            .collect())
+    }
+
+    /// The list the REST query asks for; `includeRemoved` wins over `removedRelatives`.
+    pub async fn list_query(
+        &self,
+        project_id: Option<&str>,
+        q: &ListAgentsQuery,
+    ) -> Result<Vec<Agent>, AwmError> {
+        let include_removed = q.include_removed.unwrap_or(false);
+        if !include_removed && q.removed_relatives.unwrap_or(false) {
+            self.list_with_removed_relatives(project_id).await
+        } else {
+            self.list(project_id, include_removed).await
+        }
+    }
+
+    /// [`Self::list`] plus the removed agents whose parent tree still has an agent that is not removed: all the agent
+    /// tree needs for its roll-ups (CONTRACT "Agent cleanup").
+    pub async fn list_with_removed_relatives(
+        &self,
+        project_id: Option<&str>,
+    ) -> Result<Vec<Agent>, AwmError> {
+        let all = self.list(project_id, true).await?;
+        let by_id: HashMap<&str, &Agent> = all.iter().map(|a| (a.id.as_str(), a)).collect();
+        let roots: Vec<&str> = all
+            .iter()
+            .map(|mut a| {
+                // The server refuses parent cycles; `seen` only ends the walk should one exist.
+                let mut seen = HashSet::new();
+                while let Some(&p) = a.parent_agent_id.as_deref().and_then(|p| by_id.get(p)) {
+                    if !seen.insert(p.id.as_str()) {
+                        break;
+                    }
+                    a = p;
+                }
+                a.id.as_str()
+            })
+            .collect();
+        let kept: HashSet<&str> = all
+            .iter()
+            .zip(&roots)
+            .filter(|(a, _)| a.removed_at.is_none())
+            .map(|(_, root)| *root)
+            .collect();
+        let keep: Vec<bool> = roots.iter().map(|root| kept.contains(root)).collect();
+        Ok(all
+            .into_iter()
+            .zip(keep)
+            .filter_map(|(a, keep)| keep.then_some(a))
             .collect())
     }
 
@@ -903,6 +954,7 @@ impl AgentsService {
         if let Some(role) = role_str(agent.role) {
             pl.insert("role".into(), json!(role));
         }
+        pl.insert("parentAgentId".into(), json!(agent.parent_agent_id));
         self.record_with(
             tx,
             &project.id,

@@ -3,17 +3,19 @@
 // orchestrators (one awm:orchestrator subagent per ticket). It reads AWM and writes nothing there; its only write is the
 // wave state file (wave-state.json next to the shared brief) that lets a new session resume the wave.
 //   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
-//           every open question of the tickets not finished, with its age
+//           every open question of the tickets, with its age
 //   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them),
 //           each flat or nested with the reason (kindDecision)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
-//   state   show | set | lease | resume the wave state file (`next --brief` records each launched ticket in it)
+//   state   show | set | lease | deploy | resume the wave state file (`next --brief` records each launched ticket in it)
+// `status --brief` also counts the merges on the main branch since the recorded batch deploy (git fetch + rev-list).
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the project lookup with the hooks.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { api, findProject, projectIdentity } from '../hooks/scripts/lib.mjs';
 import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
+import { git } from './lib/git.mjs';
 import {
   AGENT_KINDS,
   applyOpusGuard,
@@ -24,6 +26,7 @@ import {
   DEFAULT_BATCH,
   DEFAULT_LOCK,
   DEFAULT_MAX,
+  DEPLOY_MODES,
   findMilestone,
   findProjectByRef,
   HARNESS_SUBAGENT_CAP,
@@ -48,12 +51,13 @@ import { repoBrief } from './lib/repo-brief.mjs';
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
-  `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--json]`,
+  `usage: node awm-orchestrate.mjs status ${SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--brief <file> | --state <file>] [--json]`,
   `       node awm-orchestrate.mjs next ${SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model sonnet|opus] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]`,
-  `       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>]`,
+  `       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>] [--deploy ticket|batch]`,
   '       node awm-orchestrate.mjs state show (--brief <file> | --state <file>) [--json]',
   '       node awm-orchestrate.mjs state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]',
   '       node awm-orchestrate.mjs state lease (--brief <file> | --state <file>) (--name merge-deploy [--token <t>] [--task <id>] | --clear)',
+  '       node awm-orchestrate.mjs state deploy (--brief <file> | --state <file>) --sha <sha>',
   '       node awm-orchestrate.mjs state resume (--brief <file> | --state <file>) [--json]',
 ].join('\n');
 
@@ -101,13 +105,13 @@ async function loadScope(args) {
 }
 
 /**
- * The open questions of the scope's unfinished tickets (scopeQuestions), read with one request only when a ticket
+ * The open questions of the scope's tickets (scopeQuestions), read with one request only when a ticket
  * counts any (`openQuestions`); null when the request fails, so the status still prints and says so.
  */
 async function loadQuestions(project, plan) {
-  const any = Object.entries(plan.groups).some(
-    ([key, list]) => key !== 'finished' && list.some((t) => (t.openQuestions || 0) > 0),
-  );
+  const any = Object.values(plan.groups)
+    .flat()
+    .some((t) => (t.openQuestions || 0) > 0);
   if (!any) return [];
   try {
     return scopeQuestions(plan, await get(`/api/projects/${enc(project.id)}/questions?status=open`));
@@ -193,9 +197,30 @@ function recordLaunched(args, project, prompts) {
   }
 }
 
+/**
+ * The wave's last batch deploy and how many commits of the remote main branch's first-parent history (one per merge)
+ * came after it; `undeployed` null when git cannot tell (not a repository, unknown sha, no origin/HEAD).
+ */
+function deployStatus(args) {
+  const deployed = readState(statePath(args))?.deployed;
+  if (!deployed) return { sha: null, at: null, undeployed: null };
+  try {
+    git(['fetch', '--quiet', 'origin']);
+  } catch {
+    process.stderr.write('awm-orchestrate: git fetch failed, the undeployed count may be old\n');
+  }
+  let undeployed = null;
+  try {
+    undeployed = Number(git(['rev-list', '--count', '--first-parent', `${deployed.sha}..origin/HEAD`]).trim());
+  } catch {
+    // reported as unknown
+  }
+  return { ...deployed, undeployed };
+}
+
 async function runState(args, sub) {
-  if (!['show', 'set', 'lease', 'resume'].includes(sub))
-    throw new UsageError(sub ? `unknown state subcommand ${sub}` : 'state needs show, set, lease or resume');
+  if (!['show', 'set', 'lease', 'deploy', 'resume'].includes(sub))
+    throw new UsageError(sub ? `unknown state subcommand ${sub}` : 'state needs show, set, lease, deploy or resume');
   const file = statePath(args);
   if (sub === 'set') {
     if (!args.task) throw new UsageError('state set needs --task <id>');
@@ -230,6 +255,12 @@ async function runState(args, sub) {
       },
     });
     return `${file}: lease ${args.name} recorded`;
+  }
+  if (sub === 'deploy') {
+    // Validated here: the value later reaches a git argument list.
+    if (!/^[0-9a-f]{7,40}$/i.test(args.sha || '')) throw new UsageError('state deploy needs --sha <commit sha>');
+    updateState(file, { deployed: { sha: args.sha, at: new Date().toISOString() } });
+    return `${file}: deployed ${args.sha} recorded`;
   }
   const state = readState(file);
   if (!state) throw new UsageError(`no wave state at ${file}`);
@@ -275,6 +306,8 @@ async function run(argv) {
       'note',
       'name',
       'token',
+      'deploy',
+      'sha',
     ],
     booleans: ['json', 'confirm-opus', 'no-state', 'clear'],
   });
@@ -288,7 +321,14 @@ async function run(argv) {
   if (command === 'brief') {
     if (args.milestone && args.scope) throw new UsageError('use either --milestone or --scope, not both');
     const scope = args.milestone ? `milestone "${args.milestone}"` : args.scope;
-    const skeleton = briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
+    const deploy = args.deploy || 'ticket';
+    if (!DEPLOY_MODES.includes(deploy)) throw new UsageError(`--deploy must be one of ${DEPLOY_MODES.join(', ')}`);
+    const skeleton = briefSkeleton({
+      scope,
+      lock: args.lock || DEFAULT_LOCK,
+      project: args.project || '<project>',
+      deploy,
+    });
     return [skeleton, repoBrief()].filter(Boolean).join('\n\n');
   }
 
@@ -308,7 +348,8 @@ async function run(argv) {
 
   if (command === 'status') {
     const questions = await loadQuestions(project, plan);
-    if (!args.json) return renderStatus(plan, scope, { questions, kindOf });
+    const deploy = args.brief || args.state ? deployStatus(args) : null;
+    if (!args.json) return renderStatus(plan, scope, { questions, kindOf, deploy });
     const slim = (t) => ({
       id: t.id,
       title: t.title,
@@ -325,6 +366,7 @@ async function run(argv) {
       running: plan.running,
       slots: plan.slots,
       counts: plan.counts,
+      ...(deploy ? { deploy } : {}),
       groups: Object.fromEntries(Object.entries(plan.groups).map(([k, list]) => [k, list.map(slim)])),
       launch: plan.launch.map((t) => t.id),
       questions:

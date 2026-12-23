@@ -7,6 +7,8 @@ use crate::mcp::wrapper::call_tool;
 use awm_core::services::Services;
 use awm_core::services::agents::{AgentsService, RegisterOptions};
 use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::documents::DocumentsService;
+use awm_core::services::projects::ProjectsService;
 use awm_core::services::tasks::{CreateOpts, TasksService};
 use awm_db::Db;
 use awm_shared::model_b::RegisterAgentInput;
@@ -132,6 +134,96 @@ async fn question_ask_wait_cancel() {
         (w["status"].as_str(), w["timedOut"].as_bool()),
         (Some("cancelled"), Some(false))
     );
+}
+
+/// Owner away: the project setting is the only input, so a subagent gets the same result as its parent.
+#[tokio::test]
+async fn away_a_subagent_gets_the_same_result_as_its_parent() {
+    let f = fx().await;
+    // Registered as the plugin does it for a subagent: the MCP tool has no `parentAgentId`.
+    let sub =
+        json!({"name": "a/sub-1", "project": "p", "role": "implementer", "parentAgentId": f.agent});
+    let child =
+        f.s.get::<AgentsService>()
+            .register(
+                serde_json::from_value(sub).unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+            .agent
+            .id;
+    assert_ne!(child, f.agent);
+    let (_, t) = f
+        .call(
+            "add_subtasks",
+            json!({"taskId": f.task, "titles": ["step"]}),
+        )
+        .await;
+    let step = t["subtasks"][0]["id"].as_str().expect("subtask id");
+    f.s.get::<ProjectsService>()
+        .update(
+            &f.project,
+            serde_json::from_value(json!({"ownerAway": {"until": null}})).unwrap(),
+            &Actor::default(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let ask = |agent: &str, extra: Value| {
+        let mut a = json!({"taskId": f.task, "agentId": agent, "question": "which?", "options": ["A", "B"],
+            "recommended": "A", "ifNoAnswer": "go on with A"});
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        call_with(&f.s, "ask_human", a, CancellationToken::new())
+    };
+    let bare = |mut v: Value| {
+        v.as_object_mut().unwrap().remove("questionId").unwrap();
+        v.as_object_mut().unwrap().remove("duplicateOf");
+        v
+    };
+    let (e1, parent) = ask(&f.agent, json!({"kind": "decision"})).await;
+    let (e2, kid) = ask(&child, json!({"kind": "decision", "subtaskId": step})).await;
+    assert!(!e1 && !e2, "{parent} {kid}");
+    // The child repeats its parent's question: it gets that one back.
+    assert_eq!(
+        (&kid["questionId"], &kid["duplicateOf"]),
+        (&parent["questionId"], &parent["questionId"])
+    );
+    assert_eq!(parent.get("duplicateOf"), None);
+    let (_, w) = f
+        .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
+        .await;
+    assert_eq!(
+        (&w["answer"], &w["timedOut"], &w["provisional"]),
+        (&json!("A"), &json!(false), &json!("pending"))
+    );
+    assert_eq!(bare(parent.clone()), bare(kid.clone()));
+    assert_eq!(
+        bare(parent),
+        json!({"taskId": f.task, "status": "answered", "away": true, "proceedWith": "A"})
+    );
+    // Only the human settles it: no tool does, whoever calls.
+    for agent in [&f.agent, &child] {
+        let a = json!({"questionId": kid["questionId"], "agentId": agent, "reason": "mine"});
+        let (err, r) = call_with(&f.s, "cancel_question", a, CancellationToken::new()).await;
+        assert!(err, "{r}");
+    }
+    let (_, w) = f
+        .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
+        .await;
+    assert_eq!(w["provisional"], "pending");
+    // Not one that proceeds: both get the same open question and hint.
+    let (_, parent) = ask(&f.agent, json!({"kind": "approval"})).await;
+    let (_, kid) = ask(&child, json!({"kind": "approval", "subtaskId": step})).await;
+    assert_eq!(bare(parent.clone()), bare(kid));
+    assert_eq!(
+        bare(parent),
+        json!({"taskId": f.task, "status": "open", "away": true, "hint": super::AWAY_HINT})
+    );
+    let (err, r) = ask(&child, json!({"recommended": "C"})).await;
+    assert!(err, "{r}");
 }
 
 #[tokio::test]
@@ -361,4 +453,77 @@ async fn comments_decisions_documents() {
         .call("get_document", json!({"documentId": did, "offset": 12}))
         .await;
     assert!(err);
+}
+
+#[tokio::test]
+async fn done_names_the_questions_left_open() {
+    let f = fx().await;
+    let ask = json!({"agentId": f.agent, "taskId": f.task, "question": "Which colour?"});
+    let (_, q) = call_with(&f.s, "ask_human", ask, CancellationToken::new()).await;
+    let want = format!(
+        "1 question(s) still open: {}. They stay in the owner's inbox; cancel_question any that is moot.",
+        q["questionId"].as_str().unwrap()
+    );
+    let update = async |v: Value| {
+        let (err, r) = call_with(&f.s, "update_task", v, CancellationToken::new()).await;
+        assert!(!err, "{r}");
+        r
+    };
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "title": "T2"})).await;
+    assert!(r.get("questionsWarning").is_none());
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "status": "done"})).await;
+    assert_eq!(r["questionsWarning"], want);
+    assert_eq!(r["task"]["openQuestions"], 1);
+    let r = update(json!({"agentId": f.agent, "taskIds": [f.task], "status": "done"})).await;
+    assert_eq!(r["results"][0]["questionsWarning"], want);
+}
+
+#[tokio::test]
+async fn get_document_chunks_stay_under_claude_codes_result_limit() {
+    let f = fx().await;
+    // over the MCP attach limit, so stored through the service (as the upload script does over REST)
+    let content = "line \"x\"\n".repeat(7_000);
+    let doc =
+        f.s.get::<DocumentsService>()
+            .attach(
+                &f.task,
+                serde_json::from_value(json!({"name": "big.md", "content": content})).unwrap(),
+                &Actor::default(),
+            )
+            .await
+            .unwrap();
+    let id = json!(doc)["id"].clone();
+    let (err, g) = f.call("get_document", json!({"documentId": id})).await;
+    assert!(!err, "{g}");
+    assert_eq!(g["totalChars"], 63_000);
+    assert_eq!(g["nextOffset"], 20_000);
+    assert!(g.to_string().len() < 50_000, "{}", g.to_string().len());
+    let (err, _) = f
+        .call(
+            "get_document",
+            json!({"documentId": id, "maxChars": 45_001}),
+        )
+        .await;
+    assert!(err);
+}
+
+#[tokio::test]
+async fn an_option_over_the_cap_names_its_length() {
+    let f = fx().await;
+    let r = call_tool(
+        f.s.clone(),
+        McpCaller::default(),
+        registry().get("ask_human").cloned(),
+        "ask_human",
+        json!({"taskId": f.task, "question": "which?", "options": ["a", "o".repeat(93)]})
+            .as_object()
+            .cloned(),
+        CancellationToken::new(),
+    )
+    .await;
+    let text = r.content[0].as_text().map(|t| t.text.as_str()).unwrap();
+    assert!(
+        text.ends_with("options[1] has 93 characters, the cap is 80"),
+        "{text}"
+    );
 }

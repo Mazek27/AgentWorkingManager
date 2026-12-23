@@ -1,4 +1,4 @@
-import type { Question, ToolCall } from '@awm/shared';
+import type { Question, RunningToolCall, ToolCall } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AgentRowData } from '@/components/agents/AgentRow';
@@ -53,7 +53,9 @@ export interface AgentPreviewProps {
   traceOn: boolean;
   /** Newest first. */
   toolCalls?: readonly ToolCall[];
-  /** Total calls the agent made (header text `Used N tools`); defaults to `toolCalls.length`. */
+  /** Calls in progress, oldest first (`ToolCallsResult.running`); listed above the finished ones. */
+  running?: readonly RunningToolCall[];
+  /** Total calls the agent made (header text `Used N tools`); defaults to finished plus running. */
   toolCount?: number;
   /** Direct children of an orchestrator (the Branch section), costliest first. */
   branch?: readonly AgentPreviewChild[];
@@ -219,8 +221,8 @@ function OpenIcon() {
 }
 
 /** One trace line: result icon (ok green, failed red, running grey), tool, summary, age. */
-function TraceRow({ call, now }: { call: ToolCall; now: number }) {
-  const status = call.status as string;
+function TraceRow({ call, now }: { call: ToolCall | (RunningToolCall & { status: 'running' }); now: number }) {
+  const { status } = call;
   const failed = status === 'error';
   return (
     <li data-status={status} className="flex min-w-0 items-center gap-2 text-xs">
@@ -284,6 +286,7 @@ export function AgentPreview({
   answerHref,
   traceOn,
   toolCalls = [],
+  running = [],
   toolCount,
   branch = [],
   ownCostUsd,
@@ -303,8 +306,8 @@ export function AgentPreview({
   const finished = removed && !task?.unfinished;
   const stale = !finished && (removed || state === 'stale');
   const name = flowNodeName(agent.name, agent.parentAgentId !== null);
-  const calls = toolCalls.slice(0, 5);
-  const used = toolCount ?? toolCalls.length;
+  const calls = [...running.map((r) => ({ ...r, status: 'running' as const })).reverse(), ...toolCalls].slice(0, 5);
+  const used = toolCount ?? toolCalls.length + running.length;
   const maxChildCost = Math.max(0, ...branch.map((k) => k.costUsd));
   let seen: ReactNode;
   if (agent.removedAt !== null) {
@@ -366,7 +369,7 @@ export function AgentPreview({
       </Section>
 
       {task && (
-        <Section label={finished ? 'Handoff' : stale ? undefined : 'Now'}>
+        <Section label={finished ? (handoff ? 'Handoff' : 'Task') : stale ? undefined : 'Now'}>
           {stale && task.orphaned && (
             <Badge tone="red" className="self-start">
               orphaned
@@ -434,7 +437,7 @@ export function AgentPreview({
           >
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {calls.map((c) => (
-                <TraceRow key={c.id} call={c} now={now} />
+                <TraceRow key={'id' in c ? c.id : c.toolUseId} call={c} now={now} />
               ))}
             </ul>
           </Section>

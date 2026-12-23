@@ -30,17 +30,18 @@ use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
-use awm_db::rows::TasksRow;
+use awm_db::rows::{SubtasksRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
-    ActivityType, DodCheck, DodItem, DodNotApplicable, LINK_LIMITS, MESSAGE_TEXT_MAX, Status,
+    ActivityType, DodCheck, DodItem, DodNotApplicable, LINK_LIMITS, MESSAGE_TEXT_MAX, Question,
+    Status,
 };
 use awm_shared::model_b::{
     Retro, SUMMARY_TEXT_MAX, SummaryInput, SummaryOverflow, TaskDetail, TaskSummary,
 };
 use awm_shared::model_c::{
-    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput, ReturnTaskInput,
-    UpdateTaskInput,
+    AnswerQuestionInput, BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput,
+    ReturnTaskInput, UpdateTaskInput,
 };
 use awm_shared::model_d::ReservationReleaseReason;
 use awm_shared::model_d::{ServerEvent, ServerEventType};
@@ -55,7 +56,7 @@ mod update_tests;
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
-const PATCHABLE: [&str; 13] = [
+const PATCHABLE: [&str; 14] = [
     "title",
     "description",
     "notes",
@@ -69,6 +70,7 @@ const PATCHABLE: [&str; 13] = [
     "dueDate",
     "budgetUsd",
     "appTypeId",
+    "ownerAction",
 ];
 
 // --- pure helpers (top of tasks.ts)
@@ -265,6 +267,7 @@ fn cur_values(cur: &TasksRow) -> Map<String, Value> {
         "dueDate": cur.due_date,
         "budgetUsd": cur.budget_usd,
         "appTypeId": cur.app_type_id,
+        "ownerAction": cur.owner_action,
     }))
 }
 
@@ -285,6 +288,7 @@ fn set_column(row: &mut TasksRow, key: &str, v: &Value) {
         "dueDate" => row.due_date = s(),
         "budgetUsd" => row.budget_usd = v.as_f64(),
         "appTypeId" => row.app_type_id = s(),
+        "ownerAction" => row.owner_action = v.as_bool().unwrap_or(row.owner_action),
         _ => {}
     }
 }
@@ -442,6 +446,7 @@ impl TasksService {
                 "dueDate" => nullable(&input.due_date),
                 "budgetUsd" => input.budget_usd.map(|b| tv!(b)),
                 "appTypeId" => nullable(&app_type_id),
+                "ownerAction" => input.owner_action.map(|b| json!(b)),
                 _ => None,
             }
         };
@@ -959,7 +964,6 @@ impl TasksService {
             None => cur.assigned_agent_id.clone(),
         };
         if status_changed && next_status == Status::Done {
-            self.cancel_open_questions(tx, &cur, actor).await?;
             self.release_reservations(tx, &cur, actor).await?;
             self.release_done_task_paths(tx, &cur, actor).await?;
             self.agents
@@ -986,6 +990,98 @@ impl TasksService {
             Self::emit_dependents(tx, &cur).await?;
         }
         Ok(true)
+    }
+
+    /// Answers a question (`QuestionsService::answer_in`). Overturning a provisional decision also puts work back on
+    /// its task, in the same transaction: a `done` task is reopened as `todo`, and one `todo` subtask says what to redo.
+    /// `agent_request`: the request named an agent, even an unknown one (as in `projects::UpdateOpts`).
+    /// It lives here because `QuestionsService` cannot hold this service (container cycle).
+    pub async fn answer_question(
+        &self,
+        id: &str,
+        input: AnswerQuestionInput,
+        actor: &Actor,
+        agent_request: bool,
+    ) -> Result<Question, AwmError> {
+        let (this, id_c, actor_c) = (self.clone(), id.to_string(), actor.clone());
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let (q, overturned) = this
+                        .questions
+                        .answer_in(tx, &id_c, &input.answer, &actor_c, agent_request)
+                        .await?;
+                    if overturned {
+                        this.redo_overturned(tx, &q, &input.answer, &actor_c)
+                            .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
+        self.touch(actor).await?;
+        self.questions.must_get(id).await
+    }
+
+    async fn redo_overturned(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        q: &Question,
+        answer: &str,
+        actor: &Actor,
+    ) -> Result<(), AwmError> {
+        let task = Self::must_get_task(tx.conn(), &q.task_id).await?;
+        if task.status == "done" {
+            let mut input = empty_update();
+            input.status = Some(Status::Todo);
+            self.apply_update(tx, &task.id, input, actor, Map::new())
+                .await?;
+        }
+        let short = |s: &str| {
+            let one_line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            clip_utf16(&one_line, 100)
+        };
+        let recommended = q.recommended.as_deref().unwrap_or_default();
+        let ts = now();
+        let row = SubtasksRow {
+            id: new_id(),
+            task_id: task.id.clone(),
+            title: format!(
+                "Owner overturned: do \"{}\" instead of \"{}\"",
+                short(answer),
+                short(recommended)
+            ),
+            status: "todo".into(),
+            notes: Some(format!(
+                "Question {}: {}\n\nAnswer: {answer}",
+                q.id, q.question
+            )),
+            position: awm_db::repo::subtasks::max_position(tx.conn(), &task.id).await? + 1,
+            created_at: ts.clone(),
+            updated_at: ts,
+            files: "[]".into(),
+            commits: "[]".into(),
+            deleted_at: None,
+            effort: None,
+            estimate: None,
+            model: None,
+        };
+        repo::insert_subtask(tx.conn(), &row).await?;
+        let payload = obj(json!({"title": row.title, "status": row.status}));
+        let mut act = Self::base_activity(
+            &task.project_id,
+            &task.id,
+            actor,
+            ActivityType::SubtaskCreated,
+            payload,
+        );
+        act.subtask_id = Some(row.id.clone());
+        self.record(tx, act).await?;
+        let mut e = ServerEvent::new(ServerEventType::SubtaskChanged, task.project_id);
+        e.task_id = Some(task.id);
+        e.subtask_id = Some(row.id);
+        tx.emit(e);
+        Ok(())
     }
 
     /// Partial update (CONTRACT "Tasks"): `status`, `title`, `notes`, labels (replace), custom fields (merge),
@@ -1544,23 +1640,6 @@ async fn add_note_entry(
 }
 
 impl TasksService {
-    /// `questions.cancelOpenForTask(task, actor, 'task_done')`.
-    async fn cancel_open_questions(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        task: &TasksRow,
-        actor: &Actor,
-    ) -> Result<(), AwmError> {
-        self.questions
-            .cancel_open_for_task(
-                tx,
-                &task.id,
-                actor,
-                crate::services::questions::CancelReason::TaskDone,
-            )
-            .await
-    }
-
     /// `counters.releaseForTask(task, 'task_done', actor)`.
     async fn release_reservations(
         &self,

@@ -2,12 +2,15 @@
 //! decisions) through the real router over an in-memory database: status codes and the Node JSON shapes.
 
 use crate::{AppOptions, AppState, router};
+use awm_core::auth::config::{AuthConfig, AuthSource};
 use awm_core::config::Config;
 use awm_core::events::EventBus;
 use awm_core::services::Services;
-use awm_core::services::context::ServiceContext;
+use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::questions::QuestionsService;
+use awm_core::services::users::UsersService;
 use awm_db::Db;
-use awm_shared::model_d::ServerEvent;
+use awm_shared::model_d::{CreateUserInput, ServerEvent, UserRole};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
@@ -19,15 +22,23 @@ use tower::ServiceExt;
 
 struct Fx {
     app: Router,
+    state: Arc<AppState>,
 }
 
 async fn fx() -> Fx {
+    fx_at(":memory:").await
+}
+
+async fn fx_at(path: &str) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    let db = Db::<ServerEvent>::open(path).await.unwrap();
     awm_db::migrations::run_migrations(db.pool()).await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services, &cfg, AppOptions::default()));
-    Fx { app: router(state) }
+    Fx {
+        app: router(state.clone()),
+        state,
+    }
 }
 
 impl Fx {
@@ -346,4 +357,196 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
         .0,
         204
     );
+}
+
+/// Owner away: an agent header, even with an unknown id, settles no provisional decision and cannot set `ownerAway`.
+#[tokio::test]
+async fn owner_away_and_its_decisions_are_for_humans() {
+    // A file: the project access guard holds a connection while it reads the agent, and `:memory:` has only one.
+    let dir = std::env::temp_dir().join(format!("awm-owner-away-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = fx_at(dir.join("awm.db").to_str().unwrap()).await;
+    let mut agents = Vec::new();
+    let mut project = String::new();
+    for name in ["asker", "other"] {
+        let body = json!({"name": name, "project": "P1"});
+        let (s, r) = f
+            .call(Method::POST, "/api/agents/register", None, Some(body))
+            .await;
+        assert_eq!(s, 200, "{r}");
+        agents.push(r["agentId"].as_str().unwrap().to_string());
+        project = r["projectId"].as_str().unwrap().to_string();
+    }
+    agents.push("unknown-agent".into());
+    let uri = format!("/api/projects/{project}");
+    let away = json!({"ownerAway": {"until": null}});
+    for a in &agents {
+        let r = f.call(Method::PATCH, &uri, Some(a), Some(away.clone()));
+        assert_eq!(r.await.0, 403);
+    }
+    let (s, p) = f.call(Method::PATCH, &uri, None, Some(away.clone())).await;
+    assert_eq!((s, &p["ownerAway"]), (200, &away["ownerAway"]), "{p}");
+    let bad = json!({"ownerAway": {"until": "tomorrow"}});
+    assert_eq!(f.call(Method::PATCH, &uri, None, Some(bad)).await.0, 400);
+
+    let (s, t) = f
+        .call(
+            Method::POST,
+            "/api/tasks",
+            None,
+            Some(json!({"projectId": project, "title": "T"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{t}");
+    let input = json!({"question": "Which?", "options": ["A", "B"], "kind": "decision", "recommended": "A"});
+    let q = f
+        .state
+        .services
+        .get::<QuestionsService>()
+        .ask(
+            t["id"].as_str().unwrap(),
+            serde_json::from_value(input).unwrap(),
+            &Actor::agent(&agents[0]),
+        )
+        .await
+        .unwrap()
+        .question;
+    let answer = format!("/api/questions/{}/answer", q.id);
+    for a in &agents {
+        for text in ["A", "B"] {
+            let body = json!({"answer": text});
+            let (s, r) = f.call(Method::POST, &answer, Some(a), Some(body)).await;
+            assert_eq!(s, 403, "{r}");
+        }
+    }
+    let list = "/api/questions?status=provisional";
+    let (_, l) = f.call(Method::GET, list, None, None).await;
+    assert_eq!(l.as_array().unwrap().len(), 1);
+    let (s, r) = f
+        .call(Method::POST, &answer, None, Some(json!({"answer": "B"})))
+        .await;
+    assert_eq!((s, &r["provisional"]), (200, &json!("overturned")), "{r}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
+    let f = fx().await;
+    let (s, reg) = f
+        .call(
+            Method::POST,
+            "/api/agents/register",
+            None,
+            Some(json!({"name": "a1", "project": "P1"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{reg}");
+    let agent = reg["agentId"].as_str().unwrap();
+    let project = reg["projectId"].as_str().unwrap();
+    let uri = format!("/api/projects/{project}");
+
+    let (s, e) = f.call(Method::DELETE, &uri, Some(agent), None).await;
+    assert_eq!(
+        (s, e["error"].clone()),
+        (403, json!("Only an admin can delete a project"))
+    );
+    assert_eq!(f.call(Method::GET, &uri, None, None).await.0, 200);
+    assert_eq!(
+        f.call(Method::DELETE, "/api/projects/nope", None, None)
+            .await
+            .0,
+        404
+    );
+
+    let (s, _) = f
+        .call(
+            Method::PUT,
+            &format!("{uri}/notes"),
+            None,
+            Some(json!({"text": "keep"})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (s, e) = f.call(Method::DELETE, &uri, None, None).await;
+    assert_eq!(
+        (s, e["error"].clone()),
+        (
+            409,
+            json!("Project \"P1\" is not empty, it still has: project notes")
+        )
+    );
+    assert_eq!(f.call(Method::GET, &uri, None, None).await.0, 200);
+
+    let (s, _) = f
+        .call(
+            Method::PUT,
+            &format!("{uri}/notes"),
+            None,
+            Some(json!({"text": ""})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(f.call(Method::DELETE, &uri, None, None).await.0, 204);
+    let (s, list) = f.call(Method::GET, "/api/projects", None, None).await;
+    assert_eq!((s, list), (200, json!([])));
+}
+
+#[tokio::test]
+async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
+    let cfg = Config::from_env(|_: &str| None, None).unwrap();
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
+    let o = AppOptions {
+        auth: AuthConfig {
+            token: Some("0123456789abcdef0123456789abcdef".into()),
+            source: AuthSource::Flag,
+            require_loopback: false,
+            file_path: None,
+        },
+        ..Default::default()
+    };
+    let state = Arc::new(AppState::new(services, &cfg, o));
+    let member = state
+        .services
+        .get::<UsersService>()
+        .create(CreateUserInput {
+            name: "Ann".into(),
+            role: UserRole::Member,
+            email: None,
+        })
+        .await
+        .unwrap()
+        .token;
+    let project = state
+        .services
+        .get::<awm_core::services::projects::ProjectsService>()
+        .create(
+            serde_json::from_value(json!({"name": "P"})).unwrap(),
+            &Default::default(),
+        )
+        .await
+        .unwrap()
+        .id;
+    let app = router(state.clone());
+    let mut req = Request::builder()
+        .method(Method::DELETE)
+        .uri(format!("/api/projects/{project}"))
+        .header("host", "localhost:4000")
+        .header("authorization", format!("Bearer {member}"))
+        .body(Body::empty())
+        .unwrap();
+    let addr: SocketAddr = "192.168.1.50:50000".parse().unwrap();
+    req.extensions_mut().insert(ConnectInfo(addr));
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status().as_u16(), 403);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(res.into_body(), 1 << 20).await.unwrap()).unwrap();
+    assert_eq!(body["error"], "Only an admin can delete a project");
+    state
+        .services
+        .get::<awm_core::services::projects::ProjectsService>()
+        .must_get(&project)
+        .await
+        .unwrap();
 }

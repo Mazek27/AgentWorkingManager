@@ -171,42 +171,88 @@ impl CriteriaService {
         let (this, id_s, actor_c) = (self.clone(), id.to_string(), actor.clone());
         let result = self
             .ctx
+            .mutate(|tx| Box::pin(async move { this.update_in(tx, &id_s, &input, &actor_c).await }))
+            .await?;
+        self.tasks.touch(actor).await?;
+        Ok(result)
+    }
+
+    /// Ticks / unticks several criteria of one task in one transaction (MCP `criterionIds` / `criteriaDone`); with
+    /// `task_id` they must be that task's. All or nothing.
+    pub async fn set_done_many(
+        &self,
+        ids: &[String],
+        done: bool,
+        task_id: Option<&str>,
+        actor: &Actor,
+    ) -> Result<Vec<Criterion>, AwmError> {
+        let (this, ids_c, actor_c) = (self.clone(), ids.to_vec(), actor.clone());
+        let task_id = task_id.map(str::to_owned);
+        let result = self
+            .ctx
             .mutate(|tx| {
                 Box::pin(async move {
-                    let (c, task) = must_get_with_task(tx.conn(), &id_s).await?;
-                    let mut changed = Vec::new();
-                    let mut before = Map::new();
-                    let new_text = input.text.as_deref().filter(|t| *t != c.text);
-                    if new_text.is_some() {
-                        changed.push("text");
-                        before.insert("text".into(), json!(c.text));
+                    let input = UpdateCriterionInput {
+                        text: None,
+                        done: Some(done),
+                    };
+                    let mut out: Vec<Criterion> = Vec::with_capacity(ids_c.len());
+                    for id in &ids_c {
+                        let c = this.update_in(tx, id, &input, &actor_c).await?;
+                        let expected = task_id
+                            .as_deref()
+                            .or(out.first().map(|f| f.task_id.as_str()));
+                        if expected.is_some_and(|t| t != c.task_id) {
+                            return Err(AwmError::InvalidInput(format!(
+                                "Criterion {id} belongs to another task; all ids must belong to one task"
+                            )));
+                        }
+                        out.push(c);
                     }
-                    let new_done = input.done.filter(|d| *d != c.done);
-                    if new_done.is_some() {
-                        changed.push("done");
-                        before.insert("done".into(), json!(c.done));
-                    }
-                    if changed.is_empty() {
-                        return Ok(to_criterion(c));
-                    }
-                    let ts = now();
-                    repo::update(tx.conn(), &id_s, new_text, new_done, &ts).await?;
-                    let row = repo::get(tx.conn(), &id_s)
-                        .await?
-                        .ok_or_else(|| AwmError::not_found("Criterion", &id_s, None))?;
-                    let p = obj(
-                        json!({"criterionId": id_s, "text": row.text, "changed": changed,
-                        "done": row.done, "before": before}),
-                    );
-                    this.record(tx, &task, &actor_c, ActivityType::CriterionUpdated, p)
-                        .await?;
-                    Self::bump(tx, &task, &ts).await?;
-                    Ok(to_criterion(row))
+                    Ok(out)
                 })
             })
             .await?;
         self.tasks.touch(actor).await?;
         Ok(result)
+    }
+
+    async fn update_in(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        id: &str,
+        input: &UpdateCriterionInput,
+        actor: &Actor,
+    ) -> Result<Criterion, AwmError> {
+        let (c, task) = must_get_with_task(tx.conn(), id).await?;
+        let mut changed = Vec::new();
+        let mut before = Map::new();
+        let new_text = input.text.as_deref().filter(|t| *t != c.text);
+        if new_text.is_some() {
+            changed.push("text");
+            before.insert("text".into(), json!(c.text));
+        }
+        let new_done = input.done.filter(|d| *d != c.done);
+        if new_done.is_some() {
+            changed.push("done");
+            before.insert("done".into(), json!(c.done));
+        }
+        if changed.is_empty() {
+            return Ok(to_criterion(c));
+        }
+        let ts = now();
+        repo::update(tx.conn(), id, new_text, new_done, &ts).await?;
+        let row = repo::get(tx.conn(), id)
+            .await?
+            .ok_or_else(|| AwmError::not_found("Criterion", id, None))?;
+        let p = obj(
+            json!({"criterionId": id, "text": row.text, "changed": changed,
+            "done": row.done, "before": before}),
+        );
+        self.record(tx, &task, actor, ActivityType::CriterionUpdated, p)
+            .await?;
+        Self::bump(tx, &task, &ts).await?;
+        Ok(to_criterion(row))
     }
 
     /// Moves the criterion in front of sibling `before_id` (CONTRACT "Reordering"); null / omitted or stale -> end.

@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
-import { Link, Outlet, useLocation, useParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useOverview, useProject, useProjectAgents, useTaskIndex, useViews } from '@/api/queries';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { LeasePanel } from '@/components/leases/LeasePanel';
+import { OwnerAwayBanner } from '@/components/projects/OwnerAwayBanner';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
 import { TabBarInlineSlotContext, TabBarSlotContext } from '@/components/shell/TabBarSlot';
@@ -11,6 +12,7 @@ import { NewTaskForm } from '@/components/tasks/NewTaskForm';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import { useDisclosure } from '@/hooks/useDisclosure';
+import { subscribeLiveEvents } from '@/hooks/useLiveUpdates';
 import { activeProjectTab, type ProjectTab } from '@/lib/nav/nav';
 import { useDefaultViewRedirect } from './useDefaultViewRedirect';
 import type { ProjectOutletContext } from './useProjectLayout';
@@ -37,6 +39,16 @@ export function ProjectLayout() {
   // Saved views: the default view opens when entering the project.
   const views = useViews(projectId);
   useDefaultViewRedirect(projectId, views.data, { tab, search });
+
+  // Deleted (here or elsewhere) while open: leave the page.
+  const navigate = useNavigate();
+  useEffect(
+    () =>
+      subscribeLiveEvents((ev) => {
+        if (ev.type === 'project.deleted' && ev.projectId === projectId) void navigate('/');
+      }),
+    [projectId, navigate],
+  );
 
   // Tab counters: orphaned tasks (Board) and at-risk milestones (Milestones) of this project.
   const orphanedCount = useTaskIndex(projectId, false).data?.counts.orphaned ?? 0;
@@ -75,6 +87,7 @@ export function ProjectLayout() {
         orphanedCount={orphanedCount}
         atRiskMilestones={atRiskMilestones}
       />
+      <OwnerAwayBanner project={ctx.project} />
       <LeasePanel projectId={projectId} />
       <TabBarSlotContext.Provider value={slotEl}>
         <TabBarInlineSlotContext.Provider value={inlineSlotEl}>

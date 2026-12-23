@@ -1,4 +1,4 @@
-import type { SearchKind, SearchMode, Status } from '@awm/shared';
+import type { SearchKind, Status } from '@awm/shared';
 import type { MaybeListView, TaskPageParams } from '@/lib/tasks/taskPages';
 
 export const keys = {
@@ -113,6 +113,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Under the `agentsWithRemoved` prefix, so whatever refreshes that list refreshes this one. */
+  agentsWithRelatives: () => ['agents-with-removed', 'relatives'] as const,
   /** Measured effort cost per agent (`GET /api/agents/effort`); polled, a heartbeat does not refetch it. */
   agentsEffort: () => ['agents-effort'] as const,
   /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */
@@ -141,8 +143,10 @@ export const keys = {
   agentsForWithRemoved: (projectId: string) => ['project-agents', projectId, 'with-removed'] as const,
   questions: (projectId: string) => ['questions', projectId] as const,
   /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
-  questionsAcross: (status?: 'open' | 'answered') =>
+  questionsAcross: (status?: 'open' | 'answered' | 'provisional') =>
     status ? (['questions-across', status] as const) : (['questions-across'] as const),
+  /** `GET /api/waiting` (owner inbox); invalidated by question.changed / task.changed. */
+  waiting: () => ['waiting'] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */
@@ -196,9 +200,8 @@ export const keys = {
   document: (documentId: string, version: number) => ['document', documentId, version] as const,
   /** Every search of the command palette (refetched after a palette action changes a task). */
   searches: () => ['search'] as const,
-  /** Search across projects (`GET /api/search?q=&mode=&kinds=`): child of searches(); kinds sorted and comma-joined (empty = all kinds). */
-  search: (q: string, mode: SearchMode, kinds: readonly SearchKind[] = []) =>
-    ['search', q, mode, [...kinds].sort().join(',')] as const,
+  /** Search across projects (`GET /api/search?q=&kinds=`): child of searches(); kinds sorted and comma-joined (empty = all kinds). */
+  search: (q: string, kinds: readonly SearchKind[] = []) => ['search', q, [...kinds].sort().join(',')] as const,
   /** Cross-project attention list (`GET /api/overview`). */
   overview: () => ['overview'] as const,
   /** `GET /api/overview?view=summary` (child of `overview()`, so its invalidations cover it). */

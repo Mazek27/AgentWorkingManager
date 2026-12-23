@@ -29,6 +29,7 @@ use awm_shared::model_b::{
 };
 use awm_shared::model_c::{
     AgentAnswersQuery, AgentCost, ListAgentsQuery, MarkMessagesReadInput, MarkMessagesReadResult,
+    validate_agent_answers_query,
 };
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path, RawQuery, Request, State};
@@ -42,13 +43,18 @@ use std::sync::Arc;
 
 type App = State<Arc<AppState>>;
 
-/// `GET /api/agents`: removed agents only with `?includeRemoved=true`.
+/// `GET /api/agents`: removed agents only with `?includeRemoved=true` or `?removedRelatives=true`.
 async fn list(State(app): App, RawQuery(q): RawQuery) -> Result<Json<Vec<Agent>>, ApiError> {
-    let q: ListAgentsQuery = query(q.as_deref(), &[], &["includeRemoved"], no_check)?;
+    let q: ListAgentsQuery = query(
+        q.as_deref(),
+        &[],
+        &["includeRemoved", "removedRelatives"],
+        no_check,
+    )?;
     let rows = app
         .services
         .get::<AgentsService>()
-        .list(None, q.include_removed.unwrap_or(false))
+        .list_query(None, &q)
         .await?;
     let mut c = app
         .services
@@ -297,7 +303,7 @@ async fn answers(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<Question>>, ApiError> {
-    let q: AgentAnswersQuery = query(q.as_deref(), &[], &[], no_check)?;
+    let q: AgentAnswersQuery = query(q.as_deref(), &[], &[], validate_agent_answers_query)?;
     app.services.get::<AgentsService>().must_get(&id).await?;
     Ok(Json(
         app.services

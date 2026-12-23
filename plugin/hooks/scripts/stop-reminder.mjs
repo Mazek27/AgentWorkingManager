@@ -336,7 +336,7 @@ async function followUpReason(sessionId, state, live) {
       : `Tasks ${ids.map(name).join(', ')} were finished with open follow-ups in their handoffs (remaining).`;
   return (
     `AWM: ${which} Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: ` +
-    `omit agentId so they stay unassigned and claimable, give each a short description that references ${refs}, ` +
+    `pass your agentId and assign: false (your project; unassigned and claimable), give each a short description that references ${refs}, ` +
     'a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or ' +
     'need no work, and tell the user which tasks you created (ids). Then stop.'
   );

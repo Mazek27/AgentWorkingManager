@@ -6,8 +6,12 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
-use awm_core::services::questions::{CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL};
-use awm_shared::model_a::{Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC};
+use awm_core::services::questions::{
+    AskResult, CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL,
+};
+use awm_shared::model_a::{
+    MAX_QUESTION_OPTION_LENGTH, Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC,
+};
 use awm_shared::model_c::{
     AskHumanInput, WaitForAnswerInput, validate_ask_human_input, validate_wait_for_answer_input,
 };
@@ -51,16 +55,44 @@ struct Ask {
     rest: AskHumanInput,
 }
 
+const AWAY_HINT: &str =
+    "The owner is away: no answer soon. Go on with work that does not depend on it.";
+
 async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Ask = input(&a)?;
+    // The schema's message has no length, so the agent cannot tell how much to cut.
+    for (n, option) in i.rest.options.iter().flatten().enumerate() {
+        let len = option.encode_utf16().count();
+        if len > MAX_QUESTION_OPTION_LENGTH {
+            return Err(ToolError::Invalid(format!(
+                "Too big: options[{n}] has {len} characters, the cap is {MAX_QUESTION_OPTION_LENGTH}"
+            )));
+        }
+    }
     validate_ask_human_input(&i.rest)?;
-    let q = c
+    let AskResult {
+        question: q,
+        away,
+        duplicate,
+    } = c
         .services
         .get::<QuestionsService>()
         .ask(&i.task_id, i.rest, &actor(&c))
         .await?;
-    Ok(question_result(&q))
+    let mut out = question_result(&q);
+    if duplicate {
+        out["duplicateOf"] = json!(q.id);
+    }
+    if away {
+        out["away"] = json!(true);
+        if q.provisional.is_some() {
+            out["proceedWith"] = json!(q.recommended);
+        } else {
+            out["hint"] = json!(AWAY_HINT);
+        }
+    }
+    Ok(out)
 }
 
 async fn wait_for_answer(c: ToolCtx, mut a: Args) -> ToolResult {
@@ -87,6 +119,9 @@ async fn wait_for_answer(c: ToolCtx, mut a: Args) -> ToolResult {
     let mut out = question_result(&r.question);
     out["answer"] = json!(r.question.answer);
     out["timedOut"] = json!(r.timed_out);
+    if let Some(p) = r.question.provisional {
+        out["provisional"] = json!(p);
+    }
     Ok(out)
 }
 

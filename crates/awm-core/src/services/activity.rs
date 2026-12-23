@@ -185,6 +185,10 @@ impl ActivityService {
             return Ok(None);
         }
         let p = &row.payload;
+        // No hint, no desktop / anonymous push notification.
+        if p.get("followUp").and_then(Value::as_bool) == Some(true) {
+            return Ok(None);
+        }
         let text = |k: &str| p.get(k).and_then(Value::as_str);
         let mut hint = ActivityHint {
             id: row.id.clone(),
@@ -198,6 +202,7 @@ impl ActivityService {
             is_new: None,
             comment: None,
             mentioned_user_ids: None,
+            provisional: None,
         };
         if let Some(id) = &row.task_id {
             hint.title = repo::task_title(tx.conn(), id)
@@ -212,6 +217,7 @@ impl ActivityService {
         let kind = type_str(row.activity_type);
         if kind == "question.asked" {
             hint.question = text("question").map(|q| clip(q, ACTIVITY_HINT_TEXT_MAX));
+            hint.provisional = p.get("provisional").and_then(Value::as_bool);
         }
         if kind == "agent.registered" {
             hint.is_new = opts.is_new;

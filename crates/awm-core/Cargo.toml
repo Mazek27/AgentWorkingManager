@@ -12,6 +12,7 @@ awm-shared.workspace = true
 base64.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
+if-addrs.workspace = true
 nanoid.workspace = true
 regex.workspace = true
 serde_json.workspace = true
@@ -20,6 +21,9 @@ sha2.workspace = true
 tokio.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

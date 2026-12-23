@@ -54,7 +54,7 @@ use awm_core::auth::devices_config::DeviceConfig;
 use awm_core::config::{AgentAuthMode, Config, Limits};
 use awm_core::error_capture::ErrorCapture;
 use awm_core::metrics::AppMetrics;
-use awm_core::net::IfaceAddr;
+use awm_core::net::{IfaceAddr, local_interfaces};
 use awm_core::services::Services;
 use axum::Router;
 use axum::middleware::{self, from_fn, from_fn_with_state};
@@ -81,8 +81,8 @@ pub struct AppOptions {
     pub devices: DeviceConfig,
     /// Directory with the built web UI (`None` = the "UI not built" page).
     pub static_dir: Option<PathBuf>,
-    /// Interface addresses for a wildcard bind (their IP literals join the Host allowlist). The Rust server cannot list
-    /// them without `libc`: the boot ticket fills it, or `AWM_ALLOWED_HOSTS` covers the names.
+    /// Interface addresses for a wildcard bind (their IP literals join the Host allowlist). The default lists this
+    /// machine's, once.
     pub interfaces: Vec<IfaceAddr>,
     /// Clock of the rate limiter in ms (`None` = the system clock); injectable for tests.
     pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
@@ -95,7 +95,7 @@ impl Default for AppOptions {
             proxy: ProxyConfig::default(),
             devices: DeviceConfig::default(),
             static_dir: None,
-            interfaces: Vec::new(),
+            interfaces: local_interfaces(),
             now: None,
         }
     }
@@ -110,6 +110,8 @@ pub struct AppState {
     /// SHA-256 of `AWM_METRICS_TOKEN`.
     pub metrics_digest: Option<Digest32>,
     pub proxy: ProxyConfig,
+    /// The listener speaks HTTPS itself (`--tls-cert` / `--tls-key`).
+    pub tls: bool,
     pub limits: Limits,
     pub rate: Option<RateLimiters>,
     pub now: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -154,6 +156,7 @@ impl AppState {
             auth: o.auth,
             metrics_digest: cfg.metrics_token.as_deref().map(digest),
             proxy: o.proxy,
+            tls: cfg.tls.is_some(),
             rate: (cfg.limits.rate_limit > 0).then(|| RateLimiters::new(&cfg.limits)),
             limits: cfg.limits.clone(),
             now: o.now.unwrap_or_else(|| {

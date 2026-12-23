@@ -608,6 +608,7 @@ m! {
     /// `GET /api/webhooks/:id/deliveries?limit=&status=`.
     pub struct ListDeliveriesQuery {
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub status: Option<DeliveryStatus>,
@@ -784,6 +785,9 @@ m! {
         pub comment: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub mentioned_user_ids: Option<Vec<String>>,
+        /// `question.asked` only: true when it was answered provisionally (owner away); such a question never notifies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub provisional: Option<bool>,
     }
 }
 /// Length limits of an `ActivityHint` (titles / question 120, comment 200).
@@ -812,6 +816,7 @@ en! {
     /// `ServerEvent.type`.
     pub enum ServerEventType {
         #[serde(rename = "project.changed")] ProjectChanged,
+        #[serde(rename = "project.deleted")] ProjectDeleted,
         #[serde(rename = "task.changed")] TaskChanged,
         #[serde(rename = "subtask.changed")] SubtaskChanged,
         #[serde(rename = "activity.added")] ActivityAdded,
@@ -965,6 +970,7 @@ m! {
     pub struct AcquireLeaseInput {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 10))]
         pub ttl_seconds: Option<u32>,
         #[serde(default)]
         pub wait: bool,
@@ -984,6 +990,7 @@ m! {
     pub struct RenewLeaseInput {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 10))]
         pub ttl_seconds: Option<u32>,
         /// REST only: a host process renews for the holder, so the lease outlives a removed or stale agent.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1110,6 +1117,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub note: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 1))]
         pub count: Option<u32>,
     }
     pub struct ReserveNumberResult {
@@ -1424,6 +1432,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub labels: Option<String>,
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
     }
     /// `POST /api/projects/:id/github/import`: `numbers` wins over the filters.
@@ -1435,6 +1444,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub labels: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 1))]
         pub limit: Option<u32>,
     }
     pub struct GithubImportRef { pub number: i64, pub task_id: String }
@@ -1506,8 +1516,11 @@ pub const REVIEW_FINDING_KINDS: &[&str] = &[
     "orphaned",
     "old_question",
     "overdue_milestone",
+    "unassigned_in_progress",
 ];
 pub const DEFAULT_REVIEW_STALE_DAYS: u32 = 3;
+/// Days after which a todo task of a stale or removed agent is unassigned.
+pub const DEFAULT_UNASSIGN_DAYS: u32 = 3;
 pub const DEFAULT_REVIEW_QUESTION_DAYS: u32 = 2;
 pub const DEFAULT_REVIEW_MIN_STEPS: u32 = 2;
 pub const DEFAULT_REVIEW_DUPLICATE_THRESHOLD: f64 = 0.8;
@@ -1522,10 +1535,13 @@ pub mod review_limits {
 
 en! {
     #[serde(rename_all = "snake_case")]
-    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone }
+    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone, UnassignedInProgress }
 }
 fn d_stale() -> u32 {
     DEFAULT_REVIEW_STALE_DAYS
+}
+fn d_unassign() -> u32 {
+    DEFAULT_UNASSIGN_DAYS
 }
 fn d_question() -> u32 {
     DEFAULT_REVIEW_QUESTION_DAYS
@@ -1609,6 +1625,9 @@ m! {
     pub struct SetReviewSettingsInput {
         #[serde(flatten)]
         pub thresholds: ReviewThresholds,
+        /// Unassign a todo task of an agent stale or removed for this many days (1..90; also with `enabled` false).
+        #[serde(default = "d_unassign")]
+        pub unassign_days: u32,
         pub enabled: bool,
         #[serde(default = "d_cron")]
         pub cron: String,
@@ -1629,6 +1648,7 @@ m! {
         pub min_steps: i64,
         #[serde(serialize_with = "crate::js_num::f64")]
         pub duplicate_threshold: f64,
+        pub unassign_days: i64,
         pub allow_proposals: bool,
         pub post_message: bool,
         pub last_run_at: Option<String>,
@@ -1711,6 +1731,7 @@ pub fn validate_review_query(v: &ReviewQuery) -> Check {
 pub fn validate_set_review_settings(v: &SetReviewSettingsInput) -> Check {
     let mut a = Acc::new();
     a.add_root(validate_review_thresholds(&v.thresholds));
+    a.add("unassignDays", num_range(v.unassign_days, 1, 90));
     a.add("cron", cron_expression_check(&v.cron));
     if let Some(t) = &v.timezone {
         a.add("timezone", time_zone_check(t));
@@ -2333,6 +2354,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub status: Option<MailDeliveryStatus>,
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub before: Option<String>,
@@ -2441,6 +2463,7 @@ m! {
     pub struct SearchQuery {
         pub q: String,
         #[serde(default = "d_search_limit")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub project_id: Option<String>,
@@ -3226,6 +3249,13 @@ mod tests {
         let s: SetReviewSettingsInput =
             serde_json::from_value(json!({"enabled": true, "staleDays": 5})).unwrap();
         assert_eq!((s.thresholds.stale_days, s.thresholds.min_steps), (5, 2));
+        assert_eq!(s.unassign_days, 3);
+        assert!(validate_set_review_settings(&s).is_ok());
+        for days in [0, 91] {
+            let mut bad = s.clone();
+            bad.unassign_days = days;
+            assert!(validate_set_review_settings(&bad).is_err());
+        }
         assert_eq!(
             (s.cron.as_str(), s.allow_proposals, s.post_message),
             ("0 8 * * 1-5", false, true)

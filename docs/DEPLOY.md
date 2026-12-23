@@ -5,35 +5,54 @@ Claude Code (hooks + MCP) keeps talking to `http://localhost:4000` exactly as wi
 
 ## Important: port must stay 4000
 
-`/api` and `/mcp` reject requests whose `Host` header is not `localhost|127.0.0.1|[::1]` **with the
-server's own port** (`AWM_PORT`). Publishing the container on a different host port
-(`-p 4555:4000`) yields `403 Forbidden host`. To use another port set `AWM_PORT` to that port and
-publish the same number (`-e AWM_PORT=4555 -p 4555:4555`), then run `awm init --url` / set `AWM_URL`
+The server rejects requests (`403 Forbidden host`) whose `Host` header is not an allowed name: `localhost`,
+`127.0.0.1`, `[::1]` or a name in `AWM_ALLOWED_HOSTS`, bare or **with the server's own port** (`AWM_PORT`).
+Publishing the container on a different host port (`-p 4555:4000`) therefore fails. To use another port set
+`AWM_PORT` to that port and publish the same number (`-e AWM_PORT=4555 -p 4555:4555`; for compose,
+`AWM_PORT=4555` in `.env`, then `node scripts/deploy.mjs --proxy`), then run `awm init --url` / set `AWM_URL`
 for the plugin.
 
 ## Docker
 
+The normal setup is the blue/green stack of `docker-compose.yml` (a Caddy `proxy` in front of `awm-blue` /
+`awm-green`; README "Docker (zero-downtime updates)"), built and updated by one script, run from the repo root:
+
 ```bash
-docker build -t awm:local .
-docker run -d --name awm -p 4000:4000 -v awm-data:/data awm:local
-# or the blue/green stack of docker-compose.yml (README "Docker (zero-downtime updates)"):
 node scripts/deploy.mjs
 ```
 
-- Data: named volume `awm-data` mounted at `/data` (`AWM_DB_PATH=/data/awm.db`, WAL mode).
-- Auth: the container binds `0.0.0.0`, which would normally require an API token from every client;
-  the compose file sets `AWM_AUTH=off` because this is a local tool (anyone who can reach port 4000
-  has full access; GitHub-issue routes then answer 503 unless `AWM_GITHUB_REMOTE=1`) and therefore
-  publishes the port on `127.0.0.1` only. Remove the variable to get a generated token (`#token=` in
-  the logs) before exposing the port to a network. The k8s manifests keep auth on (see Kubernetes).
-- Logs: `docker logs -f awm`; add `-e AWM_LOG=1` for per-request logging.
-- Migrate only: `docker run --rm -v awm-data:/data awm:local migrate`.
-- Backup: `docker exec awm awm backup --out /data/backups/awm.db.gz --force` (safe while the server runs;
-  the entrypoint of the image is `awm`, so `docker run ... awm:local <command>` runs `awm <command>`).
+- Data: named volume `agentworkingmanager_awm-data` mounted at `/data` (`AWM_DB_PATH=/data/awm.db`, WAL mode).
+- Auth: token auth is **on** by default. The server generates a token on the first start into `/data/token`, which
+  both colours share. The proxy publishes on `127.0.0.1` only, and clients on the Docker host need no token
+  (`AWM_LOCAL_PEERS=gateway`). Other clients (with `AWM_BIND=0.0.0.0`) need it: read it with
+  `docker compose -p agentworkingmanager exec awm-blue cat /data/token` (or `awm-green`, whichever runs).
+  `AWM_AUTH=off` in `.env` opts out: anyone who can reach the port then has full access, and on this wildcard bind
+  the GitHub routes answer 503 unless `AWM_GITHUB_REMOTE=1` is set there too.
+- Logs: `docker compose -p agentworkingmanager logs -f`; `AWM_LOG_LEVEL=debug` in `.env` adds per-request lines.
+- Migrate only: `docker run --rm -v agentworkingmanager_awm-data:/data awm:local migrate`.
+- Backup (safe while the server runs; use the colour that is running, see `docker compose -p agentworkingmanager ps`):
+  `docker compose -p agentworkingmanager exec awm-blue awm backup --out /data/backups/awm.db.gz --force`.
+
+A single standalone container, without the proxy and zero-downtime updates, is an alternative to the stack (not
+next to it: both want port 4000). Do not name it `awm`: `scripts/deploy.mjs` takes a container of that name for
+the old single-container layout.
+
+```bash
+docker build -t awm:local .
+docker run -d --name awm-standalone -p 127.0.0.1:4000:4000 -e AWM_LOCAL_PEERS=gateway -v awm-data:/data awm:local
+docker logs -f awm-standalone
+docker exec awm-standalone awm backup --out /data/backups/awm.db.gz --force
+```
+
+It uses its own volume, `awm-data`. Auth is on here too (the image binds `0.0.0.0`); without
+`AWM_LOCAL_PEERS=gateway` even clients on the Docker host need the token
+(`docker exec awm-standalone cat /data/token`; with `-d` it is not printed in the logs). On Docker Desktop and
+rootless Docker every client looks like the gateway, so do not combine that variable with a non-loopback publish.
+
 - Image: multi-stage (the root `Dockerfile`): the web UI is built with pnpm on `node:22-bookworm-slim`, the
   `awm` binary (`crates/awm-cli`) on `rust:*-bookworm`; the runtime is `debian:bookworm-slim` with the binary,
   the built UI (`AWM_STATIC_DIR=/app/web`) and `curl` for the health check, and runs as user `awm` (uid 1000).
-  Entrypoint `awm`, default command `serve`. Build uses pnpm store and cargo registry cache mounts
+  Entrypoint `awm` (so `docker run ... awm:local <command>` runs `awm <command>`), default command `serve`. Build uses pnpm store and cargo registry cache mounts
   (`DOCKER_BUILDKIT=1` / BuildKit).
 
 ## Kubernetes (Docker Desktop)
@@ -151,7 +170,7 @@ volumes:
 
 Setup:
 
-- **Token.** Behind the proxy the server sees the proxy as the peer, not loopback, so when the board has auth on, `/metrics` needs `AWM_METRICS_TOKEN` (at least 16 printable ASCII characters, no spaces). Put the same value in `.env` as `AWM_METRICS_TOKEN` (the compose file passes it on) and in the scraper's file: `openssl rand -base64 32 | tr -d '\n' > prometheus/awm_metrics_token && chmod 644 prometheus/awm_metrics_token`. The shipped compose runs with `AWM_AUTH=off`, where `/metrics` is open to whoever reaches the port (the proxy is loopback-only by default).
+- **Token.** A scraper in another container is not a local client (the server reads its address from the proxy's `X-Forwarded-For`), so with auth on (the default) `/metrics` needs `AWM_METRICS_TOKEN` (at least 16 printable ASCII characters, no spaces). Put the same value in `.env` as `AWM_METRICS_TOKEN` (the compose file passes it on) and in the scraper's file: `openssl rand -base64 32 | tr -d '\n' > prometheus/awm_metrics_token && chmod 644 prometheus/awm_metrics_token`. With `AWM_AUTH=off`, `/metrics` is open to whoever reaches the port (the proxy is loopback-only by default).
 - **Host name.** The scraper sends `Host: proxy:4000`, which the server's Host guard rejects unless the name is allowed: add `AWM_ALLOWED_HOSTS=proxy` to `.env` (comma-separated with any LAN names) and run `node scripts/deploy.mjs`.
 - **Colours.** A scrape goes through the proxy, so it reads whichever colour is active. `awm_leader` is 1 on the instance that holds the lease and runs the stale sweeper; the sweeper counters are per instance.
 
@@ -159,7 +178,7 @@ Open `http://localhost:9090` and check the target `awm` is `UP`.
 
 ## Not covered
 
-- Authentication: the server needs an API token only when it binds beyond loopback; this manifest turns it off with `AWM_AUTH=off` (see the Auth note above). Anything reaching the Service has full access, so do not expose it beyond your machine. See README "Security notes" and `docs/CONTRACT.md` "Authentication".
+- Authentication: the server needs an API token from non-local clients when it binds beyond loopback, and the compose stack, the standalone container and the k8s manifests all keep that on (`AWM_AUTH=off` is an explicit opt-out). The token travels in clear text over plain HTTP, so add TLS in front before exposing the board beyond a trusted network. See README "Security notes" and `docs/CONTRACT.md` "Authentication".
 - Multiple replicas: unsupported (SQLite). Scale with more AWM instances on different ports/projects.
 
 ## Alerts: failed backup, board down

@@ -46,11 +46,14 @@ function hopsWithTile(change: FlowChange): FlowHop[] {
 export function buildSignal(change: FlowChange, layout: FlowLayout): Signal | null {
   const byLink = new Map(layout.links.map((l) => [l.id, l]));
   const hops: SignalHop[] = [];
+  let slots = 0;
   for (const h of hopsWithTile(change)) {
     const link = byLink.get(h.linkId);
-    if (link) hops.push({ path: h.reverse ? link.reversePath : link.path, delayMs: hops.length * SIGNAL_HOP_MS });
+    if (link) hops.push({ path: h.reverse ? link.reversePath : link.path, delayMs: slots * SIGNAL_HOP_MS });
+    // A finish keeps the slot of a missing link: the finished node drops out mid-signal, the rest must not restart.
+    if (link || change.kind === 'finish') slots += 1;
   }
-  const arriveMs = hops.length * SIGNAL_HOP_MS;
+  const arriveMs = slots * SIGNAL_HOP_MS;
   const node = change.receiverId ? layout.byId.get(change.receiverId) : undefined;
   const ring =
     node?.visible === true ? { x: node.x, y: node.y, width: node.width, height: node.height, delayMs: arriveMs } : null;

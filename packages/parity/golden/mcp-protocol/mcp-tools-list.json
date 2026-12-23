@@ -214,7 +214,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only; with waitForChange it waits for a change instead of polling. May warn of open tasks linking the same files.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -224,32 +224,56 @@
                   "description": "Task id or key (AWM-12).",
                   "type": "string"
                 },
+                "taskIds": {
+                  "description": "Instead of taskId; view \"status\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "view": {
-                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
                   "enum": [
                     "brief",
-                    "full"
+                    "full",
+                    "status"
                   ],
                   "type": "string"
+                },
+                "waitForChange": {
+                  "description": "View \"status\": returns once updatedAt > since, else timedOut: true.",
+                  "properties": {
+                    "since": {
+                      "description": "updatedAt of the last status answer.",
+                      "type": "string"
+                    },
+                    "timeoutSec": {
+                      "description": "0-50, default 45.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "since"
+                  ],
+                  "type": "object"
                 }
               },
-              "required": [
-                "taskId"
-              ],
               "type": "object"
             },
             "name": "get_task"
           },
           {
-            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
+            "description": "Creates a task, assigned to you (agentId) unless assign: false, optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the task to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
                 },
                 "appType": {
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "blockedBy": {
                   "description": "Task ids that must be done first.",
@@ -320,6 +344,10 @@
                 "milestoneId": {
                   "description": "UI use; prefer name.",
                   "type": "string"
+                },
+                "ownerAction": {
+                  "description": "Only the human can do it (owner inbox).",
+                  "type": "boolean"
                 },
                 "parentId": {
                   "description": "Parent (epic) task id or key.",
@@ -437,8 +465,11 @@
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the tasks to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "projectId": {
                   "description": "Default: agent's project.",
@@ -523,6 +554,9 @@
                       "milestoneId": {
                         "description": "UI use; prefer name.",
                         "type": "string"
+                      },
+                      "ownerAction": {
+                        "type": "boolean"
                       },
                       "parentId": {
                         "description": "Batch key, or parent (epic) task id or key.",
@@ -692,6 +726,13 @@
                   },
                   "type": "array"
                 },
+                "criteriaDone": {
+                  "description": "Criterion ids to tick.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "description": {
                   "anyOf": [
                     {
@@ -812,6 +853,9 @@
                     }
                   ],
                   "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                },
+                "ownerAction": {
+                  "type": "boolean"
                 },
                 "parentId": {
                   "anyOf": [
@@ -1249,7 +1293,7 @@
             "name": "add_subtasks"
           },
           {
-            "description": "Updates a subtask: set status \"in_progress\" before working on it and \"done\" right after. notes, files, commits REPLACE (add_note / add_links with subtaskId append). Moves a todo task to in_progress.",
+            "description": "Updates subtasks: status \"in_progress\" before work, \"done\" after. notes, files, commits REPLACE (add_note / add_links append). Moves a todo task to in_progress.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1260,6 +1304,7 @@
                     "pattern": "^[0-9a-fA-F]{7,40}$",
                     "type": "string"
                   },
+                  "maxItems": 100,
                   "type": "array"
                 },
                 "effort": {
@@ -1291,7 +1336,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Measured time; sent by the AWM plugin, leave it out."
+                  "description": "Sent by the plugin; omit."
                 },
                 "estimate": {
                   "anyOf": [
@@ -1321,6 +1366,7 @@
                   "items": {
                     "type": "string"
                   },
+                  "maxItems": 200,
                   "type": "array"
                 },
                 "model": {
@@ -1348,10 +1394,14 @@
                       "type": "null"
                     }
                   ],
-                  "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                  "description": "REPLACES notes. Markdown (GFM)."
                 },
                 "position": {
                   "type": "integer"
+                },
+                "startNext": {
+                  "description": "With done: starts next todo.",
+                  "type": "boolean"
                 },
                 "status": {
                   "enum": [
@@ -1365,14 +1415,17 @@
                 "subtaskId": {
                   "type": "string"
                 },
+                "subtaskIds": {
+                  "description": "Status only.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "title": {
-                  "description": "Max 300 chars.",
                   "type": "string"
                 }
               },
-              "required": [
-                "subtaskId"
-              ],
               "type": "object"
             },
             "name": "update_subtask"
@@ -1541,6 +1594,13 @@
                 "criterionId": {
                   "type": "string"
                 },
+                "criterionIds": {
+                  "description": "Done only.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "done": {
                   "description": "true ticks, false unticks.",
                   "type": "boolean"
@@ -1553,9 +1613,6 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "criterionId"
-              ],
               "type": "object"
             },
             "name": "update_criterion"
@@ -1897,7 +1954,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
+            "description": "Returns a document's Markdown (current or older version) in chunks of 20000 chars; call again with offset: nextOffset until it is null.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1907,8 +1964,8 @@
                   "type": "string"
                 },
                 "maxChars": {
-                  "default": 60000,
-                  "description": "Max chars (default and max 60000).",
+                  "default": 20000,
+                  "description": "Max chars (default 20000, max 45000).",
                   "type": "integer"
                 },
                 "offset": {
@@ -1929,10 +1986,14 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
+                  "type": "string"
+                },
+                "ifNoAnswer": {
+                  "description": "What you do meanwhile.",
                   "type": "string"
                 },
                 "kind": {
@@ -1954,6 +2015,10 @@
                 },
                 "question": {
                   "description": "Max 2000 chars.",
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The option you advise.",
                   "type": "string"
                 },
                 "subtaskId": {
@@ -2276,7 +2341,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones) for the awm:board-review agent.",
+            "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones, unassigned in progress) for the awm:board-review agent.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -2291,7 +2356,8 @@
                       "duplicate_title",
                       "orphaned",
                       "old_question",
-                      "overdue_milestone"
+                      "overdue_milestone",
+                      "unassigned_in_progress"
                     ],
                     "type": "string"
                   },

@@ -27,7 +27,7 @@ function Person({ cx, cy }: { cx: number; cy: number }) {
 /** Two connected teammates and an empty dashed slot waiting for a third. Decorative. */
 export function TeamInvite({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 300 200" className={className} aria-hidden="true" focusable="false">
+    <svg viewBox="0 64 300 72" className={className} aria-hidden="true" focusable="false">
       <style>{css}</style>
       {/* Solid connection between the two teammates */}
       <line x1="98" y1="100" x2="152" y2="100" className="stroke-line" strokeWidth="2" strokeLinecap="round" />

@@ -81,8 +81,23 @@ fn arg_aliases(tool: &str) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// Names agents use for `text` (post_message `content`, add_note `note`): mapped without a schema field.
-const TEXT_ALIASES: [&str; 3] = ["content", "message", "note"];
+/// Names agents use for `text` (post_message `content`, add_note `note` / `body`): mapped without a schema field.
+const TEXT_ALIASES: [&str; 4] = ["content", "message", "note", "body"];
+
+/// Guesses that are not safe to map: (tool, guessed name, what the tool takes instead).
+const MISNAMED_ARGS: [(&str, &str, &str); 3] = [
+    ("add_links", "links", "commits, files or prs"),
+    (
+        "attach_document",
+        "title",
+        "name (a file name ending in .md)",
+    ),
+    (
+        "wait_for_answer",
+        "taskId",
+        "questionId (returned by ask_human)",
+    ),
+];
 
 fn properties(spec: &ToolSpec) -> Option<&Map<String, Value>> {
     spec.tool
@@ -127,9 +142,9 @@ fn accepts(schema: &Value, v: &Value) -> bool {
     }
 }
 
-/// `normalizeToolArgs`: `content` / `message` / `note` become `text` when the tool has a `text` field, `text` is missing
+/// `normalizeToolArgs`: `content` / `message` / `note` / `body` become `text` when the tool has a `text` field, `text` is missing
 /// and the alias is no field of its own; a string that parses as a JSON array or object replaces itself where the field
-/// accepts the parsed value but not the string.
+/// accepts the parsed value but not the string; a `summary.files` string is split at commas and newlines into the array.
 pub fn normalize_args(shape: &Map<String, Value>, mut args: Args) -> Args {
     if shape.contains_key("text")
         && !args.contains_key("text")
@@ -158,6 +173,20 @@ pub fn normalize_args(shape: &Map<String, Value>, mut args: Args) -> Args {
             continue;
         }
         args.insert(key, parsed);
+    }
+    if shape.contains_key("summary")
+        && let Some(files) = args.get_mut("summary").and_then(|s| s.get_mut("files"))
+        && let Value::String(s) = files
+    {
+        *files = serde_json::from_str::<Vec<String>>(s)
+            .unwrap_or_else(|_| {
+                s.split([',', '\n'])
+                    .map(str::trim)
+                    .filter(|f| !f.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .into();
     }
     args
 }
@@ -258,6 +287,15 @@ fn edit_distance(a: &str, b: &str) -> usize {
 /// ranges, formats) is the handler's serde input struct: it answers `ToolError::Invalid`.
 pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
     let name = spec.tool.name.as_ref();
+    // Before the required check, which would name the missing field but not the one that was sent in its place.
+    if let Some((_, got, takes)) = MISNAMED_ARGS
+        .iter()
+        .find(|(t, got, _)| *t == name && args.contains_key(*got))
+    {
+        return Err(format!(
+            "Input validation error: Invalid arguments for tool {name}: {name} takes {takes}; got {got}"
+        ));
+    }
     let required = spec
         .tool
         .input_schema
@@ -265,26 +303,39 @@ pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str);
-    for r in required {
-        if args.get(r).is_none() {
-            // zod words a missing enum ("Invalid option") and a refined `unknown` (set_field value) differently from
-            // "received undefined", which is the only case the Node wrapper rewrites into the example text.
-            let field = properties(spec).and_then(|p| p.get(r));
-            let issue = match field {
-                Some(f) if f.get("enum").is_some() => first_issue(f, &Value::Null, r),
-                Some(f) if f.get("type").is_none() && f.get("anyOf").is_none() => {
-                    Some(format!("{r} is required (null clears it) at {r}"))
-                }
-                _ => None,
-            };
-            return Err(match issue {
-                Some(i) => {
-                    format!("Input validation error: Invalid arguments for tool {name}: {i}")
-                }
-                None => format!("Input validation error: {}", missing_arg_message(name, r)),
-            });
-        }
+        .filter_map(Value::as_str)
+        // get_task's schema cannot say "taskId or taskIds"; a call with neither still names taskId.
+        .chain((name == "get_task" && !args.contains_key("taskIds")).then_some("taskId"));
+    let missing: Vec<&str> = required.filter(|r| args.get(*r).is_none()).collect();
+    // Node rewrote the first "received undefined" issue, which a missing enum or `unknown` argument never was: a
+    // typed argument is named before those.
+    let typed = |r: &&str| {
+        properties(spec).and_then(|p| p.get(*r)).is_none_or(|f| {
+            f.get("enum").is_none() && (f.get("type").is_some() || f.get("anyOf").is_some())
+        })
+    };
+    if let Some(r) = missing
+        .iter()
+        .copied()
+        .find(typed)
+        .or(missing.first().copied())
+    {
+        // zod words a missing enum ("Invalid option") and a refined `unknown` (set_field value) differently from
+        // "received undefined", which is the only case the Node wrapper rewrites into the example text.
+        let field = properties(spec).and_then(|p| p.get(r));
+        let issue = match field {
+            Some(f) if f.get("enum").is_some() => first_issue(f, &Value::Null, r),
+            Some(f) if f.get("type").is_none() && f.get("anyOf").is_none() => {
+                Some(format!("{r} is required (null clears it) at {r}"))
+            }
+            _ => None,
+        };
+        return Err(match issue {
+            Some(i) => {
+                format!("Input validation error: Invalid arguments for tool {name}: {i}")
+            }
+            None => format!("Input validation error: {}", missing_arg_message(name, r)),
+        });
     }
     // A misspelled argument is dropped otherwise: `summry` would finish a task without its handoff.
     if let Some(props) = properties(spec) {
@@ -403,7 +454,29 @@ async fn guard_args(services: &Services, args: &Args) -> Result<(), AwmError> {
             access.assert_resource(&mut c, kind, value, None).await?;
         }
     }
+    for (kind, value) in bulk_ids(args) {
+        let mut c = services.ctx().db.pool().acquire().await?;
+        access.assert_resource(&mut c, kind, value, None).await?;
+    }
     Ok(())
+}
+
+/// Arg name -> the access kind of the ids in its list: guarded like the single-id argument.
+const BULK_ARG_KINDS: [(&str, AccessKind); 3] = [
+    ("subtaskIds", AccessKind::Subtask),
+    ("criterionIds", AccessKind::Criterion),
+    ("criteriaDone", AccessKind::Criterion),
+];
+
+fn bulk_ids(args: &Args) -> impl Iterator<Item = (AccessKind, &str)> {
+    BULK_ARG_KINDS.iter().flat_map(|(key, kind)| {
+        args.get(*key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| (*kind, id))
+    })
 }
 
 /// `guardAgentProject`: a write with an agentId and a task-scoped id of another project is refused with the same
@@ -426,6 +499,7 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
         .iter()
         .filter_map(|key| Some((kind_of(key)?, str_arg(args, key)?.to_owned())))
         .collect();
+    targets.extend(bulk_ids(args).map(|(kind, id)| (kind, id.to_owned())));
     // Bulk `taskIds` (update_task / release_task) get the same check per id; refs may be keys.
     if let Some(refs) = args.get("taskIds").and_then(Value::as_array) {
         let tasks = services.get::<TasksService>();

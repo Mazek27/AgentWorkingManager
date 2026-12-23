@@ -35,8 +35,10 @@ pub struct Filter<'a> {
     pub project_id: Option<&'a str>,
     /// `None` = every project; `Some(ids)` = these projects only.
     pub project_ids: Option<&'a [String]>,
-    pub asked_by_agent_id: Option<&'a str>,
+    /// Asked by this agent or by any agent below it (`agents.parent_agent_id`).
+    pub asked_by_or_under: Option<&'a str>,
     pub status: Option<&'a str>,
+    pub provisional: Option<&'a str>,
     /// `answered_at > since`.
     pub answered_after: Option<&'a str>,
     /// Leaves out questions of deleted tasks.
@@ -56,13 +58,21 @@ pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<Questio
         ("q.id", f.id),
         ("q.task_id", f.task_id),
         ("q.project_id", f.project_id),
-        ("q.asked_by_agent_id", f.asked_by_agent_id),
         ("q.status", f.status),
+        ("q.provisional", f.provisional),
     ] {
         if let Some(v) = v {
             sql.push_str(&format!(" AND {col} = ?"));
             binds.push(v);
         }
+    }
+    if let Some(id) = f.asked_by_or_under {
+        // UNION (not UNION ALL) also ends a corrupt parent cycle.
+        sql.push_str(
+            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (?) UNION \
+             SELECT c.id FROM agents c JOIN tree ON c.parent_agent_id = tree.id) SELECT id FROM tree)",
+        );
+        binds.push(id);
     }
     if let Some(since) = f.answered_after {
         sql.push_str(" AND q.answered_at > ?");
@@ -104,6 +114,24 @@ pub async fn count_open(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
         .await
 }
 
+/// When each open question of the agent for the same addressee was asked, oldest first; provisional and trashed-task
+/// ones are left out (the owner was not asked about them).
+pub async fn open_asked_at(
+    conn: &mut SqliteConnection,
+    agent_id: &str,
+    to_user_id: Option<&str>,
+) -> R<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT q.created_at FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.asked_by_agent_id = ? \
+         AND q.to_user_id IS ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
+         ORDER BY q.created_at",
+    )
+    .bind(agent_id)
+    .bind(to_user_id)
+    .fetch_all(conn)
+    .await
+}
+
 /// `(task_id, deleted_at)` of a subtask.
 pub async fn subtask_owner(
     conn: &mut SqliteConnection,
@@ -118,8 +146,9 @@ pub async fn subtask_owner(
 pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
-         answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, \
+         recommended, if_no_answer, provisional) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -138,27 +167,32 @@ pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     .bind(&r.answered_by_user_id)
     .bind(&r.kind)
     .bind(&r.cancel_reason)
+    .bind(&r.recommended)
+    .bind(&r.if_no_answer)
+    .bind(&r.provisional)
     .execute(conn)
     .await?;
     Ok(())
 }
 
-/// Marks a question answered.
+/// Marks a question answered; `provisional` = the verdict on a provisional answer (`None` for a plain question).
 pub async fn answer(
     conn: &mut SqliteConnection,
     id: &str,
     answer: &str,
     by_agent: Option<&str>,
     by_user: Option<&str>,
+    provisional: Option<&str>,
     ts: &str,
 ) -> R<()> {
     sqlx::query(
         "UPDATE questions SET status = 'answered', answer = ?, answered_by_agent_id = ?, answered_by_user_id = ?, \
-         answered_at = ?, updated_at = ? WHERE id = ?",
+         provisional = ?, answered_at = ?, updated_at = ? WHERE id = ?",
     )
     .bind(answer)
     .bind(by_agent)
     .bind(by_user)
+    .bind(provisional)
     .bind(ts)
     .bind(ts)
     .bind(id)
@@ -216,6 +250,49 @@ pub async fn task_refs(
     let sql = format!(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title \
          FROM tasks t WHERE t.id IN ({})",
+        vec!["?"; ids.len()].join(", ")
+    );
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in ids {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
+
+/// `(id, project_id, created_at)` of the owner-action tasks that wait for the human (`GET /api/waiting`); `project_ids`
+/// as in `Filter`.
+pub async fn owner_tasks(
+    conn: &mut SqliteConnection,
+    project_ids: Option<&[String]>,
+) -> R<Vec<(String, String, String)>> {
+    let mut sql = String::from(
+        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL",
+    );
+    if let Some(ids) = project_ids {
+        let marks = vec!["?"; ids.len()].join(", ");
+        sql.push_str(&format!(" AND project_id IN ({marks})"));
+    }
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in project_ids.unwrap_or_default() {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
+
+/// `(prerequisite id, id, key, title, status)` of the live, not done dependents of the tasks, board order.
+pub async fn open_dependents(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> R<Vec<(String, String, Option<String>, String, String)>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT d.depends_on_task_id, t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
+         t.title, t.status FROM task_dependencies d JOIN tasks t ON t.id = d.task_id \
+         WHERE t.deleted_at IS NULL AND t.status <> 'done' AND d.depends_on_task_id IN ({}) \
+         ORDER BY t.position, t.created_at, t.id",
         vec!["?"; ids.len()].join(", ")
     );
     let mut q = sqlx::query_as(AssertSqlSafe(sql));

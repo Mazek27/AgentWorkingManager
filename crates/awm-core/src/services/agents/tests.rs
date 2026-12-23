@@ -544,7 +544,7 @@ async fn register_protocol_current() {
     let act = f.latest(&r.project.id, "agent.registered").await;
     assert_eq!(
         Fx::payload(&act),
-        json!({"name": "alice", "clientProtocol": v, "protocolStatus": "current"})
+        json!({"name": "alice", "clientProtocol": v, "protocolStatus": "current", "parentAgentId": null})
     );
 }
 
@@ -557,7 +557,7 @@ async fn register_without_protocol_is_outdated() {
     let act = f.latest(&r.project.id, "agent.registered").await;
     assert_eq!(
         Fx::payload(&act),
-        json!({"name": "alice", "clientProtocol": null, "protocolStatus": "outdated"})
+        json!({"name": "alice", "clientProtocol": null, "protocolStatus": "outdated", "parentAgentId": null})
     );
 }
 
@@ -954,6 +954,21 @@ async fn list_hides_removed_agents_unless_included() {
     assert_eq!(all, want);
     assert_eq!(f.svc.list(None, true).await.unwrap().len(), 2);
 
+    // Relatives only: alice is removed and nobody in her tree is left, until bob becomes her child.
+    assert_eq!(
+        ids(f.svc.list_with_removed_relatives(None).await.unwrap()),
+        vec![b.id.clone()]
+    );
+    sqlx::query("UPDATE agents SET parent_agent_id = ? WHERE id = ?")
+        .bind(&a.id)
+        .bind(&b.id)
+        .execute(f.svc.ctx.db.pool())
+        .await
+        .unwrap();
+    let mut tree = ids(f.svc.list_with_removed_relatives(None).await.unwrap());
+    tree.sort();
+    assert_eq!(tree, want);
+
     // bob's register result lists live agents; removed alice is not among them (no restore: bob called, not alice).
     assert!(f.register("bob").await.live_agents.is_empty());
     assert!(f.get(&a.id).await.removed_at.is_some());
@@ -1002,14 +1017,15 @@ async fn removed_agent_without_work_stays_removed() {
 }
 
 // Ported from agent-cleanup.test.ts "an idle-removed agent that still holds an open task is restored by its next call or heartbeat"
+// The sweep no longer removes a task holder (AWM-653), so the task is given after the removal.
 #[tokio::test]
 async fn removed_agent_with_open_task_is_restored_by_heartbeat() {
     let f = fx().await;
     let a = f.register("alice").await.agent;
-    f.task("t", &a.project_id, "in_progress", Some(&a.id)).await;
     f.enable(&a.project_id, json!({})).await;
     f.last_seen(&a.id, 31.0).await;
     f.svc.sweep_removed(None).await.unwrap();
+    f.task("t", &a.project_id, "in_progress", Some(&a.id)).await;
     let removed_at = f.get(&a.id).await.removed_at;
     assert!(removed_at.is_some());
     f.clear();
@@ -1216,4 +1232,13 @@ async fn task_done_does_nothing_when_off_disabled_or_unassigned() {
     assert!(!f.removed_after_done("free", pid, Some("ghost")).await);
     assert_eq!(f.get(&a.id).await.removed_at, None);
     assert!(!f.types(pid).await.contains(&"agent.removed".to_string()));
+}
+
+#[tokio::test]
+async fn registered_row_of_a_subagent_names_its_parent() {
+    let f = fx().await;
+    let parent = f.register("boss").await;
+    let child = f.register("boss/sub-12345678").await;
+    let act = f.latest(&child.project.id, "agent.registered").await;
+    assert_eq!(Fx::payload(&act)["parentAgentId"], json!(parent.agent.id));
 }

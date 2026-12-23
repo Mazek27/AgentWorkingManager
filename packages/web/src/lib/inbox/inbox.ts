@@ -2,7 +2,8 @@
  * Pure helpers of the Inbox (cross-project questions): answer composition, ordering, keyboard selection and
  * the indexes other views (Overview, Agents) build on the open-question list.
  */
-import type { Question } from '@awm/shared';
+import type { Question, TaskRef } from '@awm/shared';
+import { shortId } from '@/lib/format';
 
 /**
  * The single answer string `POST /api/questions/:id/answer` takes: the picked option alone, the free-text
@@ -116,7 +117,17 @@ export function answeredOption(
   return options.find((o) => answer === o || answer.startsWith(`${o}\n\n`)) ?? null;
 }
 
+/** Label of the button that answers a provisional decision; mirrors the server's confirmed / overturned rule. */
+export function provisionalButtonLabel(recommended: string | null, answer: string): 'Confirm' | 'Overturn' {
+  return recommended && answeredOption([recommended], answer) !== null ? 'Confirm' : 'Overturn';
+}
+
 /** A question asked by a stale agent may no longer matter: the row says so (`answer may be moot`). */
 export function answerMayBeMoot(askerState: string | null | undefined): boolean {
   return askerState === 'stale';
+}
+
+/** `blocks AWM-12, AWM-13` (a task without a key: `#<short id>`); '' when nothing waits for it. */
+export function blocksText(blocks: readonly Pick<TaskRef, 'id' | 'key'>[]): string {
+  return blocks.length > 0 ? `blocks ${blocks.map((t) => t.key ?? `#${shortId(t.id)}`).join(', ')}` : '';
 }

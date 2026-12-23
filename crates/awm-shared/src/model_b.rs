@@ -13,10 +13,11 @@ use std::collections::BTreeMap;
 // ---------------------------------------------------------------------------
 use crate::model_a::{
     Activity, ActualSource, AgentCleanupPatchInput, AgentRef, AgentRole, CommitMeta, Criterion,
-    DodItem, DodItemInput, EffortTotals, Estimate, FieldType, PrMergeAction, PrStatus, Priority,
-    Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question, ReactionSummary,
-    Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef, TaskRelationKind,
-    TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput, validate_dod_items,
+    DodItem, DodItemInput, EffortTotals, Estimate, FieldType, OwnerAway, PrMergeAction, PrStatus,
+    Priority, Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question,
+    ReactionSummary, Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef,
+    TaskRelationKind, TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
+    validate_dod_items,
 };
 type Id = String;
 type Timestamp = String;
@@ -1657,8 +1658,9 @@ pub const DOCUMENT_VERSIONS_KEPT: usize = 20;
 pub const NOTE_ENTRIES_IN_DETAIL: usize = 100;
 pub const NOTE_ENTRIES_PAGE_DEFAULT: i64 = 50;
 pub const NOTE_ENTRIES_PAGE_MAX: i64 = 200;
-/// Max chars of document content one `get_document` call returns.
-pub const DOCUMENT_GET_MAX_CHARS: i64 = 60_000;
+/// Document content one `get_document` call returns: Claude Code saves a result over 50,000 chars to a file.
+pub const DOCUMENT_GET_DEFAULT_CHARS: i64 = 20_000;
+pub const DOCUMENT_GET_MAX_CHARS: i64 = 45_000;
 
 /// Regex (case-insensitive) of a document name: a file name ending in `.md`, no path, no control characters.
 pub const DOCUMENT_NAME_RE: &str = r#"(?i)^[^/\\:*?"<>|\x00-\x1f\x7f]+\.md$"#;
@@ -1854,7 +1856,7 @@ pub struct TaskDocument {
 }
 
 fn default_doc_max_chars() -> i64 {
-    DOCUMENT_GET_MAX_CHARS
+    DOCUMENT_GET_DEFAULT_CHARS
 }
 
 /// MCP `get_document` input.
@@ -2731,6 +2733,13 @@ pub struct UpdateProjectInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub budget_usd: Patch<f64>,
+    /// Replaces the owner-away setting; null = the owner is back.
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub owner_away: Patch<OwnerAway>,
 }
 pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
     let mut a = Acc::new();
@@ -2773,6 +2782,12 @@ pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
         "budgetUsd",
         v.budget_usd.flatten().map_or(Ok(()), chk_budget),
     );
+    if let Some(Some(OwnerAway { until: Some(u) })) = &v.owner_away {
+        a.add(
+            "ownerAway",
+            crate::model_c::iso_datetime(u, false).at("until"),
+        );
+    }
     a.finish()
 }
 
@@ -3218,7 +3233,7 @@ pub struct ListTasksInput {
 pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
     let mut a = Acc::new();
     a.add("projectId", chk_id(&v.project_id));
-    a.add("milestone", chk_o(&v.milestone, 1, 50, true));
+    a.add("milestone", chk_o(&v.milestone, 1, 80, true));
     a.add("label", chk_o(&v.label, 1, 40, true));
     a.add("appType", chk_o(&v.app_type, 1, 40, true));
     a.add("parentId", chk_o(&v.parent_id, 1, 50, true));
@@ -3362,6 +3377,8 @@ pub struct ProjectWithCounts {
     pub task_counts: TaskCounts,
     pub archived_count: i64,
     pub open_questions: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_count: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orphaned_count: Option<i64>,
 }
@@ -3809,7 +3826,7 @@ mod tests {
                 .starts_with("content over 20000 chars")
         );
         let g: GetDocumentMcpInput = serde_json::from_value(json!({"documentId":"d"})).unwrap();
-        assert_eq!((g.offset, g.max_chars), (0, 60_000));
+        assert_eq!((g.offset, g.max_chars), (0, 20_000));
     }
 
     #[test]

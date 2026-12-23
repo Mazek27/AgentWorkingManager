@@ -110,8 +110,25 @@ describe('answer delivery', () => {
     // The same row served again is not repeated, by the prompt or the Stop hook.
     routes[answersUrl(answered.answeredAt)] = () => [200, [answered]];
     const third = await prompt('an1');
-    expect(third.json.hookSpecificOutput.additionalContext).not.toMatch(/answered your question/);
+    expect(third.stdout).not.toMatch(/answered your question/);
     expect((await stop('an1')).stdout).toBe('');
+  });
+
+  it("names the asking subagent for a subagent's answer", async () => {
+    writeState('an4', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    routes[answersUrl(SINCE)] = () => [200, [{ ...answered, askedByAgentId: 'c1', askedByName: 'x/sub-1234' }]];
+    const res = await stop('an4');
+    expect(res.json.reason).toMatch(/questionId q1 \(asked by your subagent x\/sub-1234: 'Ship it\?'\)/);
+    expect(res.json.reason).toMatch(/pass it on/);
+  });
+
+  it('an overturned provisional decision says what it overturns', async () => {
+    writeState('an5', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    routes[answersUrl(SINCE)] = () => [
+      200,
+      [{ ...answered, answer: 'no', provisional: 'overturned', recommended: 'ship' }],
+    ];
+    expect((await stop('an5')).json.reason).toMatch(/answered: "no" \(overturns your provisional "ship"\)/);
   });
 
   it('the Stop hook blocks once with a new answer; a server without the route stays silent', async () => {
@@ -125,5 +142,30 @@ describe('answer delivery', () => {
     writeState('an3', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
     routes[answersUrl(SINCE)] = () => [404, { error: 'not found' }];
     expect((await stop('an3')).stdout).toBe('');
+  });
+
+  it('an answer wait_for_answer returned is not delivered again, and the cursor moves past it', async () => {
+    writeState('an4', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    await runHook('capture-state.mjs', {
+      session_id: 'an4',
+      tool_name: 'mcp__awm__wait_for_answer',
+      tool_input: { questionId: 'q1', agentId: 'a1' },
+      tool_response: { questionId: 'q1', taskId: 't1', status: 'answered', answer: 'yes, ship' },
+    });
+    routes[answersUrl(SINCE)] = () => [200, [answered]];
+    expect((await stop('an4')).stdout).toBe('');
+    expect(readState('an4').answersSeenAt).toBe(answered.answeredAt);
+  });
+
+  it('a pending provisional answer from wait_for_answer does not hide the owner overturning it later', async () => {
+    writeState('an5', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    await runHook('capture-state.mjs', {
+      session_id: 'an5',
+      tool_name: 'mcp__awm__wait_for_answer',
+      tool_input: { questionId: 'q1', agentId: 'a1' },
+      tool_response: { questionId: 'q1', taskId: 't1', status: 'answered', answer: 'a', provisional: 'pending' },
+    });
+    routes[answersUrl(SINCE)] = () => [200, [{ ...answered, provisional: 'overturned', recommended: 'a' }]];
+    expect((await stop('an5')).stdout).toContain('overturns your provisional');
   });
 });

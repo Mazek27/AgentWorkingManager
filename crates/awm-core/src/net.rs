@@ -30,6 +30,19 @@ pub struct IfaceAddr {
     pub ipv6: bool,
 }
 
+/// The machine's interface addresses; empty when they cannot be listed (the allowlist then stays narrow).
+pub fn local_interfaces() -> Vec<IfaceAddr> {
+    if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| IfaceAddr {
+            address: i.ip().to_string(),
+            internal: i.is_loopback(),
+            ipv6: i.ip().is_ipv6(),
+        })
+        .collect()
+}
+
 /// Host-header literals of the non-internal interface addresses (IPv6 bracketed, link-local `fe80::` skipped), deduplicated
 /// in first-seen order.
 pub fn interface_hosts(addrs: &[IfaceAddr]) -> Vec<String> {

@@ -33,6 +33,7 @@ import {
   inboxSummary,
   initHookTimeoutLine,
   inReviewLine,
+  installedPluginVersion,
   isStale,
   labelsLine,
   loadState,
@@ -42,6 +43,7 @@ import {
   metaFromSettled,
   normalizeControl,
   OPEN_STATUSES,
+  pluginBehindLine,
   pluginVersion,
   priorityRank,
   projectIdentity,
@@ -224,6 +226,8 @@ await main(async (input) => {
   const url = baseUrl();
   const state = loadState(input.session_id);
   const identity = projectIdentity(cwd);
+  // A compaction / resume may have dropped the identity line from the context: the next prompt sends it again.
+  if (state.identityShown) saveState(input.session_id, { identityShown: null });
 
   // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
   const [projectsRes, metaRes, liveRes] = await Promise.allSettled([
@@ -418,6 +422,10 @@ await main(async (input) => {
   lines.push(versionsLine(running, meta));
   const mismatch = meta === null ? '' : protocolMismatchLine(meta.protocolVersion);
   if (mismatch) lines.push(mismatch);
+  // A protocol mismatch already asks for an update.
+  const behind =
+    meta && !mismatch ? pluginBehindLine(running, installedPluginVersion(cwd), meta.latestPluginVersion) : '';
+  if (behind) lines.push(`${behind} Tell the user.`);
   // Baseline for the Stop hook's version check after a finished task (awm-update): the first start wins.
   if (input.session_id && !state.versionBaseline) {
     saveState(input.session_id, {
@@ -449,7 +457,7 @@ await main(async (input) => {
   const projectPart = project ? `project ${project.name}` : `no project "${identity.name}" yet`;
   const agentPart = onBoard ? `registered as ${reg.agentName || agentId} · ` : '';
   emit({
-    systemMessage: `AWM: ${agentPart}${projectPart}${tasksPart} · board ${url}`,
+    systemMessage: `AWM: ${agentPart}${projectPart}${tasksPart} · board ${url}${behind ? `\n${behind}` : ''}`,
     hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') },
   });
 });

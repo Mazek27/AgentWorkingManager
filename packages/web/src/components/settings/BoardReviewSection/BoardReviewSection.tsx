@@ -40,7 +40,7 @@ export function BoardReviewSection({ project }: { project: Project }) {
     <SectionCard
       id="board-review"
       title="Board review"
-      intro="Finds stale in-progress tasks, thin to-dos, duplicate titles, orphaned tasks, old questions and overdue milestones. The result refreshes on a schedule and posts a project message when it has findings."
+      intro="Finds stale in-progress tasks, thin to-dos, duplicate titles, orphaned tasks, tasks in progress without an assignee, old questions and overdue milestones. The result refreshes on a schedule and posts a project message when it has findings."
     >
       <p className="text-xs text-muted">
         The <span className="font-mono">awm:board-review</span> agent comments on these findings: start it from Claude
@@ -96,7 +96,7 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
     id: string,
     label: string,
     hint: string,
-    key: 'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold',
+    key: 'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold' | 'unassignDays',
     props: { min: number; max: number; step?: number },
   ) => (
     <FormField id={id} label={label} hint={hint} error={errors[key]}>
@@ -165,6 +165,13 @@ function ReviewForm({ project, settings }: { project: Project; settings: ReviewS
             max: 1,
             step: 0.05,
           })}
+          {num(
+            'br-unassign',
+            'Unassign after (days)',
+            'A to-do held by a stale or removed agent is unassigned, also with the schedule off.',
+            'unassignDays',
+            { min: 1, max: 90 },
+          )}
         </div>
         <label className="flex cursor-pointer items-start gap-2.5 text-sm">
           <input
@@ -264,6 +271,7 @@ function pickDefaults(s: ReviewSettings): Partial<ReviewFormState> {
     questionDays: f.questionDays,
     minSteps: f.minSteps,
     duplicateThreshold: f.duplicateThreshold,
+    unassignDays: f.unassignDays,
     allowProposals: f.allowProposals,
     postMessage: f.postMessage,
   };

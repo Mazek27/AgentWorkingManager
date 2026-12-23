@@ -157,6 +157,9 @@ function describe(a: Activity): string {
     case 'task.claimed':
       return `claimed the task${p.stale === true ? ' from a stale agent' : ''}`;
     case 'task.released':
+      // `reason` = the automatic release of a todo held by a gone agent (the row's actor is that agent).
+      if (p.reason === 'removed' || p.reason === 'stale')
+        return `was unassigned automatically (agent ${p.reason} for over ${countLabel(Number(p.unassignDays), 'day')})`;
       return 'released the task';
     case 'task.dependencies_changed': {
       const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
@@ -221,8 +224,12 @@ function describe(a: Activity): string {
       return n > 0 ? `overdue: ${countLabel(n, 'day')} past due${date}` : `overdue${date}`;
     }
     case 'question.asked':
+      if (p.provisional === true)
+        return `decided provisionally "${truncate(str(p.recommended))}": "${truncate(str(p.question))}"`;
       return `asked: "${truncate(str(p.question))}"`;
     case 'question.answered':
+      if (p.provisional === 'confirmed' || p.provisional === 'overturned')
+        return `${p.provisional}: "${truncate(str(p.answer))}"`;
       return `answered: "${truncate(str(p.answer))}"`;
     case 'question.cancelled':
       if (p.reason === 'task_done') return 'question closed (task done)';
