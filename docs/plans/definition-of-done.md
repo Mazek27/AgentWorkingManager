@@ -237,7 +237,7 @@ An item has an optional `phase`: `before-merge` (default, key absent) or `after-
 
 - Stored inside the `projects.definition_of_done` JSON (no column); only `after-merge` is written. The `dodCheck` snapshot has no phase.
 - `PATCH /api/projects/:id` takes `definitionOfDone: (string | {text, phase})[]`: a string keeps the phase of the item with that text, so older clients and the text editor do not lose it.
-- Defaults: the two "merged" items are `after-merge`, "No commits left on an unpushed branch" is `before-merge`. Migration `0094_dod_phase` applies that to existing projects by exact text.
+- Defaults: the two "merged" items are `after-merge`, "No commits left on an unpushed branch" is `before-merge`. Migration `0092_dod_phase` applies that to existing projects by exact text.
 - UI: a select next to each item in Settings "Definition of Done", saved at once.
 - Plugin `push-gate`: `gh pr merge` reports only unconfirmed `before-merge` items.
 - Rules: CONTRACT "Definition of done", **Phase**.

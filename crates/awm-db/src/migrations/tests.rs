@@ -546,7 +546,7 @@ async fn drop_search_vec_without_the_vec0_module() {
 #[tokio::test]
 async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
     let pool = memory().await;
-    run_list(&pool, before("0094_dod_phase")).await.unwrap();
+    run_list(&pool, before("0092_dod_phase")).await.unwrap();
     let defaults = r#"[{"id":"a","text":"Merged to the default branch via PR"},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"c","text":"No commits left on an unpushed branch"}]"#;
     let mixed = r#"[{"id":"z","text":"Docs \"updated\""},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"y","text":"merged to the default branch via PR"}]"#;
     let custom = r#"[{"id":"x", "text":"Merged to the default branch via PR, reviewed"}]"#;
@@ -562,8 +562,8 @@ async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
     }
     let schema = master(&pool).await;
     assert_eq!(
-        run_list(&pool, upto("0094_dod_phase")).await.unwrap(),
-        ["0094_dod_phase"]
+        run_list(&pool, upto("0092_dod_phase")).await.unwrap(),
+        ["0092_dod_phase"]
     );
     assert_eq!(master(&pool).await, schema); // data only: an older server keeps running on it
     let dod = async |id: &str| -> String {
