@@ -1543,6 +1543,7 @@ A daily, rules-based report of what the last 24 hours showed about the work: fai
 - **Sources** (the window is the last 24 h):
   - `task_checks`: failures by kind; flaky = retried passes in the window, `totals.flakyTests` is the all-time count from `flaky_tests`.
   - Retro friction: `summary.retro.friction` of the `task.handoff` activity rows; grouped case- and whitespace-insensitively, most frequent first.
+- **Friction view** (`GET /api/projects/:id/friction?days=N`, default 30, 1..90; 404 unknown project): `TipsItem[]`, the `summary.retro.friction` lines of the project's handoffs of the last N days grouped by similarity (equal after normalisation, or at least half of their words shared), most handoffs first. `label` is the newest wording, `detail` up to three other wordings, `count` the number of handoffs, `taskIds` their tasks. Shown above the reports on the project's Features tips tab.
   - `task.budget_warned`: by the highest percent.
   - `task.overlap_warned`: per task pair, counted once.
   - `task.path_conflict`: matched by type name.
