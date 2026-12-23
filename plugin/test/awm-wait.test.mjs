@@ -1,7 +1,7 @@
 // plugin/scripts/awm-wait.mjs as a child process: its four forms, the exit codes, the kill of the command tree. The
 // board is a local fake.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -15,10 +15,25 @@ let dir;
 let server;
 let board;
 let tasks = {};
+let calls = [];
+let control = {};
+let parkStatus = 200;
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'awm-wait-'));
   server = createServer((req, res) => {
+    const own = /^\/api\/agents\/([^/]+)\/(park|heartbeat)$/.exec(req.url);
+    if (own) {
+      let raw = '';
+      req.on('data', (d) => (raw += d));
+      req.on('end', () => {
+        calls.push({ method: req.method, path: req.url, headers: req.headers, raw });
+        const status = own[2] === 'park' ? parkStatus : 200;
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(status === 200 ? control : { error: 'Not found' }));
+      });
+      return;
+    }
     const id = /^\/api\/tasks\/([^/?]+)/.exec(req.url)?.[1];
     // each request takes the next answer of the task; the last one stays
     const answers = tasks[id] ?? [[404, { error: 'Task not found' }]];
@@ -248,5 +263,123 @@ describe('awm-wait on the board', () => {
     const down = { AWM_URL: 'http://127.0.0.1:1', AWM_MCP_URL: 'http://127.0.0.1:1/mcp' };
     const r = await run(['--timeout', '0.3', '--until-task', 't1', '--status', 'done'], down);
     expect(r.code).toBe(3);
+  });
+});
+
+describe('awm-wait park record and heartbeats', () => {
+  const SECRET = 'S3cretValue';
+  const node = (code, ...args) => ['--', process.execPath, '-e', code, ...args];
+  const puts = () => calls.filter((c) => c.method === 'PUT');
+  const methods = () => calls.map((c) => c.method);
+  const reset = () => {
+    calls = [];
+    control = {};
+    parkStatus = 200;
+  };
+  const mapping = (session, harness, data) => {
+    const sub = join(dir, 'sessions', `${session}.subagents`);
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(join(sub, `${harness}.json`), JSON.stringify(data));
+  };
+
+  it('writes the record from the plugin state and removes it; the secret is nowhere', async () => {
+    reset();
+    mapping('sess-1', 'harness-1', { agentId: 'AG1', taskId: 'T1', subtaskId: 'S1', agentSecret: SECRET });
+    const before = Date.now();
+    const r = await run([
+      '--agent',
+      'AG1',
+      '--timeout',
+      '30',
+      ...node('process.exit(0)', `AG1.${SECRET}`),
+      '--token',
+      SECRET,
+    ]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(methods()).toEqual(['PUT', 'DELETE']);
+    const [put, del] = calls;
+    expect(put.path).toBe('/api/agents/AG1/park');
+    expect(del.path).toBe('/api/agents/AG1/park');
+    expect(put.headers).toMatchObject({ 'x-awm-agent-id': 'AG1', 'x-awm-agent-secret': SECRET });
+    expect(put.raw).not.toContain(SECRET);
+    const body = JSON.parse(put.raw);
+    expect(body).toMatchObject({
+      taskId: 'T1',
+      subtaskId: 'S1',
+      kind: 'command',
+      sessionId: 'sess-1',
+      harnessAgentId: 'harness-1',
+    });
+    expect(body.target).toContain('--token ***');
+    expect(body.target).not.toContain('\n');
+    expect(body.resume).toContain('continue task T1, subtask S1');
+    expect(body.deadline.endsWith('Z')).toBe(true);
+    expect(Date.parse(body.deadline)).toBeGreaterThanOrEqual(before + 30000);
+    expect(r.stdout + r.stderr).not.toContain(SECRET);
+  });
+
+  it('takes a compound --agent: plain id in the URL, the secret redacted from the resume text', async () => {
+    reset();
+    const args = ['--agent', `AG2.${SECRET}`, '--task', 'T2', '--timeout', '0.3', '--resume', `call as AG2.${SECRET}`];
+    const r = await run([...args, '--status-file', join(dir, 'never')]);
+    expect(r.code).toBe(3);
+    expect(methods()).toEqual(['PUT', 'DELETE']);
+    expect(calls[0].path).toBe('/api/agents/AG2/park');
+    expect(calls[0].headers['x-awm-agent-secret']).toBe(SECRET);
+    expect(JSON.parse(calls[0].raw)).toMatchObject({ taskId: 'T2', kind: 'file', resume: 'call as AG2.***' });
+    expect(r.stdout + r.stderr).not.toContain(SECRET);
+  });
+
+  it('makes no park record without a task or an agent', async () => {
+    reset();
+    expect((await run(['--agent', 'AG3', '--timeout', '30', ...node('')])).code).toBe(0);
+    expect((await run(['--task', 'T1', '--timeout', '30', ...node('')])).code).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it('sends heartbeats, and a stop request ends the wait with exit 5', async () => {
+    reset();
+    const file = join(dir, 'stop.pid');
+    const w = start(['--agent', 'AG4', '--task', 'T1', '--timeout', '30', '--', ...tree(file)], {
+      AWM_WAIT_HEARTBEAT_MS: '40',
+    });
+    const pid = await pidIn(file);
+    await until(() => calls.filter((c) => c.path === '/api/agents/AG4/heartbeat').length > 1, 'heartbeats');
+    control = { stopRequested: true, stopReason: 'enough' };
+    const r = await w.done;
+    expect(r.code).toBe(5);
+    expect(r.stdout).toContain('stop requested: enough');
+    expect(methods().at(-1)).toBe('DELETE');
+    await until(() => !alive(pid), 'end of the grandchild');
+  });
+
+  it('goes on with one stderr line on a board without the park route', async () => {
+    reset();
+    parkStatus = 404;
+    const r = await run(['--agent', 'AG5', '--task', 'T1', '--timeout', '30', ...node('process.exit(4)')]);
+    expect(r.code).toBe(4);
+    expect(lines(r.stderr)).toEqual([expect.stringMatching(/^awm-wait: no park record \(.*HTTP 404/)]);
+    expect(methods()).toEqual(['PUT']);
+  });
+
+  it('goes on when no board answers', async () => {
+    const down = { AWM_URL: 'http://127.0.0.1:1', AWM_MCP_URL: 'http://127.0.0.1:1/mcp' };
+    const r = await run(['--agent', 'AG6', '--task', 'T1', '--timeout', '30', ...node('')], down);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain('no park record');
+  });
+
+  it.runIf(posix)('refuses a second wait of the same agent while the first lives, then allows one', async () => {
+    reset();
+    const file = join(dir, 'one.pid');
+    const w = start(['--agent', 'AG7', '--task', 'T1', '--timeout', '30', '--', ...tree(file)]);
+    await pidIn(file);
+    const second = await run(['--agent', 'AG7', '--task', 'T1', '--timeout', '30', ...node('')]);
+    expect(second.code).toBe(2);
+    expect(second.stderr).toContain('one wait per agent');
+    w.child.kill('SIGTERM');
+    expect((await w.done).code).toBe(143);
+    expect(methods()).toEqual(['PUT', 'DELETE']);
+    expect((await run(['--agent', 'AG7', '--timeout', '30', ...node('')])).code).toBe(0);
   });
 });

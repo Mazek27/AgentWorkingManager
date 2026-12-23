@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // One wait = one background command owned by the waiting agent (docs/plans/park-and-wake.md, section 1a): it ends
 // when the thing waited for does, and its last lines tell the agent the outcome and what to do next.
+// With --agent it is the agent's one wait: it keeps the agent alive with heartbeats and, with a task (--task or the
+// plugin's state), shows a park record on the board until it ends. Without a board it just waits.
 // Exit: the command's code (signal: 128+n) | 0 condition met | 2 usage / unknown task or question | 3 timed out |
-// 4 pid gone without the status file | 5 reserved (stop requested) | 6 parent process gone | 130 SIGINT | 143 SIGTERM.
+// 4 pid gone without the status file | 5 stop requested | 6 parent process gone | 130 SIGINT | 143 SIGTERM.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { constants } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fetchTask, parseArgs, UsageError } from './lib/cli.mjs';
+import { beat, claimWait, findAgent, park, redactor, releaseWait } from './lib/park.mjs';
 
 const USAGE = `usage: awm-wait.mjs --timeout <sec> [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>
   <what>: -- <command> [args...]
@@ -43,6 +46,8 @@ function options(argv) {
     const bad = o.status.find((s) => !STATUSES.includes(s));
     if (bad !== undefined) throw new UsageError(`unknown status "${bad}" (${STATUSES.join(', ')})`);
   }
+  o.mapping = o.agent ? findAgent(o.agent) : {};
+  if (o.question) o.task ||= o.mapping.taskId;
   if (o.question && !o.task) throw new UsageError('--question needs --task');
   return o;
 }
@@ -81,15 +86,19 @@ async function killTree() {
 let opts;
 let ended = false;
 const startedAt = Date.now();
+let parked = null;
+let redact = String;
 
 /** The one end of every wait: stops the command when asked, prints the outcome and the resume text, exits. */
 async function finish(code, outcome, { kill = false } = {}) {
   if (ended) return;
   ended = true;
   if (kill) await killTree();
+  await parked?.end();
+  if (opts.agent) releaseWait(opts.agent);
   // the command's output may not end with a newline
   const lines = [child ? `\n${outcome}` : outcome, ...(opts.resume ? [opts.resume] : [])];
-  process.stdout.write(`${lines.join('\n')}\n`, () => process.exit(code));
+  process.stdout.write(redact(`${lines.join('\n')}\n`), () => process.exit(code));
 }
 
 const after = () => `after ${Math.round((Date.now() - startedAt) / 1000)} s`;
@@ -102,6 +111,25 @@ function runCommand([cmd, ...args]) {
     const exit = code ?? 128 + constants.signals[signal];
     finish(exit, `exit ${exit}${signal ? ` (${signal})` : ''} ${after()}`);
   });
+}
+
+/** The park record's `kind` and `target`. */
+function waited(o) {
+  if (o.command) return { kind: 'command', target: o.command.join(' ') };
+  if (o['status-file']) return { kind: 'file', target: o['status-file'] };
+  if (o['until-task']) return { kind: 'task', target: `task ${o['until-task']} is ${o.status.join(' or ')}` };
+  return { kind: 'question', target: `question ${o.question}` };
+}
+
+function heartbeats() {
+  setInterval(
+    async () => {
+      const control = await beat(opts.agent, opts.mapping.sessionId);
+      if (control?.stopRequested)
+        finish(5, `stop requested${control.stopReason ? `: ${control.stopReason}` : ''}`, { kill: true });
+    },
+    Number(process.env.AWM_WAIT_HEARTBEAT_MS) || 5 * 60 * 1000,
+  );
 }
 
 /** One look at what is waited for: `[exitCode, outcome]` when the wait is over, else null. */
@@ -142,6 +170,15 @@ async function main() {
   }
   // a gone parent may have closed the pipe: still end with our own code
   process.stdout.on('error', () => {});
+  if (opts.agent) {
+    const other = claimWait(opts.agent);
+    if (other) {
+      process.stderr.write(`awm-wait: this agent already waits (pid ${other}); one wait per agent\n`);
+      process.exitCode = 2;
+      return;
+    }
+    redact = redactor(opts.agent, opts.mapping);
+  }
 
   process.on('SIGINT', () => finish(130, `interrupted (SIGINT) ${after()}`, { kill: true }));
   process.on('SIGTERM', () => finish(143, `terminated (SIGTERM) ${after()}`, { kill: true }));
@@ -150,6 +187,20 @@ async function main() {
   setInterval(() => {
     if (process.ppid !== parent || !alive(parent)) finish(6, `parent process gone ${after()}`, { kill: true });
   }, Number(process.env.AWM_WAIT_PARENT_MS) || 2000);
+
+  if (opts.agent) {
+    // not awaited: a slow board must not delay the command
+    parked = park('awm-wait', {
+      ...waited(opts),
+      agent: opts.agent,
+      mapping: opts.mapping,
+      task: opts.task,
+      subtask: opts.subtask,
+      resume: opts.resume,
+      deadline: startedAt + opts.timeout * 1000,
+    });
+    heartbeats();
+  }
 
   if (opts.command) return runCommand(opts.command);
   const pollMs = Number(process.env.AWM_WAIT_POLL_MS) || (opts['status-file'] ? 1000 : 15000);
