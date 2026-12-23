@@ -29,12 +29,15 @@ Ordering and parallelism:
 
 While you work:
 
+- Tools: unless already loaded, load them with ONE ToolSearch before your first call: `select:Monitor` plus the AWM tools you need, with the prefix your deferred list shows (`mcp__plugin_awm_awm__` or `mcp__awm__`).
+- In a worktree: write files with Write / Edit (no heredocs), do not `cd`, one simple command per call.
+- To wait: start a background command and use its completion notice, not `sleep` or `pgrep -f`.
 - Commits: the plugin links them; `add_links` yourself (with `subtaskId` for a step's files, `prs` for a PR opened another way) when it says it did not.
 - Undecidable questions: `ask_human` once (with `subtaskId` for one step), then `wait_for_answer` (50 s rounds) for about 5 minutes at most (6 rounds); do not guess. Still open: `add_note` that you wait for it, leave the task `in_progress` and end your run with the question and its questionId in your final message, so the human sees it in chat (the awm-ask skill). `cancel_question` only with a `reason` naming the decision, who made it and where (e.g. "use X; decided by the user in the main chat").
 - Tests: only those related to the files changed, as the project CLAUDE.md says; never the full suite.
 - Plan changes: `add_subtasks` (`{title, estimate, model}`), rename with `update_subtask` `title`.
 - Heartbeat: an AWM call with your agentId at least every 10 minutes.
-- Waiting on the `merge-deploy` lease of the brief (`awm-lock.mjs acquire --agent <your agentId> --task <taskId>`, or `acquire_lease`): each wait is its own Bash call with `timeout: 600000`; still queued (exit 3): wait again (each `acquire` is one heartbeat per retry). No notes about acquiring, queueing or releasing the lease, no "implementer still running" heartbeat notes: any AWM call with your agentId is the heartbeat, and the board shows the lease holder and queue. One `add_note` per merge cycle at most: the merged SHA and the health check result. `reserve_number` for version, protocol and migration numbers: call it again with the floor from the freshly pulled main only AFTER you hold the lease; renumber if the reserved one was taken.
+- Waiting on the `merge-deploy` lease of the brief (`awm-lock.mjs acquire --agent <your agentId> --task <taskId>`, or `acquire_lease`): each wait is its own Bash call with `timeout: 600000`; still queued (exit 3): wait again (each `acquire` is one heartbeat per retry). No notes about acquiring, queueing or releasing the lease, no "implementer still running" heartbeat notes: any AWM call with your agentId is the heartbeat, and the board shows the lease holder and queue. One `add_note` per merge cycle at most: the merged SHA and the health check result. `reserve_number` for version, protocol and migration numbers: call it again with the floor from the freshly pulled main only AFTER you hold the lease, with your own agentId: that value is final (int counters: main+1, else call again with the right floor); renumber whenever it differs from the one in your files.
 
 Finish:
 

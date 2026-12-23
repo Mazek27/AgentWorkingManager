@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 52;
+export const PROTOCOL_VERSION = 53;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -1261,7 +1261,7 @@ export function sessionActor(input, state = {}) {
  * Per-session state. Fields: agentId, projectId, projectName, agentName (set when a hook registered the
  * agent), taskId, taskTitle,
  * lastRemindedAt, tipShown, editTipShown (the first-Edit "no task claimed" tip was shown), waitWarnedTaskId, inboxNotifiedId (id of the newest unread direct message the Stop
- * hook already nudged about), broadcastDigestId (newest agent broadcast the prompt / session context already showed
+ * hook already nudged about), gateReported ({`<taskId>:<command>`: the last advisory push-gate message, not repeated}), broadcastDigestId (newest agent broadcast the prompt / session context already showed
  * as a digest), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks

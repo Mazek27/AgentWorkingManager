@@ -1,6 +1,6 @@
 // PreToolUse on Bash / PowerShell: a gate before `git push`, `gh pr create` and `gh pr merge`. With a current
 // AWM task it checks the task over REST and lists what is still open (open questions, in_progress subtasks, no
-// handoff summary, unconfirmed Definition-of-Done items, unticked acceptance criteria, a red last test run from
+// handoff summary when the project requires review, unconfirmed before-merge Definition-of-Done items, unticked acceptance criteria, a red last test run from
 // test-result). For a PR step
 // without a current task it checks the session's last finished task (`lastFinishedTask` from capture-state, at
 // most 24 h old), so a merge while that task waits in review (`in_review`) is flagged; a `gh pr merge <number|URL>`
@@ -19,8 +19,10 @@
 // Fail-open: no task, an unreachable server or any error: no output (never blocks). Gates off or missing (older
 // server), a failed project fetch, not a git repository, git missing or any git error / timeout: no gate finding.
 // Timing: the fetches take at most 2 s each, the git calls share a ~4 s budget with short per-call timeouts and the
-// record POST gets at most 1 s, all inside an 8.5 s budget (hook timeout 10 s). Writes no session state, also in a
-// subagent.
+// record POST gets at most 1 s, all inside an 8.5 s budget (hook timeout 10 s).
+// Once per session: a "warn" message identical to the last one for the same task and command is not repeated
+// (`state.gateReported`); a denial always repeats. Inside a subagent nothing is deduped and no session state is
+// written (its context has not seen the main session's messages).
 // While a human has paused the agent or asked it to stop (CONTRACT "Agent pause and stop") the push / PR step is
 // denied in any mode, with or without a task (the control the pause gate and the other hooks cached; no extra
 // request). In a worker run (env AWM_WORKER_RUN) `gh pr merge` is always denied.
@@ -58,6 +60,7 @@ import {
   prNumberFrom,
   prUrlFrom,
   readRepoSettings,
+  saveState,
   sessionActor,
 } from './lib.mjs';
 
@@ -81,7 +84,7 @@ const RESULT_STATUSES = new Set(['pass', 'fail', 'skip']);
 const DEFAULT_COMMAND_TIMEOUT_SEC = 600;
 
 /** Findings (short strings) for `kind`. Add new rules here, one `if` each. */
-function gateFindings(kind, task, dodItems, lastTestRun) {
+function gateFindings(kind, task, project, lastTestRun) {
   const findings = [];
   const isPr = kind === 'pr-create' || kind === 'pr-merge';
   // A PR may be opened while the task waits in review (that is what gets reviewed); merging it may not.
@@ -101,12 +104,16 @@ function gateFindings(kind, task, dodItems, lastTestRun) {
   }
 
   if (kind === 'pr-merge') {
-    if (!task.summary)
+    // Without the review gate the handoff is written after the merge and deploy.
+    if (!task.summary && project?.reviewRequired === true)
       findings.push('no handoff summary (update_task done, or in_review under the review gate, + summary first)');
-    const confirmed = new Set(
-      ((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed).map((i) => i.id),
+    // Confirmed, or marked not applicable with a reason.
+    const settled = new Set(
+      ((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed || i.notApplicable).map((i) => i.id),
     );
-    const open = dodItems.filter((i) => !confirmed.has(i.id));
+    // `after-merge` items cannot be true yet.
+    const dodItems = Array.isArray(project?.definitionOfDone) ? project.definitionOfDone : [];
+    const open = dodItems.filter((i) => i.phase !== 'after-merge' && !settled.has(i.id));
     if (open.length > 0) {
       findings.push(
         `${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`,
@@ -339,18 +346,13 @@ await main(async (input) => {
   const taskProjectId = typeof task.projectId === 'string' && task.projectId ? task.projectId : null;
   const projectRes =
     taskProjectId && taskProjectId !== stateProjectId ? await fetchProject(taskProjectId) : stateProject;
-  let dodItems = [];
-  if (kind === 'pr-merge' && taskProjectId) {
-    // As before the gates: a failed project fetch ends a merge gate without output.
-    if (!projectRes.ok) throw projectRes.error;
-    const project = projectRes.value;
-    if (project && Array.isArray(project.definitionOfDone)) dodItems = project.definitionOfDone;
-  }
+  // As before the gates: a failed project fetch ends a merge gate without output.
+  if (kind === 'pr-merge' && taskProjectId && !projectRes.ok) throw projectRes.error;
   const project = projectRes && projectRes.ok ? projectRes.value : null;
   const sameProject = !taskProjectId || !stateProjectId || taskProjectId === stateProjectId;
   const gates = (project && project.gates) || (sameProject && state.gates) || null;
 
-  const findings = gateFindings(kind, task, dodItems, state.lastTestRun);
+  const findings = gateFindings(kind, task, project, state.lastTestRun);
   const cwd = input.cwd || process.cwd();
   let gateFound = false;
   let recording = null;
@@ -379,6 +381,8 @@ await main(async (input) => {
     }
   }
 
+  const reportKey = `${task.id}:${kind}`;
+  let advisory = null;
   if (findings.length > 0) {
     const msg = `AWM gate (${LABEL[kind]}) for task #${task.id} '${task.title}': ${findings.join('; ')}.`;
     const repoBlock = readRepoSettings(cwd).gate === 'block';
@@ -393,13 +397,21 @@ await main(async (input) => {
         },
       });
     } else {
-      emit({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          additionalContext: `${msg} Resolve these or tell the user why it is fine.`,
-        },
-      });
+      advisory = msg;
+      if (actor.inSubagent || state.gateReported?.[reportKey] !== msg) {
+        emit({
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            additionalContext: `${msg} Resolve these or tell the user why it is fine.`,
+          },
+        });
+      }
     }
+  }
+  // Cleared when there is nothing to report, so a finding that comes back is reported again.
+  if (!actor.inSubagent && (state.gateReported?.[reportKey] ?? null) !== advisory) {
+    const reported = { ...loadState(sessionId).gateReported, [reportKey]: advisory ?? undefined };
+    saveState(sessionId, { gateReported: reported });
   }
   if (recording) {
     const res = await recording;

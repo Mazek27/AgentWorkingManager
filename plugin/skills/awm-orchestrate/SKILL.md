@@ -16,7 +16,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 - **Harness cap: 64 concurrent subagents (32 with 4 GB of memory or less), nested implementers included.** `--max` above 64 is refused; orchestrators at the cap work their subtasks alone.
 - **Opus guard:** `next` holds nested launches beyond 5 opus agents (`opusWarning`, `heldForOpus`): ask the user, then rerun with `--confirm-opus`; never add it unasked.
 - **Launch all free slots in one message.** Each subagent reads its task from the `AWM-Delegate:` first line of its prompt.
-- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease with the floor from the freshly pulled main.
+- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease, by the lease holder's own agentId, with the floor from the freshly pulled main: that value is final (int: main+1); renumber whenever it differs from your files.
 - **Worktree guard:** git on the main checkout is blocked; agents deploy from their worktree at `origin/main` (`git checkout --detach origin/main`).
 - **Checks on the board:** implementers and you run related tests, typecheck and lint before a commit/merge through `node "<dir>/awm-test.mjs" <test|typecheck|lint|check> --task <taskId> [--subtask <id>] -- <command>` (retried passes feed the flaky registry).
 - **Heartbeats:** agents call AWM every 10 minutes (per the brief); you need no timed turns.
@@ -29,7 +29,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 
 2. **Orchestration task:** `create_task` (assigned to you) `Orchestrate <scope>` with subtasks `Wave 1`, `Wave 2: dependents`, `Consolidate` (`estimate`, `model` `opus`). Wave 1 `in_progress`; `post_message` the plan.
 
-3. **Shared brief:** `node "<dir>/awm-orchestrate.mjs" brief --milestone "<name>" --project "<project>" > "<scratchpad>/brief.md"`; fill its `TODO` lines from the repo's `CLAUDE.md`. Read once at start.
+3. **Shared brief:** `node "<dir>/awm-orchestrate.mjs" brief --milestone "<name>" --project "<project>" > "<scratchpad>/brief.md"`; fill its `TODO` lines from the repo's `CLAUDE.md`. Read once at start. The same repository notes file (`.claude/awm-brief.md`, or `briefFile`) is appended to the shared brief.
 
 4. **Launch:** `node "<dir>/awm-orchestrate.mjs" next --milestone "<name>" --brief "<scratchpad>/brief.md" [--running <n>] [--max <n>] [--branch-prefix feat/] [--orchestrator <taskId>] --json` records the launches in the wave state, returns one prompt per free slot. Launch all in one message: `subagent_type` = the entry's `subagentType`, `model` = its `model`, `isolation: "worktree"`, `description` and `prompt` as printed; `add_note` the ids.
 

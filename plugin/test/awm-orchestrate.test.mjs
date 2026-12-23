@@ -1,7 +1,7 @@
 // The wave planner and prompt / brief builders (pure), plugin/scripts/awm-orchestrate.mjs as a child process against
 // a fake AWM server, and the awm-orchestrate skill text.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -256,7 +256,7 @@ describe('helpers', () => {
     expect(text).toContain('board lease `merge-deploy`');
     expect(text).toContain('acquire_lease');
     expect(text).toContain('reserve_number');
-    expect(text).toContain('`superseded` = renumber');
+    expect(text).toContain('renumber whenever it differs');
     expect(text).toContain('the flock file `/tmp/l.lock`');
     expect(text).toContain('never delete it');
     expect(text).toContain('never use a noclobber');
@@ -762,6 +762,13 @@ describe('awm-orchestrate.mjs', () => {
     expect(r.stdout).toContain('## Brief (task orchestrator, milestone "v1")');
     expect(r.stdout).toContain('the flock file `/tmp/x.lock`');
     expect(requests).toHaveLength(0);
+
+    execFileSync('git', ['init', '-q', dir]);
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(join(dir, '.claude', 'awm-brief.md'), 'Use port 4100.\n');
+    execFileSync('git', ['-C', dir, 'add', '-f', '--', '.claude/awm-brief.md']);
+    const noted = await runOrchestrate(['brief', '--milestone', 'v1', '--lock', '/tmp/x.lock']);
+    expect(noted.stdout).toBe(`${r.stdout}\n## Repository notes (.claude/awm-brief.md)\n\nUse port 4100.\n`);
   });
 
   it('usage errors (exit 1) and an unreachable server (exit 2)', async () => {

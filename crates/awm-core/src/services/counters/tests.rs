@@ -3,6 +3,7 @@
 use super::*;
 use crate::events::EventBus;
 use crate::services::agents::{AgentsService, RegisterOptions};
+use crate::services::leases::{AcquireOptions, LeasesService};
 use crate::services::tasks::{CreateOpts, GetTaskOptions, TasksService};
 use awm_db::Db;
 use awm_shared::model_a::{Activity, Agent};
@@ -893,4 +894,203 @@ async fn set_floor_sets_exactly_and_may_lower() {
             .is_err()
     );
     assert!(f.c.set_floor(&a.project_id, "nope", "1").await.is_err());
+}
+
+impl Fx {
+    async fn lease(&self, a: &Agent, name: &str) {
+        let r = self
+            .services
+            .get::<LeasesService>()
+            .acquire(
+                &a.id,
+                serde_json::from_value(json!({"name": name})).unwrap(),
+                AcquireOptions::default(),
+            )
+            .await
+            .unwrap();
+        assert!(r.acquired);
+    }
+
+    async fn unlease(&self, a: &Agent) {
+        self.services
+            .get::<LeasesService>()
+            .release(
+                &a.id,
+                serde_json::from_value(json!({"name": "merge-deploy"})).unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+}
+
+/// Tasks A-D of agent "alice" hold 0079..0082 above floor 0078; "dan" is a second agent.
+struct Queue {
+    f: Fx,
+    a: Agent,
+    d: Agent,
+    tasks: Vec<String>,
+    first: Vec<NumberReservation>,
+}
+
+async fn queue() -> Queue {
+    let f = fx().await;
+    let a = f.agent("alice", "demo").await;
+    let d = f.agent("dan", "demo").await;
+    let (mut tasks, mut first) = (Vec::new(), Vec::new());
+    for _ in 0..4 {
+        let t = f.task(&a.project_id).await;
+        let r = f
+            .reserve(
+                &a,
+                json!({"counter": "migration", "taskId": t, "floor": "0078"}),
+            )
+            .await;
+        tasks.push(t);
+        first.push(r.reservation);
+    }
+    assert_eq!(values(&first), ["0079", "0080", "0081", "0082"]);
+    Queue {
+        f,
+        a,
+        d,
+        tasks,
+        first,
+    }
+}
+
+impl Queue {
+    fn input(&self, task: usize, floor: &str) -> Value {
+        json!({"counter": "migration", "taskId": self.tasks[task], "floor": floor})
+    }
+
+    async fn released_as(&self, i: usize) -> Option<ReservationReleaseReason> {
+        self.f.get(&self.first[i].id).await.release_reason
+    }
+}
+
+const SUPERSEDED: Option<ReservationReleaseReason> = Some(ReservationReleaseReason::Superseded);
+
+// ADR-9
+#[tokio::test]
+async fn lease_holder_gets_the_next_value_after_main() {
+    let q = queue().await;
+    q.f.lease(&q.d, "merge-deploy").await;
+    let r = q.f.reserve(&q.d, q.input(3, "0078")).await;
+    assert!(!r.reused);
+    assert_eq!(r.values, ["0079"]);
+    assert_eq!(r.superseded.unwrap().id, q.first[3].id);
+    assert_eq!(q.released_as(0).await, SUPERSEDED);
+    assert_eq!(q.released_as(1).await, None);
+    assert_eq!(q.released_as(2).await, None);
+    assert_eq!(values(&r.counter.reservations), ["0079", "0080", "0081"]);
+
+    // the same call again changes nothing
+    let before = q.f.activity_of(&q.a.project_id, "reservation.").await.len();
+    let again = q.f.reserve(&q.d, q.input(3, "0078")).await;
+    assert!(again.reused);
+    assert_eq!(again.reservation.id, r.reservation.id);
+    assert_eq!(
+        q.f.activity_of(&q.a.project_id, "reservation.").await.len(),
+        before
+    );
+
+    // the next holder, after D's merge
+    q.f.unlease(&q.d).await;
+    q.f.lease(&q.a, "merge-deploy").await;
+    let next = q.f.reserve(&q.a, q.input(0, "0079")).await;
+    assert_eq!(next.values, ["0080"]);
+    assert!(next.superseded.is_none());
+    assert_eq!(q.released_as(1).await, SUPERSEDED);
+}
+
+#[tokio::test]
+async fn lease_holder_lowers_a_drifted_floor() {
+    let f = fx().await;
+    let a = f.agent("alice", "demo").await;
+    let actor = Actor::agent(a.id.clone());
+    let t = f.task(&a.project_id).await;
+    f.lease(&a, "merge-deploy").await;
+    for (counter, stored, passed, want) in [
+        ("migration", "0087", "0083", "0084"),
+        ("protocol", "52", "50", "51"),
+    ] {
+        let r = f
+            .reserve(
+                &a,
+                json!({"counter": counter, "taskId": t, "floor": stored}),
+            )
+            .await;
+        f.c.release(&actor, &r.reservation.id).await.unwrap();
+        let r = f
+            .reserve(
+                &a,
+                json!({"counter": counter, "taskId": t, "floor": passed}),
+            )
+            .await;
+        assert_eq!(r.values, [want]);
+        assert_eq!(r.counter.floor.as_deref(), Some(passed));
+    }
+}
+
+#[tokio::test]
+async fn no_lease_mode_keeps_the_provisional_value() {
+    let q = queue().await;
+    let keeps = |r: ReserveNumberResult| {
+        assert!(r.reused);
+        assert_eq!(r.values, ["0082"]);
+    };
+    // another agent holds the lease
+    q.f.lease(&q.a, "merge-deploy").await;
+    keeps(q.f.reserve(&q.d, q.input(3, "0078")).await);
+    q.f.unlease(&q.a).await;
+    // another lease name
+    q.f.lease(&q.d, "other").await;
+    keeps(q.f.reserve(&q.d, q.input(3, "0078")).await);
+    // the holder omits the floor
+    q.f.lease(&q.d, "merge-deploy").await;
+    keeps(
+        q.f.reserve(&q.d, json!({"counter": "migration", "taskId": q.tasks[3]}))
+            .await,
+    );
+    // the lease expired
+    awm_db::sqlx::query("UPDATE project_leases SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(q.f.ctx.db.pool())
+        .await
+        .unwrap();
+    keeps(q.f.reserve(&q.d, q.input(3, "0078")).await);
+}
+
+#[tokio::test]
+async fn lease_mode_does_not_apply_to_semver_counters() {
+    let f = fx().await;
+    let a = f.agent("alice", "demo").await;
+    let t1 = f.task(&a.project_id).await;
+    let t2 = f.task(&a.project_id).await;
+    f.reserve(
+        &a,
+        json!({"counter": "plugin-version", "taskId": t1, "floor": "0.65.0"}),
+    )
+    .await;
+    f.lease(&a, "merge-deploy").await;
+    let r = f
+        .reserve(
+            &a,
+            json!({"counter": "plugin-version", "taskId": t2, "floor": "0.60.0"}),
+        )
+        .await;
+    assert_eq!(r.values, ["0.65.2"]);
+    assert_eq!(r.counter.floor.as_deref(), Some("0.65.0"));
+}
+
+#[tokio::test]
+async fn lease_holder_count_displaces_every_holder_of_the_range() {
+    let q = queue().await;
+    q.f.lease(&q.d, "merge-deploy").await;
+    let mut input = q.input(3, "0078");
+    input["count"] = json!(2);
+    let r = q.f.reserve(&q.d, input).await;
+    assert_eq!(r.values, ["0079", "0080"]);
+    assert_eq!(q.released_as(0).await, SUPERSEDED);
+    assert_eq!(q.released_as(1).await, SUPERSEDED);
+    assert_eq!(q.released_as(2).await, None);
 }
