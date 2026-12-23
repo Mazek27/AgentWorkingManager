@@ -98,6 +98,14 @@ impl Fx {
             .collect()
     }
 
+    async fn listed_attempts(&self) -> Option<i64> {
+        let mut c = self.ctx.db.pool().acquire().await.unwrap();
+        crate::services::task_queries::tasks_in_project(&mut c, "p1", None, true)
+            .await
+            .unwrap()[0]
+            .auto_resume_attempts
+    }
+
     async fn task_col(&self, col: &str) -> String {
         let (v,): (String,) = awm_db::sqlx::query_as(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT {col} FROM tasks WHERE id = 't1'"
@@ -256,6 +264,12 @@ async fn hands_over_after_delay_min_once_per_staleness_then_gives_up_after_max_a
 
     assert_eq!(f.run(120).await, run_of(&[], &[], &[]));
     assert_eq!(f.auto_activity().await.len(), 3);
+
+    // The list item carries the count until the task is done.
+    assert_eq!(f.listed_attempts().await, Some(2));
+    f.sql("UPDATE tasks SET status = 'done' WHERE id = 't1'")
+        .await;
+    assert_eq!(f.listed_attempts().await, None);
 }
 
 // Ported from auto-resume.test.ts "skips the task when no live worker with a marker label runs (nothing written, not counted)"

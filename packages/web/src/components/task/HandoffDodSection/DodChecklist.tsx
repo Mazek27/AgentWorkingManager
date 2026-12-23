@@ -1,4 +1,4 @@
-import { dodSummary, type Project } from '@awm/shared';
+import { type DodCheckItem, dodSummary, type Project } from '@awm/shared';
 import { useUpdateTask } from '@/api/queries';
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MutationError } from '@/components/common/MutationError';
@@ -18,7 +18,7 @@ export function DodChecklist({ task, project }: { task: TaskDetail; project?: Pr
   const s = dodSummary(check);
   const incomplete = !!s && s.missing.length > 0;
   const confirmedIds = check ? check.items.filter((i) => i.confirmed).map((i) => i.id) : [];
-  const rows = check ? check.items : projectItems.map((i) => ({ ...i, confirmed: false }));
+  const rows: DodCheckItem[] = check ? check.items : projectItems.map((i) => ({ ...i, confirmed: false }));
   const toggle = (id: string, on: boolean) =>
     update.mutate({
       id: task.id,
@@ -43,7 +43,10 @@ export function DodChecklist({ task, project }: { task: TaskDetail; project?: Pr
                 disabled={update.isPending}
                 onChange={(e) => toggle(item.id, e.target.checked)}
               />
-              <span className={cn('break-words', !item.confirmed && 'text-amber-text')}>{item.text}</span>
+              <span className={cn('break-words', !item.confirmed && !item.notApplicable && 'text-amber-text')}>
+                {item.text}
+                {item.notApplicable && <span className="block text-muted">n/a: {item.notApplicable}</span>}
+              </span>
             </label>
           </li>
         ))}
