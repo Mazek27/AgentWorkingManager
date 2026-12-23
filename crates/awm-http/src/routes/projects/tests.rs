@@ -20,6 +20,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+const UI_ORIGIN: (&str, &str) = ("origin", "http://localhost:4000");
+
 struct Fx {
     app: Router,
     state: Arc<AppState>,
@@ -30,11 +32,15 @@ async fn fx() -> Fx {
 }
 
 async fn fx_at(path: &str) -> Fx {
+    fx_with(path, AppOptions::default()).await
+}
+
+async fn fx_with(path: &str, options: AppOptions) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let db = Db::<ServerEvent>::open(path).await.unwrap();
     awm_db::migrations::run_migrations(db.pool()).await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
-    let state = Arc::new(AppState::new(services, &cfg, AppOptions::default()));
+    let state = Arc::new(AppState::new(services, &cfg, options));
     Fx {
         app: router(state.clone()),
         state,
@@ -49,12 +55,28 @@ impl Fx {
         agent: Option<&str>,
         body: Option<Value>,
     ) -> (u16, Value) {
+        let headers: Vec<_> = agent.map(|a| ("x-awm-agent-id", a)).into_iter().collect();
+        self.send(m, uri, &headers, body).await
+    }
+
+    /// The web UI: a browser sends `Origin` with every write.
+    async fn ui(&self, m: Method, uri: &str, body: Option<Value>) -> (u16, Value) {
+        self.send(m, uri, &[UI_ORIGIN], body).await
+    }
+
+    async fn send(
+        &self,
+        m: Method,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: Option<Value>,
+    ) -> (u16, Value) {
         let mut b = Request::builder()
             .method(m)
             .uri(uri)
             .header("host", "localhost:4000");
-        if let Some(a) = agent {
-            b = b.header("x-awm-agent-id", a);
+        for (k, v) in headers {
+            b = b.header(*k, *v);
         }
         let mut req = match body {
             Some(j) => b
@@ -384,10 +406,10 @@ async fn owner_away_and_its_decisions_are_for_humans() {
         let r = f.call(Method::PATCH, &uri, Some(a), Some(away.clone()));
         assert_eq!(r.await.0, 403);
     }
-    let (s, p) = f.call(Method::PATCH, &uri, None, Some(away.clone())).await;
+    let (s, p) = f.ui(Method::PATCH, &uri, Some(away.clone())).await;
     assert_eq!((s, &p["ownerAway"]), (200, &away["ownerAway"]), "{p}");
     let bad = json!({"ownerAway": {"until": "tomorrow"}});
-    assert_eq!(f.call(Method::PATCH, &uri, None, Some(bad)).await.0, 400);
+    assert_eq!(f.ui(Method::PATCH, &uri, Some(bad)).await.0, 400);
 
     let (s, t) = f
         .call(
@@ -423,7 +445,7 @@ async fn owner_away_and_its_decisions_are_for_humans() {
     let (_, l) = f.call(Method::GET, list, None, None).await;
     assert_eq!(l.as_array().unwrap().len(), 1);
     let (s, r) = f
-        .call(Method::POST, &answer, None, Some(json!({"answer": "B"})))
+        .ui(Method::POST, &answer, Some(json!({"answer": "B"})))
         .await;
     assert_eq!((s, &r["provisional"]), (200, &json!("overturned")), "{r}");
     std::fs::remove_dir_all(&dir).unwrap();
@@ -444,7 +466,7 @@ async fn grants_are_for_humans() {
     let live = format!("{decisions}?grants=live");
     let body =
         json!({"topic": " run-budget ", "limits": "5 USD", "validUntil": "2999-01-01T00:00:00Z"});
-    let (s, g) = f.call(Method::POST, &uri, None, Some(body.clone())).await;
+    let (s, g) = f.ui(Method::POST, &uri, Some(body.clone())).await;
     assert_eq!(s, 201, "{g}");
     assert_eq!(
         g["grant"],
@@ -478,14 +500,153 @@ async fn grants_are_for_humans() {
         json!({"topic": "x"}),
         json!({"validUntil": "2999-01-01T00:00:00Z"}),
     ] {
-        let (s, r) = f.call(Method::POST, &uri, None, Some(bad)).await;
+        let (s, r) = f.ui(Method::POST, &uri, Some(bad)).await;
         assert_eq!(s, 400, "{r}");
     }
-    let (s, r) = f.call(Method::POST, &revoke, None, None).await;
+    let (s, r) = f.ui(Method::POST, &revoke, None).await;
     assert_eq!((s, &r["grant"]["live"]), (200, &json!(false)), "{r}");
-    assert_eq!(f.call(Method::POST, &revoke, None, None).await.0, 409);
+    assert_eq!(f.ui(Method::POST, &revoke, None).await.0, 409);
     let (_, l) = f.call(Method::GET, &live, None, None).await;
     assert_eq!(l, json!([]));
+}
+
+/// Every human-only action, in each auth mode: only a browser request (`Origin`) without any agent identity passes.
+#[tokio::test]
+async fn human_only_actions_need_a_browser_in_every_auth_mode() {
+    const TOKEN: &str = "server-token-0123456789";
+    for (mode, token, require_loopback) in [
+        ("off", None, false),
+        ("token", Some(TOKEN), false),
+        ("token-loopback", Some(TOKEN), true),
+    ] {
+        let dir =
+            std::env::temp_dir().join(format!("awm-human-only-{mode}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let options = AppOptions {
+            auth: AuthConfig {
+                token: token.map(Into::into),
+                source: token.map_or(AuthSource::None, |_| AuthSource::Env),
+                require_loopback,
+                file_path: None,
+            },
+            ..Default::default()
+        };
+        let f = fx_with(dir.join("awm.db").to_str().unwrap(), options).await;
+        let user = f
+            .state
+            .services
+            .get::<UsersService>()
+            .create(CreateUserInput {
+                name: "Ann".into(),
+                role: UserRole::Admin,
+                email: None,
+            })
+            .await
+            .unwrap()
+            .token;
+        let bearer = format!("Bearer {TOKEN}");
+        let user_bearer = format!("Bearer {user}");
+        let user_cookie = format!("awm_token={user}");
+        let setup = [("authorization", bearer.as_str())];
+        let body = json!({"name": "a1", "project": "P1"});
+        let (s, r) = f
+            .send(Method::POST, "/api/agents/register", &setup, Some(body))
+            .await;
+        assert_eq!(s, 200, "{mode} {r}");
+        let agent = r["agentId"].as_str().unwrap();
+        let project = format!("/api/projects/{}", r["projectId"].as_str().unwrap());
+        let body = json!({"projectId": r["projectId"], "title": "T"});
+        let (s, t) = f.send(Method::POST, "/api/tasks", &setup, Some(body)).await;
+        assert_eq!(s, 201, "{mode} {t}");
+
+        let auth = ("authorization", bearer.as_str());
+        let user_auth = ("authorization", user_bearer.as_str());
+        let cookie = ("cookie", user_cookie.as_str());
+        let named = ("x-awm-agent-id", agent);
+        let unknown = ("x-awm-agent-id", "unknown-agent");
+        let secret = ("x-awm-agent-secret", "not-a-real-secret");
+        let refused: [&[(&str, &str)]; 7] = [
+            &[],
+            &[auth],
+            &[user_auth],
+            &[cookie],
+            &[auth, UI_ORIGIN, named],
+            &[auth, UI_ORIGIN, unknown],
+            &[auth, UI_ORIGIN, secret],
+        ];
+        // Without a credential the auth guard answers first when loopback is not exempt.
+        let denied = |h: &[(&str, &str)]| {
+            if h.is_empty() && require_loopback {
+                401
+            } else {
+                403
+            }
+        };
+        let browser = [cookie, UI_ORIGIN];
+
+        let away = json!({"ownerAway": {"until": null}});
+        for h in refused {
+            let (s, r) = f.send(Method::PATCH, &project, h, Some(away.clone())).await;
+            assert_eq!(s, denied(h), "{mode} ownerAway {h:?} {r}");
+        }
+        // An ordinary field stays open to scripts.
+        let plain = json!({"description": "d"});
+        let r = f.send(Method::PATCH, &project, &setup, Some(plain));
+        assert_eq!(r.await.0, 200, "{mode}");
+        let r = f.send(Method::PATCH, &project, &browser, Some(away));
+        assert_eq!(r.await.0, 200, "{mode}");
+
+        let input = json!({"question": "Which?", "options": ["A", "B"], "kind": "decision", "recommended": "A"});
+        let q = f
+            .state
+            .services
+            .get::<QuestionsService>()
+            .ask(
+                t["id"].as_str().unwrap(),
+                serde_json::from_value(input).unwrap(),
+                &Actor::agent(agent),
+            )
+            .await
+            .unwrap()
+            .question;
+        let answer = format!("/api/questions/{}/answer", q.id);
+        let grants = format!("{project}/grants");
+        let grant = json!({"topic": "x", "validUntil": "2999-01-01T00:00:00Z"});
+        for h in refused {
+            for text in ["A", "B"] {
+                let body = json!({"answer": text});
+                let (s, r) = f.send(Method::POST, &answer, h, Some(body)).await;
+                assert_eq!(s, denied(h), "{mode} answer {h:?} {r}");
+            }
+            let (s, r) = f.send(Method::POST, &grants, h, Some(grant.clone())).await;
+            assert_eq!(s, denied(h), "{mode} grant {h:?} {r}");
+        }
+        let body = json!({"answer": "A"});
+        let (s, r) = f.send(Method::POST, &answer, &browser, Some(body)).await;
+        assert_eq!((s, &r["provisional"]), (200, &json!("confirmed")), "{mode}");
+        let (s, g) = f.send(Method::POST, &grants, &browser, Some(grant)).await;
+        assert_eq!(s, 201, "{mode} {g}");
+
+        let one = format!("/api/decisions/{}", g["id"].as_str().unwrap());
+        let revoke = format!("{one}/revoke");
+        let decisions = format!("{project}/decisions");
+        let edit = json!({"decision": "No limits"});
+        let replace =
+            json!({"title": "T", "decision": "D", "status": "accepted", "supersedesId": g["id"]});
+        for h in refused {
+            for (m, uri, body) in [
+                (Method::POST, &revoke, None),
+                (Method::PATCH, &one, Some(edit.clone())),
+                (Method::POST, &decisions, Some(replace.clone())),
+            ] {
+                let (s, r) = f.send(m, uri, h, body).await;
+                assert_eq!(s, denied(h), "{mode} {uri} {h:?} {r}");
+            }
+        }
+        let (s, r) = f.send(Method::POST, &revoke, &browser, None).await;
+        assert_eq!((s, &r["grant"]["live"]), (200, &json!(false)), "{mode} {r}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[tokio::test]
