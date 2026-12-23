@@ -265,7 +265,7 @@ async fn emit_changed(tx: &mut Tx<ServerEvent>, q: &Question) -> Result<(), AwmE
 }
 
 /// Unsubscribes when dropped, so a wait that is cancelled (its future dropped) leaves no listener behind.
-struct Unsubscribe(Option<crate::events::Subscription>);
+pub(crate) struct Unsubscribe(pub(crate) Option<crate::events::Subscription>);
 
 impl Drop for Unsubscribe {
     fn drop(&mut self) {
