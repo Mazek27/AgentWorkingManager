@@ -4628,7 +4628,7 @@ export const ListTasksInput = z.object({
   includeArchived: z.boolean().optional().describe('Archived too.'),
   includeDone: z.boolean().optional().describe('Done too.'),
   deleted: z.boolean().optional().describe('Only deleted (trash).'),
-  milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
+  milestone: z.string().trim().min(1).max(80).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
   label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   appType: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),

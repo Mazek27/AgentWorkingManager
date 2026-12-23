@@ -362,3 +362,24 @@ async fn comments_decisions_documents() {
         .await;
     assert!(err);
 }
+
+#[tokio::test]
+async fn an_option_over_the_cap_names_its_length() {
+    let f = fx().await;
+    let r = call_tool(
+        f.s.clone(),
+        McpCaller::default(),
+        registry().get("ask_human").cloned(),
+        "ask_human",
+        json!({"taskId": f.task, "question": "which?", "options": ["a", "o".repeat(93)]})
+            .as_object()
+            .cloned(),
+        CancellationToken::new(),
+    )
+    .await;
+    let text = r.content[0].as_text().map(|t| t.text.as_str()).unwrap();
+    assert!(
+        text.ends_with("options[1] has 93 characters, the cap is 80"),
+        "{text}"
+    );
+}

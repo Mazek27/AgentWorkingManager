@@ -301,6 +301,20 @@ async fn list_tasks_pages_and_filters_by_name() {
         .await
         .error
     );
+    let long = "m".repeat(80);
+    ok(
+        &s,
+        "set_milestone",
+        json!({"projectId": project, "name": long, "agentId": agent}),
+    )
+    .await;
+    let none = ok(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "milestone": long}),
+    )
+    .await;
+    assert_eq!(none["total"], 0);
 }
 
 #[tokio::test]

@@ -3218,7 +3218,7 @@ pub struct ListTasksInput {
 pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
     let mut a = Acc::new();
     a.add("projectId", chk_id(&v.project_id));
-    a.add("milestone", chk_o(&v.milestone, 1, 50, true));
+    a.add("milestone", chk_o(&v.milestone, 1, 80, true));
     a.add("label", chk_o(&v.label, 1, 40, true));
     a.add("appType", chk_o(&v.app_type, 1, 40, true));
     a.add("parentId", chk_o(&v.parent_id, 1, 50, true));

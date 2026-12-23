@@ -7,7 +7,9 @@ use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, 
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
 use awm_core::services::questions::{CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL};
-use awm_shared::model_a::{Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC};
+use awm_shared::model_a::{
+    MAX_QUESTION_OPTION_LENGTH, Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC,
+};
 use awm_shared::model_c::{
     AskHumanInput, WaitForAnswerInput, validate_ask_human_input, validate_wait_for_answer_input,
 };
@@ -54,6 +56,15 @@ struct Ask {
 async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Ask = input(&a)?;
+    // The schema's message has no length, so the agent cannot tell how much to cut.
+    for (n, option) in i.rest.options.iter().flatten().enumerate() {
+        let len = option.encode_utf16().count();
+        if len > MAX_QUESTION_OPTION_LENGTH {
+            return Err(ToolError::Invalid(format!(
+                "Too big: options[{n}] has {len} characters, the cap is {MAX_QUESTION_OPTION_LENGTH}"
+            )));
+        }
+    }
     validate_ask_human_input(&i.rest)?;
     let q = c
         .services
