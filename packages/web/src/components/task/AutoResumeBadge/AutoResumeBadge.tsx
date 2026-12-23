@@ -7,11 +7,11 @@ export type AutoResumeState = { attempt: number; maxAttempts: number; gaveUp: bo
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /**
- * Orphan auto-resume progress of a task from its activity: the highest `task.auto_resumed` attempt and whether
- * `task.auto_resume_gave_up` was logged. Null when the task was never auto-resumed.
+ * Orphan auto-resume progress of a task: the server's attempt count, with `maxAttempts` and whether
+ * `task.auto_resume_gave_up` was logged read from the activity. Null when the task was never auto-resumed.
  */
-export function autoResumeState(activity: readonly Activity[]): AutoResumeState | null {
-  let attempt = 0;
+export function autoResumeState(activity: readonly Activity[], attempts = 0): AutoResumeState | null {
+  let attempt = attempts;
   let maxAttempts = 0;
   let gaveUp = false;
   for (const a of activity) {
@@ -42,8 +42,8 @@ export function AutoResumeChip({ state }: { state: AutoResumeState | null }) {
   );
 }
 
-/** Auto-resume chip of an orphaned task, read from the task's activity feed (the task page loads it anyway). */
-export function AutoResumeBadge({ taskId }: { taskId: string }) {
+/** Auto-resume chip of an orphaned task (the task page loads the activity feed anyway). */
+export function AutoResumeBadge({ taskId, attempts }: { taskId: string; attempts?: number }) {
   const activity = useTaskActivity(taskId);
-  return <AutoResumeChip state={autoResumeState(activity.data?.pages.flat() ?? [])} />;
+  return <AutoResumeChip state={autoResumeState(activity.data?.pages.flat() ?? [], attempts)} />;
 }
