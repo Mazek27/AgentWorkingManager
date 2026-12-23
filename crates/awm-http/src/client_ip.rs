@@ -176,6 +176,35 @@ pub fn read_route_table() -> Option<String> {
     std::fs::read_to_string(ROUTE_FILE).ok()
 }
 
+/// Fails closed on the compose default `AWM_LOCAL_PEERS=gateway`: published beyond loopback, a LAN client may arrive as
+/// the gateway (desktop VMs, rootless Docker, IPv6 binds, ...) and would be a token-free admin, and nothing inside the
+/// container proves it cannot. So only a chosen value keeps it there, with a warning. docker-compose.yml passes
+/// `AWM_BIND` and `AWM_LOCAL_PEERS_EXPLICIT` (non-empty = the value was chosen, also an empty one); without `AWM_BIND`
+/// nothing changes.
+pub fn guard_default_gateway(cfg: &mut ProxyConfig, get: impl Fn(&str) -> Option<String>) {
+    let var = |name: &str| get(name).unwrap_or_default().trim().to_string();
+    let bind = var("AWM_BIND");
+    let host = bind.trim_matches(['[', ']']);
+    if cfg.local_peers.is_empty()
+        || host.is_empty()
+        || host == "localhost"
+        || is_loopback_address(host)
+    {
+        return;
+    }
+    if var("AWM_LOCAL_PEERS_EXPLICIT").is_empty() {
+        cfg.local_peers.clear();
+        cfg.local_labels.clear();
+        cfg.warnings.push(format!(
+            "proxy: AWM_BIND={bind} is beyond loopback: the default AWM_LOCAL_PEERS=gateway is ignored and every client needs the token. Set AWM_LOCAL_PEERS=gateway only when Docker keeps client addresses (native Linux)."
+        ));
+    } else if var("AWM_LOCAL_PEERS").to_lowercase().contains("gateway") {
+        cfg.warnings.push(format!(
+            "proxy: AWM_BIND={bind} and AWM_LOCAL_PEERS keeps the gateway: LAN clients get in without a token if Docker does not keep their addresses."
+        ));
+    }
+}
+
 /// Startup lines (only for what is set); `warnings` go to stderr.
 pub fn proxy_log_lines(cfg: &ProxyConfig) -> (Vec<String>, Vec<String>) {
     let mut lines = Vec::new();
@@ -390,6 +419,32 @@ mod tests {
             resolve_client_ip(Some("::ffff:10.0.0.1"), Some("8.8.8.8"), &t).as_deref(),
             Some("8.8.8.8")
         );
+    }
+
+    #[test]
+    fn default_gateway_is_dropped_beyond_loopback() {
+        // (still local, warned)
+        let run = |bind: &str, explicit: &str| {
+            let mut cfg = ProxyConfig {
+                local_peers: cidrs(&["172.18.0.1"]),
+                local_labels: vec!["172.18.0.1 (gateway)".into()],
+                ..Default::default()
+            };
+            guard_default_gateway(&mut cfg, |n| match n {
+                "AWM_BIND" => Some(bind.to_string()),
+                "AWM_LOCAL_PEERS_EXPLICIT" => Some(explicit.to_string()),
+                "AWM_LOCAL_PEERS" => Some("gateway".to_string()),
+                _ => None,
+            });
+            (is_local_ip(&cfg, "172.18.0.1"), !cfg.warnings.is_empty())
+        };
+        for bind in ["0.0.0.0", "192.168.1.5", "::", "[::]"] {
+            assert_eq!(run(bind, ""), (false, true), "{bind}");
+            assert_eq!(run(bind, "1"), (true, true), "explicit, {bind}");
+        }
+        for bind in ["", "127.0.0.1", "localhost", "::1", "[::1]"] {
+            assert_eq!(run(bind, ""), (true, false), "{bind}");
+        }
     }
 
     // Ported from client-ip.test.ts "defaultGateways".

@@ -584,3 +584,103 @@ async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
     assert_eq!(dod("custom").await, custom); // byte for byte
     assert_eq!(dod("empty").await, "[]");
 }
+
+/// 0094: the retro of a handoff is searchable, for the rows that were there and for new ones; the rest is untouched.
+#[tokio::test]
+async fn handoff_retro_is_backfilled_and_indexed() {
+    let pool = memory().await;
+    run_list(&pool, before("0094_search_handoff_retro"))
+        .await
+        .unwrap();
+    seed_project(&pool).await;
+    let retro = r#"{"changed":"did","remaining":"todo","retro":{"friction":["flaky","slow"],"notes":"wombat"}}"#;
+    let only_retro = r#"{"changed":"","remaining":"","retro":{"friction":["quokka"]}}"#;
+    // (id, summary, body before the migration, body after it)
+    let cases = [
+        (
+            "full",
+            retro,
+            Some("did\ntodo"),
+            Some("did\ntodo\nflaky\nslow\nwombat"),
+        ),
+        ("only", only_retro, None, Some("quokka")),
+        (
+            "plain",
+            r#"{"changed":"did","remaining":""}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "empty",
+            r#"{"changed":"","remaining":"","retro":{"friction":[],"notes":" "}}"#,
+            None,
+            None,
+        ),
+        (
+            "text",
+            r#"{"changed":"did","remaining":"","retro":"x"}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "list",
+            r#"{"changed":"did","remaining":"","retro":["x"]}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "odd",
+            r#"{"changed":"did","remaining":"","retro":{"friction":"x","notes":{"a":"b"}}}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        ("bad", "{not json", None, None),
+    ];
+    let insert = |prefix: &str| {
+        cases
+            .iter()
+            .enumerate()
+            .map(|(i, (id, summary, ..))| {
+                format!(
+                    "INSERT INTO tasks (id, project_id, title, position, number, summary, created_at, updated_at) \
+                     VALUES ('{prefix}{id}', 'p', 't', {i}, {}, '{summary}', '{TS}', '{TS}');",
+                    i + 1 + prefix.len() * 100
+                )
+            })
+            .collect::<String>()
+    };
+    let body = async |id: String| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT body FROM search_docs WHERE kind = 'handoff' AND ref_id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+    };
+    sql(&pool, &insert("")).await;
+    for (id, _, want, _) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id} before");
+    }
+
+    run_list(&pool, upto("0094_search_handoff_retro"))
+        .await
+        .unwrap();
+    sql(&pool, &insert("new-")).await;
+    for (id, _, _, want) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id}");
+        assert_eq!(body(format!("new-{id}")).await.as_deref(), want, "new {id}");
+    }
+    let hits = "SELECT count(*) FROM search_index WHERE search_index MATCH 'wombat'";
+    assert_eq!(scalar::<i64>(&pool, hits).await, 2);
+
+    // Clearing the summary takes the row away again; the FTS index still matches its content table.
+    sql(&pool, "UPDATE tasks SET summary = NULL WHERE id = 'full'").await;
+    assert_eq!(body("full".into()).await, None);
+    assert_eq!(scalar::<i64>(&pool, hits).await, 1);
+    sql(
+        &pool,
+        "INSERT INTO search_index (search_index, rank) VALUES ('integrity-check', 1)",
+    )
+    .await;
+}

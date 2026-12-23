@@ -8,6 +8,7 @@ import { AutoResumeSection } from '@/components/settings/AutoResumeSection';
 import { BoardReviewSection } from '@/components/settings/BoardReviewSection';
 import { CountersSection } from '@/components/settings/CountersSection';
 import { CriteriaGateSection } from '@/components/settings/CriteriaGateSection';
+import { DangerSection } from '@/components/settings/DangerSection';
 import { DataSection } from '@/components/settings/DataSection';
 import { DigestSection } from '@/components/settings/DigestSection';
 import { DodSection } from '@/components/settings/DodSection';
@@ -104,6 +105,9 @@ export function SettingsPage() {
         </LazyMount>
         <LazyMount id="data" force={target === 'data' || target === 'export' || target === 'import-remote'}>
           <DataSection project={project} />
+        </LazyMount>
+        <LazyMount id="danger">
+          <DangerSection project={project} />
         </LazyMount>
       </div>
     </div>

@@ -55,6 +55,32 @@ describe('HandoffRelayView', () => {
   });
 });
 
+describe('HandoffRelayView events', () => {
+  const event = (id: string, type: 'claimed' | 'released', minute: number) => ({
+    id,
+    type,
+    agentId: 'a',
+    agentName: 'carol',
+    createdAt: `2026-11-03T10:${minute}:00.000Z`,
+  });
+
+  it('shows a release and re-claim even without two handoffs', () => {
+    const html = renderStatic(
+      <HandoffRelayView
+        handoffs={[]}
+        events={[event('1', 'claimed', 10), event('2', 'released', 20), event('3', 'claimed', 30)]}
+        now={NOW}
+      />,
+    );
+    expect(html).toContain('released by carol');
+    expect(html.match(/claimed by carol/g)).toHaveLength(2);
+  });
+
+  it('draws nothing for a task that was only claimed', () => {
+    expect(renderStatic(<HandoffRelayView handoffs={[]} events={[event('1', 'claimed', 10)]} now={NOW} />)).toBe('');
+  });
+});
+
 describe('HandoffRelay', () => {
   const history = (handoffs: TaskHandoff[]): TaskHandoffHistory => ({ handoffs, events: [] });
 
