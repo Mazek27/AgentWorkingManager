@@ -681,7 +681,7 @@
                   "description": "Max 10000 chars. Markdown (GFM)."
                 },
                 "dodConfirmed": {
-                  "description": "Verified DoD ids; with done / in_review.",
+                  "description": "Verified Definition-of-Done ids; send with done / in_review.",
                   "items": {
                     "type": "string"
                   },
@@ -744,7 +744,7 @@
                   "type": "array"
                 },
                 "labelIds": {
-                  "description": "UI use; prefer name.",
+                  "description": "REPLACES the task's labels by id ([] clears). UI use; prefer the name field.",
                   "items": {
                     "type": "string"
                   },
