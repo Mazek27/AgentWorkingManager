@@ -181,7 +181,10 @@ impl OverviewService {
             .collect();
         let ids = serde_json::to_string(&ids).map_err(|e| AwmError::Internal(e.to_string()))?;
         let mut conn = self.ctx.db.pool().acquire().await?;
-        Ok(repo::claimed_at(&mut conn, &ids).await?.into_iter().collect())
+        Ok(repo::claimed_at(&mut conn, &ids)
+            .await?
+            .into_iter()
+            .collect())
     }
 
     /// Cross-project attention list. `now_ms` defaults to the clock; `visible` limits it to the projects the caller

@@ -1,4 +1,4 @@
-import { TipsReportListSchema } from '@awm/shared';
+import { TipsItemSchema, TipsReportListSchema } from '@awm/shared';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/api/client';
 import { keys } from '@/api/keys';
@@ -12,6 +12,17 @@ export function useProjectTips(projectId: string, days: number = TIPS_DAYS_DEFAU
     queryFn: async () =>
       TipsReportListSchema.parse(
         await apiFetch<unknown>(`/api/projects/${encodeURIComponent(projectId)}/tips?days=${days}`),
+      ),
+  });
+}
+
+/** Retro friction lines of the project's last `days` days, grouped (`GET /api/projects/:id/friction?days=N`). */
+export function useProjectFriction(projectId: string, days: number) {
+  return useQuery({
+    queryKey: keys.projectFriction(projectId, days),
+    queryFn: async () =>
+      TipsItemSchema.array().parse(
+        await apiFetch<unknown>(`/api/projects/${encodeURIComponent(projectId)}/friction?days=${days}`),
       ),
   });
 }

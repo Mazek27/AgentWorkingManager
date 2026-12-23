@@ -47,7 +47,11 @@ export function ReviewDetail({
             {t.summary ? (
               <div className="flex flex-col gap-2">
                 <h3 className="text-sm font-semibold">Handoff</h3>
-                <HandoffCard summary={t.summary} footer={<HandoffActions task={t} />} />
+                <HandoffCard
+                  summary={t.summary}
+                  taskId={t.id}
+                  footer={(view) => <HandoffActions task={t} {...view} />}
+                />
               </div>
             ) : (
               <p className="text-sm text-muted">No handoff written.</p>

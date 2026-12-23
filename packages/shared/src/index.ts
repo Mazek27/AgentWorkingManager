@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 52 as const;
+export const AWM_PROTOCOL_VERSION = 53 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -394,11 +394,24 @@ export const MAX_DOD_ITEMS = 20;
 /** Max length of one DoD item text. */
 export const DOD_ITEM_TEXT_MAX = 200;
 
-/** One DoD item; ids are generated server-side and kept while the text is unchanged. */
-export const DodItemSchema = z.object({ id: Id, text: z.string().min(1).max(DOD_ITEM_TEXT_MAX) });
+/** When a DoD item can be checked: before the PR is merged, or only on the merged main. */
+export const DOD_PHASES = ['before-merge', 'after-merge'] as const;
+export const DodPhaseSchema = z.enum(DOD_PHASES);
+export type DodPhase = z.infer<typeof DodPhaseSchema>;
+
+/** One DoD item; ids are generated server-side and kept while the text is unchanged. No `phase` = `before-merge`. */
+export const DodItemSchema = z.object({
+  id: Id,
+  text: z.string().min(1).max(DOD_ITEM_TEXT_MAX),
+  phase: DodPhaseSchema.optional(),
+});
 export type DodItem = z.infer<typeof DodItemSchema>;
 
-export const DodCheckItemSchema = DodItemSchema.extend({ confirmed: z.boolean() });
+export const DodCheckItemSchema = DodItemSchema.omit({ phase: true }).extend({
+  confirmed: z.boolean(),
+  /** Why the item does not apply to this task; then `confirmed` is false and the item is not counted. */
+  notApplicable: z.string().optional(),
+});
 export type DodCheckItem = z.infer<typeof DodCheckItemSchema>;
 
 /** Snapshot of the project's DoD taken when the task became done, with the confirmed items. */
@@ -409,13 +422,23 @@ export const DodCheckSchema = z.object({
 });
 export type DodCheck = z.infer<typeof DodCheckSchema>;
 
-/** `UpdateProjectInput.definitionOfDone`: ordered item texts (replace), unique case-insensitively. */
-export const DodTextsInput = z
-  .array(z.string().trim().min(1).max(DOD_ITEM_TEXT_MAX))
+const DodTextInput = z.string().trim().min(1).max(DOD_ITEM_TEXT_MAX);
+
+/**
+ * `UpdateProjectInput.definitionOfDone`: ordered items (replace), texts unique case-insensitively. A plain text keeps
+ * the phase of the existing item with that text; `{text, phase}` sets it.
+ */
+export const DodItemsInput = z
+  .array(z.union([DodTextInput, z.object({ text: DodTextInput, phase: DodPhaseSchema })]))
   .max(MAX_DOD_ITEMS)
-  .refine((texts) => new Set(texts.map((t) => t.toLowerCase())).size === texts.length, {
-    message: 'Definition of done items must be unique (case-insensitive)',
-  });
+  .refine(
+    (items) => new Set(items.map((i) => (typeof i === 'string' ? i : i.text).toLowerCase())).size === items.length,
+    { message: 'Definition of done items must be unique (case-insensitive)' },
+  );
+
+/** One `dodNotApplicable` entry of `UpdateTaskInput`. */
+export const DOD_NA_REASON_MAX = 500;
+export const DodNotApplicableSchema = z.object({ id: Id, reason: z.string().trim().min(1).max(DOD_NA_REASON_MAX) });
 
 export interface DodSummary {
   confirmed: number;
@@ -427,8 +450,9 @@ export interface DodSummary {
 /** Counts of a DoD check; null when no check was recorded. */
 export function dodSummary(check: DodCheck | null | undefined): DodSummary | null {
   if (!check) return null;
-  const missing = check.items.filter((i) => !i.confirmed).map((i) => i.text);
-  return { confirmed: check.items.length - missing.length, total: check.items.length, missing };
+  const items = check.items.filter((i) => !i.notApplicable);
+  const missing = items.filter((i) => !i.confirmed).map((i) => i.text);
+  return { confirmed: items.length - missing.length, total: items.length, missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -2212,9 +2236,11 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   childCounts: ChildCountsSchema,
   /**
    * Current file overlaps (AWM-586, CONTRACT "Task list items"): the other open (in_progress / in_review) tasks of the
-   * project that link some of the same files; only on open tasks and only while there are any (absent otherwise).
+   * project that link some of the same files; only on todo / open tasks and only while there are any (absent otherwise).
    */
   overlaps: z.array(TaskOverlapRefSchema).optional(),
+  /** Orphan auto-resume attempts so far; on list items only while the task is not done and there is at least one. */
+  autoResumeAttempts: z.number().int().optional(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -4283,8 +4309,8 @@ export const UpdateProjectInput = z.object({
   /** `owner/repo`; null clears it. */
   githubRepo: GithubRepoSchema.nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
-  /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
-  definitionOfDone: DodTextsInput.optional(),
+  /** REPLACES the Definition of Done (items in order; `[]` clears). Unchanged texts keep their ids. */
+  definitionOfDone: DodItemsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
   /** Merged into the project's orphan auto-resume setting. */
@@ -5046,9 +5072,14 @@ export type TaskCardPage = z.infer<typeof TaskCardPageSchema>;
 export const TaskGraphPageSchema = taskPageOf(TaskGraphNodeSchema);
 export type TaskGraphPage = z.infer<typeof TaskGraphPageSchema>;
 
-/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+/**
+ * `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too.
+ * `removedRelatives=true` (the agent tree) lists only the removed agents that share a parent tree with an agent still
+ * on the board; `includeRemoved=true` wins.
+ */
 export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  removedRelatives: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
@@ -5495,6 +5526,8 @@ export const UpdateTaskInput = z.object({
   prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerEntity).optional(),
   /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
+  /** DoD items that do not apply to this task, each with a reason; same rules as `dodConfirmed`. REPLACES the set. */
+  dodNotApplicable: z.array(DodNotApplicableSchema).max(MAX_DOD_ITEMS).optional(),
   /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
   archived: z.boolean().optional(),
   /** Moves the task to a milestone by id; `null` removes it from its milestone. */
@@ -7169,12 +7202,23 @@ export const AcquireLeaseResultSchema = z.object({
 });
 export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
 
-export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export const RenewLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  /** REST only: a host process renews for the holder, so the lease outlives a removed or stale agent. */
+  processBound: z.boolean().optional(),
+  /** REST only: the holder's `acquiredAt` this call is meant for; another acquisition is a 409 and stays untouched. */
+  acquiredAt: z.string().optional(),
+});
 export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
 export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
 export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;
 
-export const ReleaseLeaseInputSchema = z.object({ name: LeaseNameSchema });
+export const ReleaseLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  /** REST only, as in RenewLeaseInput. */
+  acquiredAt: z.string().optional(),
+});
 export type ReleaseLeaseInput = z.infer<typeof ReleaseLeaseInputSchema>;
 export const LEASE_RELEASE_REASONS = ['released', 'expired', 'stale', 'forced'] as const;
 export type LeaseReleaseReason = (typeof LEASE_RELEASE_REASONS)[number];
@@ -7391,6 +7435,7 @@ export function bumpCounterValue(kind: CounterKind, width: number, base: string,
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
+    'project.deleted',
     'task.changed',
     'subtask.changed',
     'activity.added',

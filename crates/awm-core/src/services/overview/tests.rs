@@ -247,7 +247,12 @@ async fn tasks_agents_and_summary() {
     for (i, (id, kind, payload, at)) in [
         ("b2", "task.updated", r#"{"changed":["title"]}"#, "01"),
         ("w1", "task.claimed", "{}", "02"),
-        ("w1", "task.updated", r#"{"changed":["assignedAgentId"]}"#, "03"),
+        (
+            "w1",
+            "task.updated",
+            r#"{"changed":["assignedAgentId"]}"#,
+            "03",
+        ),
         ("w1", "task.updated", r#"{"changed":["notes"]}"#, "04"),
         ("w2", "task.claimed", "{}", "05"),
         ("r1", "task.claimed", "{}", "06"),
