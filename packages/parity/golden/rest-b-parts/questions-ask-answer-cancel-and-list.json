@@ -1119,6 +1119,7 @@
           "createdAt": "<ts>",
           "id": "<id:18>",
           "payload": {
+            "followUp": true,
             "options": null,
             "question": "Third question?",
             "questionId": "<id:11>"
@@ -1136,6 +1137,7 @@
           "createdAt": "<ts>",
           "id": "<id:19>",
           "payload": {
+            "followUp": true,
             "options": null,
             "question": "Second question?",
             "questionId": "<id:10>"

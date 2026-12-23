@@ -30,6 +30,7 @@ use awm_shared::model_c::{
     WaitingKind,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
+use chrono::DateTime;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -43,6 +44,28 @@ pub const PROJECT_QUESTIONS_LIMIT: i64 = 100;
 /// How often `wait_for_answer` re-reads the row besides the bus wake-up: catches answers written by another process on
 /// the same DB file (the other blue/green colour, an `awm` CLI), which never reach this process's bus.
 pub const WAIT_FOR_ANSWER_POLL: Duration = Duration::from_millis(2_000);
+
+/// An agent's further questions within this time of a notified one do not notify again (the inbox still lists them).
+pub const QUESTION_NOTIFY_WINDOW_MINUTES: i64 = 5;
+
+/// Whether a question asked at `now` falls in the window of the last one of `open` (oldest first) that notified: the
+/// window starts at a notified question and does not slide with its follow-ups.
+fn follows_up(open: &[String], now: &str) -> bool {
+    let window = chrono::Duration::minutes(QUESTION_NOTIFY_WINDOW_MINUTES);
+    let mut notified = None;
+    for t in open
+        .iter()
+        .filter_map(|t| DateTime::parse_from_rfc3339(t).ok())
+    {
+        if notified.is_none_or(|n| t - n >= window) {
+            notified = Some(t);
+        }
+    }
+    match (notified, DateTime::parse_from_rfc3339(now)) {
+        (Some(n), Ok(now)) => now - n < window,
+        _ => false,
+    }
+}
 
 /// The `project_ids` filter of `visible` (`Some(None)` = every project); `None` = the caller sees no project.
 fn project_filter(visible: &VisibleProjects) -> Option<Option<Vec<String>>> {
@@ -524,6 +547,13 @@ impl QuestionsService {
             _ => None,
         };
         let ts = now();
+        // Before the insert, so the new question is not among them.
+        let follow_up = match &asked_by {
+            Some(id) if !proceeds => {
+                follows_up(&repo::open_asked_at(tx.conn(), id, to_user_id).await?, &ts)
+            }
+            _ => false,
+        };
         let row = QuestionsRow {
             id: new_id(),
             project_id: task.project_id.clone(),
@@ -573,6 +603,9 @@ impl QuestionsService {
         }
         if proceeds {
             payload.insert("provisional".into(), json!(true));
+        }
+        if follow_up {
+            payload.insert("followUp".into(), json!(true));
         }
         let rec = RecordActivityInput {
             task_id: Some(task_id.to_string()),

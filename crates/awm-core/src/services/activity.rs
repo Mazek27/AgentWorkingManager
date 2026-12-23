@@ -185,6 +185,10 @@ impl ActivityService {
             return Ok(None);
         }
         let p = &row.payload;
+        // No hint, no desktop / anonymous push notification.
+        if p.get("followUp").and_then(Value::as_bool) == Some(true) {
+            return Ok(None);
+        }
         let text = |k: &str| p.get(k).and_then(Value::as_str);
         let mut hint = ActivityHint {
             id: row.id.clone(),
