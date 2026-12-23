@@ -2,12 +2,26 @@ import type { Project, TaskWithCounts } from '@awm/shared';
 import { DEFAULT_PROJECT_GATES } from '@awm/shared';
 import type { QueryKey } from '@tanstack/react-query';
 import { Outlet, Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keys } from '@/api/keys';
+import type { GraphToolbarProps } from '@/components/graph/GraphToolbar/GraphToolbar';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
+import { readViewPref, resetViewPrefMemory, writeViewPref } from '@/lib/nav/viewPrefs';
 import { graphTask } from '@/test/graphFixtures';
 import { renderStatic } from '@/test/renderStatic';
 import { GraphPage, refocusSelector } from './GraphPage';
+
+// The real toolbar, keeping its last props: static markup cannot click, so tests call the change handlers directly.
+const toolbar = vi.hoisted(() => ({ props: null as unknown }));
+vi.mock('@/components/graph/GraphToolbar', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/components/graph/GraphToolbar')>();
+  return {
+    GraphToolbar: (props: GraphToolbarProps) => {
+      toolbar.props = props;
+      return <real.GraphToolbar {...props} />;
+    },
+  };
+});
 
 const project: Project = {
   id: 'p1',
@@ -184,5 +198,53 @@ describe('GraphPage', () => {
         '>Show relations<',
       );
     });
+  });
+});
+
+describe('GraphPage remembered view settings (scope graph)', () => {
+  afterEach(resetViewPrefMemory);
+
+  const data = [
+    [[...keys.tasks('p1'), { view: 'graph' }], tasks],
+    [keys.taskRelations('p1'), [{ taskId: 'lone', relatedTaskId: 'c', kind: 'relates', createdAt: '2026-10-09' }]],
+    [keys.milestones('p1'), milestones],
+  ] as const;
+
+  it('restores "Show done" on a bare URL and lets ?done= win', () => {
+    writeViewPref('graph', 'done', '1');
+    const restored = page('/projects/p1/graph', data);
+    expect(restored).toMatch(/aria-pressed="true"[^>]*>Show done</);
+    expect(restored).toContain('aria-label="#a Schema (Done)"');
+    const url = page('/projects/p1/graph?done=0', data);
+    expect(url).toMatch(/aria-pressed="false"[^>]*>Show done</);
+    expect(url).not.toContain('aria-label="#a Schema');
+  });
+
+  it('restores hidden relations on a bare URL and lets ?rel= win', () => {
+    writeViewPref('graph', 'rel', '0');
+    const restored = page('/projects/p1/graph', data);
+    expect(restored).toMatch(/aria-pressed="false"[^>]*>Show relations</);
+    expect(restored).not.toContain('data-relation=');
+    const url = page('/projects/p1/graph?rel=1', data);
+    expect(url).toMatch(/aria-pressed="true"[^>]*>Show relations</);
+    expect(url).toContain('data-relation="lone-&gt;c"');
+  });
+
+  it('does not restore a stored milestone', () => {
+    writeViewPref('graph', 'milestone', 'm1');
+    const html = page('/projects/p1/graph', data);
+    expect(html).toMatch(/min-w-0 truncate">Milestone: <span[^>]*>all</);
+    expect(html).toContain('aria-label="#b API (To do)"');
+  });
+
+  it('stores done and rel on change, never the milestone', () => {
+    page('/projects/p1/graph', data);
+    const props = toolbar.props as GraphToolbarProps;
+    props.onMilestoneChange('m1');
+    props.onShowDoneChange(true);
+    props.onShowRelationsChange?.(false);
+    expect(readViewPref('graph', 'milestone')).toBeNull();
+    expect(readViewPref('graph', 'done')).toBe('1');
+    expect(readViewPref('graph', 'rel')).toBe('0');
   });
 });
