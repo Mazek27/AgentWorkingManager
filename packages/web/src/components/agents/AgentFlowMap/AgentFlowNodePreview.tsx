@@ -81,7 +81,7 @@ function Body({
       traceOn={traceOn}
       toolCalls={calls}
       toolCount={calls.length}
-      handoff={detail?.summary?.changed ?? null}
+      handoff={detail ? (detail.summary?.changed ?? null) : undefined}
       branch={previewBranch(node, stateOf)}
       ownCostUsd={node.ownCostUsd}
       branchCostUsd={node.rollup.costUsd}

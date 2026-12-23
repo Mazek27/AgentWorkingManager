@@ -59,7 +59,7 @@ export interface AgentPreviewProps {
   ownCostUsd?: number;
   /** Cost of the whole branch (orchestrator header / finished Cost line). */
   branchCostUsd?: number;
-  /** Handoff text of a finished agent. */
+  /** Handoff text of a finished agent; null = it wrote none, undefined = not loaded yet. */
   handoff?: string | null;
   onOpenTask?: () => void;
   onUnassign?: () => void;
@@ -288,6 +288,7 @@ export function AgentPreview({
   const { agent, state } = row;
   const finished = agent.removedAt !== null;
   const stale = state === 'stale' && !finished;
+  const noHandoff = finished && handoff === null;
   const name = flowNodeName(agent.name, agent.parentAgentId !== null);
   const calls = toolCalls.slice(0, 5);
   const used = toolCount ?? toolCalls.length;
@@ -352,13 +353,19 @@ export function AgentPreview({
       </Section>
 
       {task && (
-        <Section label={finished ? 'Handoff' : stale ? undefined : 'Now'}>
+        <Section label={noHandoff ? 'Task' : finished ? 'Handoff' : stale ? undefined : 'Now'}>
           {stale && task.orphaned && (
             <Badge tone="red" className="self-start">
               orphaned
             </Badge>
           )}
-          <TaskBlock task={task} stopped={stale} finished={finished} onOpenTask={onOpenTask} />
+          <TaskBlock
+            task={task}
+            stopped={stale || noHandoff}
+            finished={finished && !noHandoff}
+            onOpenTask={onOpenTask}
+          />
+          {noHandoff && <p className="m-0 text-[13px] leading-[19px] text-muted">Stopped without a handoff.</p>}
           {finished && handoff && <p className="m-0 text-[13px] leading-[19px] text-fg-body">{handoff}</p>}
           {stale && onUnassign && (
             <Button variant="primary" size="xs" onClick={onUnassign} className="self-start">

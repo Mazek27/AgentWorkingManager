@@ -168,6 +168,13 @@ describe('AgentPreview', () => {
     expect(html).toContain('$0.47 own · $0.57 branch');
   });
 
+  it('finished without a handoff: says so, and the bar keeps the step it stopped at', () => {
+    const html = render({ row: rowOf('idle', { removedAt: at(0) }), task, handoff: null });
+    expect(html).not.toContain('Handoff');
+    expect(html).toContain('Stopped without a handoff.');
+    expect(html).toContain('aria-label="Stopped at step 3 of 5"');
+  });
+
   it('branch bars: own/branch split, no fill at zero cost; trace rows carry a result icon', () => {
     const html = render({
       row: rowOf('live'),
