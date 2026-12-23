@@ -684,3 +684,87 @@ async fn handoff_retro_is_backfilled_and_indexed() {
     )
     .await;
 }
+
+/// 0099: the typed handoff items are searchable, for the rows that were there and for new ones.
+#[tokio::test]
+async fn handoff_typed_items_are_backfilled_and_indexed() {
+    let pool = memory().await;
+    run_list(&pool, before("0099_search_handoff_items"))
+        .await
+        .unwrap();
+    seed_project(&pool).await;
+    // (id, summary, body before the migration, body after it)
+    let cases = [
+        (
+            "full",
+            r#"{"changed":"did","remaining":"todo","retro":{"friction":["slow"]},"followUps":[{"title":"wombat","why":"later"}],"ownerActions":[{"text":"rotate"}],"notVerified":["safari"]}"#,
+            Some("did\ntodo\nslow"),
+            Some("did\ntodo\nslow\nwombat\nlater\nrotate\nsafari"),
+        ),
+        (
+            "only",
+            r#"{"changed":"","remaining":"","notVerified":["quokka"]}"#,
+            None,
+            Some("quokka"),
+        ),
+        (
+            "empty",
+            r#"{"changed":"did","remaining":"","followUps":[],"ownerActions":[],"notVerified":[]}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "odd",
+            r#"{"changed":"did","remaining":"","followUps":{"title":"x"},"ownerActions":["x",{"text":{"text":"x"}}],"notVerified":"x"}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "nested",
+            r#"{"changed":"did","remaining":"","followUps":[{"x":{"title":"x"}}],"ownerActions":[{"title":"x"}],"notVerified":[{"a":"x"}]}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        ("bad", "{not json", None, None),
+    ];
+    let insert = |prefix: &str| {
+        cases
+            .iter()
+            .enumerate()
+            .map(|(i, (id, summary, ..))| {
+                format!(
+                    "INSERT INTO tasks (id, project_id, title, position, number, summary, created_at, updated_at) \
+                     VALUES ('{prefix}{id}', 'p', 't', {i}, {}, '{summary}', '{TS}', '{TS}');",
+                    i + 1 + prefix.len() * 100
+                )
+            })
+            .collect::<String>()
+    };
+    let body = async |id: String| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT body FROM search_docs WHERE kind = 'handoff' AND ref_id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+    };
+    sql(&pool, &insert("")).await;
+    for (id, _, want, _) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id} before");
+    }
+
+    run_list(&pool, upto("0099_search_handoff_items"))
+        .await
+        .unwrap();
+    sql(&pool, &insert("new-")).await;
+    for (id, _, _, want) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id}");
+        assert_eq!(body(format!("new-{id}")).await.as_deref(), want, "new {id}");
+    }
+    sql(
+        &pool,
+        "INSERT INTO search_index (search_index, rank) VALUES ('integrity-check', 1)",
+    )
+    .await;
+}
