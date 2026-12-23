@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, claim_view, compact_list_item, items_within_cap, js_cut,
-    js_len, list_item, status_task, status_view, task_result, trim,
+    Obj, brief_task, brief_task_result, cap_task_result, claim_view, compact_list_item,
+    items_within_cap, js_cut, js_len, list_item, status_task, status_view, task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -184,11 +184,13 @@ pub(super) async fn full_result(c: &ToolCtx, detail: &Obj) -> Result<Obj, ToolEr
         .get("projectId")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    Ok(task_result(
+    let mut out = task_result(
         detail,
         dod_of(c, project_id).await?,
         named_fields(c, detail).await?,
-    ))
+    );
+    cap_task_result(&mut out);
+    Ok(out)
 }
 
 async fn assert_task_visible(c: &ToolCtx, id: &str) -> Result<(), AwmError> {
@@ -681,6 +683,7 @@ async fn get_task(c: ToolCtx, mut a: Args) -> ToolResult {
     if !overlaps.is_empty() {
         out.insert("warnings".into(), json!(overlaps));
     }
+    cap_task_result(&mut out);
     Ok(Value::Object(out))
 }
 
@@ -1018,6 +1021,7 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
             out.insert("related".into(), json!(related));
         }
     }
+    cap_task_result(&mut out);
     Ok(Value::Object(out))
 }
 

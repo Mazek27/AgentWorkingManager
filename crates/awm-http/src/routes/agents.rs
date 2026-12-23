@@ -29,6 +29,7 @@ use awm_shared::model_b::{
 };
 use awm_shared::model_c::{
     AgentAnswersQuery, AgentCost, ListAgentsQuery, MarkMessagesReadInput, MarkMessagesReadResult,
+    validate_agent_answers_query,
 };
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path, RawQuery, Request, State};
@@ -302,7 +303,7 @@ async fn answers(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<Question>>, ApiError> {
-    let q: AgentAnswersQuery = query(q.as_deref(), &[], &[], no_check)?;
+    let q: AgentAnswersQuery = query(q.as_deref(), &[], &[], validate_agent_answers_query)?;
     app.services.get::<AgentsService>().must_get(&id).await?;
     Ok(Json(
         app.services

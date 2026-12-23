@@ -190,6 +190,42 @@ fn every_task_detail_field_is_classified() {
 }
 
 #[test]
+fn a_huge_task_result_is_cut_to_the_cap_and_says_so() {
+    let row = |i: usize, k: &str| json!({"id": format!("n{i}"), k: "x".repeat(20_000)});
+    let mut d = obj(task());
+    for (list, k) in [
+        ("noteEntries", "body"),
+        ("subtasks", "notes"),
+        ("activity", "p"),
+    ] {
+        d.insert(list.into(), (0..20).map(|i| row(i, k)).collect());
+    }
+    let mut out = d.clone();
+    cap_task_result(&mut out);
+    assert!(json_len(&out) <= MCP_TASK_RESULT_CHARS);
+    assert_eq!(out["truncated"], true);
+    assert!(out["hint"].as_str().unwrap().contains("awm://task/t1"));
+    assert_eq!(out["noteEntries"][19]["bodyTruncated"], true);
+    assert_eq!(out["subtasks"].as_array().unwrap().len(), 20);
+
+    // Too many entries to fit even when clipped: the oldest note entries go, the newest stays.
+    d.insert(
+        "noteEntries".into(),
+        (0..400).map(|i| row(i, "body")).collect(),
+    );
+    let mut out = d;
+    cap_task_result(&mut out);
+    assert!(json_len(&out) <= MCP_TASK_RESULT_CHARS);
+    let notes = out["noteEntries"].as_array().unwrap();
+    assert_eq!(notes.last().unwrap()["id"], "n399");
+    assert!(notes.len() < 400);
+
+    let mut small = obj(task());
+    cap_task_result(&mut small);
+    assert_eq!(small, obj(task()));
+}
+
+#[test]
 fn status_view_has_a_null_assignee_when_unassigned() {
     let mut t = obj(task());
     assert_eq!(status_view(&t)["assignee"], "bot");
