@@ -218,8 +218,12 @@ function describe(a: Activity): string {
       return n > 0 ? `overdue: ${countLabel(n, 'day')} past due${date}` : `overdue${date}`;
     }
     case 'question.asked':
+      if (p.provisional === true)
+        return `decided provisionally "${truncate(str(p.recommended))}": "${truncate(str(p.question))}"`;
       return `asked: "${truncate(str(p.question))}"`;
     case 'question.answered':
+      if (p.provisional === 'confirmed' || p.provisional === 'overturned')
+        return `${p.provisional}: "${truncate(str(p.answer))}"`;
       return `answered: "${truncate(str(p.answer))}"`;
     case 'question.cancelled':
       if (p.reason === 'task_done') return 'question closed (task done)';

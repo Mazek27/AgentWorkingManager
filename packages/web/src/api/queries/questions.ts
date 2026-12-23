@@ -41,7 +41,7 @@ const NO_QUESTIONS: QuestionWithProject[] = [];
  * `GET /api/questions?status=` (server-side join with the project name, newest first, `answered` capped by the
  * server). Key `['questions-across', status]`; `question.changed` and `task.changed` invalidate it (see invalidate.ts).
  */
-export function useQuestionsAcross(status: 'open' | 'answered'): QuestionsAcross {
+export function useQuestionsAcross(status: 'open' | 'answered' | 'provisional'): QuestionsAcross {
   const q = useQuery({
     queryKey: keys.questionsAcross(status),
     queryFn: () => apiFetch<QuestionWithProject[]>(`/api/questions?status=${status}`),

@@ -11,7 +11,7 @@ import type { AgentState } from '@/lib/agents/agents';
 import { countLabel } from '@/lib/format';
 import { needInputText } from '@/lib/inbox/quickAnswers';
 
-export type InboxTab = 'open' | 'answered' | 'review' | 'decisions';
+export type InboxTab = 'open' | 'answered' | 'provisional' | 'review' | 'decisions';
 
 const AUDIENCE_OPTIONS: Array<{ id: 'all' | 'me'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -27,6 +27,7 @@ export function QuestionList({
   tab,
   onTab,
   openCount,
+  provisionalCount = 0,
   questions,
   selectedId,
   hrefOf,
@@ -46,6 +47,8 @@ export function QuestionList({
   tab: InboxTab;
   onTab: (tab: InboxTab) => void;
   openCount: number;
+  /** Pending provisional decisions: the "Provisional · N" tab, shown while there is one (or it is selected). */
+  provisionalCount?: number;
   questions: readonly QuestionWithProject[];
   selectedId: string | null;
   hrefOf: (id: string) => string;
@@ -72,6 +75,9 @@ export function QuestionList({
   const options: Array<{ id: InboxTab; label: string }> = [
     { id: 'open', label: `Open · ${openCount}` },
     ...(decisions ? [{ id: 'decisions' as const, label: `Decisions · ${decisions.count}` }] : []),
+    ...(provisionalCount > 0 || tab === 'provisional'
+      ? [{ id: 'provisional' as const, label: `Provisional · ${provisionalCount}` }]
+      : []),
     { id: 'answered', label: 'Answered' },
     ...(review ? [{ id: 'review' as const, label: `To review · ${review.count}` }] : []),
   ];
@@ -130,7 +136,11 @@ export function QuestionList({
       {!reviewing && <MutationError error={error} className="px-5 py-3" />}
       {!reviewing && !isPending && !error && questions.length === 0 && (
         <p className="px-5 py-3 text-sm text-muted">
-          {tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}
+          {tab === 'open'
+            ? 'No open questions.'
+            : tab === 'provisional'
+              ? 'No provisional decisions.'
+              : 'No answered questions yet.'}
         </p>
       )}
       {!reviewing && questions.length > 0 && (

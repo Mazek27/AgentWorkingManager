@@ -116,6 +116,11 @@ export function answeredOption(
   return options.find((o) => answer === o || answer.startsWith(`${o}\n\n`)) ?? null;
 }
 
+/** Label of the button that answers a provisional decision; mirrors the server's confirmed / overturned rule. */
+export function provisionalButtonLabel(recommended: string | null, answer: string): 'Confirm' | 'Overturn' {
+  return recommended && answeredOption([recommended], answer) !== null ? 'Confirm' : 'Overturn';
+}
+
 /** A question asked by a stale agent may no longer matter: the row says so (`answer may be moot`). */
 export function answerMayBeMoot(askerState: string | null | undefined): boolean {
   return askerState === 'stale';

@@ -49,6 +49,9 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   answeredByUserName: null,
   answeredAt: null,
   cancelReason: null,
+  recommended: null,
+  ifNoAnswer: null,
+  provisional: null,
   createdAt,
   updatedAt: createdAt,
   ...extra,
@@ -92,6 +95,10 @@ function seeded(questions: Question[], answered: Question[] = []) {
     }));
   qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
   qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
+  qc.setQueryData(
+    keys.questionsAcross('provisional'),
+    withProject(answered.filter((q) => q.provisional === 'pending')),
+  );
   qc.setQueryData(keys.overviewSummary(), {
     agents: [],
     tasks: [{ ...task, openQuestions: questions.length }],
@@ -335,6 +342,25 @@ describe('InboxPage', () => {
     const html = render(qc, '/inbox?tab=notifications&kind=mentioned');
     expect(html).toContain('No mentions yet');
     expect(html).toMatch(/<button[^>]*aria-selected="true"[^>]*>Mentions<\/button>/);
+  });
+
+  it('?tab=provisional lists the pending decisions with Confirm; the Answered tab leaves them out', () => {
+    const pending = question('prov', iso(60_000), {
+      status: 'answered',
+      answer: 'Skip unmapped labels',
+      recommended: 'Skip unmapped labels',
+      provisional: 'pending',
+    });
+    const qc = seeded([], [pending]);
+    expect(render(qc, '/inbox')).toContain('Provisional · 1');
+    const tab = render(qc, '/inbox?tab=provisional');
+    expect(tab).toContain('Question prov?');
+    expect(tab).toContain('provisional decision');
+    expect(tab).toContain('>Confirm</button>');
+    expect(tab).not.toContain('Cancel the question');
+    expect(tab).not.toContain('and is waiting');
+    expect(render(qc, '/inbox?tab=answered')).not.toContain('Question prov?');
+    expect(render(seeded([]), '/inbox')).not.toContain('Provisional ·');
   });
 
   it('has no "To review" tab without the review gate or tasks in review', () => {

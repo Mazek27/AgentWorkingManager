@@ -36,7 +36,7 @@ import { readViewPref, writeViewPref } from '@/lib/nav/viewPrefs';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
- * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
+ * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=provisional` (decisions agents took while the owner was away), `?tab=review&task=<id>` (the "To review" tab: tasks in
  * `in_review` from the overview, shown while any project has the review gate or a task is in review; CONTRACT
  * "Review gate").
  */
@@ -44,8 +44,8 @@ export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
   const tab: InboxTab =
-    tabParam === 'answered'
-      ? 'answered'
+    tabParam === 'answered' || tabParam === 'provisional'
+      ? tabParam
       : tabParam === 'review'
         ? 'review'
         : tabParam === 'decisions'
@@ -70,7 +70,11 @@ export function InboxPage() {
   );
   const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
-  const questions = useQuestionsAcross(tab === 'review' || tab === 'decisions' ? 'open' : tab);
+  const across = useQuestionsAcross(tab === 'answered' ? 'answered' : 'open');
+  const provisional = useQuestionsAcross('provisional');
+  const questions = tab === 'provisional' ? provisional : across;
+  const inView = (q: QuestionWithProject) =>
+    (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId));
   const projects = useProjects();
   const overview = useOverviewSummary();
   const agents = useAgents();
@@ -82,7 +86,14 @@ export function InboxPage() {
   const agentAttention = agentInboxAttention(agentItems);
 
   const list = useMemo(() => {
-    const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
+    // Pending provisional decisions have their own tab.
+    const sorted =
+      tab === 'answered'
+        ? sortQuestions(
+            questions.data.filter((q) => q.provisional !== 'pending'),
+            'answeredAt',
+          )
+        : questions.data;
     return sorted.filter((q) => (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId)));
   }, [questions.data, tab, projectFilter, forMe, meId]);
   // Rows answered inline stay in the list (check + label, then fold) although the refetch already dropped them.
@@ -179,6 +190,7 @@ export function InboxPage() {
         tab={tab}
         onTab={setTab}
         openCount={openCount}
+        provisionalCount={provisional.data.filter(inView).length}
         questions={shown}
         needCount={openCount + decisionCount}
         decisions={{
@@ -363,12 +375,20 @@ export function InboxPage() {
           {!questions.isPending && !questions.error && (
             <div className="w-full max-w-[640px]">
               <EmptyState
-                title={tab === 'open' ? 'Nothing waiting on you' : 'No answered questions yet'}
+                title={
+                  tab === 'open'
+                    ? 'Nothing waiting on you'
+                    : tab === 'provisional'
+                      ? 'No provisional decisions'
+                      : 'No answered questions yet'
+                }
                 illustration={tab === 'open' ? <GhostedChat className="h-auto w-full" /> : undefined}
                 description={
                   tab === 'open'
                     ? 'Questions agents ask with ask_human land here; answering lets the agent resume.'
-                    : 'Answered questions stay here for reference once you reply to one.'
+                    : tab === 'provisional'
+                      ? 'Decisions agents take while you are away land here to confirm or overturn.'
+                      : 'Answered questions stay here for reference once you reply to one.'
                 }
               />
             </div>
