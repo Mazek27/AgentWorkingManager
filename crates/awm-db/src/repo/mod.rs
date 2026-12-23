@@ -21,6 +21,9 @@ pub mod agent_cost;
 // --- agent-credentials
 pub mod agent_credentials;
 
+// --- agent-parks
+pub mod agent_parks;
+
 // --- agents
 pub mod agents;
 

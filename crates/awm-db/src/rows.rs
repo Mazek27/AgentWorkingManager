@@ -2454,3 +2454,42 @@ impl<'r> FromRow<'r, SqliteRow> for TipsReportsRow {
         })
     }
 }
+
+/// `agent_parks`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentParksRow {
+    pub agent_id: String,
+    pub task_id: String,
+    pub subtask_id: Option<String>,
+    pub kind: String,
+    pub target: String,
+    pub resume: String,
+    pub session_id: Option<String>,
+    pub harness_agent_id: Option<String>,
+    pub since: String,
+    pub deadline: String,
+    pub wake_claimed_at: Option<String>,
+}
+
+impl AgentParksRow {
+    pub const TABLE: &str = "agent_parks";
+    pub const COLS: &str = "agent_id, task_id, subtask_id, kind, target, resume, session_id, harness_agent_id, since, deadline, wake_claimed_at";
+}
+
+impl<'r> FromRow<'r, SqliteRow> for AgentParksRow {
+    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            agent_id: row.try_get("agent_id")?,
+            task_id: row.try_get("task_id")?,
+            subtask_id: row.try_get("subtask_id")?,
+            kind: row.try_get("kind")?,
+            target: row.try_get("target")?,
+            resume: row.try_get("resume")?,
+            session_id: row.try_get("session_id")?,
+            harness_agent_id: row.try_get("harness_agent_id")?,
+            since: row.try_get("since")?,
+            deadline: row.try_get("deadline")?,
+            wake_claimed_at: row.try_get("wake_claimed_at")?,
+        })
+    }
+}

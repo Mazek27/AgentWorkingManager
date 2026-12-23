@@ -16,6 +16,7 @@ use super::standins as si;
 use super::{TasksService, obj};
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT};
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
+use crate::services::agent_parks::UnparkReason;
 use crate::services::commit_meta::{self, CommitMetaIn};
 use crate::services::context::Actor;
 use crate::services::links;
@@ -197,6 +198,16 @@ impl TasksService {
             Self::emit_open_questions(tx, row).await?;
             self.release_counters(tx, row, actor).await?;
             self.clear_path_reservations(tx, row, actor).await?;
+            self.parks
+                .clear_for_task(
+                    tx,
+                    &row.id,
+                    &row.project_id,
+                    None,
+                    UnparkReason::TaskDeleted,
+                    actor,
+                )
+                .await?;
             Self::emit_dependents(tx, row).await?;
         }
         Self::emit_parent(tx, &cur.project_id, cur.parent_id.as_deref()).await?;

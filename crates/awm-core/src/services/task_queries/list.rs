@@ -9,6 +9,7 @@
 //! `description` with the slim assignee (Node skips reading `description`).
 
 use crate::errors::AwmError;
+use crate::services::agent_parks::AgentParksService;
 use crate::services::overlap::{OverlapRow, overlap_refs_for};
 use crate::services::task_fields::field_values_by_task;
 use crate::services::task_queries;
@@ -202,6 +203,7 @@ pub(crate) async fn tasks_with_counts_in(
         .await?
         .into_iter()
         .collect();
+    let mut parks = AgentParksService::for_tasks(conn, &ids).await?;
     // Assignees and app types: one read per distinct id (Node joins them).
     let mut agents: HashMap<String, Option<Agent>> = HashMap::new();
     let mut app_types: HashMap<String, Option<(String, String)>> = HashMap::new();
@@ -319,6 +321,7 @@ pub(crate) async fn tasks_with_counts_in(
             auto_resume_attempts: auto_resumes
                 .remove(&t.id)
                 .filter(|_| status != Status::Done),
+            parked: parks.remove(&t.id),
             description: t.description.clone(),
             assigned_agent: agent,
         });

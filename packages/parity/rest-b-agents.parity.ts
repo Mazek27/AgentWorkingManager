@@ -68,6 +68,41 @@ parity(
 
 parity(
   target,
+  ['PUT /api/agents/:id/park', 'DELETE /api/agents/:id/park', 'POST /api/agents/:id/park/wake'],
+  'agent park wake and unpark',
+  async (s) => {
+    const p = await project(s, 'rb-park');
+    const a = await agent(s, 'rb-parker', 'rb-park');
+    const t = await task(s, p, 'Waits for a run');
+    const own = { headers: { [AGENT]: a } };
+    await s.rest('POST', `/api/tasks/${t}/claim`, undefined, own);
+    const input = {
+      taskId: t,
+      kind: 'command',
+      target: 'related tests',
+      resume: 'Read the output.',
+      sessionId: 'session-1',
+      deadline: '2099-01-01T00:00:00.000Z',
+    };
+    await s.rest('PUT', `/api/agents/${a}/park`, input); // 403: no agent header
+    await s.rest('PUT', `/api/agents/${a}/park`, { ...input, kind: 'nap' }, own); // 400
+    await s.rest('PUT', `/api/agents/${a}/park`, { ...input, taskId: 'doesnotexist1' }, own); // 404
+    const parked = await s.rest('PUT', `/api/agents/${a}/park`, input, own);
+    const since = (parked.body as { since: string }).since;
+    await s.rest('GET', `/api/tasks/${t}`);
+    await s.rest('POST', `/api/agents/${a}/park/wake`, { since }, own); // 403: another session
+    await s.rest('POST', `/api/agents/${a}/park/wake`, { since, sessionId: 'session-1' }, own);
+    await s.rest('POST', `/api/agents/${a}/park/wake`, { since, sessionId: 'session-1' }, own); // 409
+    await s.rest('DELETE', `/api/agents/${a}/park`, undefined, own);
+    await s.rest('DELETE', `/api/agents/${a}/park`, undefined, own); // no record: still 204
+    await s.rest('POST', `/api/agents/${a}/park/wake`, { since }, own); // 404
+    s.db(['agent_parks']);
+  },
+  V,
+);
+
+parity(
+  target,
   [
     'PATCH /api/agents/:id',
     'POST /api/agents/:id/stop',

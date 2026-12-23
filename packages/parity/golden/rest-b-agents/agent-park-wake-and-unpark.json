@@ -1,0 +1,803 @@
+[
+  {
+    "body": {
+      "name": "rb-park"
+    },
+    "req": "POST /api/projects",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "phase": "after-merge",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "phase": "after-merge",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "RP",
+      "name": "rb-park",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": null,
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": null,
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 201
+  },
+  {
+    "body": {
+      "name": "rb-parker",
+      "project": "rb-park",
+      "protocolVersion": 59
+    },
+    "req": "POST /api/agents/register",
+    "res": {
+      "agentCredential": "<secret>",
+      "agentId": "<id:5>",
+      "agentSecret": "<secret>",
+      "claimableTasks": [],
+      "credential": "<secret>",
+      "decisions": null,
+      "definitionOfDone": [
+        {
+          "id": "<id:1>",
+          "phase": "after-merge",
+          "text": "Merged to the default branch via PR"
+        },
+        {
+          "id": "<id:2>",
+          "phase": "after-merge",
+          "text": "Typecheck and tests green on the merged main"
+        },
+        {
+          "id": "<id:3>",
+          "text": "No commits left on an unpushed branch"
+        }
+      ],
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "labels": [],
+      "liveAgents": [],
+      "milestones": [],
+      "otherOpenCount": 0,
+      "parentAgentId": null,
+      "pauseReason": null,
+      "paused": false,
+      "projectId": "<id:4>",
+      "projectName": "rb-park",
+      "projectNotes": null,
+      "protocolVersion": 59,
+      "recentHandoffs": [],
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "role": null,
+      "stopReason": null,
+      "stopRequested": false,
+      "templates": [],
+      "toolTrace": false,
+      "unreadMessages": 0,
+      "users": [
+        "admin"
+      ]
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "projectId": "<id:4>",
+      "title": "Waits for a run"
+    },
+    "req": "POST /api/tasks",
+    "res": {
+      "activity": [
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "RP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Waits for a run"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": null,
+      "actualSource": null,
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": null,
+      "assignedAgentId": null,
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "ownerAction": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "todo",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "fable": 0,
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Waits for a run",
+      "updatedAt": "<ts>"
+    },
+    "status": 201
+  },
+  {
+    "req": "POST /api/tasks/<id:7>/claim",
+    "res": {
+      "activity": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.status_changed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "previousAgentId": null,
+            "stale": false
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.claimed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "RP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Waits for a run"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": {
+        "description": null,
+        "id": "<id:5>",
+        "lastSeenAt": "<ts>",
+        "name": "rb-parker",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:4>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": null,
+        "sessionLabel": null,
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      },
+      "assignedAgentId": "<id:5>",
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "ownerAction": false,
+      "parentId": null,
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "fable": 0,
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Waits for a run",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "deadline": "<ts>",
+      "kind": "command",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "target": "related tests",
+      "taskId": "<id:7>"
+    },
+    "req": "PUT /api/agents/<id:5>/park",
+    "res": {
+      "error": "Only the agent itself can use its park record: send x-awm-agent-id: <id:5>"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "deadline": "<ts>",
+      "kind": "nap",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "target": "related tests",
+      "taskId": "<id:7>"
+    },
+    "req": "PUT /api/agents/<id:5>/park",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_value",
+          "message": "Invalid option: expected one of \"command\"|\"file\"|\"lease\"|\"task\"|\"question\"",
+          "path": [
+            "kind"
+          ],
+          "values": [
+            "command",
+            "file",
+            "lease",
+            "task",
+            "question"
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
+      "deadline": "<ts>",
+      "kind": "command",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "target": "related tests",
+      "taskId": "doesnotexist1"
+    },
+    "req": "PUT /api/agents/<id:5>/park",
+    "res": {
+      "error": "Task not found: doesnotexist1"
+    },
+    "status": 404
+  },
+  {
+    "body": {
+      "deadline": "<ts>",
+      "kind": "command",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "target": "related tests",
+      "taskId": "<id:7>"
+    },
+    "req": "PUT /api/agents/<id:5>/park",
+    "res": {
+      "agentId": "<id:5>",
+      "agentName": "rb-parker",
+      "deadline": "<ts>",
+      "harnessAgentId": null,
+      "kind": "command",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "since": "<ts>",
+      "subtaskId": null,
+      "target": "related tests",
+      "taskId": "<id:7>",
+      "wakeClaimedAt": null
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/tasks/<id:7>",
+    "res": {
+      "activity": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "createdAt": "<ts>",
+          "id": "<id:12>",
+          "payload": {
+            "deadline": "<ts>",
+            "kind": "command",
+            "target": "related tests"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.parked",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "createdAt": "<ts>",
+          "id": "<id:9>",
+          "payload": {
+            "from": "todo",
+            "to": "in_progress"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.status_changed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "createdAt": "<ts>",
+          "id": "<id:10>",
+          "payload": {
+            "previousAgentId": null,
+            "stale": false
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.claimed",
+          "userId": null,
+          "userName": null
+        },
+        {
+          "agentId": null,
+          "agentName": null,
+          "createdAt": "<ts>",
+          "id": "<id:6>",
+          "payload": {
+            "key": "RP-1",
+            "priority": "p2",
+            "status": "todo",
+            "subtaskCount": 0,
+            "title": "Waits for a run"
+          },
+          "projectId": "<id:4>",
+          "subtaskId": null,
+          "taskId": "<id:7>",
+          "type": "task.created",
+          "userId": "<id:8>",
+          "userName": "admin"
+        }
+      ],
+      "actualMinutes": 0,
+      "actualSource": "activity",
+      "ancestors": [],
+      "appType": null,
+      "appTypeId": null,
+      "archivedAt": null,
+      "assignedAgent": {
+        "description": null,
+        "id": "<id:5>",
+        "lastSeenAt": "<ts>",
+        "name": "rb-parker",
+        "parentAgentId": null,
+        "pauseReason": null,
+        "pausedAt": null,
+        "pausedBy": null,
+        "projectId": "<id:4>",
+        "registeredAt": "<ts>",
+        "removedAt": null,
+        "role": null,
+        "sessionLabel": null,
+        "staleAt": null,
+        "stopReason": null,
+        "stopRequestedAt": null
+      },
+      "assignedAgentId": "<id:5>",
+      "autoResumeAttempts": 0,
+      "blockedBy": [],
+      "blockedByTasks": [],
+      "blocks": [],
+      "budgetUsd": null,
+      "checks": [],
+      "childCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "children": [],
+      "comments": [],
+      "commentsTotal": 0,
+      "commitMeta": [],
+      "commits": [],
+      "createdAt": "<ts>",
+      "criteria": [],
+      "criteriaCounts": {
+        "done": 0,
+        "total": 0
+      },
+      "deletedAt": null,
+      "description": null,
+      "documents": [],
+      "dodCheck": null,
+      "dueDate": null,
+      "effort": null,
+      "estimate": null,
+      "externalRef": null,
+      "fields": {},
+      "files": [],
+      "gateCheck": null,
+      "handoffFeedback": null,
+      "hasHandoff": false,
+      "hasNotes": false,
+      "id": "<id:7>",
+      "isReady": true,
+      "key": "RP-1",
+      "labels": [],
+      "milestoneId": null,
+      "noteEntries": [],
+      "noteEntriesTotal": 0,
+      "notes": null,
+      "number": 1,
+      "openQuestions": 0,
+      "orphaned": false,
+      "ownerAction": false,
+      "parentId": null,
+      "parked": [
+        {
+          "agentId": "<id:5>",
+          "agentName": "rb-parker",
+          "deadline": "<ts>",
+          "harnessAgentId": null,
+          "kind": "command",
+          "resume": "Read the output.",
+          "sessionId": "<id:11>",
+          "since": "<ts>",
+          "subtaskId": null,
+          "target": "related tests",
+          "wakeClaimedAt": null
+        }
+      ],
+      "position": 1,
+      "prChecks": null,
+      "prCount": 0,
+      "prSources": [],
+      "prState": null,
+      "prStatuses": [],
+      "priority": "p2",
+      "projectId": "<id:4>",
+      "prs": [],
+      "questions": [],
+      "relations": [],
+      "sprintId": null,
+      "status": "in_progress",
+      "subtaskActualMinutes": "<volatile>",
+      "subtaskCounts": {
+        "blocked": 0,
+        "done": 0,
+        "in_progress": 0,
+        "todo": 0,
+        "total": 0
+      },
+      "subtaskModels": {
+        "fable": 0,
+        "haiku": 0,
+        "none": 0,
+        "opus": 0,
+        "sonnet": 0
+      },
+      "subtasks": [],
+      "summary": null,
+      "title": "Waits for a run",
+      "updatedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "since": "<ts>"
+    },
+    "req": "POST /api/agents/<id:5>/park/wake",
+    "res": {
+      "error": "The agent was parked by another session"
+    },
+    "status": 403
+  },
+  {
+    "body": {
+      "sessionId": "<id:11>",
+      "since": "<ts>"
+    },
+    "req": "POST /api/agents/<id:5>/park/wake",
+    "res": {
+      "agentId": "<id:5>",
+      "agentName": "rb-parker",
+      "deadline": "<ts>",
+      "harnessAgentId": null,
+      "kind": "command",
+      "resume": "Read the output.",
+      "sessionId": "<id:11>",
+      "since": "<ts>",
+      "subtaskId": null,
+      "target": "related tests",
+      "taskId": "<id:7>",
+      "wakeClaimedAt": "<ts>"
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "sessionId": "<id:11>",
+      "since": "<ts>"
+    },
+    "req": "POST /api/agents/<id:5>/park/wake",
+    "res": {
+      "error": "The wake of this park was already claimed, or the agent parked again"
+    },
+    "status": 409
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/park",
+    "res": null,
+    "status": 204
+  },
+  {
+    "req": "DELETE /api/agents/<id:5>/park",
+    "res": null,
+    "status": 204
+  },
+  {
+    "body": {
+      "since": "<ts>"
+    },
+    "req": "POST /api/agents/<id:5>/park/wake",
+    "res": {
+      "error": "Park record not found: <id:5>"
+    },
+    "status": 404
+  },
+  {
+    "db": {
+      "agent_parks": []
+    }
+  }
+]

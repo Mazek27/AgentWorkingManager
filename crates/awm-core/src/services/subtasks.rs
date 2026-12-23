@@ -6,6 +6,7 @@
 //! `to_subtask` are the ones of `tasks/standins.rs`.
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
+use super::agent_parks::AgentParksService;
 use super::budget::BudgetService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
@@ -46,6 +47,7 @@ pub struct SubtasksService {
     tasks: Arc<TasksService>,
     note_versions: Arc<NoteVersionsService>,
     budget: Arc<BudgetService>,
+    parks: Arc<AgentParksService>,
 }
 
 impl Service for SubtasksService {
@@ -56,6 +58,7 @@ impl Service for SubtasksService {
             tasks: svc.get::<TasksService>(),
             note_versions: svc.get::<NoteVersionsService>(),
             budget: svc.get::<BudgetService>(),
+            parks: svc.get::<AgentParksService>(),
         }
     }
 }
@@ -680,6 +683,9 @@ impl SubtasksService {
                         None,
                     )
                     .await?;
+                    this.parks
+                        .clear_for_subtask(tx, &task.id, &id_s, &task.project_id, &actor_c)
+                        .await?;
                     tx.emit(changed_event(&task.project_id, &task.id, &id_s));
                     emit_task_changed(tx, &task.project_id, &task.id, None, None).await
                 })
@@ -915,6 +921,9 @@ impl SubtasksService {
                     None,
                 )
                 .await?;
+                self.parks
+                    .clear_for_subtask(tx, task_id, &sub.id, &task.project_id, actor)
+                    .await?;
                 tx.emit(changed_event(&task.project_id, task_id, &sub.id));
                 changed_rows += 1;
             }

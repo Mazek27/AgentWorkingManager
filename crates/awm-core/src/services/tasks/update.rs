@@ -12,6 +12,7 @@ use super::{
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
+use crate::services::agent_parks::UnparkReason;
 use crate::services::checks::auto_confirmable_dod_ids;
 #[cfg(test)]
 use crate::services::checks::is_tests_green_item;
@@ -993,6 +994,9 @@ impl TasksService {
         if status_changed && next_status == Status::Done {
             self.release_reservations(tx, &cur, actor).await?;
             self.release_done_task_paths(tx, &cur, actor).await?;
+            self.parks
+                .clear_for_task(tx, id, &pid, None, UnparkReason::TaskDone, actor)
+                .await?;
             self.agents
                 .remove_after_task_done(tx, id, &pid, assigned.as_deref())
                 .await?;
@@ -1010,6 +1014,13 @@ impl TasksService {
         if patched("assignedAgentId").is_some_and(Value::is_null) {
             self.path_reservations
                 .clear_for_task(tx, id, &pid, "task_unassigned", actor)
+                .await?;
+        }
+        // Taken from its agent (unassigned or given to another one): nobody resumes the old waits.
+        if let Some(to) = patched("assignedAgentId") {
+            let reason = UnparkReason::TaskUnassigned;
+            self.parks
+                .clear_for_task(tx, id, &pid, to.as_str(), reason, actor)
                 .await?;
         }
         // Crossing the done boundary changes the readiness of the tasks waiting on this one.

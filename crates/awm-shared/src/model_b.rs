@@ -15,9 +15,9 @@ use crate::model_a::{
     Activity, ActualSource, AgentCleanupPatchInput, AgentRef, AgentRole, CommitMeta, Criterion,
     DodItem, DodItemInput, EffortTotals, Estimate, FieldType, OwnerAway, PrMergeAction, PrStatus,
     Priority, Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question,
-    ReactionSummary, Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef,
-    TaskRelationKind, TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
-    validate_dod_items,
+    ReactionSummary, Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskParkDetail,
+    TaskRef, TaskRelationKind, TaskRelationRef, TaskRelationSide, TaskWithCounts,
+    UpdateAutoResumeInput, validate_dod_items,
 };
 type Id = String;
 type Timestamp = String;
@@ -2639,6 +2639,9 @@ pub struct TaskDetail {
     pub documents: Vec<DocumentMeta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_resume_attempts: Option<i64>,
+    /// Parked agents with their resume text; absent when there are none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parked: Option<Vec<TaskParkDetail>>,
     pub effort: Option<EffortTotals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<TaskBudget>,

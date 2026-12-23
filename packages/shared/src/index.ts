@@ -1255,6 +1255,76 @@ export type StopAgentInput = z.infer<typeof StopAgentInput>;
 export const StopAckInput = z.object({ releasedTaskIds: z.array(z.string()) });
 export type StopAckInput = z.infer<typeof StopAckInput>;
 
+// ---------------------------------------------------------------------------
+// Parked agents (docs/plans/park-and-wake.md section 2)
+// ---------------------------------------------------------------------------
+
+/** What a parked agent waits for. */
+export const PARK_KINDS = ['command', 'file', 'lease', 'task', 'question'] as const;
+export const ParkKindSchema = z.enum(PARK_KINDS);
+export type ParkKind = z.infer<typeof ParkKindSchema>;
+
+/** Max length of `ParkAgentInput.resume`. */
+export const PARK_RESUME_MAX = 2000;
+
+/** `PUT /api/agents/:id/park`: records what the agent waits for; replaces its earlier record (one wait per agent). */
+export const ParkAgentInput = z.object({
+  taskId: Id,
+  subtaskId: Id.optional(),
+  kind: ParkKindSchema,
+  /** What is waited for, one line. */
+  target: z.string().min(1).max(500),
+  /** The text the agent is resumed with. */
+  resume: z.string().min(1).max(PARK_RESUME_MAX),
+  /** The Claude Code session the agent runs in; a wake must name the same one. */
+  sessionId: z.string().min(1).max(200).optional(),
+  /** Claude Code's id of the subagent (`SendMessage` / `$.session.send`). */
+  harnessAgentId: z.string().min(1).max(200).optional(),
+  /** UTC (`Z`), so that deadlines compare as text. */
+  deadline: z.iso.datetime(),
+});
+export type ParkAgentInput = z.infer<typeof ParkAgentInput>;
+
+/** One parked agent on a task list item. */
+export const TaskParkSchema = z.object({
+  agentId: Id,
+  agentName: z.string(),
+  subtaskId: Id.nullable(),
+  kind: ParkKindSchema,
+  target: z.string(),
+  since: Timestamp,
+  deadline: Timestamp,
+  /** When the resume text was handed out (`POST /api/agents/:id/park/wake`); null = nobody woke the agent yet. */
+  wakeClaimedAt: Timestamp.nullable(),
+});
+export type TaskPark = z.infer<typeof TaskParkSchema>;
+
+/** One parked agent on the task detail: also what is needed to resume it. */
+export const TaskParkDetailSchema = TaskParkSchema.extend({
+  resume: z.string(),
+  sessionId: z.string().nullable(),
+  harnessAgentId: z.string().nullable(),
+});
+export type TaskParkDetail = z.infer<typeof TaskParkDetailSchema>;
+
+/**
+ * `POST /api/agents/:id/park/wake`, sent with the parked agent's own credential: claims the one wake of the park record
+ * that started at `since` (409 when it was claimed or replaced).
+ */
+export const WakeAgentInput = z.object({
+  /** `since` of the record the caller read: a claim never hits a later park of the same agent. */
+  since: Timestamp,
+  /** Required when the record has a `sessionId`, and must equal it. */
+  sessionId: z.string().min(1).max(200).optional(),
+  /** Gives an undelivered claim back instead of claiming: the `wakeClaimedAt` that claim returned. */
+  returnClaim: Timestamp.optional(),
+});
+export type WakeAgentInput = z.infer<typeof WakeAgentInput>;
+
+/** An agent's whole park record: the answer of the park and wake routes. */
+export const AgentParkSchema = TaskParkDetailSchema.extend({ taskId: Id });
+export type AgentPark = z.infer<typeof AgentParkSchema>;
+
 export const AgentSchema = z.object({
   id: Id,
   name: z.string().min(1),
@@ -2254,6 +2324,8 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
   overlaps: z.array(TaskOverlapRefSchema).optional(),
   /** Orphan auto-resume attempts so far; on list items only while the task is not done and there is at least one. */
   autoResumeAttempts: z.number().int().optional(),
+  /** Agents that wait for something on this task (AWM-679); absent when there are none. */
+  parked: z.array(TaskParkSchema).optional(),
 });
 export type TaskWithCounts = z.infer<typeof TaskWithCountsSchema>;
 
@@ -2462,6 +2534,12 @@ export const ACTIVITY_TYPES = [
   'task.paths_reserved',
   'task.paths_released',
   'task.path_conflict',
+  /**
+   * An agent waits (park record). `task.parked` {kind, target, deadline}; `task.unparked` {reason, waitedSec}: the
+   * record was removed.
+   */
+  'task.parked',
+  'task.unparked',
 ] as const;
 export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityTypeSchema>;
@@ -4278,6 +4356,8 @@ export const TaskDetailSchema = TaskWithCountsSchema.extend({
   commentsTotal: z.number().int(),
   /** Orphan auto-resume attempts so far: count of the task's `task.auto_resumed` activity rows. */
   autoResumeAttempts: z.number().int().optional(),
+  /** Parked agents with their resume text; absent when there are none. */
+  parked: z.array(TaskParkDetailSchema).optional(),
   /** Metadata of the task's and its live subtasks' documents (never the content; CONTRACT "Documents"). */
   documents: z.array(DocumentMetaSchema),
   /** Effort summed over the live subtasks (CONTRACT "Subtask effort"); null when none has effort. */

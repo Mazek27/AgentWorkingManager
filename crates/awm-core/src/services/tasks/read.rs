@@ -4,6 +4,7 @@
 use super::TasksService;
 use super::standins::{self as si, task_ref};
 use crate::errors::AwmError;
+use crate::services::agent_parks::AgentParksService;
 use crate::services::budget::task_budget_of;
 use crate::services::handoff_feedback::current_handoff_feedback;
 use crate::services::questions::Unsubscribe;
@@ -120,6 +121,9 @@ impl TasksService {
         task.actual_minutes = actual.as_ref().map(|(m, _)| *m);
         // The detail has its own field, sent even when zero.
         task.auto_resume_attempts = None;
+        // Likewise `parked`: the detail's carries the resume text.
+        task.parked = None;
+        let parked = AgentParksService::for_task(&mut conn, id).await?;
         let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
         let summary = tq::summary_of(&mut conn, id).await?;
         let handoff_feedback =
@@ -163,6 +167,7 @@ impl TasksService {
             comments,
             comments_total,
             auto_resume_attempts: Some(auto_resume_attempts),
+            parked: (!parked.is_empty()).then_some(parked),
             documents,
             effort,
             budget,

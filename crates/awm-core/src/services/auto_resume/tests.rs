@@ -301,3 +301,44 @@ async fn keeps_a_marker_label_a_human_had_put_on_the_task_when_giving_up() {
         json!({"attempts": 1, "maxAttempts": 1, "removedLabelIds": []})
     );
 }
+
+#[tokio::test]
+async fn skips_a_parked_task_until_its_deadline() {
+    let f = setup(on(json!({}))).await;
+    // alice -> nested -> impl; `other` shares no line with alice.
+    for (id, parent) in [
+        ("nested", "'alice'"),
+        ("impl", "'nested'"),
+        ("other", "NULL"),
+    ] {
+        f.sql(&format!(
+            "INSERT INTO agents (id, name, project_id, registered_at, last_seen_at, parent_agent_id) VALUES ('{id}', '{id}', 'p1', 't', 't', {parent})"
+        ))
+        .await;
+    }
+    // Without milliseconds, as a client may send it.
+    let deadline = (Utc::now() + chrono::Duration::minutes(60))
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let park = |agent: &str| {
+        format!(
+            "INSERT INTO agent_parks (agent_id, task_id, kind, target, resume, since, deadline) VALUES ('{agent}', 't1', 'command', 'x', 'y', 't', '{deadline}')"
+        )
+    };
+    f.stale("alice").await;
+
+    for agent in ["alice", "nested", "impl"] {
+        f.sql(&park(agent)).await;
+        assert_eq!(f.run(31).await, run_of(&[], &[], &[]), "{agent}");
+        f.sql("DELETE FROM agent_parks").await;
+    }
+
+    f.sql(&park("impl")).await;
+    assert_eq!(f.run(31).await, run_of(&[], &[], &[]));
+    assert_eq!(f.run(61).await.resumed, vec!["t1"]);
+
+    f.sql("DELETE FROM agent_parks").await;
+    f.sql("DELETE FROM activity WHERE type = 'task.auto_resumed'")
+        .await;
+    f.sql(&park("other")).await;
+    assert_eq!(f.run(31).await.resumed, vec!["t1"]);
+}
