@@ -1631,6 +1631,11 @@ export const TaskSchema = z.object({
    * milestone) is `TaskWithCounts.appType`. Absent on servers older than app types; MCP results omit it while null.
    */
   appTypeId: Id.nullish(),
+  /**
+   * Only the human can do it (CONTRACT "Owner inbox"). Optional for old payloads, REST always sends it; MCP results
+   * omit it while false.
+   */
+  ownerAction: z.boolean().optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -4741,6 +4746,11 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   archivedCount: z.number().int(),
   /** Open questions to the human across the project's tasks. */
   openQuestions: z.number().int(),
+  /**
+   * The project's `GET /api/waiting` items: open questions plus owner-action tasks (CONTRACT "Owner inbox"). Optional
+   * for old payloads, the server always sends it.
+   */
+  waitingCount: z.number().int().nonnegative().optional(),
   /** Project members whose user is active. Optional for old payloads, the server always sends it. */
   memberCount: z.number().int().nonnegative().optional(),
   /**
@@ -5441,6 +5451,8 @@ export const CreateTaskInput = z.object({
   dueDate: DueDate.optional(),
   /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
   budgetUsd: BudgetUsd.optional(),
+  /** Only the human can do it (CONTRACT "Owner inbox"). Default false. */
+  ownerAction: z.boolean().optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -5560,6 +5572,8 @@ export const UpdateTaskInput = z.object({
   dueDate: DueDate.nullable().optional(),
   /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
   budgetUsd: BudgetUsd.nullable().optional(),
+  /** Marks / unmarks the task as something only the human can do (CONTRACT "Owner inbox"). */
+  ownerAction: z.boolean().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -5885,6 +5899,25 @@ export const QuestionWithProjectSchema = QuestionSchema.extend({
   taskTitle: z.string(),
 });
 export type QuestionWithProject = z.infer<typeof QuestionWithProjectSchema>;
+
+/** A row of `GET /api/waiting`: an open question or an owner-action task (CONTRACT "Owner inbox"). */
+export const WaitingItemSchema = z.object({
+  kind: z.enum(['question', 'task']),
+  /** Question id (`kind: 'question'`) or task id. */
+  id: Id,
+  projectId: Id,
+  projectName: z.string(),
+  taskId: Id,
+  taskKey: z.string().nullable(),
+  taskTitle: z.string(),
+  /** When the question / the task was created; the row's age. */
+  since: Timestamp,
+  /** Live, not done tasks that depend on `taskId`, board order. */
+  blocks: z.array(TaskRefSchema),
+  /** Set iff `kind` is `question`. */
+  question: QuestionWithProjectSchema.nullable(),
+});
+export type WaitingItem = z.infer<typeof WaitingItemSchema>;
 
 /**
  * `post_message` / `POST /api/messages`. `toAgentId` omitted = everyone. `agentId` is the sender

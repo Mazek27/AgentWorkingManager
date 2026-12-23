@@ -1872,6 +1872,9 @@ pub struct Task {
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_type_id: Option<String>,
+    /// Only the human can do it (CONTRACT "Owner inbox").
+    #[serde(default)]
+    pub owner_action: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -2636,6 +2639,8 @@ macro_rules! task_item {
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub app_type_id: Option<String>,
+            #[serde(default)]
+            pub owner_action: bool,
             /// Task key (`AWM-12`); absent while the task has no number yet.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub key: Option<String>,

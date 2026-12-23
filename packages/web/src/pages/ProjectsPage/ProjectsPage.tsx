@@ -37,7 +37,7 @@ export function ProjectsPage() {
   const subline = projectsSubline({
     projects: data?.length ?? 0,
     agentsLive: liveCount(agents, now),
-    questionsWaiting: inboxCount(data ?? []),
+    waiting: inboxCount(data ?? []),
   });
 
   return (

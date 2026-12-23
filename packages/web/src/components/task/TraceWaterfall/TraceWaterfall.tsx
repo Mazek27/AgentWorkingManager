@@ -210,7 +210,8 @@ export function TraceWaterfallView({ trace, nowMs: pinned }: { trace: TaskTrace;
                 className="absolute inset-y-0 w-px bg-accent"
                 style={{ left: `${percentAt(nowMs, domain)}%` }}
               >
-                <span className="absolute -top-0.5 left-1 text-[10px] text-accent-text">now</span>
+                {/* left of the line: now is the axis end, and the card clips whatever sticks out */}
+                <span className="absolute -top-0.5 right-full mr-1 text-[10px] text-accent-text">now</span>
               </div>
             </div>
           </div>
