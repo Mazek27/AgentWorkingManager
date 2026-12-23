@@ -54,6 +54,15 @@ pub async fn verify_acting_agent(
     Ok(())
 }
 
+/// Whether the request names an agent, even an unknown one (`ActingAgent` turns that into the UI): the check for what
+/// only a human may do.
+pub fn names_agent(headers: &HeaderMap) -> bool {
+    headers
+        .get(AGENT_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| !v.trim().is_empty())
+}
+
 /// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (`Actor::default()`); a known
 /// agent is verified. A request that also carries `x-awm-original-timestamp` (valid or not) is a replayed hook write:
 /// `replayed`, so task and subtask writes do not refresh the agent's liveness.

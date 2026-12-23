@@ -24,15 +24,16 @@ type Timestamp = String;
 type Obj = BTreeMap<String, Value>;
 
 use crate::model_a::{
-    Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES,
-    MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority,
-    Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts,
-    SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort,
-    TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX, validate_app_type_name,
-    validate_budget_usd, validate_commit_meta_input, validate_commit_sha, validate_criteria_texts,
-    validate_due_date, validate_effort_input, validate_field_values_by_id,
-    validate_field_values_by_name, validate_file_path, validate_label_ids, validate_label_name,
-    validate_label_names, validate_pr_url,
+    Agent, CommitMetaInput, DodNotApplicable, EffortInput, Estimate, FieldValue, LINK_LIMITS,
+    MAX_DEPENDENCIES, MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS,
+    MESSAGE_TEXT_MAX, Priority, QUESTION_IF_NO_ANSWER_MAX, Question, QuestionKind, QuestionStatus,
+    READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts, SubtaskModel, SubtaskStatus, TaskAgentRef,
+    TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort, TaskRef, TaskSort, TaskWithCounts,
+    TaskWithoutDescription, USER_NAME_MAX, validate_app_type_name, validate_budget_usd,
+    validate_commit_meta_input, validate_commit_sha, validate_criteria_texts, validate_due_date,
+    validate_effort_input, validate_field_values_by_id, validate_field_values_by_name,
+    validate_file_path, validate_label_ids, validate_label_name, validate_label_names,
+    validate_pr_url,
 };
 use crate::model_b::{
     AgentCredentialFields, HandoffFeedbackStats, MilestoneForecastSummary, MilestoneWithCounts,
@@ -47,6 +48,14 @@ const LINK_PRS_PER_ENTITY: usize = 20;
 const LINK_FILES_PER_CALL: usize = 100;
 const LINK_COMMITS_PER_CALL: usize = 50;
 const LINK_PRS_PER_CALL: usize = 20;
+
+/// What a `WaitingItem` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitingKind {
+    Question,
+    Task,
+}
 
 macro_rules! structs {
     ($($i:item)*) => { $(
@@ -215,7 +224,7 @@ static DATETIME_RX: LazyLock<[(String, Regex); 2]> = LazyLock::new(|| {
     })
 });
 /// `z.iso.datetime({ offset })`.
-fn iso_datetime(s: &str, offset: bool) -> Check {
+pub(crate) fn iso_datetime(s: &str, offset: bool) -> Check {
     let (source, rx) = &DATETIME_RX[usize::from(!offset)];
     if rx.is_match(s) {
         Ok(())
@@ -290,6 +299,8 @@ structs! {
     pub struct ListAgentsQuery {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub include_removed: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub removed_relatives: Option<bool>,
     }
 }
 pub type TaskPage = TaskPageOf<TaskWithCounts>;
@@ -662,12 +673,13 @@ pub enum ReadMessagesKind {
     All,
 }
 
-/// `status` of `GET /api/questions`: `open` (default) | `answered`.
+/// `status` of `GET /api/questions`: `open` (default) | `answered` | `provisional` (provisional answers to review).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AllQuestionsStatus {
     Open,
     Answered,
+    Provisional,
 }
 
 fn d_open() -> AllQuestionsStatus {
@@ -741,6 +753,8 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[serde(serialize_with = "crate::js_num::opt")]
         pub budget_usd: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub owner_action: Option<bool>,
     }
     pub struct CreateTaskInput {
         pub project_id: Id,
@@ -818,6 +832,8 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub dod_confirmed: Option<Vec<Id>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub dod_not_applicable: Option<Vec<DodNotApplicable>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub archived: Option<bool>,
         #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<Id>")]
@@ -859,6 +875,8 @@ structs! {
         #[serde(default, with = "crate::js_num::dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<f64>")]
         pub budget_usd: Option<Option<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub owner_action: Option<bool>,
     }
     /// Fields a bulk update sets on every selected task (omitted = unchanged).
     pub struct BulkTaskPatch {
@@ -1069,6 +1087,12 @@ structs! {
         /// Question kind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub kind: Option<QuestionKind>,
+        /// The advised option; must be one of `options`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub recommended: Option<String>,
+        /// What the agent does meanwhile.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub if_no_answer: Option<String>,
     }
     pub struct AnswerQuestionInput {
         pub answer: String,
@@ -1104,6 +1128,20 @@ structs! {
         pub project_name: String,
         pub task_key: Option<String>,
         pub task_title: String,
+    }
+    /// A row of `GET /api/waiting`: an open question or an owner-action task.
+    pub struct WaitingItem {
+        pub kind: WaitingKind,
+        /// Question id or task id, by `kind`.
+        pub id: Id,
+        pub project_id: Id,
+        pub project_name: String,
+        pub task_id: Id,
+        pub task_key: Option<String>,
+        pub task_title: String,
+        pub since: Timestamp,
+        pub blocks: Vec<TaskRef>,
+        pub question: Option<QuestionWithProject>,
     }
     pub struct PostMessageInput {
         pub project_id: Id,
@@ -1273,6 +1311,16 @@ fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
     }
     acc.finish()
 }
+const DOD_NA_REASON_MAX: usize = 500;
+fn validate_dod_na(v: &DodNotApplicable) -> Check {
+    let mut acc = Acc::new();
+    acc.add("id", id(&v.id));
+    acc.add(
+        "reason",
+        s_len(chars(v.reason.trim()), 1, DOD_NA_REASON_MAX),
+    );
+    acc.finish()
+}
 pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
     let mut acc = Acc::new();
     acc.add("title", opt_s(&v.title, 1, 300));
@@ -1286,6 +1334,10 @@ pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
     acc.add("commits", commit_shas(&v.commits, LINK_COMMITS_PER_ENTITY));
     acc.add("prs", pr_urls(&v.prs, LINK_PRS_PER_ENTITY));
     acc.add("dodConfirmed", id_list(&v.dod_confirmed, 0, MAX_DOD_ITEMS));
+    acc.add(
+        "dodNotApplicable",
+        opt_arr(&v.dod_not_applicable, 0, MAX_DOD_ITEMS, validate_dod_na),
+    );
     acc.add("milestoneId", dopt_id(&v.milestone_id));
     acc.add(
         "milestone",
@@ -1510,6 +1562,27 @@ pub fn validate_ask_human_input(v: &AskHumanInput) -> Check {
         "toUser",
         opt(&v.to_user, |s| s_len(trimmed(s), 1, USER_NAME_MAX)),
     );
+    acc.add(
+        "recommended",
+        opt(&v.recommended, |s| {
+            s_len(chars(s), 1, MAX_QUESTION_OPTION_LENGTH)
+        }),
+    );
+    acc.add(
+        "ifNoAnswer",
+        opt(&v.if_no_answer, |s| {
+            s_len(trimmed(s), 1, QUESTION_IF_NO_ANSWER_MAX)
+        }),
+    );
+    if acc.is_empty()
+        && let Some(r) = &v.recommended
+        && !v.options.iter().flatten().any(|o| o == r)
+    {
+        acc.add(
+            "recommended",
+            Err(custom("recommended must be one of options")),
+        );
+    }
     acc.finish()
 }
 pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> Check {
@@ -1659,6 +1732,7 @@ structs! {
         pub open_questions: u64,
         pub orphaned: bool,
         pub updated_at: Timestamp,
+        pub claimed_at: Option<Timestamp>,
         pub subtask_counts: SubtaskCounts,
     }
     pub struct OverviewCounts {

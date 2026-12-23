@@ -419,6 +419,24 @@ async fn tips(
     Ok(Json(json!({ "reports": reports })).into_response())
 }
 
+/// `GET /api/projects/{id}/friction?days=`: retro friction lines of the period, grouped by similarity.
+async fn friction(
+    State(app): App,
+    Path(id): Path<String>,
+    RawQuery(q): RawQuery,
+) -> Result<Response, ApiError> {
+    let q: TipsQuery = query(q.as_deref(), &["days"], &[], |q: &TipsQuery| match q.days {
+        Some(d) => awm_shared::issues::int_range(d, 1, 90).map_err(|e| e.at("days")),
+        None => Ok(()),
+    })?;
+    let items = app
+        .services
+        .get::<TipsService>()
+        .friction(&id, q.days)
+        .await?;
+    Ok(Json(items).into_response())
+}
+
 async fn digest_settings(State(app): App, Path(id): Path<String>) -> Result<Response, ApiError> {
     Ok(Json(
         app.services
@@ -602,6 +620,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/projects/{id}/digest", get(digest))
         .route("/api/projects/{id}/changes", get(changes))
         .route("/api/projects/{id}/tips", get(tips))
+        .route("/api/projects/{id}/friction", get(friction))
         .route(
             "/api/projects/{id}/digest-settings",
             get(digest_settings)

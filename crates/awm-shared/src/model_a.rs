@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 52;
+pub const AWM_PROTOCOL_VERSION: i64 = 56;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -631,11 +631,16 @@ pub fn validate_github_repo(s: &str) -> Check {
 pub const MAX_DOD_ITEMS: usize = 20;
 pub const DOD_ITEM_TEXT_MAX: usize = 200;
 
+str_enum!(DodPhase, DOD_PHASES { BeforeMerge = "before-merge", AfterMerge = "after-merge" });
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DodItem {
     pub id: String,
     pub text: String,
+    /// When the item can be checked; absent = `before-merge`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<DodPhase>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -644,6 +649,17 @@ pub struct DodCheckItem {
     pub id: String,
     pub text: String,
     pub confirmed: bool,
+    /// Why the item does not apply to this task (then not confirmed and not counted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_applicable: Option<String>,
+}
+
+/// One `dodNotApplicable` entry of `UpdateTaskInput`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DodNotApplicable {
+    pub id: String,
+    pub reason: String,
 }
 
 /// Snapshot of the project's DoD taken when the task became done.
@@ -654,16 +670,41 @@ pub struct DodCheck {
     pub items: Vec<DodCheckItem>,
 }
 
-/// `UpdateProjectInput.definitionOfDone`: ordered texts, unique case-insensitively (`DodTextsInput`).
-pub type DodTextsInput = Vec<String>;
-pub fn validate_dod_texts(texts: &[String]) -> Check {
-    let mut acc = Acc::new();
-    for (i, t) in texts.iter().enumerate() {
-        acc.add(i as u64, t_len(t, 1, DOD_ITEM_TEXT_MAX));
+/// One item of `UpdateProjectInput.definitionOfDone`: a text (keeps the phase of the existing item with that text) or
+/// `{text, phase}` (sets it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum DodItemInput {
+    Text(String),
+    Item { text: String, phase: DodPhase },
+}
+impl DodItemInput {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Text(text) | Self::Item { text, .. } => text,
+        }
     }
-    acc.add_root(arr_max(texts, MAX_DOD_ITEMS));
+}
+
+/// `UpdateProjectInput.definitionOfDone`: ordered items, texts unique case-insensitively (`DodItemsInput`).
+pub fn validate_dod_items(items: &[DodItemInput]) -> Check {
+    let mut acc = Acc::new();
+    for (i, item) in items.iter().enumerate() {
+        let check = t_len(item.text(), 1, DOD_ITEM_TEXT_MAX);
+        acc.add(
+            i as u64,
+            match item {
+                DodItemInput::Text(_) => check,
+                DodItemInput::Item { .. } => check.at("text"),
+            },
+        );
+    }
+    acc.add_root(arr_max(items, MAX_DOD_ITEMS));
     let mut seen = std::collections::HashSet::new();
-    if acc.is_empty() && !texts.iter().all(|t| seen.insert(t.trim().to_lowercase())) {
+    if !items
+        .iter()
+        .all(|i| seen.insert(i.text().trim().to_lowercase()))
+    {
         acc.add_root(Err(crate::issues::custom(
             "Definition of done items must be unique (case-insensitive)",
         )));
@@ -1399,11 +1440,22 @@ pub struct Project {
     pub pr_key_match: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
+    /// Absent while the owner is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_away: Option<OwnerAway>,
     #[serde(default)]
     #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
+}
+/// The project's owner is away until `until`; null = until turned off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerAway {
+    // `deserialize_with` makes a missing key an error, like the zod schema.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<String>,
 }
 fn pr_merge_action_none() -> PrMergeAction {
     PrMergeAction::None
@@ -1832,6 +1884,9 @@ pub struct Task {
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_type_id: Option<String>,
+    /// Only the human can do it (CONTRACT "Owner inbox").
+    #[serde(default)]
+    pub owner_action: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -2597,6 +2652,8 @@ macro_rules! task_item {
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub app_type_id: Option<String>,
+            #[serde(default)]
+            pub owner_action: bool,
             /// Task key (`AWM-12`); absent while the task has no number yet.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub key: Option<String>,
@@ -2606,6 +2663,9 @@ macro_rules! task_item {
             /// Serialised here: Node spreads it right after the row columns (text order).
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub overlaps: Option<Vec<TaskOverlapRef>>,
+            /// List items: only while not done and above zero. `TaskDetail` sends its own field instead.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub auto_resume_attempts: Option<i64>,
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
@@ -2724,6 +2784,12 @@ str_enum!(
     QuestionKind, QUESTION_KINDS { Decision = "decision", Approval = "approval", Info = "info", Blocker = "blocker" }
 );
 
+str_enum!(
+    /// Where a provisional answer (taken while the owner was away) stands.
+    QuestionProvisional, QUESTION_PROVISIONAL { Pending = "pending", Confirmed = "confirmed", Overturned = "overturned" }
+);
+pub const QUESTION_IF_NO_ANSWER_MAX: usize = 500;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Question {
@@ -2744,6 +2810,14 @@ pub struct Question {
     pub answered_at: Option<String>,
     #[serde(default)]
     pub cancel_reason: Option<String>,
+    /// The option the agent advises (one of `options`).
+    #[serde(default)]
+    pub recommended: Option<String>,
+    /// What the agent does meanwhile.
+    #[serde(default)]
+    pub if_no_answer: Option<String>,
+    #[serde(default)]
+    pub provisional: Option<QuestionProvisional>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
@@ -3088,14 +3162,14 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":52,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":56,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);
@@ -3168,8 +3242,9 @@ mod tests {
 
     #[test]
     fn dod_and_agent_settings() {
-        assert!(validate_dod_texts(&["a".into(), "b".into()]).is_ok());
-        assert!(validate_dod_texts(&["a".into(), "A".into()]).is_err());
+        let dod = |v| validate_dod_items(&serde_json::from_value::<Vec<_>>(v).unwrap());
+        assert!(dod(json!(["a", {"text": "b", "phase": "after-merge"}])).is_ok());
+        assert!(dod(json!(["a", {"text": "A", "phase": "after-merge"}])).is_err());
         assert!(
             validate_agent_cleanup_patch(&AgentCleanupPatchInput {
                 idle_minutes: Some(0),

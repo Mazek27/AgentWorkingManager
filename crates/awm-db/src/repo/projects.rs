@@ -55,8 +55,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO projects (id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, \
          github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, \
-         pr_merge_action, pr_key_match, gates, require_criteria, auto_resume, budget_usd, tool_trace) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         pr_merge_action, pr_key_match, gates, require_criteria, auto_resume, budget_usd, tool_trace, owner_away) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.name)
@@ -81,6 +81,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     .bind(&r.auto_resume)
     .bind(r.budget_usd)
     .bind(r.tool_trace)
+    .bind(&r.owner_away)
     .execute(conn)
     .await
     .map(|_| ())
@@ -91,7 +92,7 @@ pub async fn update(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     sqlx::query(
         "UPDATE projects SET name = ?, key = ?, root_path = ?, root_paths = ?, repo_url = ?, github_repo = ?, \
          description = ?, definition_of_done = ?, agent_cleanup = ?, auto_resume = ?, wip_limit = ?, \
-         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, \
+         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, owner_away = ?, \
          pr_merge_action = ?, gates = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
@@ -110,6 +111,7 @@ pub async fn update(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     .bind(r.pr_key_match)
     .bind(r.tool_trace)
     .bind(r.budget_usd)
+    .bind(&r.owner_away)
     .bind(&r.pr_merge_action)
     .bind(&r.gates)
     .bind(&r.updated_at)
@@ -195,6 +197,16 @@ pub async fn open_question_counts(conn: &mut SqliteConnection) -> R<Vec<(String,
     .await
 }
 
+/// Owner-action tasks per project, the task half of `GET /api/waiting` (same rule as `questions::owner_tasks`).
+pub async fn owner_action_counts(conn: &mut SqliteConnection) -> R<Vec<(String, i64)>> {
+    sqlx::query_as(
+        "SELECT project_id, COUNT(*) FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL GROUP BY project_id",
+    )
+    .fetch_all(conn)
+    .await
+}
+
 /// `orphanedTask` of `task-queries.ts` (NOT_ORPHANABLE_STATUSES = done, in_review).
 pub async fn orphaned_counts(conn: &mut SqliteConnection) -> R<Vec<(String, i64)>> {
     sqlx::query_as(
@@ -266,4 +278,53 @@ pub async fn insert_member(
     .execute(conn)
     .await
     .map(|_| ())
+}
+
+// --- delete
+
+/// `(live tasks, archived ones among them, decisions)` of project `id`: what blocks its deletion besides the notes.
+/// Trashed tasks are not counted.
+pub async fn delete_blockers(conn: &mut SqliteConnection, id: &str) -> R<(i64, i64, i64)> {
+    sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND deleted_at IS NULL), \
+         (SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND deleted_at IS NULL AND archived_at IS NOT NULL), \
+         (SELECT COUNT(*) FROM decisions WHERE project_id = ?1)",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await
+}
+
+/// Deletes project `id` with every row that names it. The caller checks [`delete_blockers`] in the same transaction:
+/// this removes live tasks too.
+pub async fn delete(conn: &mut SqliteConnection, id: &str) -> R<()> {
+    // Tables whose `project_id` has no ON DELETE CASCADE. Tasks first (their children cascade), agents after the rows
+    // that name them, search_docs after the rows whose triggers maintain it.
+    for sql in [
+        "DELETE FROM tasks WHERE project_id = ?",
+        "DELETE FROM task_documents WHERE project_id = ?",
+        "DELETE FROM task_path_reservations WHERE project_id = ?",
+        "DELETE FROM task_watchers WHERE project_id = ?",
+        "DELETE FROM handoff_feedback WHERE project_id = ?",
+        "DELETE FROM questions WHERE project_id = ?",
+        "DELETE FROM messages WHERE project_id = ?",
+        "DELETE FROM reactions WHERE project_id = ?",
+        "DELETE FROM agents WHERE project_id = ?",
+        "DELETE FROM webhook_deliveries WHERE project_id = ?",
+        "DELETE FROM mail_deliveries WHERE project_id = ?",
+        "DELETE FROM notifications WHERE project_id = ?",
+        "DELETE FROM user_notification_settings WHERE scope = ?",
+        "DELETE FROM commit_meta WHERE project_id = ?",
+        "DELETE FROM activity WHERE project_id = ?",
+        // An invite for this project only goes away: with the id taken out, `[]` would read as an unscoped invite.
+        "DELETE FROM invites WHERE project_ids <> '[]' \
+         AND NOT EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value <> ?)",
+        "UPDATE invites SET project_ids = (SELECT json_group_array(value) FROM json_each(project_ids) WHERE value <> ?1) \
+         WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value = ?1)",
+        "DELETE FROM projects WHERE id = ?",
+        "DELETE FROM search_docs WHERE project_id = ?",
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut *conn).await?;
+    }
+    Ok(())
 }

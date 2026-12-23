@@ -1,5 +1,5 @@
 import type { Agent } from '@awm/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { agentRowState } from '@/lib/agents/agents';
 import { renderStatic } from '@/test/renderStatic';
@@ -41,6 +41,8 @@ const props = {
   now: NOW,
 };
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('AgentOutline', () => {
   const rows = [rowOf(agent('m', 'orchestrator', null)), rowOf(agent('c1', 'orchestrator/sub-aaa', 'm'), 'waiting')];
   const html = renderStatic(<AgentOutline rows={rows} {...props} />);
@@ -73,5 +75,13 @@ describe('AgentOutline', () => {
   it('folds a project from ?folded=project:<id>', () => {
     const folded = renderStatic(<AgentOutline rows={rows} {...props} />, { route: '/agents?folded=project:p1' });
     expect(folded).toContain('aria-expanded="false"');
+  });
+
+  it('draws no agent row before it is near the viewport, and keeps the project header', () => {
+    vi.stubGlobal('IntersectionObserver', class {});
+    const windowed = renderStatic(<AgentOutline rows={rows} {...props} />);
+    expect(windowed).not.toContain('Preview sub-aaa');
+    expect(windowed).toContain('style="height:72px"');
+    expect(windowed).toContain('2 agents');
   });
 });

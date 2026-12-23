@@ -13,10 +13,11 @@ use std::collections::BTreeMap;
 // ---------------------------------------------------------------------------
 use crate::model_a::{
     Activity, ActualSource, AgentCleanupPatchInput, AgentRef, AgentRole, CommitMeta, Criterion,
-    DodItem, EffortTotals, Estimate, FieldType, PrMergeAction, PrStatus, Priority, Project,
-    ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question, ReactionSummary, Status,
-    Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef, TaskRelationKind, TaskRelationRef,
-    TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
+    DodItem, DodItemInput, EffortTotals, Estimate, FieldType, OwnerAway, PrMergeAction, PrStatus,
+    Priority, Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question,
+    ReactionSummary, Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef,
+    TaskRelationKind, TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
+    validate_dod_items,
 };
 type Id = String;
 type Timestamp = String;
@@ -31,8 +32,6 @@ const FIELD_FILTER_MAX: usize = 5;
 const MAX_RELATION_TARGETS: usize = 20;
 const ROOT_PATHS_MAX: usize = 20;
 const WIP_LIMIT_MAX: i64 = 100;
-const MAX_DOD_ITEMS: usize = 20;
-const DOD_ITEM_TEXT_MAX: usize = 200;
 
 // ---------------------------------------------------------------------------
 // Private validation helpers (zod 4 messages; lengths in UTF-16 units like JS)
@@ -2706,9 +2705,9 @@ pub struct UpdateProjectInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub description: Patch<String>,
-    /// Replaces the Definition of Done (item texts in order).
+    /// Replaces the Definition of Done (items in order).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub definition_of_done: Option<Vec<String>>,
+    pub definition_of_done: Option<Vec<DodItemInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_cleanup: Option<AgentCleanupPatchInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2733,6 +2732,13 @@ pub struct UpdateProjectInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub budget_usd: Patch<f64>,
+    /// Replaces the owner-away setting; null = the owner is back.
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub owner_away: Patch<OwnerAway>,
 }
 pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
     let mut a = Acc::new();
@@ -2750,16 +2756,7 @@ pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
     }
     a.add("description", chk_p(&v.description, 0, 5000, false));
     if let Some(d) = &v.definition_of_done {
-        let mut dod = Acc::new();
-        dod.add_root(chk_texts(d, MAX_DOD_ITEMS, DOD_ITEM_TEXT_MAX));
-        let lower: std::collections::HashSet<_> =
-            d.iter().map(|t| t.trim().to_lowercase()).collect();
-        if lower.len() != d.len() {
-            dod.add_root(Err(custom(
-                "Definition of done items must be unique (case-insensitive)",
-            )));
-        }
-        a.add("definitionOfDone", dod.finish());
+        a.add("definitionOfDone", validate_dod_items(d));
     }
     if let Some(c) = &v.agent_cleanup {
         a.add(
@@ -2784,6 +2781,12 @@ pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
         "budgetUsd",
         v.budget_usd.flatten().map_or(Ok(()), chk_budget),
     );
+    if let Some(Some(OwnerAway { until: Some(u) })) = &v.owner_away {
+        a.add(
+            "ownerAway",
+            crate::model_c::iso_datetime(u, false).at("until"),
+        );
+    }
     a.finish()
 }
 
@@ -3229,7 +3232,7 @@ pub struct ListTasksInput {
 pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
     let mut a = Acc::new();
     a.add("projectId", chk_id(&v.project_id));
-    a.add("milestone", chk_o(&v.milestone, 1, 50, true));
+    a.add("milestone", chk_o(&v.milestone, 1, 80, true));
     a.add("label", chk_o(&v.label, 1, 40, true));
     a.add("appType", chk_o(&v.app_type, 1, 40, true));
     a.add("parentId", chk_o(&v.parent_id, 1, 50, true));
@@ -3373,6 +3376,8 @@ pub struct ProjectWithCounts {
     pub task_counts: TaskCounts,
     pub archived_count: i64,
     pub open_questions: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_count: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orphaned_count: Option<i64>,
 }

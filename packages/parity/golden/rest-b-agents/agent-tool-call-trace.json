@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -83,7 +85,7 @@
     "body": {
       "name": "rb-toolcall-agent",
       "project": "rb-toolcalls",
-      "protocolVersion": 52
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -96,10 +98,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -146,7 +150,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-toolcalls",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 56. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 56,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -388,10 +393,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
