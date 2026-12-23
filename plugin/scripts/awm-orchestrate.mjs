@@ -42,6 +42,7 @@ import {
   scopeQuestions,
   TICKET_STATUSES,
 } from './lib/orchestrate.mjs';
+import { repoBrief } from './lib/repo-brief.mjs';
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
@@ -285,7 +286,8 @@ async function run(argv) {
   if (command === 'brief') {
     if (args.milestone && args.scope) throw new UsageError('use either --milestone or --scope, not both');
     const scope = args.milestone ? `milestone "${args.milestone}"` : args.scope;
-    return briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
+    const skeleton = briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
+    return [skeleton, repoBrief()].filter(Boolean).join('\n\n');
   }
 
   if (command === 'state') return runState(args, rest[0]);
