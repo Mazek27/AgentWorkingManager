@@ -1,7 +1,7 @@
 // The merge + deploy lock helper: the pure parts (plugin/scripts/lib/lock.mjs) and plugin/scripts/awm-lock.mjs as a
 // child process against a lock file in a temp folder (needs the util-linux `flock` binary; skipped without it).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -921,5 +921,108 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
       expect(rel.code, rel.stderr).toBe(0);
       expect(fake.requests).toHaveLength(0);
     }, 20000);
+  });
+});
+
+describe('need / acquire --if-needed', () => {
+  let dir;
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) throw new Error(r.stderr);
+  };
+  const put = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  const commit = (path, text) => {
+    put(path, text);
+    git('add', '-A');
+    git('commit', '-qm', path);
+  };
+  /** A fresh branch off `main` for one case. */
+  const branch = (name) => git('checkout', '-qB', name, 'main');
+  const run = (...args) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      // No agent and a dead board: nothing here may talk to a real one.
+      env: { ...process.env, AWM_AGENT_ID: '', AWM_MCP_URL: 'http://127.0.0.1:9/mcp', AWM_HOME: join(dir, '.git') },
+    });
+  const need = (...args) => run('need', '--base', 'main', ...args);
+  const config = JSON.stringify({
+    numberedPaths: ['migrations/**', 'plugin.json'],
+    numberedLinePatterns: [{ file: 'src/consts.js', pattern: 'PROTOCOL_VERSION' }],
+  });
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'awm-need-'));
+    git('init', '-qb', 'main');
+    put('src/consts.js', 'const PROTOCOL_VERSION = 1;\nconst other = 1;\n');
+    commit('.claude/awm.json', config);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('no lease for a branch without a numbered path or line, also after main took a number', () => {
+    branch('plain');
+    commit('src/consts.js', 'const PROTOCOL_VERSION = 1;\nconst other = 2;\n');
+    git('checkout', '-q', 'main');
+    commit('migrations/0001.sql', 'x');
+    git('checkout', '-q', 'plain');
+    const r = need();
+    expect(r.stdout).toContain('no lease needed');
+    expect(r.status).toBe(0);
+  });
+
+  it('lease needed (exit 10) with the files and lines', () => {
+    branch('numbered');
+    put('migrations/0002.sql', 'x');
+    commit('src/consts.js', 'const PROTOCOL_VERSION = 2;\nconst other = 1;\n');
+    const r = need('--json');
+    expect(r.status).toBe(10);
+    expect(JSON.parse(r.stdout)).toEqual({
+      needed: true,
+      base: 'main',
+      reasons: ['migrations/0002.sql', 'src/consts.js: -const PROTOCOL_VERSION = 1;'],
+    });
+  });
+
+  it('a moved numbered file counts', () => {
+    branch('moved');
+    commit('plugin.json', '{}');
+    git('checkout', '-qb', 'moved-2');
+    git('mv', 'plugin.json', 'renamed.json');
+    git('commit', '-qm', 'mv');
+    expect(run('need', '--base', 'moved').stdout).toContain('plugin.json');
+  });
+
+  it('without numberedPaths the lease is always needed; a broken value or base cannot tell (exit 2)', () => {
+    branch('unconfigured');
+    put('.claude/awm.json', '{}');
+    expect(need().status).toBe(10);
+    put('.claude/awm.json', '{"numberedPaths": "migrations/**"}');
+    expect(need().status).toBe(2);
+    put('.claude/awm.json', config);
+    expect(run('need', '--base', 'nope').status).toBe(2);
+    expect(run('need').status).toBe(2); // no origin here
+  });
+
+  it.skipIf(!hasFlock)('acquire --if-needed: no queue when not needed, else as acquire', () => {
+    const lock = join(dir, '.git', 'if-needed.lock');
+    const acquire = () => run('acquire', '--if-needed', '--base', 'main', '--local', '--lock', lock, '--json');
+    branch('free');
+    commit('a.txt', 'a');
+    const free = acquire();
+    expect(free.status).toBe(0);
+    expect(JSON.parse(free.stdout)).toMatchObject({ needed: false });
+    expect(existsSync(lock) || existsSync(`${lock}.queue`)).toBe(false);
+
+    commit('migrations/0003.sql', 'x');
+    const held = acquire();
+    expect(held.status).toBe(0);
+    const { token } = JSON.parse(held.stdout);
+    expect(run('release', '--token', token, '--lock', lock).status).toBe(0);
   });
 });
