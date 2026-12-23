@@ -46,4 +46,4 @@ Check the board (`get_task`), then `SendMessage` (deferred: ToolSearch) the SAME
 
 6. **Batch deploy** (`--deploy batch`): at 3 undeployed merges (`status --brief <brief>`), 30 min after one, on `DEPLOY NEEDED:`, and at the end. Read new migrations first (table rebuild: planned stop). Plain `acquire`; deploy from your own detached `origin/main` worktree as `CLAUDE.md` says, health check, `state deploy --brief <brief> --sha <sha>`, release, `post_message` `Board deployed: main <sha>`.
 
-7. **Consolidate:** every ticket `done` with a handoff; no open PRs (`gh pr list`); the newest main deployed (`/api/health`); cleanup (AWM: `node scripts/cleanup-worktrees.mjs`, then `--apply`; else `git worktree prune`); real follow-ups in one `create_tasks`; finish your task (`dodConfirmed`), `post_message` it.
+7. **Consolidate:** every ticket `done` with a handoff; no open PRs (`gh pr list`); newest main deployed (`/api/health`); cleanup (AWM: `node scripts/cleanup-worktrees.mjs`, then `--apply`; else `git worktree prune`); follow-ups: one `create_tasks` (`assign: false`); finish your task (`dodConfirmed`), `post_message` it.

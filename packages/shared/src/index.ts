@@ -3800,15 +3800,16 @@ export type DocumentMeta = z.infer<typeof DocumentMetaSchema>;
 export const TaskDocumentSchema = DocumentMetaSchema.extend({ content: z.string() });
 export type TaskDocument = z.infer<typeof TaskDocumentSchema>;
 
-/** Max chars of document content one `get_document` call returns (Claude Code caps MCP tool output). */
-export const DOCUMENT_GET_MAX_CHARS = 60_000;
+/** Document content one `get_document` call returns: Claude Code saves a result over 50,000 chars to a file. */
+export const DOCUMENT_GET_DEFAULT_CHARS = 20_000;
+export const DOCUMENT_GET_MAX_CHARS = 45_000;
 
 /** MCP `get_document` input: a version plus an optional slice (`offset` / `maxChars`, in JS string chars). */
 export const GetDocumentMcpInput = z.object({
   documentId: Id,
   version: z.number().int().min(1).optional(),
   offset: z.number().int().min(0).default(0),
-  maxChars: z.number().int().min(1).max(DOCUMENT_GET_MAX_CHARS).default(DOCUMENT_GET_MAX_CHARS),
+  maxChars: z.number().int().min(1).max(DOCUMENT_GET_MAX_CHARS).default(DOCUMENT_GET_DEFAULT_CHARS),
 });
 export type GetDocumentMcpInput = z.infer<typeof GetDocumentMcpInput>;
 

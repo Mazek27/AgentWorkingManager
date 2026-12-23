@@ -10,7 +10,8 @@
 pub mod claude_md;
 pub mod git_hook;
 pub mod link_commit;
-#[cfg(test)]
+// Unix only: it compares the hook's executable bit, which Windows does not have.
+#[cfg(all(test, unix))]
 mod parity_tests;
 pub mod settings;
 
