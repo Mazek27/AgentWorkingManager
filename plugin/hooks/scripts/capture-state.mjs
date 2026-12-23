@@ -206,8 +206,10 @@ await main(async (input) => {
     rememberControl(sessionId, plainAgentId(args.agentId), normalizeControl(result.agentControl));
   }
 
-  // The model has this answer: the UserPromptSubmit / Stop hooks must not deliver it again.
-  if (tool === 'wait_for_answer' && result && result.status === 'answered' && result.questionId) {
+  // The model has this answer: the UserPromptSubmit / Stop hooks must not deliver it again. A pending provisional one
+  // is the agent's own advice: the owner's confirm / overturn under the same id must still arrive.
+  const answered = tool === 'wait_for_answer' && result && result.status === 'answered' && result.questionId;
+  if (answered && result.provisional !== 'pending') {
     patch.answersDelivered = deliveredAnswers(state, [result.questionId]);
   }
 

@@ -582,19 +582,13 @@ export async function undeliveredAnswers(sessionId, state) {
       fresh.map((q) => q.id),
     ),
   });
-<<<<<<< HEAD
   if (fresh.length === 0) return '';
-  const items = fresh.map(
-    (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
-  );
-=======
   const items = fresh.map((q) => {
     const item = `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`;
     return q.provisional === 'overturned'
       ? `${item} (overturns your provisional "${clipText(q.recommended, 80)}")`
       : item;
   });
->>>>>>> origin/main
   return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
 }
 

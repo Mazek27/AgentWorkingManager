@@ -148,4 +148,16 @@ describe('answer delivery', () => {
     expect((await stop('an4')).stdout).toBe('');
     expect(readState('an4').answersSeenAt).toBe(answered.answeredAt);
   });
+
+  it('a pending provisional answer from wait_for_answer does not hide the owner overturning it later', async () => {
+    writeState('an5', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    await runHook('capture-state.mjs', {
+      session_id: 'an5',
+      tool_name: 'mcp__awm__wait_for_answer',
+      tool_input: { questionId: 'q1', agentId: 'a1' },
+      tool_response: { questionId: 'q1', taskId: 't1', status: 'answered', answer: 'a', provisional: 'pending' },
+    });
+    routes[answersUrl(SINCE)] = () => [200, [{ ...answered, provisional: 'overturned', recommended: 'a' }]];
+    expect((await stop('an5')).stdout).toContain('overturns your provisional');
+  });
 });
