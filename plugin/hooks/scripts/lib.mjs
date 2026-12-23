@@ -1536,7 +1536,20 @@ export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_V
 }
 
 /**
- * Server meta from a settled `GET /api/meta`: `{serverVersion, protocolVersion}`, `{serverVersion: '',
+ * Warning when the running plugin is older than the server's `latestPluginVersion` (a release without a protocol
+ * bump says nothing otherwise); empty string when it is not, or either version is unknown.
+ */
+export function pluginBehindLine(running, installed, latest) {
+  if (compareVersions(latest, running) <= 0) return '';
+  // An unknown installed version compares as 0 to anything: it must also be newer than the running one.
+  if (compareVersions(installed, running) > 0 && compareVersions(installed, latest) >= 0) {
+    return `AWM plugin v${installed} is installed but this session runs v${running}: run /reload-plugins (or restart Claude Code).`;
+  }
+  return `AWM plugin v${running} is older than the latest release v${latest}, so newer hooks, skills and tools are missing: run \`claude plugin marketplace update awm && claude plugin update awm@awm\`, then /reload-plugins.`;
+}
+
+/**
+ * Server meta from a settled `GET /api/meta`: `{serverVersion, protocolVersion, latestPluginVersion?}`, `{serverVersion: '',
  * protocolVersion: 0}` for a pre-versioning server (404), or null when unknown (network error, odd payload).
  */
 export function metaFromSettled(settled) {
@@ -1546,6 +1559,7 @@ export function metaFromSettled(settled) {
     return {
       serverVersion: typeof v.serverVersion === 'string' ? v.serverVersion : '',
       protocolVersion: v.protocolVersion,
+      ...(typeof v.latestPluginVersion === 'string' && { latestPluginVersion: v.latestPluginVersion }),
     };
   }
   return settled.reason instanceof ApiError && settled.reason.status === 404
