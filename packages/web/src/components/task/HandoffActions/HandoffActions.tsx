@@ -4,6 +4,7 @@ import { useRateHandoff, useReturnTask } from '@/api/queries';
 import type { TaskDetail } from '@/api/queries/taskDetail';
 import { MessageActions } from '@/components/common/MessageActions';
 import { MutationError } from '@/components/common/MutationError';
+import type { HandoffView } from '@/components/task/HandoffCard';
 import { Button } from '@/components/ui/Button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import { Textarea } from '@/components/ui/Textarea';
@@ -64,26 +65,34 @@ function SendBackShortcut({ task }: { task: Pick<TaskDetail, 'id' | 'projectId' 
 /**
  * Actions under a task's handoff: copy as Markdown, copy link, rate it (thumbs with reasons, stored as handoff feedback)
  * and, while the task waits in review, "Send back to agent". Renders nothing for a task without a handoff.
+ * While an `earlier` handoff is shown it copies that one; rating and send back belong to the latest only.
  */
 export function HandoffActions({
   task,
+  earlier,
+  versions,
 }: {
   task: Pick<TaskDetail, 'id' | 'projectId' | 'status' | 'summary' | 'handoffFeedback' | 'assignedAgent'>;
-}) {
+} & HandoffView) {
   const rate = useRateHandoff();
   if (!task.summary) return null;
   return (
     <>
       <MessageActions
         label="Handoff actions"
-        markdown={handoffMarkdown(task.summary)}
+        markdown={handoffMarkdown(earlier ?? task.summary)}
+        versions={versions}
         href={`${taskPath(task.projectId, task.id)}#handoff`}
-        feedback={{
-          value: task.handoffFeedback ?? null,
-          pending: rate.isPending,
-          onRate: (rating) => rate.mutate({ id: task.id, projectId: task.projectId, rating }),
-        }}
-        extra={task.status === 'in_review' ? <SendBackShortcut task={task} /> : undefined}
+        feedback={
+          earlier
+            ? undefined
+            : {
+                value: task.handoffFeedback ?? null,
+                pending: rate.isPending,
+                onRate: (rating) => rate.mutate({ id: task.id, projectId: task.projectId, rating }),
+              }
+        }
+        extra={!earlier && task.status === 'in_review' ? <SendBackShortcut task={task} /> : undefined}
       />
       <MutationError error={rate.error} />
     </>

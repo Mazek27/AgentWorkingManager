@@ -1,4 +1,4 @@
-import type { Question, QuestionStatus, QuestionWithProject } from '@awm/shared';
+import type { Question, QuestionStatus, QuestionWithProject, WaitingItem } from '@awm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
@@ -41,12 +41,21 @@ const NO_QUESTIONS: QuestionWithProject[] = [];
  * `GET /api/questions?status=` (server-side join with the project name, newest first, `answered` capped by the
  * server). Key `['questions-across', status]`; `question.changed` and `task.changed` invalidate it (see invalidate.ts).
  */
-export function useQuestionsAcross(status: 'open' | 'answered'): QuestionsAcross {
+export function useQuestionsAcross(status: 'open' | 'answered', enabled = true): QuestionsAcross {
   const q = useQuery({
     queryKey: keys.questionsAcross(status),
+    enabled,
     queryFn: () => apiFetch<QuestionWithProject[]>(`/api/questions?status=${status}`),
   });
   return { data: q.data ?? NO_QUESTIONS, isPending: q.isPending, error: q.error };
+}
+
+const NOTHING_WAITING: WaitingItem[] = [];
+
+/** `GET /api/waiting`: open questions and owner-action tasks across visible projects, oldest first; `[]` while loading. */
+export function useWaiting() {
+  const q = useQuery({ queryKey: keys.waiting(), queryFn: () => apiFetch<WaitingItem[]>('/api/waiting') });
+  return { data: q.data ?? NOTHING_WAITING, isPending: q.isPending, error: q.error };
 }
 
 export function useAnswerQuestion() {

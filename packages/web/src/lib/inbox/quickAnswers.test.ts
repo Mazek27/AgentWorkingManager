@@ -6,21 +6,17 @@ const q = (kind: 'approval' | 'decision' | 'info' | 'blocker' | null, options: s
 
 describe('quickAnswers', () => {
   it('approval is Yes / No', () => {
-    expect(quickAnswers(q('approval', null))).toEqual({ primary: 'Yes', secondary: 'No', more: 0 });
+    expect(quickAnswers(q('approval', null))).toEqual(['Yes', 'No']);
   });
-  it('two options are both shown', () => {
-    expect(quickAnswers(q('decision', ['A', 'B']))).toEqual({ primary: 'A', secondary: 'B', more: 0 });
-  });
-  it('more options: first two and the rest counted', () => {
-    expect(quickAnswers(q(null, ['A', 'B', 'C', 'D']))).toEqual({ primary: 'A', secondary: 'B', more: 2 });
-  });
-  it('a single option has no secondary', () => {
-    expect(quickAnswers(q('decision', ['A']))).toEqual({ primary: 'A', secondary: null, more: 0 });
+  it('every option is offered', () => {
+    const six = ['A', 'B', 'C', 'D', 'E', 'F'];
+    expect(quickAnswers(q(null, six))).toEqual(six);
+    expect(quickAnswers(q('decision', ['A']))).toEqual(['A']);
   });
   it('free text, empty options and answered questions have none', () => {
-    expect(quickAnswers(q('info', null))).toBeNull();
-    expect(quickAnswers(q('blocker', []))).toBeNull();
-    expect(quickAnswers(q('decision', ['A', 'B'], 'answered'))).toBeNull();
+    expect(quickAnswers(q('info', null))).toEqual([]);
+    expect(quickAnswers(q('blocker', []))).toEqual([]);
+    expect(quickAnswers(q('decision', ['A', 'B'], 'answered'))).toEqual([]);
   });
 });
 

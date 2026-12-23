@@ -168,6 +168,28 @@ describe('AgentPreview', () => {
     expect(html).toContain('$0.47 own · $0.57 branch');
   });
 
+  it('finished without a handoff: the task is not labelled as one', () => {
+    const html = render({ row: rowOf('idle', { removedAt: at(0) }), task, handoff: null });
+    expect(html).not.toContain('Handoff');
+    expect(html).toContain('>Task</p>');
+  });
+
+  it('removed with an unfinished task: the stale view, no handoff, no controls', () => {
+    const html = render({
+      row: rowOf('stale', { removedAt: at(0) }),
+      task: { ...task, current: 1, steps: ['A', 'B', 'C'], unfinished: true },
+      handoff: 'Old text',
+      onUnassign: () => {},
+      controls: <span>controls-here</span>,
+    });
+    expect(html).not.toContain('Handoff');
+    expect(html).not.toContain('Old text');
+    expect(html).not.toContain('controls-here');
+    expect(html).toContain('removed');
+    expect(html).toContain('Stopped at step 2/3: B');
+    expect(html).toContain('Unassign the task');
+  });
+
   it('branch bars: own/branch split, no fill at zero cost; trace rows carry a result icon', () => {
     const html = render({
       row: rowOf('live'),

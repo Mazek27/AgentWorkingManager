@@ -28,8 +28,8 @@ import { parseAt } from '@/lib/tasks/timeTravel';
 import { runsByTask } from '@/lib/workers/workers';
 
 /**
- * The Board tab (`/projects/:id`, spec 3.1): search + agent filter in the tab bar (more filters behind a
- * disclosure), the single-line questions banner, then the kanban columns, each paged (infinite scroll at its end).
+ * The Board tab (`/projects/:id`, spec 3.1): search + the Filters menu in the tab bar,
+ * the single-line questions banner, then the kanban columns, each paged (infinite scroll at its end).
  * URL filters and the trash view come from `useProjectTasks`; the "New task" modal from the project layout. With `?at=<ISO time>` it shows the board at that moment instead, read only
  * (`TimeTravelView`, CONTRACT "Time travel").
  */

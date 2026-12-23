@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -232,6 +234,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -423,6 +426,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -617,6 +621,7 @@
       "number": 3,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 3,
       "prChecks": null,
@@ -898,6 +903,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1163,6 +1169,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,

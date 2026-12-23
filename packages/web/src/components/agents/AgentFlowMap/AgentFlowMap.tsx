@@ -151,37 +151,46 @@ export function AgentFlowMap({
 
   const reduced = useReducedMotion();
   const ghostTracker = useRef(EMPTY_GHOST_TRACKER);
+  const lastRows = useRef(new Map<string, AgentRowData>());
   const [, setGhostExpired] = useState(0);
 
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
   const stateOf = (a: RowAgent) => rowOf(a.id).state;
 
-  const byProject = new Map<string, AgentRowData[]>();
-  for (const r of rows) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
-  const known = new Set(projects.map((p) => p.id));
-  const all = [
-    ...projects,
-    ...[...byProject.keys()]
-      .filter((id) => !known.has(id))
-      .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
-  ];
-  const built: ProjectBranch[] = all.map((p) => {
-    const agents = (byProject.get(p.id) ?? []).map((r) => r.agent);
-    return { id: p.id, name: p.name, roots: buildAgentTree(agents, { costOf, now }) };
-  });
-  const prune = (show: ((agent: RowAgent) => boolean) | undefined): ProjectBranch[] =>
-    built.map((b) => (show ? { ...b, roots: pruneAgentTree(b.roots, show) } : b)).filter((b) => b.roots.length > 0);
+  const treesOf = (list: AgentRowData[]): ProjectBranch[] => {
+    const byProject = new Map<string, AgentRowData[]>();
+    for (const r of list) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
+    const known = new Set(projects.map((p) => p.id));
+    const all = [
+      ...projects,
+      ...[...byProject.keys()]
+        .filter((id) => !known.has(id))
+        .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
+    ];
+    return all.map((p) => {
+      const agents = (byProject.get(p.id) ?? []).map((r) => r.agent);
+      return { id: p.id, name: p.name, roots: buildAgentTree(agents, { costOf, now }) };
+    });
+  };
+  const prune = (trees: ProjectBranch[], show: ((agent: RowAgent) => boolean) | undefined): ProjectBranch[] =>
+    trees.map((b) => (show ? { ...b, roots: pruneAgentTree(b.roots, show) } : b)).filter((b) => b.roots.length > 0);
   // A finished agent that just left stays as a ghost while it fades; under reduced motion it leaves at once.
-  const current = prune(isShown);
+  const current = prune(treesOf(rows), isShown);
   ghostTracker.current = stepGhosts(
     ghostTracker.current,
     new Set(current.flatMap((b) => flatten(b.roots).map((n) => n.agent.id))),
-    (id) => (rowById.get(id)?.agent.removedAt ?? null) !== null,
+    // Finished, or no longer sent at all: the server drops a tree once every agent in it is removed.
+    (id) => rowById.get(id)?.agent.removedAt !== null,
     Date.now(),
   );
   const ghosts = reduced ? new Map<string, number>() : ghostTracker.current.ghosts;
-  const branches = ghosts.size === 0 ? current : prune((a) => ghosts.has(a.id) || (isShown?.(a) ?? true));
+  // The last row of an agent that is no longer sent, for as long as its ghost needs it.
+  const gone = [...ghosts.keys()].filter((id) => !rowById.has(id)).map((id) => lastRows.current.get(id)!);
+  lastRows.current = new Map([...gone, ...rows].map((r) => [r.agent.id, r]));
+  for (const r of gone) rowById.set(r.agent.id, r);
+  const branches =
+    ghosts.size === 0 ? current : prune(treesOf([...rows, ...gone]), (a) => ghosts.has(a.id) || (isShown?.(a) ?? true));
   const stayingProjects = new Set(current.map((b) => b.id));
   const nextExpiry = ghosts.size === 0 ? null : Math.min(...ghosts.values()) + FLOW_GHOST_MS;
   useEffect(() => {
@@ -264,7 +273,10 @@ export function AgentFlowMap({
         text: n.agent.description ?? fallbackText(row, now),
         meta: metaLine(n.agent, now),
         textIsFallback: n.agent.description === null || n.agent.description === undefined,
-        chips: hasChildren ? attentionChips(branchAttention(n, stateOf)) : [],
+        chips: [
+          ...(hasChildren ? attentionChips(branchAttention(n, stateOf)) : []),
+          ...(n.finished > 0 ? [{ kind: 'finished' as const, label: `${n.finished} finished` }] : []),
+        ],
         foldable: hasChildren,
         folded: hasChildren && folded.has(n.agent.id),
         foldedCount: hasChildren ? n.rollup.agents - 1 : undefined,

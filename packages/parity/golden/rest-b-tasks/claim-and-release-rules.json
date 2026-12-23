@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -83,7 +85,7 @@
     "body": {
       "name": "rb-claim-a1",
       "project": "rb-claim",
-      "protocolVersion": 52
+      "protocolVersion": 53
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -96,10 +98,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -146,7 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 53,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -166,7 +170,7 @@
     "body": {
       "name": "rb-claim-a2",
       "project": "rb-claim",
-      "protocolVersion": 52
+      "protocolVersion": 53
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -179,10 +183,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -234,7 +240,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 53,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -352,6 +358,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -568,6 +575,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -763,6 +771,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1026,6 +1035,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1321,6 +1331,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1655,6 +1666,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1789,6 +1801,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -1944,6 +1957,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -2068,6 +2082,7 @@
       "number": 3,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 3,
       "prChecks": null,
@@ -2215,6 +2230,7 @@
       "number": 4,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 4,
       "prChecks": null,
@@ -2384,6 +2400,7 @@
       "number": 3,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 3,
       "prChecks": null,
@@ -2573,6 +2590,7 @@
       "number": 4,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 4,
       "prChecks": null,
