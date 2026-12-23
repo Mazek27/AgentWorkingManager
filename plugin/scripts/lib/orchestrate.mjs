@@ -4,6 +4,7 @@
 import { priorityRank } from '../../hooks/scripts/lib.mjs';
 import { buildBrief, formatContext } from './delegate.mjs';
 import { DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC } from './lock.mjs';
+import { quoteBlock, safeId } from './quote.mjs';
 
 /** Live orchestrators of one session (the user can lower or raise it with --max). */
 export const DEFAULT_MAX = 15;
@@ -292,13 +293,6 @@ const overdue = (park, now) => Date.parse(park.deadline) <= now;
 // Park fields are text an agent stored (with AWM_AGENT_AUTH off / warn anyone can claim to be it): never instructions.
 const ownPark = (park, task, ticket) =>
   Boolean(park.agentId) && (park.agentId === task.assignedAgentId || park.agentId === ticket?.agentId);
-const safeId = (id) => (/^[\w.:-]{1,200}$/.test(id ?? '') ? id : 'not usable');
-/** Every line prefixed with `> `, so no line of stored text can pass for a frame or an `AWM-Delegate:` line. */
-const quoteBlock = (text) =>
-  String(text)
-    .split(/\r\n?|[\n\v\f\u0085\u2028\u2029]/)
-    .map((line) => `> ${line.replace(/\p{Cc}/gu, ' ')}`)
-    .join('\n');
 
 /**
  * One entry per park record of the plan's tickets: the list item's fields plus `taskId`, `age`, `overdue` (past the

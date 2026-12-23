@@ -27,6 +27,8 @@ import {
 } from './lib/model';
 import type { Tone } from './lib/view';
 import { buildView } from './lib/view';
+import type { WakeIo } from './lib/wake';
+import { checkWakes, newWakeState, releaseHeld } from './lib/wake';
 
 // AWM monitor pane (docs/superpowers/specs/2026-10-13-awm-monitor-pane-design.md).
 //
@@ -34,7 +36,8 @@ import { buildView } from './lib/view';
 // (contract: plugin/types/index.d.ts). The drawing reads them with `read($, <atom>)`
 // in `renderPane`, so every write redraws the pane. Every hook calls `next(e)` and
 // never breaks the chain: each `$` call of ours goes through `safe`, which logs a
-// failure to the debug log and carries on.
+// failure to the debug log and carries on. The one thing it sends: the wake of a lost
+// wait, behind the repo switch `hooks.wake` (lib/wake.ts).
 
 export const PANE_ID = 'awm-monitor';
 export const PANE_TITLE = 'AWM monitor';
@@ -46,6 +49,8 @@ const RECONCILE_EVERY_HIDDEN = 5;
 /** Board poll: every 5th tick (10 s) while placed, every 15th (30 s) while hidden. */
 const BOARD_EVERY_PLACED = 5;
 const BOARD_EVERY_HIDDEN = 15;
+/** Look for lost waits (`hooks.wake`, lib/wake.ts): every 30th tick (60 s). */
+const WAKE_EVERY = 30;
 
 // ------------------------------------------------------------------ state atoms
 
@@ -62,6 +67,7 @@ let timer: { cancel: () => void } | undefined;
 let tickCount = 0;
 let tickRunning = false;
 let boardInFlight = false;
+const wakeState = newWakeState();
 /** Whether this load already tried the unasked open (fullscreen sidebar). */
 let autoOpenDone = false;
 /** Set at session.start: open the pane unasked once the terminal says it is fullscreen. */
@@ -189,6 +195,26 @@ export async function pollBoard($: $): Promise<void> {
   }
 }
 
+// ----------------------------------------------------------------- lost waits
+
+/** One look for lost waits of this session's parked subagents; only reads the settings file while `hooks.wake` is off. */
+function wakeTick($: $): Promise<void> {
+  const io: WakeIo = {
+    now: () => now($),
+    root: () => $.session.root(),
+    sessionId: () => $.session.id(),
+    env: () => readEnv($),
+    read: (path) => readText($, path),
+    list: async (path) => ((await $.fs.exists(path)) ? (await $.fs.list(path)).map((f) => f.name) : []),
+    agents: () => $.agent.list(),
+    // no redirects: the request carries the agent's secret
+    fetch: (url, init) => $.http.fetch(url, { ...init, redirect: 'manual' }),
+    send: (agentId, text) => $.session.send({ to: { agentId }, text }),
+    log: (text) => logDebug($, 'wake', text),
+  };
+  return checkWakes(wakeState, io);
+}
+
 // ---------------------------------------------------------------------- timer
 
 /** Bumps `monitorTick` when a shown row depends on the clock: a running turn or a stale countdown. */
@@ -206,6 +232,7 @@ async function tick($: $): Promise<void> {
     if (placed || tickCount % RECONCILE_EVERY_HIDDEN === 0) await safe($, 'agent reconcile', () => reconcileTick($));
     if (placed) await safe($, 'redraw tick', () => redrawTick($));
     if (tickCount % (placed ? BOARD_EVERY_PLACED : BOARD_EVERY_HIDDEN) === 0) void pollBoard($);
+    if (tickCount % WAKE_EVERY === 0) void wakeTick($);
   } catch (err) {
     logDebug($, 'tick', err);
   } finally {
@@ -427,6 +454,8 @@ export const register: Register = (on) => {
       if (su.context.tokens !== undefined) figures.contextTokens = su.context.tokens;
       await update($, sessionAtom, (s) => withModel(withUsage(s, figures), model));
     });
+    // an interrupted turn leaves the session stopped: a send would be refused again
+    if (e.reason !== 'aborted' && releaseHeld(wakeState)) void wakeTick($);
     return next(e);
   });
 };

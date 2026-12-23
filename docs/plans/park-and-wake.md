@@ -20,7 +20,7 @@ Why (audit of 880 subagents, 120 main sessions): 74 of 140 relayed messages said
 |---|---|---|
 | D1 | What keeps a parked task from going stale? (a) the waiting process sends heartbeats; (b) the server exempts it until a deadline | **(a)**. No change to the stale, claim or cleanup rules, and a dead wait shows as stale in 15 min. With (b) a crashed session hides its task until the deadline. |
 | D2 | A parked task went stale (its session died). May `autoResume` give it to an `awm worker`? | **Not before the park's deadline.** The run may still be going, and a worker would start it again. After the deadline: as today. |
-| D3 | May the AWM mod send messages and mute notices? Today it only reads. | **Yes, if the spike passes**, with a repo switch like the other hooks (`hooks.wake`, default on). |
+| D3 | May the AWM mod send messages and mute notices? Today it only reads. | **Yes, if the spike passes**, with a repo switch like the other hooks (`hooks.wake`). **Off unless `true`** (changed from "default on" when it was built: a mod's send is not reviewed, so a repo opts in). |
 | D4 | A delegated step ends with a report that has no result line: `done` as today, or leave it `in_progress`? | **Keep `done`**, so older agents behave as before. Only a result line changes it. |
 
 ## 1. From "run finished" to one resume

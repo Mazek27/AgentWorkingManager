@@ -4,7 +4,7 @@
 import { INBOX_DIGEST_DEFAULT_MIN } from './agent-types.mjs';
 import { debug, readRepoSettings, validProjectName } from './lib.mjs';
 
-/** Hook switches under `hooks` (false turns that hook off for the repository). */
+/** Hook switches under `hooks` (false turns that hook off for the repository; `wake` is off unless true). */
 export const HOOK_SWITCHES = [
   'todoSync',
   'stopReminder',
@@ -14,6 +14,7 @@ export const HOOK_SWITCHES = [
   'subagents',
   'pauseGate',
   'keyLinks',
+  'wake',
 ];
 
 /** Defaults; `awm init` writes this exact object (keep the key order). `project` is not part of it. */
@@ -25,7 +26,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /**
- * Defaults of every switch in HOOK_SWITCHES. `subagents`, `pauseGate` and `keyLinks` are not in DEFAULT_SETTINGS: `awm init` keeps writing the
+ * Defaults of every switch in HOOK_SWITCHES. `subagents`, `pauseGate`, `keyLinks` and `wake` are not in DEFAULT_SETTINGS: `awm init` keeps writing the
  * same file, so `awm init --remove` still recognises the default files written before the switch existed.
  */
 export const HOOK_DEFAULTS = Object.freeze({
@@ -33,6 +34,8 @@ export const HOOK_DEFAULTS = Object.freeze({
   subagents: true,
   pauseGate: true,
   keyLinks: true,
+  // opt-in: the monitor mod resumes agents (hooks/monitor/lib/wake.ts reads the key itself, it has no Node)
+  wake: false,
 });
 
 const GOT_MAX = 40;
