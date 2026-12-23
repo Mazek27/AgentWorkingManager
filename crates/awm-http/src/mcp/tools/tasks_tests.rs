@@ -4,6 +4,7 @@
 
 use crate::mcp::McpCaller;
 use crate::mcp::registry::registry;
+use crate::mcp::results::MCP_RESULT_CHARS;
 use crate::mcp::wrapper::call_tool;
 use awm_core::events::EventBus;
 use awm_core::services::Services;
@@ -90,6 +91,162 @@ async fn board(s: &Arc<Services>) -> (String, String, Vec<String>) {
         .map(|t| t["id"].as_str().unwrap().to_owned())
         .collect();
     (agent, project, ids)
+}
+
+#[tokio::test]
+async fn get_task_status_view_and_task_ids() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let id = &ids[2];
+    let titles: Vec<String> = (0..10).map(|i| format!("Step number {i}")).collect();
+    let added = ok(
+        &s,
+        "add_subtasks",
+        json!({"taskId": id, "titles": titles, "agentId": agent}),
+    )
+    .await;
+    for i in 0..20 {
+        let text = format!("note {i} {}", "x".repeat(200));
+        ok(
+            &s,
+            "add_note",
+            json!({"taskId": id, "text": text, "agentId": agent}),
+        )
+        .await;
+    }
+    let before = call(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(before.text.len() < 1000, "{}", before.text.len());
+    let before = before.data;
+    let keys: Vec<&String> = before.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "id",
+            "key",
+            "status",
+            "assignee",
+            "subtaskCounts",
+            "openQuestions",
+            "updatedAt"
+        ]
+    );
+    assert_eq!(before["subtaskCounts"]["total"], 10);
+
+    // A subtask write that leaves the task row alone still moves updatedAt.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let sub = added["subtasks"][0]["id"]
+        .as_str()
+        .or(added["subtaskIds"][0].as_str())
+        .unwrap()
+        .to_owned();
+    ok(
+        &s,
+        "update_subtask",
+        json!({"subtaskId": sub, "model": "haiku", "agentId": agent}),
+    )
+    .await;
+    let after = ok(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(after["updatedAt"].as_str() > before["updatedAt"].as_str());
+
+    let many = ok(
+        &s,
+        "get_task",
+        json!({"taskIds": [ids[0], before["key"]], "view": "status"}),
+    )
+    .await;
+    assert_eq!(many["tasks"][0]["id"], ids[0]);
+    assert_eq!(many["tasks"][1], after);
+
+    for (args, want) in [
+        (json!({"view": "status"}), "missing required argument"),
+        (json!({"taskIds": [id]}), "needs view"),
+        (
+            json!({"taskIds": [id], "taskId": id, "view": "status"}),
+            "not both",
+        ),
+        (json!({"taskIds": vec![id; 21], "view": "status"}), "1..=20"),
+        (
+            json!({"taskIds": [id, "nope"], "view": "status"}),
+            "not found",
+        ),
+    ] {
+        let o = call(&s, "get_task", args).await;
+        assert!(o.error && o.text.contains(want), "{want}: {}", o.text);
+    }
+}
+
+#[tokio::test]
+async fn get_task_wait_for_change() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let id = &ids[2];
+    let before = ok(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(before.get("timedOut").is_none());
+    let since = &before["updatedAt"];
+
+    // No change: the current status with timedOut (view omitted = status).
+    let r = ok(
+        &s,
+        "get_task",
+        json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": 0}, "agentId": agent}),
+    )
+    .await;
+    let mut want = before.clone();
+    want["timedOut"] = json!(true);
+    assert_eq!(r, want);
+
+    // taskIds: one of them changes while the call waits.
+    let (s2, id2) = (s.clone(), id.clone());
+    let all = ok(&s, "get_task", json!({"taskIds": ids, "view": "status"})).await;
+    let newest = all["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["updatedAt"].as_str().unwrap().to_owned())
+        .max();
+    let args = json!({"taskIds": ids, "view": "status", "waitForChange": {"since": newest}});
+    let wait = tokio::spawn(async move { ok(&s2, "get_task", args).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!wait.is_finished());
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": id2, "status": "in_progress", "agentId": agent}),
+    )
+    .await;
+    let r = tokio::time::timeout(std::time::Duration::from_secs(1), wait)
+        .await
+        .expect("woke within a second")
+        .unwrap();
+    assert_eq!(r["timedOut"], false);
+    assert_eq!(r["tasks"].as_array().unwrap().len(), 3);
+    assert_eq!(r["tasks"][2]["status"], "in_progress");
+
+    for (args, want) in [
+        (
+            json!({"taskId": id, "view": "brief", "waitForChange": {"since": since}}),
+            "omit view",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": "soon"}}),
+            "ISO timestamp",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {}}),
+            "missing field `since`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeout": 1}}),
+            "unknown field `timeout`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": "x"}}),
+            "expected int, received string at waitForChange.timeoutSec",
+        ),
+    ] {
+        let o = call(&s, "get_task", args).await;
+        assert!(o.error && o.text.contains(want), "{want}: {}", o.text);
+    }
 }
 
 #[tokio::test]
@@ -300,6 +457,20 @@ async fn list_tasks_pages_and_filters_by_name() {
         .await
         .error
     );
+    let long = "m".repeat(80);
+    ok(
+        &s,
+        "set_milestone",
+        json!({"projectId": project, "name": long, "agentId": agent}),
+    )
+    .await;
+    let none = ok(
+        &s,
+        "list_tasks",
+        json!({"projectId": project, "milestone": long}),
+    )
+    .await;
+    assert_eq!(none["total"], 0);
 }
 
 #[tokio::test]
@@ -406,14 +577,19 @@ async fn create_hints_similar_earlier_tasks_and_list_filters_by_custom_field() {
     let second = ok(
         &s,
         "create_task",
-        json!({"agentId": agent, "title": "Zanzibar migration follow-up"}),
+        json!({"agentId": agent, "title": "Zanzibar migration follow-up", "view": "full"}),
     )
     .await;
     let related = second["related"].as_array().expect("related hints");
     assert_eq!(related[0]["taskTitle"], "Zanzibar migration plan");
     // The task itself is never a hint; a task without a match has no `related` key.
     assert!(related.iter().all(|h| h["taskId"] != second["id"]));
-    let lonely = ok(&s, "create_task", json!({"agentId": agent, "title": "Qqq"})).await;
+    let lonely = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Qqq", "view": "full"}),
+    )
+    .await;
     assert!(lonely.get("related").is_none());
 
     ok(
@@ -460,5 +636,360 @@ async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
         ) && o.text.ends_with("at openTasks"),
         "{}",
         o.text
+    );
+}
+
+#[tokio::test]
+async fn owner_action_is_set_over_mcp_and_left_out_while_false() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"projectId": project, "title": "Sign", "ownerAction": true, "agentId": agent, "view": "full"}),
+    )
+    .await;
+    assert_eq!(one["ownerAction"], true);
+    ok(
+        &s,
+        "create_tasks",
+        json!({"projectId": project, "agentId": agent, "tasks": [{"title": "Pay", "ownerAction": true}]}),
+    )
+    .await;
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": true, "agentId": agent}),
+    )
+    .await;
+    let brief = |list: Value| -> Vec<(String, Value)> {
+        list["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["title"].as_str().unwrap().into(),
+                    t["ownerAction"].clone(),
+                )
+            })
+            .collect()
+    };
+    let got = brief(ok(&s, "list_tasks", json!({"projectId": project})).await);
+    for (title, flag) in &got {
+        let want = ["Sign", "Pay", "One"].contains(&title.as_str());
+        assert_eq!(
+            flag,
+            &if want { json!(true) } else { Value::Null },
+            "{title}"
+        );
+    }
+    assert_eq!(got.len(), 5);
+    let off = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": false, "agentId": agent, "view": "full"}),
+    )
+    .await;
+    assert_ne!(off["task"]["ownerAction"], true, "{off}");
+    let got = brief(ok(&s, "list_tasks", json!({"projectId": project})).await);
+    assert_eq!(got.iter().filter(|(_, f)| *f == json!(true)).count(), 2);
+}
+
+/// Task `t` with 10 subtasks (the first with long notes and links) and 5 long note entries.
+async fn heavy(s: &Arc<Services>, agent: &str, t: &str) {
+    let titles: Vec<String> = (0..10).map(|i| format!("Step {i}")).collect();
+    ok(
+        s,
+        "add_subtasks",
+        json!({"taskId": t, "subtasks": titles, "agentId": agent}),
+    )
+    .await;
+    let sub = ok(s, "get_task", json!({"taskId": t})).await["subtasks"][0]["id"].clone();
+    ok(
+        s,
+        "update_subtask",
+        json!({"subtaskId": sub, "notes": "n".repeat(3000), "agentId": agent}),
+    )
+    .await;
+    ok(
+        s,
+        "add_links",
+        json!({"taskId": t, "subtaskId": sub, "files": ["src/x.ts"], "commits": ["abc1234"], "agentId": agent}),
+    )
+    .await;
+    for _ in 0..5 {
+        ok(
+            s,
+            "add_note",
+            json!({"taskId": t, "text": "x".repeat(5000), "agentId": agent}),
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn update_task_answers_with_a_status_view_unless_full() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let t = &ids[2];
+    heavy(&s, &agent, t).await;
+    ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    let done = call(
+        &s,
+        "update_task",
+        json!({"taskId": t, "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert!(!done.error, "{}", done.text);
+    assert!(done.text.len() < 1500, "{}: {}", done.text.len(), done.text);
+    let task = done.data["task"].as_object().unwrap();
+    assert_eq!(
+        task.keys().collect::<Vec<_>>(),
+        [
+            "id",
+            "key",
+            "projectId",
+            "title",
+            "status",
+            "assignee",
+            "subtaskCounts",
+            "criteriaCounts",
+            "openQuestions",
+            "updatedAt"
+        ]
+    );
+    assert_eq!(task["id"], *t);
+    assert_eq!(task["projectId"], project);
+    assert_eq!(task["status"], "done");
+    assert_eq!(task["assignee"], "a");
+    assert_eq!(task["subtaskCounts"]["total"], 10);
+    assert!(done.data["hint"].is_string());
+
+    let full = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "priority": "p1", "view": "full", "agentId": agent}),
+    )
+    .await;
+    // The previous shape: the brief task, as get_task returns it (minus its Definition of Done).
+    let mut want = ok(&s, "get_task", json!({"taskId": t})).await;
+    want.as_object_mut().unwrap().remove("definitionOfDone");
+    assert_eq!(full["task"], want);
+    assert_eq!(
+        full["task"]["noteEntries"][0]["body"]
+            .as_str()
+            .unwrap()
+            .len(),
+        5000
+    );
+}
+
+#[tokio::test]
+async fn claim_task_clips_long_notes_unless_full() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let t = &ids[2];
+    heavy(&s, &agent, t).await;
+    let brief = ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    assert_eq!(brief["subtasks"].as_array().unwrap().len(), 10);
+    let notes = brief["noteEntries"].as_array().unwrap();
+    assert_eq!(notes.len(), 5);
+    for n in notes {
+        assert_eq!(n["body"].as_str().unwrap().len(), 500);
+        assert_eq!(n["bodyTruncated"], true);
+    }
+    let sub = &brief["subtasks"][0];
+    assert_eq!(sub["notes"].as_str().unwrap().len(), 500);
+    assert_eq!(sub["notesTruncated"], true);
+    assert!(sub.get("files").is_none() && sub.get("commits").is_none());
+    assert!(brief["subtasks"][1].get("notesTruncated").is_none());
+
+    let full = ok(
+        &s,
+        "claim_task",
+        json!({"taskId": t, "view": "full", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(full["noteEntries"][0]["body"].as_str().unwrap().len(), 5000);
+    assert!(full["noteEntries"][0].get("bodyTruncated").is_none());
+    let sub = &full["subtasks"][0];
+    assert_eq!(sub["notes"].as_str().unwrap().len(), 3000);
+    assert_eq!(sub["files"], json!(["src/x.ts"]));
+    assert_eq!(sub["commits"], json!(["abc1234"]));
+    assert!(full["activity"].is_array());
+}
+
+#[tokio::test]
+async fn create_tools_answer_slim_unless_full() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let tasks: Vec<Value> = (0..5)
+        .map(|i| {
+            json!({"title": format!("Zanzibar migration part {i}"), "subtasks": [
+                {"title": "Move the tables", "model": "sonnet"},
+                {"title": "Check the data", "model": "sonnet"},
+            ]})
+        })
+        .collect();
+    let many = call(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "tasks": tasks}),
+    )
+    .await;
+    assert!(!many.error, "{}", many.text);
+    assert!(many.text.len() < 2000, "{}: {}", many.text.len(), many.text);
+    for t in many.data["tasks"].as_array().unwrap() {
+        assert!(t["id"].is_string() && t["taskKey"].is_string());
+        assert_eq!(t["subtaskIds"].as_array().unwrap().len(), 2);
+        assert!(t.get("related").is_none());
+    }
+
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration plan", "subtasks": ["Step"]}),
+    )
+    .await;
+    assert_eq!(
+        one.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "id",
+            "key",
+            "projectId",
+            "title",
+            "status",
+            "subtaskIds",
+            "modelWarning"
+        ]
+    );
+    assert_eq!(one["projectId"], project);
+    assert_eq!(one["subtaskIds"].as_array().unwrap().len(), 1);
+
+    let full = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration again", "subtasks": ["Step"], "view": "full"}),
+    )
+    .await;
+    assert!(full["subtasks"][0]["id"].is_string());
+    assert!(full["related"].is_array() && full["modelWarning"].is_string());
+
+    let full = ok(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "view": "full", "tasks": [{"title": "Zanzibar migration last"}]}),
+    )
+    .await;
+    assert!(full["tasks"][0]["related"].is_array());
+}
+
+#[tokio::test]
+async fn list_tasks_and_register_agent_results_are_capped() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let tasks: Vec<Value> = (0..150)
+        .map(|i| json!({"title": format!("{i} {}", "t".repeat(250)), "description": "d".repeat(2_000)}))
+        .collect();
+    for chunk in tasks.chunks(50) {
+        ok(
+            &s,
+            "create_tasks",
+            json!({"agentId": agent, "tasks": chunk}),
+        )
+        .await;
+    }
+
+    for compact in [true, false] {
+        let mut seen = std::collections::HashSet::new();
+        let mut cursor = Value::Null;
+        loop {
+            let mut args = json!({"projectId": project, "limit": 200, "compact": compact});
+            if !cursor.is_null() {
+                args["cursor"] = cursor;
+            }
+            let page = ok(&s, "list_tasks", args).await;
+            assert!(page.to_string().len() <= MCP_RESULT_CHARS);
+            assert_eq!(page["truncated"], !page["nextCursor"].is_null());
+            for t in page["tasks"].as_array().unwrap() {
+                assert!(seen.insert(t["id"].as_str().unwrap().to_owned()));
+            }
+            cursor = page["nextCursor"].clone();
+            if cursor.is_null() {
+                break;
+            }
+            assert!(page["hint"].as_str().unwrap().contains("cursor=nextCursor"));
+        }
+        assert_eq!(seen.len(), 153);
+    }
+
+    let reg = ok(
+        &s,
+        "register_agent",
+        json!({"name": "a", "project": "Tools Project"}),
+    )
+    .await;
+    assert!(reg.to_string().len() <= MCP_RESULT_CHARS);
+    assert_eq!(reg["truncated"], true);
+    assert!(reg["hint"].as_str().unwrap().contains("list_tasks"));
+    assert!(reg["agentId"].is_string() && reg["gates"].is_object());
+    assert!(!reg["claimableTasks"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn finishing_after_an_earlier_handoff_still_reports_what_remains() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let t = &ids[2];
+    ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    let saved = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "summary": {"changed": "x", "remaining": "follow up"}, "agentId": agent}),
+    )
+    .await;
+    assert!(saved["task"].get("summary").is_none());
+    let done = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(done["task"]["summary"], json!({"remaining": "follow up"}));
+}
+
+#[tokio::test]
+async fn dod_not_applicable_items_raise_no_dod_warning() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let task = ok(&s, "get_task", json!({"taskId": ids[2], "agentId": agent})).await;
+    let dod: Vec<&str> = task["definitionOfDone"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap())
+        .collect();
+    let na: Vec<Value> = dod
+        .iter()
+        .map(|id| json!({"id": id, "reason": "research only"}))
+        .collect();
+    ok(
+        &s,
+        "claim_task",
+        json!({"taskId": ids[2], "agentId": agent}),
+    )
+    .await;
+    let r = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[2], "status": "done", "dodNotApplicable": na, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r.get("dodWarning"), None, "{r}");
+    let after = ok(&s, "get_task", json!({"taskId": ids[2], "agentId": agent})).await;
+    assert_eq!(
+        after["dodCheck"]["items"][0]["notApplicable"],
+        "research only"
     );
 }

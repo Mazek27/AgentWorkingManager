@@ -24,7 +24,7 @@ export function OrphanedTaskBanner({
     >
       <span>
         Orphaned: {agent.name} stopped responding <RelativeTime iso={agent.staleAt ?? agent.lastSeenAt} now={now} />.
-        Another agent can take it over. <AutoResumeBadge taskId={task.id} />
+        Another agent can take it over. <AutoResumeBadge taskId={task.id} attempts={task.autoResumeAttempts} />
       </span>
       <Button disabled={pending} onClick={onUnassign}>
         Unassign

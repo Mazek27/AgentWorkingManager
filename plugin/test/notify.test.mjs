@@ -358,13 +358,15 @@ describe('awm-ask skill', () => {
     }
   });
 
-  it('documents the arguments, the limits, the wait loop and the timeout paths; no protocol number', () => {
-    expect(text).toContain('[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question>');
-    expect(text).toContain('default 5 (6 rounds of 50 s)');
+  it('documents the arguments, the limits, the single wait and the still-open path; no protocol number', () => {
+    expect(text).toContain(
+      '[--timeout <minutes>] [--options "a|b|c"] [--recommended <option>] [--subtask <id>] <question>',
+    );
+    expect(text).toContain('**Wait once:**');
     expect(text).toContain('1..240');
     expect(text).toContain('Ask once');
     expect(text).toContain('end the turn with the question repeated in chat');
-    expect(text).toContain('No answer yet to <questionId> after <timeout> min');
+    expect(text).toContain('No answer yet to <questionId>:');
     expect(text).toContain('leave the task `in_progress`');
     // A cancel carries a reason naming the decision, who made it and where.
     expect(text).toContain('cancel_question { questionId, reason, agentId }');

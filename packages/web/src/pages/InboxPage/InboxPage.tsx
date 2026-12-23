@@ -9,6 +9,7 @@ import {
   usePendingDecisions,
   useProjects,
   useQuestionsAcross,
+  useWaiting,
 } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -36,7 +37,7 @@ import { readViewPref, writeViewPref } from '@/lib/nav/viewPrefs';
 
 /**
  * `/inbox`: the two-pane question inbox across projects. URL state: `?question=<id>` (selected row, also the deep
- * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=review&task=<id>` (the "To review" tab: tasks in
+ * link), `?project=<id>` (pre-filter), `?for=me` (only questions for the signed-in user: to them or to anyone), `?tab=answered`, `?tab=provisional` (decisions agents took while the owner was away), `?tab=review&task=<id>` (the "To review" tab: tasks in
  * `in_review` from the overview, shown while any project has the review gate or a task is in review; CONTRACT
  * "Review gate").
  */
@@ -44,8 +45,8 @@ export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
   const tab: InboxTab =
-    tabParam === 'answered'
-      ? 'answered'
+    tabParam === 'answered' || tabParam === 'provisional'
+      ? tabParam
       : tabParam === 'review'
         ? 'review'
         : tabParam === 'decisions'
@@ -70,7 +71,20 @@ export function InboxPage() {
   );
   const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
-  const questions = useQuestionsAcross(tab === 'review' || tab === 'decisions' ? 'open' : tab);
+  // Open questions come from the waiting list (with owner-action tasks); the answered ones have their own list.
+  const waiting = useWaiting();
+  const answered = useQuestionsAcross('answered', tab === 'answered');
+  const openQuestions = useMemo(() => waiting.data.flatMap((i) => (i.question ? [i.question] : [])), [waiting.data]);
+  const blocksOf = useMemo(() => new Map(waiting.data.map((i) => [i.taskId, i.blocks])), [waiting.data]);
+  const provisional = useQuestionsAcross('provisional');
+  const open = { ...waiting, data: openQuestions };
+  const questions = tab === 'answered' ? answered : tab === 'provisional' ? provisional : open;
+  const ownerTasks =
+    tab === 'open'
+      ? waiting.data.filter((i) => i.kind === 'task' && (!projectFilter || i.projectId === projectFilter))
+      : [];
+  const inView = (q: QuestionWithProject) =>
+    (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId));
   const projects = useProjects();
   const overview = useOverviewSummary();
   const agents = useAgents();
@@ -82,7 +96,14 @@ export function InboxPage() {
   const agentAttention = agentInboxAttention(agentItems);
 
   const list = useMemo(() => {
-    const sorted = tab === 'answered' ? sortQuestions(questions.data, 'answeredAt') : questions.data;
+    // Pending provisional decisions have their own tab.
+    const sorted =
+      tab === 'answered'
+        ? sortQuestions(
+            questions.data.filter((q) => q.provisional !== 'pending'),
+            'answeredAt',
+          )
+        : questions.data;
     return sorted.filter((q) => (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId)));
   }, [questions.data, tab, projectFilter, forMe, meId]);
   // Rows answered inline stay in the list (check + label, then fold) although the refetch already dropped them.
@@ -94,7 +115,8 @@ export function InboxPage() {
     const extra = Object.values(held)
       .map((h) => h.question)
       .filter((q) => !ids.has(q.id) && (!projectFilter || q.projectId === projectFilter));
-    return extra.length === 0 ? list : sortQuestions([...list, ...extra]);
+    // Oldest first, like the server's waiting list.
+    return extra.length === 0 ? list : sortQuestions([...list, ...extra]).reverse();
   }, [list, held, tab, projectFilter]);
   const selected = shown.find((q) => q.id === requested) ?? shown[0];
 
@@ -179,7 +201,9 @@ export function InboxPage() {
         tab={tab}
         onTab={setTab}
         openCount={openCount}
+        provisionalCount={provisional.data.filter(inView).length}
         questions={shown}
+        tasks={ownerTasks}
         needCount={openCount + decisionCount}
         decisions={{
           count: decisionCount,
@@ -231,6 +255,7 @@ export function InboxPage() {
               task={q.taskTitle ? { key: q.taskKey, title: q.taskTitle } : null}
               askerState={tab === 'open' && asker ? agentState(asker, now) : null}
               now={now}
+              blocks={tab === 'open' ? blocksOf.get(q.taskId) : undefined}
               answeredLabel={held[q.id]?.label ?? null}
               onAnswered={(question, label) => setHeld((h) => ({ ...h, [question.id]: { question, label } }))}
               onFold={() => {
@@ -363,12 +388,22 @@ export function InboxPage() {
           {!questions.isPending && !questions.error && (
             <div className="w-full max-w-[640px]">
               <EmptyState
-                title={tab === 'open' ? 'Nothing waiting on you' : 'No answered questions yet'}
+                title={
+                  tab === 'provisional'
+                    ? 'No provisional decisions'
+                    : tab !== 'open'
+                      ? 'No answered questions yet'
+                      : ownerTasks.length > 0
+                        ? 'No open questions'
+                        : 'Nothing waiting on you'
+                }
                 illustration={tab === 'open' ? <GhostedChat className="h-auto w-full" /> : undefined}
                 description={
                   tab === 'open'
                     ? 'Questions agents ask with ask_human land here; answering lets the agent resume.'
-                    : 'Answered questions stay here for reference once you reply to one.'
+                    : tab === 'provisional'
+                      ? 'Decisions agents take while you are away land here to confirm or overturn.'
+                      : 'Answered questions stay here for reference once you reply to one.'
                 }
               />
             </div>

@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
-    trim,
+    Obj, brief_task, brief_task_result, claim_view, compact_list_item, items_within_cap, js_cut,
+    js_len, list_item, status_task, status_view, task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -22,6 +22,7 @@ use awm_core::services::labels::LabelsService;
 use awm_core::services::milestones::MilestonesService;
 use awm_core::services::model_warning::{model_warning, unmodelled};
 use awm_core::services::projects::ProjectsService;
+use awm_core::services::questions::WAIT_FOR_ANSWER_POLL;
 use awm_core::services::relations::RelationsService;
 use awm_core::services::sprints::SprintsService;
 use awm_core::services::subtasks::SubtasksService;
@@ -29,7 +30,10 @@ use awm_core::services::task_fields::named_field_values;
 use awm_core::services::tasks::CreateOpts;
 use awm_core::services::tasks::GetTaskOptions;
 use awm_core::services::tasks::{TasksService, is_dod_status};
-use awm_shared::model_a::{Status, validate_commit_sha, validate_file_path, validate_pr_url};
+use awm_shared::model_a::{
+    Status, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC, validate_commit_sha,
+    validate_file_path, validate_pr_url,
+};
 use awm_shared::model_b::{
     ClaimTaskInput, LinkTasksInput, ListTasksInput, NoneOrIds, NoneTag, ReleaseTaskInput,
     RestoreTaskInput, UnlinkTasksInput, validate_link_tasks_input, validate_list_tasks_input,
@@ -40,12 +44,15 @@ use awm_shared::model_c::{
     validate_clone_task_input, validate_create_task_input, validate_create_tasks_input,
     validate_update_task_input,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::time::Duration;
 
 /// Max ids of one `taskIds` call (CONTRACT "Bulk edits over MCP").
 const MCP_BULK_TASK_IDS_MAX: usize = 50;
+/// Max ids of `get_task` `taskIds`.
+const MCP_STATUS_TASK_IDS_MAX: usize = 20;
 
 const HANDOFF_HINT: &str =
     "Task done without a handoff. Call update_task with summary {changed, files, remaining}.";
@@ -199,6 +206,7 @@ async fn bulk_task_ids(
     tool_name: &str,
     task_id: Option<&str>,
     task_ids: Option<&[String]>,
+    max: usize,
 ) -> Result<Option<Vec<String>>, ToolError> {
     let Some(refs) = task_ids else {
         if task_id.is_none() {
@@ -212,9 +220,9 @@ async fn bulk_task_ids(
         ))
         .into());
     }
-    if refs.is_empty() || refs.len() > MCP_BULK_TASK_IDS_MAX {
+    if refs.is_empty() || refs.len() > max {
         return Err(invalid(format!(
-            "taskIds must hold 1..={MCP_BULK_TASK_IDS_MAX} ids at taskIds"
+            "taskIds must hold 1..={max} ids at taskIds"
         )));
     }
     let tasks = c.services.get::<TasksService>();
@@ -264,7 +272,13 @@ fn str_of<'a>(o: &'a Obj, k: &str) -> &'a str {
 
 /// `dodWarning`: unconfirmed Definition-of-Done items of a done / in-review task (never blocks).
 fn dod_warning(detail: &Obj) -> Option<String> {
-    let items = detail.get("dodCheck")?.get("items")?.as_array()?;
+    let items: Vec<&Value> = detail
+        .get("dodCheck")?
+        .get("items")?
+        .as_array()?
+        .iter()
+        .filter(|i| i.get("notApplicable").is_none())
+        .collect();
     let missing: Vec<&str> = items
         .iter()
         .filter(|i| i.get("confirmed") != Some(&Value::Bool(true)))
@@ -447,7 +461,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
             p.clone()
         }
     });
-    let query = TaskPageQuery {
+    let mut query = TaskPageQuery {
         filter,
         limit: i.limit,
         cursor: i.cursor.clone(),
@@ -462,7 +476,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
         awm_core::services::task_queries::TaskListItems::Full(v) => v.iter().map(obj).collect(),
         _ => Vec::new(),
     };
-    let items: Vec<Value> = if i.compact {
+    let mut items: Vec<Value> = if i.compact {
         let milestone_names: HashMap<String, String> = s
             .get::<MilestonesService>()
             .list(&i.project_id)
@@ -506,12 +520,20 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     } else {
         rows.iter().map(|t| Value::Object(list_item(t))).collect()
     };
-    let truncated = page.next_cursor.is_some();
+    let mut next_cursor = page.next_cursor;
+    let kept = items_within_cap(&items);
+    if kept < items.len() {
+        // The same page with only the items that fit, for the cursor right after the last kept one.
+        query.limit = kept as i64;
+        next_cursor = tasks.page(&i.project_id, &query).await?.next_cursor;
+        items.truncate(kept);
+    }
+    let truncated = next_cursor.is_some();
     let shown = items.len() as i64;
     let mut out = Obj::new();
     out.insert("tasks".into(), Value::Array(items));
     out.insert("total".into(), json!(page.total));
-    out.insert("nextCursor".into(), json!(page.next_cursor));
+    out.insert("nextCursor".into(), json!(next_cursor));
     out.insert("truncated".into(), json!(truncated));
     if truncated {
         let more = if i.cursor.is_some() {
@@ -529,9 +551,101 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     Ok(Value::Object(out))
 }
 
-async fn get_task(c: ToolCtx, a: Args) -> ToolResult {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WaitForChange {
+    since: String,
+    timeout_sec: Option<i64>,
+}
+
+/// `get_task` view "status" of `ids` (resolved, access-checked), after the `waitForChange` long-poll when given.
+async fn status_answer(
+    c: &ToolCtx,
+    ids: &[String],
+    bulk: bool,
+    wait: Option<WaitForChange>,
+) -> ToolResult {
+    let tasks = c.services.get::<TasksService>();
+    // Without a wait: one read, and no `timedOut` in the answer.
+    let (list, timed_out) = match wait {
+        None => (tasks.statuses(ids).await?, None),
+        Some(w) => {
+            let secs = w
+                .timeout_sec
+                .unwrap_or(WAIT_FOR_ANSWER_DEFAULT_SEC)
+                .clamp(0, WAIT_FOR_ANSWER_MAX_SEC);
+            let (list, timed_out) = tasks
+                .wait_for_change(
+                    ids,
+                    &w.since,
+                    Duration::from_secs(secs as u64),
+                    c.cancel.cancelled(),
+                    WAIT_FOR_ANSWER_POLL,
+                )
+                .await?;
+            touch(c).await?;
+            (list, Some(timed_out))
+        }
+    };
+    let mut list: Vec<Value> = list
+        .iter()
+        .map(|t| Value::Object(status_task(&obj(t))))
+        .collect();
+    let mut out = if bulk {
+        json!({ "tasks": list })
+    } else {
+        list.remove(0)
+    };
+    if let Some(t) = timed_out {
+        out["timedOut"] = json!(t);
+    }
+    Ok(out)
+}
+
+async fn get_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_ids: Option<Vec<String>> = match a.remove("taskIds") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?),
+    };
+    let wait: Option<WaitForChange> = match a.remove("waitForChange") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            Some(serde_json::from_value(v).map_err(|e| invalid(format!("{e} at waitForChange")))?)
+        }
+    };
+    let view = match a.get("view").and_then(Value::as_str) {
+        None if wait.is_some() => Some("status"),
+        v => v,
+    };
+    if wait.is_some() && view != Some("status") {
+        return Err(AwmError::InvalidInput(
+            "get_task: waitForChange answers in view \"status\"; omit view".into(),
+        )
+        .into());
+    }
+    if task_ids.is_some() && view != Some("status") {
+        return Err(
+            AwmError::InvalidInput("get_task: taskIds needs view \"status\"".into()).into(),
+        );
+    }
+    let task_id = task_id_of(&a);
+    let bulk = bulk_task_ids(
+        &c,
+        "get_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_STATUS_TASK_IDS_MAX,
+    )
+    .await?;
+    if view == Some("status") {
+        touch(&c).await?;
+        return match bulk {
+            Some(ids) => status_answer(&c, &ids, true, wait).await,
+            None => status_answer(&c, &[require_task_id(&a, "get_task")?], false, wait).await,
+        };
+    }
     let task_id = require_task_id(&a, "get_task")?;
-    let full = a.get("view").and_then(Value::as_str) == Some("full");
+    let full = view == Some("full");
     touch(&c).await?;
     let tasks = c.services.get::<TasksService>();
     let detail = obj(&tasks.must_get(&task_id, GetTaskOptions::default()).await?);
@@ -590,7 +704,8 @@ async fn related_of(
     .await)
 }
 
-async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
+async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
     let warning = model_warning(&unmodelled(i.task.subtasks.as_deref()));
@@ -599,25 +714,37 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
         .get::<TasksService>()
         .create(i, &actor(&c), CreateOpts::default())
         .await?;
-    let mut out = trim_task(&c, &obj(&detail)).await?;
-    let related = related_of(
-        &c,
-        &detail.task.project_id,
-        &detail.task.title,
-        detail.task.description.as_deref(),
-        std::slice::from_ref(&detail.task.id),
-    )
-    .await?;
+    let mut out = if full {
+        trim_task(&c, &obj(&detail)).await?
+    } else {
+        let t = &detail.task;
+        let subtask_ids: Vec<&str> = detail.subtasks.iter().map(|s| s.id.as_str()).collect();
+        obj(&json!({
+            "id": t.id, "key": t.key, "projectId": t.project_id, "title": t.title,
+            "status": t.status, "subtaskIds": subtask_ids,
+        }))
+    };
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
-    if !related.is_empty() {
-        out.insert("related".into(), json!(related));
+    if full {
+        let related = related_of(
+            &c,
+            &detail.task.project_id,
+            &detail.task.title,
+            detail.task.description.as_deref(),
+            std::slice::from_ref(&detail.task.id),
+        )
+        .await?;
+        if !related.is_empty() {
+            out.insert("related".into(), json!(related));
+        }
     }
     Ok(Value::Object(out))
 }
 
 async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     a.remove("appTypeId");
     if let Some(Value::Array(items)) = a.get_mut("tasks") {
         for t in items.iter_mut().filter_map(Value::as_object_mut) {
@@ -641,17 +768,20 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
         .await?;
     let mut out = obj(&result);
     out.shift_remove("modelWarning");
-    let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
-    let mut with_related = Vec::with_capacity(result.tasks.len());
-    for (t, item) in result.tasks.iter().zip(&i_tasks) {
-        let mut o = obj(t);
-        let related = related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
-        if !related.is_empty() {
-            o.insert("related".into(), json!(related));
+    if full {
+        let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
+        let mut with_related = Vec::with_capacity(result.tasks.len());
+        for (t, item) in result.tasks.iter().zip(&i_tasks) {
+            let mut o = obj(t);
+            let related =
+                related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
+            if !related.is_empty() {
+                o.insert("related".into(), json!(related));
+            }
+            with_related.push(Value::Object(o));
         }
-        with_related.push(Value::Object(o));
+        out.insert("tasks".into(), json!(with_related));
     }
-    out.insert("tasks".into(), json!(with_related));
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
@@ -668,6 +798,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     a.remove("taskId");
     a.remove("appTypeId");
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let unassign = a.remove("unassign") == Some(Value::Bool(true));
     // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
     let word =
@@ -681,7 +812,14 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     if let Some(Some(s)) = &i.summary {
         validate_summary_mcp_input(s).map_err(|m| invalid(format!("{m} at summary")))?;
     }
-    let ids = bulk_task_ids(&c, "update_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let ids = bulk_task_ids(
+        &c,
+        "update_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_BULK_TASK_IDS_MAX,
+    )
+    .await?;
     let tasks = c.services.get::<TasksService>();
     let actor = actor(&c);
     if let Some(ids) = ids {
@@ -706,15 +844,28 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     let task_id = task_id.unwrap_or_default();
     let status = i.status;
     let has_summary_input = i.summary.is_some();
-    let has_dod_input = i.dod_confirmed.is_some();
+    let has_dod_input = i.dod_confirmed.is_some() || i.dod_not_applicable.is_some();
     let (updated, overflow) = tasks
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
     let raw = obj(&updated);
-    let detail = trim_task(&c, &raw).await?;
+    let mut task = if full {
+        brief_task(&trim_task(&c, &raw).await?)
+    } else {
+        status_view(&raw)
+    };
     // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
     let finishing = status.is_some_and(is_dod_status);
     let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
+    // The plugin's Stop hook reads `summary.remaining` of the finishing result when the handoff was saved earlier.
+    let stored = raw.get("summary").and_then(|s| s.get("remaining"));
+    if !full
+        && finishing
+        && !has_summary_input
+        && let Some(r) = stored.filter(|r| r.as_str().is_some_and(|r| !r.is_empty()))
+    {
+        task.insert("summary".into(), json!({ "remaining": r }));
+    }
     let finished = is_dod_status(updated.task.status);
     let warning = if finished && (finishing || has_dod_input) {
         dod_warning(&raw)
@@ -740,7 +891,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     // STAND-IN (GitHub client): no `branchWarning`.
     let mut out = Obj::new();
     out.insert("ok".into(), json!(true));
-    out.insert("task".into(), Value::Object(brief_task(&detail)));
+    out.insert("task".into(), Value::Object(task));
     if let Some(o) = overflow {
         out.insert("summaryOverflow".into(), json!(o));
     }
@@ -804,7 +955,7 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
     // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
     let warning = tasks.wip_warning(&i.agent_id).await?;
     let dependency = tasks.dependency_handoffs(&task_id, None).await?;
-    let mut out = if full { detail } else { brief_task(&detail) };
+    let mut out = if full { detail } else { claim_view(&detail) };
     out.insert("dependencyHandoffs".into(), json!(dependency));
     if let Some(w) = warning {
         out.insert("wipWarning".into(), json!(w));
@@ -842,7 +993,14 @@ async fn release_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     let i: ReleaseTaskInput = input(&a)?;
     validate_release_task_input(&i).map_err(at(&a))?;
-    let ids = bulk_task_ids(&c, "release_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let ids = bulk_task_ids(
+        &c,
+        "release_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_BULK_TASK_IDS_MAX,
+    )
+    .await?;
     let tasks = c.services.get::<TasksService>();
     let outcome = |o: &awm_core::services::tasks::ReleaseOutcome| json!({"taskId": o.task_id, "status": o.status});
     if let Some(ids) = ids {

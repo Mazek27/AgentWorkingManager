@@ -1,8 +1,8 @@
 /**
  * Agent Inbox (`/inbox?tab=agents`): the user's open agent tasks across projects, grouped into four sub-tabs.
  * Pure. Each task lands in exactly one group; precedence: needs you > review > stuck > working.
- * The data is the slim overview summary (`GET /api/overview?view=summary`), so the "since" time of a row is the
- * task's `updatedAt` (it has no claim timestamp): the last state change, which is when the task entered its group.
+ * The data is the slim overview summary (`GET /api/overview?view=summary`): a working row's clock counts from
+ * `claimedAt` (else `updatedAt`), the other rows' age and the order inside a group come from `updatedAt`.
  */
 import type { OverviewAgent, OverviewSummaryTask } from '@awm/shared';
 import { agentState } from '@/lib/agents/agents';

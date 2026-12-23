@@ -197,8 +197,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &TasksRow) -> R<()> {
     sqlx::query(
         "INSERT INTO tasks (id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, \
          updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, \
-         prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -228,6 +228,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &TasksRow) -> R<()> {
     .bind(&r.gate_check)
     .bind(r.budget_usd)
     .bind(&r.app_type_id)
+    .bind(r.owner_action)
     .execute(conn)
     .await
     .map(|_| ())
@@ -386,6 +387,19 @@ pub async fn subtasks_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Su
     )
     .bind(task_id)
     .fetch_all(conn)
+    .await
+}
+
+/// When a subtask of the task was last written, by its `subtask.*` activity (`recordedAt` of a replayed row). Unlike
+/// the rows' `updated_at` it also covers pruned subtasks and replayed writes, which are dated in the past.
+pub async fn subtasks_written_at(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
+    // -- dialect: sqlite (json_extract of the payload)
+    sqlx::query_scalar(
+        "SELECT max(coalesce(json_extract(payload, '$.recordedAt'), created_at)) FROM activity \
+         WHERE task_id = ? AND type LIKE 'subtask.%'",
+    )
+    .bind(task_id)
+    .fetch_one(conn)
     .await
 }
 

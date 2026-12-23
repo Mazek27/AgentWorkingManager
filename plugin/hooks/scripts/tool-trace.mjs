@@ -15,6 +15,6 @@ await main(async (input) => {
   const { agentId } = sessionActor(input, state);
   if (!agentId) return;
   const record = traceRecord(input);
-  if (!appendRecord(sessionId, agentId, record)) return;
+  if (!record || !appendRecord(sessionId, agentId, record)) return;
   await flushBuffer(sessionId, agentId, { force: record.toolUseId !== undefined });
 });

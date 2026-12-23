@@ -5,6 +5,7 @@
 //! in as a serde input struct (`input`), the services from `ctx.services`, the result is the tool's JSON object.
 
 use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
+use crate::mcp::results::cap_register_result;
 use awm_core::services::access::AccessService;
 use awm_core::services::agents::{AgentsService, RegisterOptions, register_agent_result};
 use awm_core::services::projects::ProjectsService;
@@ -42,6 +43,9 @@ async fn register_agent(c: ToolCtx, mut a: Args) -> ToolResult {
                 t.entry(k).or_insert(Value::Null);
             }
         }
+    }
+    if let Value::Object(o) = &mut result {
+        cap_register_result(o);
     }
     Ok(result)
 }

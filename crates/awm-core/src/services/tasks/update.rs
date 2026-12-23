@@ -8,7 +8,7 @@
 use super::standins::{self as si};
 use super::{
     TasksService, assert_criteria_gate, assert_known_dod_ids, assert_label_count,
-    assert_review_gate, clip_utf16, dod_check_of, is_dod_status, obj,
+    assert_review_gate, clip_utf16, dod_check_of, is_dod_status, mark_not_applicable, obj,
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
@@ -30,15 +30,18 @@ use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
-use awm_db::rows::TasksRow;
+use awm_db::rows::{SubtasksRow, TasksRow};
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{ActivityType, DodCheck, DodItem, LINK_LIMITS, MESSAGE_TEXT_MAX, Status};
+use awm_shared::model_a::{
+    ActivityType, DodCheck, DodItem, DodNotApplicable, LINK_LIMITS, MESSAGE_TEXT_MAX, Question,
+    Status,
+};
 use awm_shared::model_b::{
     Retro, SUMMARY_TEXT_MAX, SummaryInput, SummaryOverflow, TaskDetail, TaskSummary,
 };
 use awm_shared::model_c::{
-    BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput, ReturnTaskInput,
-    UpdateTaskInput,
+    AnswerQuestionInput, BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput,
+    ReturnTaskInput, UpdateTaskInput,
 };
 use awm_shared::model_d::ReservationReleaseReason;
 use awm_shared::model_d::{ServerEvent, ServerEventType};
@@ -53,7 +56,7 @@ mod update_tests;
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
-const PATCHABLE: [&str; 13] = [
+const PATCHABLE: [&str; 14] = [
     "title",
     "description",
     "notes",
@@ -67,6 +70,7 @@ const PATCHABLE: [&str; 13] = [
     "dueDate",
     "budgetUsd",
     "appTypeId",
+    "ownerAction",
 ];
 
 // --- pure helpers (top of tasks.ts)
@@ -154,6 +158,7 @@ pub fn dod_on_status_change(
     to: Status,
     dod: &[DodItem],
     confirmed: Option<&[String]>,
+    not_applicable: Option<&[DodNotApplicable]>,
     ts: &str,
 ) -> Result<Option<Option<DodCheck>>, AwmError> {
     if is_dod_status(to) {
@@ -170,8 +175,16 @@ pub fn dod_on_status_change(
                 _ => Vec::new(),
             },
         };
+        assert_known_dod_ids(&na_ids(not_applicable.unwrap_or_default()), dod)?;
         if !dod.is_empty() {
-            return Ok(Some(Some(dod_check_of(dod, &carried, ts)?)));
+            let mut check = dod_check_of(dod, &carried, ts)?;
+            let na = match (not_applicable, cur_status, cur_check) {
+                (Some(na), ..) => na.to_vec(),
+                (None, Status::InReview, Some(stored)) => stored_na(stored, confirmed),
+                _ => Vec::new(),
+            };
+            mark_not_applicable(&mut check, &na);
+            return Ok(Some(Some(check)));
         }
         return Ok(cur_check.is_some().then_some(None));
     }
@@ -181,14 +194,38 @@ pub fn dod_on_status_change(
     Ok(None)
 }
 
+fn na_ids(na: &[DodNotApplicable]) -> Vec<String> {
+    na.iter().map(|n| n.id.clone()).collect()
+}
+
+/// The n/a entries recorded in `check`, without the ones `confirmed` now ticks.
+fn stored_na(check: &DodCheck, confirmed: Option<&[String]>) -> Vec<DodNotApplicable> {
+    check
+        .items
+        .iter()
+        .filter(|i| !confirmed.unwrap_or_default().contains(&i.id))
+        .filter_map(|i| {
+            Some(DodNotApplicable {
+                id: i.id.clone(),
+                reason: i.not_applicable.clone()?,
+            })
+        })
+        .collect()
+}
+
 /// `dod {confirmed, total}` of a `task.status_changed` payload for a new DoD check (empty when there is none).
 pub fn dod_summary(check: Option<&DodCheck>) -> Map<String, Value> {
     let mut m = Map::new();
     if let Some(c) = check {
         let confirmed = c.items.iter().filter(|i| i.confirmed).count();
+        let total = c
+            .items
+            .iter()
+            .filter(|i| i.not_applicable.is_none())
+            .count();
         m.insert(
             "dod".into(),
-            json!({"confirmed": confirmed, "total": c.items.len()}),
+            json!({"confirmed": confirmed, "total": total}),
         );
     }
     m
@@ -230,6 +267,7 @@ fn cur_values(cur: &TasksRow) -> Map<String, Value> {
         "dueDate": cur.due_date,
         "budgetUsd": cur.budget_usd,
         "appTypeId": cur.app_type_id,
+        "ownerAction": cur.owner_action,
     }))
 }
 
@@ -250,6 +288,7 @@ fn set_column(row: &mut TasksRow, key: &str, v: &Value) {
         "dueDate" => row.due_date = s(),
         "budgetUsd" => row.budget_usd = v.as_f64(),
         "appTypeId" => row.app_type_id = s(),
+        "ownerAction" => row.owner_action = v.as_bool().unwrap_or(row.owner_action),
         _ => {}
     }
 }
@@ -407,6 +446,7 @@ impl TasksService {
                 "dueDate" => nullable(&input.due_date),
                 "budgetUsd" => input.budget_usd.map(|b| tv!(b)),
                 "appTypeId" => nullable(&app_type_id),
+                "ownerAction" => input.owner_action.map(|b| json!(b)),
                 _ => None,
             }
         };
@@ -512,14 +552,32 @@ impl TasksService {
         let mut dod_value: Option<Option<DodCheck>> = None;
         let mut dod_auto_confirmed: Vec<String> = Vec::new();
         let confirmed: Option<Vec<String>> = input.dod_confirmed.as_deref().map(distinct);
-        if confirmed.is_some() && !is_dod_status(input.status.unwrap_or(cur_status)) {
+        let na = input.dod_not_applicable.as_deref();
+        if (confirmed.is_some() || na.is_some())
+            && !is_dod_status(input.status.unwrap_or(cur_status))
+        {
             return Err(AwmError::Conflict(format!(
-                "dodConfirmed only applies when the task is or becomes done{}",
+                "{} only applies when the task is or becomes done{}",
+                if confirmed.is_some() {
+                    "dodConfirmed"
+                } else {
+                    "dodNotApplicable"
+                },
                 if project.review_required {
                     " or in_review"
                 } else {
                     ""
                 }
+            )));
+        }
+        if let Some(n) = na
+            .unwrap_or_default()
+            .iter()
+            .find(|n| confirmed.as_deref().unwrap_or_default().contains(&n.id))
+        {
+            return Err(AwmError::Conflict(format!(
+                "DoD item {} is in both dodConfirmed and dodNotApplicable",
+                n.id
             )));
         }
         if let (true, Some(to)) = (status_changed, input.status) {
@@ -535,6 +593,7 @@ impl TasksService {
                 to,
                 dod,
                 confirmed.as_deref(),
+                na,
                 &now(),
             )?;
             // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
@@ -544,7 +603,7 @@ impl TasksService {
                 let open: Vec<(String, String)> = check
                     .items
                     .iter()
-                    .filter(|i| !i.confirmed)
+                    .filter(|i| !i.confirmed && i.not_applicable.is_none())
                     .map(|i| (i.id.clone(), i.text.clone()))
                     .collect();
                 let auto = auto_confirmable_dod_ids(conn, id, &open).await?;
@@ -557,8 +616,9 @@ impl TasksService {
                     dod_auto_confirmed = auto;
                 }
             }
-        } else if let Some(confirmed) = &confirmed {
-            // Already done / in review: replace the confirmed set (validated against the snapshot), or take it now.
+        } else if confirmed.is_some() || na.is_some() {
+            // Already done / in review: replace the given set(s) (validated against the snapshot), or take it now.
+            let na_given = na_ids(na.unwrap_or_default());
             if let Some(stored) = &cur_check {
                 let items: Vec<DodItem> = stored
                     .items
@@ -566,22 +626,37 @@ impl TasksService {
                     .map(|i| DodItem {
                         id: i.id.clone(),
                         text: i.text.clone(),
+                        phase: None,
                     })
                     .collect();
-                let next = dod_check_of(&items, confirmed, &now())?;
-                if next
-                    .items
-                    .iter()
-                    .zip(&stored.items)
-                    .any(|(a, b)| a.confirmed != b.confirmed)
-                {
+                assert_known_dod_ids(&na_given, &items)?;
+                let ticked: Vec<String> = match &confirmed {
+                    Some(c) => c.clone(),
+                    None => stored
+                        .items
+                        .iter()
+                        .filter(|i| i.confirmed)
+                        .map(|i| i.id.clone())
+                        .collect(),
+                };
+                let mut next = dod_check_of(&items, &ticked, &now())?;
+                let na = match na {
+                    Some(na) => na.to_vec(),
+                    None => stored_na(stored, confirmed.as_deref()),
+                };
+                mark_not_applicable(&mut next, &na);
+                if next.items != stored.items {
                     dod_value = Some(Some(next));
                 }
             } else {
                 let dod = &project.definition_of_done;
-                assert_known_dod_ids(confirmed, dod)?;
+                let ticked = confirmed.as_deref().unwrap_or_default();
+                assert_known_dod_ids(ticked, dod)?;
+                assert_known_dod_ids(&na_given, dod)?;
                 if !dod.is_empty() {
-                    dod_value = Some(Some(dod_check_of(dod, confirmed, &now())?));
+                    let mut next = dod_check_of(dod, ticked, &now())?;
+                    mark_not_applicable(&mut next, na.unwrap_or_default());
+                    dod_value = Some(Some(next));
                 }
             }
             if dod_value.is_some() {
@@ -905,11 +980,109 @@ impl TasksService {
         {
             self.agents.restore_if_working(tx, a).await?;
         }
+        // Unassigned: the dropped task stops warning others (a done task was cleared above, so this is a no-op).
+        if patched("assignedAgentId").is_some_and(Value::is_null) {
+            self.path_reservations
+                .clear_for_task(tx, id, &pid, "task_unassigned", actor)
+                .await?;
+        }
         // Crossing the done boundary changes the readiness of the tasks waiting on this one.
         if status_changed && (cur_status == Status::Done || next_status == Status::Done) {
             Self::emit_dependents(tx, &cur).await?;
         }
         Ok(true)
+    }
+
+    /// Answers a question (`QuestionsService::answer_in`). Overturning a provisional decision also puts work back on
+    /// its task, in the same transaction: a `done` task is reopened as `todo`, and one `todo` subtask says what to redo.
+    /// `agent_request`: the request named an agent, even an unknown one (as in `projects::UpdateOpts`).
+    /// It lives here because `QuestionsService` cannot hold this service (container cycle).
+    pub async fn answer_question(
+        &self,
+        id: &str,
+        input: AnswerQuestionInput,
+        actor: &Actor,
+        agent_request: bool,
+    ) -> Result<Question, AwmError> {
+        let (this, id_c, actor_c) = (self.clone(), id.to_string(), actor.clone());
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let (q, overturned) = this
+                        .questions
+                        .answer_in(tx, &id_c, &input.answer, &actor_c, agent_request)
+                        .await?;
+                    if overturned {
+                        this.redo_overturned(tx, &q, &input.answer, &actor_c)
+                            .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await?;
+        self.touch(actor).await?;
+        self.questions.must_get(id).await
+    }
+
+    async fn redo_overturned(
+        &self,
+        tx: &mut Tx<ServerEvent>,
+        q: &Question,
+        answer: &str,
+        actor: &Actor,
+    ) -> Result<(), AwmError> {
+        let task = Self::must_get_task(tx.conn(), &q.task_id).await?;
+        if task.status == "done" {
+            let mut input = empty_update();
+            input.status = Some(Status::Todo);
+            self.apply_update(tx, &task.id, input, actor, Map::new())
+                .await?;
+        }
+        let short = |s: &str| {
+            let one_line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            clip_utf16(&one_line, 100)
+        };
+        let recommended = q.recommended.as_deref().unwrap_or_default();
+        let ts = now();
+        let row = SubtasksRow {
+            id: new_id(),
+            task_id: task.id.clone(),
+            title: format!(
+                "Owner overturned: do \"{}\" instead of \"{}\"",
+                short(answer),
+                short(recommended)
+            ),
+            status: "todo".into(),
+            notes: Some(format!(
+                "Question {}: {}\n\nAnswer: {answer}",
+                q.id, q.question
+            )),
+            position: awm_db::repo::subtasks::max_position(tx.conn(), &task.id).await? + 1,
+            created_at: ts.clone(),
+            updated_at: ts,
+            files: "[]".into(),
+            commits: "[]".into(),
+            deleted_at: None,
+            effort: None,
+            estimate: None,
+            model: None,
+        };
+        repo::insert_subtask(tx.conn(), &row).await?;
+        let payload = obj(json!({"title": row.title, "status": row.status}));
+        let mut act = Self::base_activity(
+            &task.project_id,
+            &task.id,
+            actor,
+            ActivityType::SubtaskCreated,
+            payload,
+        );
+        act.subtask_id = Some(row.id.clone());
+        self.record(tx, act).await?;
+        let mut e = ServerEvent::new(ServerEventType::SubtaskChanged, task.project_id);
+        e.task_id = Some(task.id);
+        e.subtask_id = Some(row.id);
+        tx.emit(e);
+        Ok(())
     }
 
     /// Partial update (CONTRACT "Tasks"): `status`, `title`, `notes`, labels (replace), custom fields (merge),

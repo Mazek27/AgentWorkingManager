@@ -7,6 +7,7 @@ import { keys } from '@/api/keys';
 export function useTaskHandoffs(taskId: string) {
   return useQuery({
     queryKey: keys.taskHandoffs(taskId),
+    enabled: taskId !== '',
     queryFn: () => apiFetch<TaskHandoffHistory>(`/api/tasks/${encodeURIComponent(taskId)}/handoffs`),
   });
 }
