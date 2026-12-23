@@ -264,7 +264,13 @@ fn str_of<'a>(o: &'a Obj, k: &str) -> &'a str {
 
 /// `dodWarning`: unconfirmed Definition-of-Done items of a done / in-review task (never blocks).
 fn dod_warning(detail: &Obj) -> Option<String> {
-    let items = detail.get("dodCheck")?.get("items")?.as_array()?;
+    let items: Vec<&Value> = detail
+        .get("dodCheck")?
+        .get("items")?
+        .as_array()?
+        .iter()
+        .filter(|i| i.get("notApplicable").is_none())
+        .collect();
     let missing: Vec<&str> = items
         .iter()
         .filter(|i| i.get("confirmed") != Some(&Value::Bool(true)))
@@ -706,7 +712,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     let task_id = task_id.unwrap_or_default();
     let status = i.status;
     let has_summary_input = i.summary.is_some();
-    let has_dod_input = i.dod_confirmed.is_some();
+    let has_dod_input = i.dod_confirmed.is_some() || i.dod_not_applicable.is_some();
     let (updated, overflow) = tasks
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;

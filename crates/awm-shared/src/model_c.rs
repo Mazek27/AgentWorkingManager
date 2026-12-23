@@ -24,9 +24,7 @@ type Timestamp = String;
 type Obj = BTreeMap<String, Value>;
 
 use crate::model_a::{
-    Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES,
-    MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority,
-    QUESTION_IF_NO_ANSWER_MAX, Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT,
+    Agent, CommitMetaInput, EffortInput, Estimate, FieldValue, LINK_LIMITS, MAX_DEPENDENCIES, MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS, MESSAGE_TEXT_MAX, Priority, QUESTION_IF_NO_ANSWER_MAX, Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT, DodNotApplicable,
     Status, SubtaskCounts, SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode,
     TaskLabelRef, TaskPageSort, TaskSort, TaskWithCounts, TaskWithoutDescription, USER_NAME_MAX,
     validate_app_type_name, validate_budget_usd, validate_commit_meta_input, validate_commit_sha,
@@ -819,6 +817,8 @@ structs! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub dod_confirmed: Option<Vec<Id>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub dod_not_applicable: Option<Vec<DodNotApplicable>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub archived: Option<bool>,
         #[serde(default, with = "dopt", skip_serializing_if = "Option::is_none")]
         #[schemars(with = "Option<Id>")]
@@ -1280,6 +1280,16 @@ fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
     }
     acc.finish()
 }
+const DOD_NA_REASON_MAX: usize = 500;
+fn validate_dod_na(v: &DodNotApplicable) -> Check {
+    let mut acc = Acc::new();
+    acc.add("id", id(&v.id));
+    acc.add(
+        "reason",
+        s_len(chars(v.reason.trim()), 1, DOD_NA_REASON_MAX),
+    );
+    acc.finish()
+}
 pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
     let mut acc = Acc::new();
     acc.add("title", opt_s(&v.title, 1, 300));
@@ -1293,6 +1303,10 @@ pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
     acc.add("commits", commit_shas(&v.commits, LINK_COMMITS_PER_ENTITY));
     acc.add("prs", pr_urls(&v.prs, LINK_PRS_PER_ENTITY));
     acc.add("dodConfirmed", id_list(&v.dod_confirmed, 0, MAX_DOD_ITEMS));
+    acc.add(
+        "dodNotApplicable",
+        opt_arr(&v.dod_not_applicable, 0, MAX_DOD_ITEMS, validate_dod_na),
+    );
     acc.add("milestoneId", dopt_id(&v.milestone_id));
     acc.add(
         "milestone",
