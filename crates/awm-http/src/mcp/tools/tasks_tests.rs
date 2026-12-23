@@ -523,3 +523,39 @@ async fn dod_not_applicable_items_raise_no_dod_warning() {
         "research only"
     );
 }
+
+#[tokio::test]
+async fn creating_a_near_identical_title_warns_and_still_creates() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let first = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "projectId": project, "title": "Add export of the task board"}),
+    )
+    .await;
+    assert!(first["duplicateWarning"].is_null(), "{first}");
+
+    let again = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "projectId": project, "title": "feat: add export of task board"}),
+    )
+    .await;
+    let w = again["duplicateWarning"].as_str().unwrap();
+    assert!(w.contains("Add export of the task board"), "{w}");
+
+    let bulk = ok(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "projectId": project, "tasks": [
+            {"title": "Rotate the webhook signing secret"},
+            {"title": "Rotate webhook signing secret"}
+        ]}),
+    )
+    .await;
+    assert_eq!(bulk["tasks"].as_array().unwrap().len(), 2, "{bulk}");
+    let w = bulk["duplicateWarning"].as_str().unwrap();
+    assert!(w.contains("Rotate"), "{w}");
+    assert!(!w.contains("export"), "older pairs are not reported: {w}");
+}

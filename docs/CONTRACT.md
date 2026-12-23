@@ -695,6 +695,7 @@ MCP `create_tasks` `{projectId, agentId?, tasks}` and `POST /api/projects/:id/ta
 - **All or nothing**: any error (unknown project / agent / template / milestone / label, a label error, a dependency error, a parent error, the readiness gate) rolls back the whole batch; nothing is written and no event is emitted.
 - **Activity / events**: per task the same rows as `create_task` (`task.created`, N `subtask.created`, `task.dependencies_changed` when it has prerequisites), so webhooks see every row; but the batch emits only one `task.changed {projectId}` + one `activity.added {projectId}` (no per-task events, no hints), like `archiveDone`. The agent's heartbeat is touched once.
 - **Result** (`CreateTasksResult`, 201 over REST): `{tasks: [{key?, id, taskKey, title, status, position, blockedBy, isReady, subtaskIds}]}` in input order (`key` = the batch-local item key, `taskKey` = the task key `AWM-12`, see "Task keys"; `blockedBy` = the resolved ids; `subtaskIds` = explicit subtasks, then template steps). `get_task` / `GET /api/tasks/:id` return the full detail.
+- **Duplicate titles (MCP)**: the `create_task` and `create_tasks` results carry `duplicateWarning` (string, absent when none) when a new open task has a title near-identical to another open task of the project (a task of the same batch included): the `duplicate_title` heuristic and `duplicateThreshold` of "Board review". A warning only, the tasks are created; at most 5 pairs are named. REST does not add it.
 
 ### Bulk edits over MCP
 

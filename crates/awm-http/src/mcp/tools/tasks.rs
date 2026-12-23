@@ -23,6 +23,7 @@ use awm_core::services::milestones::MilestonesService;
 use awm_core::services::model_warning::{model_warning, unmodelled};
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::relations::RelationsService;
+use awm_core::services::review::ReviewService;
 use awm_core::services::sprints::SprintsService;
 use awm_core::services::subtasks::SubtasksService;
 use awm_core::services::task_fields::named_field_values;
@@ -596,6 +597,16 @@ async fn related_of(
     .await)
 }
 
+/// Never fails the create: the tasks are already written.
+async fn duplicate_warning(c: &ToolCtx, project_id: &str, created: &[String]) -> Option<String> {
+    c.services
+        .get::<ReviewService>()
+        .duplicate_warning(project_id, created)
+        .await
+        .ok()
+        .flatten()
+}
+
 async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
@@ -619,6 +630,15 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
     }
     if !related.is_empty() {
         out.insert("related".into(), json!(related));
+    }
+    if let Some(w) = duplicate_warning(
+        &c,
+        &detail.task.project_id,
+        std::slice::from_ref(&detail.task.id),
+    )
+    .await
+    {
+        out.insert("duplicateWarning".into(), json!(w));
     }
     Ok(Value::Object(out))
 }
@@ -660,6 +680,9 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
     out.insert("tasks".into(), json!(with_related));
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
+    }
+    if let Some(w) = duplicate_warning(&c, &project_id, &batch_ids).await {
+        out.insert("duplicateWarning".into(), json!(w));
     }
     Ok(Value::Object(out))
 }
