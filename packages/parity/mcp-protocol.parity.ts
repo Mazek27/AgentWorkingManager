@@ -36,7 +36,13 @@ parity(
     const agentId = reg.structuredContent.agentId as string;
     const projectId = reg.structuredContent.projectId as string;
     s.record('registered', { agentId, projectId });
-    const t = await s.tool('create_task', { agentId, title: 'Resource task', description: 'for resources' });
+    // view full: the result teaches the normaliser the activity ids the resource reads show.
+    const t = await s.tool('create_task', {
+      agentId,
+      title: 'Resource task',
+      description: 'for resources',
+      view: 'full',
+    });
     const taskId = t.structuredContent.id as string;
     // Resource reads carry no structuredContent: learn the Definition-of-Done ids through REST first.
     await s.rest('GET', `/api/projects/${projectId}`);

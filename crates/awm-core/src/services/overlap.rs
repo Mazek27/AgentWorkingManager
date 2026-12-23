@@ -161,9 +161,9 @@ pub struct OverlapRow {
     pub status: String,
 }
 
-/// Current file overlaps for list items (AWM-586): per open task among `rows` (in_progress / in_review), the other
-/// open tasks of its project that share a linked file (own files plus live subtasks' files). Read-only; three
-/// queries per project that has an open row, regardless of the project size. Tasks without overlaps are absent from
+/// Current file overlaps for list items (AWM-586): per todo or open task among `rows`, the other open
+/// (in_progress / in_review) tasks of its project that share a linked file (own files plus live subtasks' files).
+/// Read-only; at most four queries per project, regardless of the project size. Tasks without overlaps are absent from
 /// the map.
 pub async fn overlap_refs_for(
     conn: &mut SqliteConnection,
@@ -174,7 +174,7 @@ pub async fn overlap_refs_for(
     let mut order: Vec<&str> = vec![];
     let mut wanted: HashMap<&str, Vec<&str>> = HashMap::new();
     for r in rows {
-        if !OVERLAP_STATUSES.contains(&r.status.as_str()) {
+        if r.status != "todo" && !OVERLAP_STATUSES.contains(&r.status.as_str()) {
             continue;
         }
         let ids = wanted.entry(r.project_id.as_str()).or_default();
@@ -185,7 +185,7 @@ pub async fn overlap_refs_for(
     }
     for project_id in order {
         let open = repo::open_tasks(conn, project_id, None).await?;
-        if open.len() < 2 {
+        if open.is_empty() {
             continue;
         }
         let mut files_by_task: HashMap<&str, HashSet<String>> = open
@@ -203,9 +203,27 @@ pub async fn overlap_refs_for(
                 owners.entry(f.as_str()).or_default().push(id);
             }
         }
+        // Todo rows are compared against the open tasks but never listed as the other side (not in `owners`).
+        let others_than_open: Vec<&str> = wanted[project_id]
+            .iter()
+            .copied()
+            .filter(|id| !files_by_task.contains_key(id))
+            .collect();
+        let todo_files = if others_than_open.is_empty() {
+            vec![]
+        } else {
+            repo::files_of_tasks(conn, &json!(others_than_open).to_string()).await?
+        };
+        let mut todo_by_task: HashMap<&str, HashSet<String>> = HashMap::new();
+        for (tid, files) in &todo_files {
+            todo_by_task
+                .entry(tid.as_str())
+                .or_default()
+                .extend(files_of(files));
+        }
         let project_key = repo::project_key(conn, project_id).await?;
         for id in &wanted[project_id] {
-            let Some(files) = files_by_task.get(id).filter(|f| !f.is_empty()) else {
+            let Some(files) = files_by_task.get(id).or_else(|| todo_by_task.get(id)) else {
                 continue;
             };
             let others: BTreeSet<&str> = files
