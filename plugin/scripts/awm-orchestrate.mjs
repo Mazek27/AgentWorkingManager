@@ -2,12 +2,13 @@
 // The /awm:awm-orchestrate helper: runs a milestone, an epic's children or a list of tasks through parallel task
 // orchestrators (one awm:orchestrator subagent per ticket). It reads AWM and writes nothing there; its only write is the
 // wave state file (wave-state.json next to the shared brief) that lets a new session resume the wave.
-//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
-//           every open question of the tickets, with its age
+//   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots, the
+//           parked agents (kind, target, age) and every open question of the tickets, with its age
 //   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them),
 //           each flat or nested with the reason (kindDecision)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
-//   state   show | set | lease | deploy | resume the wave state file (`next --brief` records each launched ticket in it)
+//   state   show | set | lease | deploy | resume the wave state file (`next --brief` records each launched ticket in it);
+//           resume answers `parked` (with the harness agent id and the resume text), not `relaunch`, for a parked ticket
 // `status --brief` also counts the merges on the main branch since the recorded batch deploy (git fetch + rev-list).
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) and the project lookup with the hooks.
@@ -34,6 +35,7 @@ import {
   hasOpusStep,
   kindDecision,
   mergeState,
+  parkedEntries,
   parseState,
   parseTaskIds,
   planWave,
@@ -267,7 +269,13 @@ async function runState(args, sub) {
   if (!state) throw new UsageError(`no wave state at ${file}`);
   if (sub === 'show') return args.json ? state : renderState(state);
   const { project, scope, tasks } = await loadScope(argsFromState(state));
-  const rows = classifyResume(state, tasks);
+  // The list items lack the resume text and the harness agent id: read the detail of the recorded parked tickets.
+  const full = await Promise.all(
+    tasks.map(async (t) =>
+      state.tickets[t.id] && t.parked?.length ? { ...t, parked: (await fetchTask(t.id)).parked } : t,
+    ),
+  );
+  const rows = classifyResume(state, full);
   if (args.json)
     return {
       project: { id: project.id, name: project.name },
@@ -360,6 +368,7 @@ async function run(argv) {
       blockedBy: t.blockedBy ?? [],
       ...decide(t),
     });
+    const parked = parkedEntries(plan);
     return {
       project: { id: project.id, name: project.name },
       scope,
@@ -368,6 +377,7 @@ async function run(argv) {
       slots: plan.slots,
       counts: plan.counts,
       ...(deploy ? { deploy } : {}),
+      ...(parked.length ? { parked } : {}),
       groups: Object.fromEntries(Object.entries(plan.groups).map(([k, list]) => [k, list.map(slim)])),
       launch: plan.launch.map((t) => t.id),
       questions:
