@@ -2341,7 +2341,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones) for the awm:board-review agent.",
+            "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones, unassigned in progress) for the awm:board-review agent.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -2356,7 +2356,8 @@
                       "duplicate_title",
                       "orphaned",
                       "old_question",
-                      "overdue_milestone"
+                      "overdue_milestone",
+                      "unassigned_in_progress"
                     ],
                     "type": "string"
                   },

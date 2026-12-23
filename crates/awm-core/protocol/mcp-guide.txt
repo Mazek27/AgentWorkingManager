@@ -1,4 +1,4 @@
-AWM agent protocol v56: full guide (MCP resource awm://guide).
+AWM agent protocol v57: full guide (MCP resource awm://guide).
 The MCP server instructions are the short form of these rules; this guide has every detail. Tool descriptions and schemas explain the parameters.
 
 Protocol:
