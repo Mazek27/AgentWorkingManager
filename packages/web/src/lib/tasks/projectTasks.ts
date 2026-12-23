@@ -1,5 +1,5 @@
 import type { TaskIndexCounts, TaskRef, TaskWithCounts } from '@awm/shared';
-import { hasLabelFilter, type UiFilters } from './taskFilters';
+import type { UiFilters } from './taskFilters';
 
 /** Board (`/projects/:id`) or List (`/projects/:id/list`): the route decides the view. */
 export type TaskView = 'board' | 'list';
@@ -62,47 +62,4 @@ export function reorderHint(filters: Pick<UiFilters, 'archived' | 'sort'>, filte
   ].filter((step) => step !== null);
   const text = `${steps.length > 0 ? steps.join(' and ') : 'clear the filters'} to reorder`;
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * How many of the filters behind the board's "More filters" disclosure are active (milestone, sprint, epic / epics only, priority,
- * labels, role, due, date range, custom fields, orphaned, needs input, show archived, trash): the disclosure opens by itself
- * when any is set by the URL.
- */
-export function moreFiltersCount(
-  filters: Pick<
-    UiFilters,
-    | 'milestone'
-    | 'sprint'
-    | 'parent'
-    | 'epic'
-    | 'priority'
-    | 'label'
-    | 'role'
-    | 'due'
-    | 'from'
-    | 'to'
-    | 'fields'
-    | 'orphaned'
-    | 'needsInput'
-    | 'archived'
-  >,
-  trashOpen = false,
-): number {
-  let n = 0;
-  if (filters.milestone) n += 1;
-  if (filters.sprint) n += 1;
-  if (filters.parent) n += 1;
-  if (filters.epic) n += 1;
-  if (filters.priority.length > 0) n += 1;
-  if (hasLabelFilter(filters.label)) n += 1;
-  if (filters.role) n += 1;
-  if (filters.due) n += 1;
-  if (filters.from || filters.to) n += 1;
-  if (filters.fields.length > 0) n += 1;
-  if (filters.orphaned) n += 1;
-  if (filters.needsInput) n += 1;
-  if (filters.archived) n += 1;
-  if (trashOpen) n += 1;
-  return n;
 }

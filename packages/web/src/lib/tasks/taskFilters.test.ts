@@ -195,7 +195,7 @@ describe('taskFilters: Clear filters', () => {
   });
 
   it('keeps sort=priority when cleared from the board, whose effective filters force sort: position', () => {
-    // The board's filter bar (BoardFilters -> TaskFilterBar) sends this patch while its own filters say `position`.
+    // The board's filter bar (BoardFilters) sends this patch while its own filters say `position`.
     const prev = new URLSearchParams('sort=priority&agent=a1');
     const next = applyFilterPatch(prev, clearFiltersPatch());
     expect(next.get('sort')).toBe('priority');

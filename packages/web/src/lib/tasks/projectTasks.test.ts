@@ -1,7 +1,7 @@
 import type { TaskIndex } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { archivableCount, epicsOf, moreFiltersCount, NO_COUNTS, reorderHint, taskIndexOf } from './projectTasks';
-import { EMPTY_FILTERS, type UiFilters } from './taskFilters';
+import { archivableCount, epicsOf, NO_COUNTS, reorderHint, taskIndexOf } from './projectTasks';
+import { EMPTY_FILTERS } from './taskFilters';
 
 const t = (
   id: string,
@@ -51,33 +51,6 @@ describe('taskIndexOf', () => {
   });
 });
 
-describe('moreFiltersCount', () => {
-  it('counts the filters behind the board disclosure (the date range as one), plus the trash view', () => {
-    expect(moreFiltersCount(EMPTY_FILTERS)).toBe(0);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, due: 'soon' })).toBe(1);
-    const searchOnly: UiFilters = { ...EMPTY_FILTERS, q: 'search', agent: 'a1' };
-    expect(moreFiltersCount(searchOnly)).toBe(0);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, from: '2026-10-01', to: '2026-10-08' })).toBe(1);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, role: 'reviewer' })).toBe(1);
-    expect(
-      moreFiltersCount({ ...EMPTY_FILTERS, milestone: 'm1', orphaned: true, needsInput: true, archived: true }, true),
-    ).toBe(5);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, priority: ['p0', 'p1'] })).toBe(1);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: ['l1', 'l2'] })).toBe(1);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: 'none', priority: ['p0'] })).toBe(2);
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, label: [] })).toBe(0);
-    expect(
-      moreFiltersCount({
-        ...EMPTY_FILTERS,
-        fields: [
-          { fieldId: 'f1', op: 'any' },
-          { fieldId: 'f2', op: 'none' },
-        ],
-      }),
-    ).toBe(1);
-  });
-});
-
 describe('reorderHint', () => {
   it('names what to undo to get the full list in board order back', () => {
     expect(reorderHint(EMPTY_FILTERS, true)).toBe('Clear the filters to reorder');
@@ -107,9 +80,5 @@ describe('epicsOf', () => {
       { id: 'e2', title: 'Epic 2' },
     ]);
     expect(epicsOf([])).toEqual([]);
-  });
-
-  it('counts the epic filters behind "More filters"', () => {
-    expect(moreFiltersCount({ ...EMPTY_FILTERS, parent: 'none', epic: true })).toBe(2);
   });
 });

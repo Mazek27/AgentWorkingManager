@@ -13,14 +13,7 @@ import {
   useTaskPages,
   useTrash,
 } from '@/api/queries';
-import {
-  archivableCount,
-  epicsOf,
-  moreFiltersCount,
-  NO_COUNTS,
-  type TaskView,
-  taskIndexOf,
-} from '@/lib/tasks/projectTasks';
+import { archivableCount, epicsOf, NO_COUNTS, type TaskView, taskIndexOf } from '@/lib/tasks/projectTasks';
 import { STATUS_ORDER, showReviewColumn } from '@/lib/tasks/status';
 import {
   applyFilterPatch,
@@ -139,7 +132,6 @@ export function useProjectTasks({
   // Reordering works on the project-wide order, so only the full, unfiltered list in board order (archived hidden) is
   // sortable.
   const reorderable = !filtersActive && !filters.archived && filters.sort === 'position';
-  const moreFilters = moreFiltersCount(filters, trashOpen);
 
   const taskIndex = useMemo(() => taskIndexOf(index.data?.tasks ?? []), [index.data]);
   const epics = useMemo(() => epicsOf(index.data?.tasks ?? []), [index.data]);
@@ -183,8 +175,6 @@ export function useProjectTasks({
     /** Resets every filter but keeps the view options ("Show archived", the List sort). */
     clearFilters,
     filtersActive,
-    /** Active filters behind the board's "More filters" disclosure (incl. the trash view). */
-    moreFilters,
     reorderable,
     /** The task list as a whole (loading, error, placeholder while new filters load, filtered total). */
     feed,
