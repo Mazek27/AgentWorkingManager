@@ -457,9 +457,11 @@ function afterDeploy() {
 }
 
 /**
- * Docker Desktop (a VM) and rootless Docker do not keep the client source address: every published-port connection
- * reaches the proxy as the network gateway, which AWM_LOCAL_PEERS=gateway treats as local (token-free, admin). With the
- * port published beyond loopback that would open the board to the LAN, so there the default becomes "no local peers"
+ * Docker Desktop (a VM) and, by default, rootless Docker do not keep the client source address: published-port
+ * connections reach the proxy as the network gateway, which AWM_LOCAL_PEERS=gateway treats as local (token-free, admin).
+ * Rootless can keep it (e.g. RootlessKit 3 with userland-proxy off); `docker info` does not say so, hence all rootless
+ * daemons match (safe side: host clients need the token too). With the port published beyond loopback, `gateway` would
+ * open the board to the LAN, so there the default becomes "no local peers"
  * (an explicit AWM_LOCAL_PEERS, also empty, always wins). Non-mutating; a failing `docker info` changes nothing.
  */
 function guardLocalPeers() {

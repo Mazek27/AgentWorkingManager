@@ -31,10 +31,16 @@ const fs = require('node:fs');
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(a) + '\\n');
 if (a[0] === 'info' && a.includes('{{.DockerRootDir}}')) process.stdout.write(process.env.FAKE_ROOT ?? '/');
-else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
+else if (a[0] === 'info' && a.includes('{{.OperatingSystem}}|{{json .SecurityOptions}}')) {
+  process.stdout.write(process.env.FAKE_OS ?? 'Ubuntu 24.04|["name=apparmor"]');
+  process.exit(Number(process.env.FAKE_OS_STATUS ?? 0));
+} else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
 else if (a[0] === 'inspect' && a.includes('{{.Image}}')) process.stdout.write(process.env.FAKE_IMAGE ?? '');
 else if (a[0] === 'image' && a[1] === 'inspect' && a.includes('{{.Id}}')) process.stdout.write(process.env.FAKE_LOCAL_ID ?? '');
-else if (a[0] === 'compose' && a.includes('ps')) process.stdout.write(process.env.FAKE_PS ?? '');
+else if (a[0] === 'compose' && a.includes('ps')) {
+  fs.writeFileSync(process.env.FAKE_LOG + '.peers', JSON.stringify(process.env.AWM_LOCAL_PEERS ?? null));
+  process.stdout.write(process.env.FAKE_PS ?? '');
+}
 process.exit(0);
 `;
 
@@ -67,7 +73,14 @@ after(() => {
 function run(args, env = {}, cwd = plainRoot) {
   rmSync(logFile, { force: true });
   const e = { ...process.env, PATH: `${join(tmp, 'bin')}${delimiter}${process.env.PATH}`, FAKE_LOG: logFile, ...env };
-  for (const k of ['AWM_PORT', 'AWM_VOLUME', 'AWM_DEPLOY_MIN_FREE_GB', 'AWM_DEPLOY_WARN_FREE_GB'])
+  for (const k of [
+    'AWM_PORT',
+    'AWM_VOLUME',
+    'AWM_BIND',
+    'AWM_LOCAL_PEERS',
+    'AWM_DEPLOY_MIN_FREE_GB',
+    'AWM_DEPLOY_WARN_FREE_GB',
+  ])
     if (!(k in env)) delete e[k];
   const r = spawnSync(process.execPath, ['scripts/deploy.mjs', ...args], {
     cwd,
@@ -292,4 +305,43 @@ test('env file: none anywhere logs that compose defaults apply and passes no --e
   assert.ok(!r.stdout.includes('--env-file'), r.stdout);
   const plain = run(['--dry-run', '--no-build'], RUNNING);
   assert.match(plain.stdout, /env file: none; compose defaults apply/);
+});
+
+// guardLocalPeers: `peers` is the AWM_LOCAL_PEERS that compose sees (null = unset, compose default applies).
+const DESKTOP = { FAKE_OS: 'Docker Desktop|["name=seccomp,profile=unconfined"]' };
+const LAN = { AWM_BIND: '0.0.0.0' };
+const WARNING = /WARNING: AWM_BIND=\S+ on Docker Desktop \/ rootless Docker/;
+
+function guard(env, cwd) {
+  rmSync(`${logFile}.peers`, { force: true });
+  const r = run(['--dry-run', '--no-build'], { ...ROOMY, ...env }, cwd);
+  assert.equal(r.status, 0, r.stderr);
+  return { warned: WARNING.test(r.stdout), peers: JSON.parse(readFileSync(`${logFile}.peers`, 'utf8')) };
+}
+
+test('local peers: published beyond loopback on Docker Desktop or rootless defaults to no local peers', {
+  skip,
+}, () => {
+  assert.deepEqual(guard({ ...LAN, ...DESKTOP }), { warned: true, peers: '' });
+  const rootless = { FAKE_OS: 'Ubuntu 24.04|["name=seccomp,profile=builtin","name=rootless"]' };
+  assert.deepEqual(guard({ ...LAN, ...rootless }), { warned: true, peers: '' });
+  const dir = fakeRepo('lan-env');
+  writeFileSync(join(dir, '.env'), 'AWM_BIND=0.0.0.0\n');
+  assert.deepEqual(guard(DESKTOP, dir), { warned: true, peers: '' });
+});
+
+test('local peers: native Linux and a failing docker info change nothing', { skip }, () => {
+  assert.deepEqual(guard(LAN), { warned: false, peers: null });
+  assert.deepEqual(guard({ ...LAN, ...DESKTOP, FAKE_OS_STATUS: '1' }), { warned: false, peers: null });
+});
+
+test('local peers: an explicit AWM_LOCAL_PEERS, also empty, wins', { skip }, () => {
+  for (const v of ['gateway', ''])
+    assert.deepEqual(guard({ ...LAN, ...DESKTOP, AWM_LOCAL_PEERS: v }), { warned: false, peers: v });
+});
+
+test('local peers: a loopback bind changes nothing', { skip }, () => {
+  assert.deepEqual(guard(DESKTOP), { warned: false, peers: null });
+  for (const AWM_BIND of ['127.0.0.1', 'localhost', '::1', '[::1]'])
+    assert.deepEqual(guard({ ...DESKTOP, AWM_BIND }), { warned: false, peers: null }, AWM_BIND);
 });
