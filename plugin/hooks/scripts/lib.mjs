@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 52;
+export const PROTOCOL_VERSION = 53;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -131,9 +131,11 @@ export function authToken() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  /** `retryAfter`: the raw Retry-After header, or null. */
+  constructor(status, message, retryAfter = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -176,6 +178,7 @@ export async function api(path, init = {}) {
       throw new ApiError(
         res.status,
         `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
+        res.headers.get('retry-after'),
       );
     }
     if (res.status === 204) return null;
@@ -784,7 +787,7 @@ export function saveSubagent(sessionId, agentId, obj) {
   mkdirSync(subagentDir(sessionId), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(obj, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
 }
 
 /** Deletes a subagent file. Never throws. */
@@ -830,7 +833,7 @@ export function saveSubagentCredential(sessionId, subagentId, { agentId, agentNa
     const file = credsPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ agentId, agentName: agentName || null, agentSecret }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent credential not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -857,7 +860,7 @@ export function saveSubagentStep(sessionId, subagentId, { taskId, subtaskId }) {
     const file = stepPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ taskId, subtaskId }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent step not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -1268,7 +1271,7 @@ export function sessionActor(input, state = {}) {
  * Per-session state. Fields: agentId, projectId, projectName, agentName (set when a hook registered the
  * agent), taskId, taskTitle,
  * lastRemindedAt, tipShown, editTipShown (the first-Edit "no task claimed" tip was shown), waitWarnedTaskId, inboxNotifiedId (id of the newest unread direct message the Stop
- * hook already nudged about), broadcastDigestId (newest agent broadcast the prompt / session context already showed
+ * hook already nudged about), gateReported ({`<taskId>:<command>`: the last advisory push-gate message, not repeated}), broadcastDigestId (newest agent broadcast the prompt / session context already showed
  * as a digest), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
@@ -1289,6 +1292,22 @@ export function loadState(sessionId) {
   }
 }
 
+/**
+ * Runs `fn`, retrying while Windows refuses it because another process has the file at that moment (parallel hooks).
+ * Gives up after 10 attempts (under 0.5 s of waiting) and rethrows; other errors (EEXIST) are thrown at once.
+ */
+function retryBusy(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(err?.code)) throw err;
+      // Random, so hooks that collided once do not collide again in step.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.ceil(Math.random() * attempt * 10));
+    }
+  }
+}
+
 /** Merges `patch` into the stored state (undefined values are dropped, null clears) and writes atomically. */
 export function saveState(sessionId, patch) {
   if (!sessionId) return {};
@@ -1303,7 +1322,7 @@ export function saveState(sessionId, patch) {
   mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
   return next;
 }
 
@@ -2395,8 +2414,10 @@ const timerPath = (sessionId, subtaskId) => join(timerDir(sessionId), `${safeNam
 /** Starts a timer unless one runs: exclusive create, so two hooks at once never reset or duplicate it. */
 function startTimer(sessionId, subtaskId, timer) {
   try {
-    mkdirSync(timerDir(sessionId), { recursive: true });
-    writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    retryBusy(() => {
+      mkdirSync(timerDir(sessionId), { recursive: true });
+      writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    });
   } catch {
     // already running (EEXIST) or unwritable
   }

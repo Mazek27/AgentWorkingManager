@@ -1,6 +1,8 @@
-import type { TaskSummary } from '@awm/shared';
-import type { ReactNode } from 'react';
+import type { TaskHandoff, TaskSummary } from '@awm/shared';
+import { type ReactNode, useState } from 'react';
+import { useTaskHandoffs } from '@/api/queries';
 import { MarkdownText } from '@/components/common/MarkdownText';
+import type { MessageVersions } from '@/components/common/MessageActions';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { LinkAnchor } from '@/components/task/LinkAnchor';
 import { Card } from '@/components/ui/Card';
@@ -28,18 +30,45 @@ function HandoffFile({ path, project }: { path: string; project: LinkProject | u
   );
 }
 
-/** Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are Markdown. */
+/** What the card currently shows, for the footer: `earlier` is unset on the latest handoff. */
+export interface HandoffView {
+  earlier?: TaskHandoff;
+  versions?: MessageVersions;
+}
+
+/**
+ * Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are
+ * Markdown. With `taskId` the footer gets a version switcher over the task's earlier handoffs.
+ */
 export function HandoffCard({
-  summary,
+  summary: latest,
   project,
+  taskId,
   footer,
 }: {
   summary: TaskSummary;
   project?: LinkProject;
+  taskId?: string;
   /** Slot under the author line (message actions, ...). */
-  footer?: ReactNode;
+  footer?: (view: HandoffView) => ReactNode;
 }) {
   const now = useTick(30_000);
+  const handoffs = useTaskHandoffs(taskId ?? '').data?.handoffs ?? [];
+  // Picked by id (null = latest), so a new handoff arriving does not shift what is shown.
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  // The newest history row is the current `summary`; only the ones before it are "earlier".
+  const found = handoffs.findIndex((h) => h.id === pickedId);
+  const index = found === -1 ? handoffs.length - 1 : found;
+  const earlier = index < handoffs.length - 1 ? handoffs[index] : undefined;
+  const versions: MessageVersions | undefined =
+    handoffs.length > 1
+      ? {
+          index,
+          count: handoffs.length,
+          onChange: (i) => setPickedId(i < handoffs.length - 1 ? handoffs[i]!.id : null),
+        }
+      : undefined;
+  const summary = earlier ?? latest;
   const remaining = summary.remaining.trim();
   return (
     <Card id="handoff" className="group/msg space-y-3 p-3 text-sm">
@@ -71,8 +100,9 @@ export function HandoffCard({
       </div>
       <p className="text-xs text-muted">
         by {summary.agentName ?? summary.userName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
+        {earlier && ' · earlier handoff'}
       </p>
-      {footer}
+      {footer?.({ earlier, versions })}
     </Card>
   );
 }

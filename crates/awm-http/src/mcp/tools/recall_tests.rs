@@ -4,8 +4,10 @@ use crate::mcp::McpCaller;
 use crate::mcp::registry::registry;
 use crate::mcp::wrapper::call_tool;
 use awm_core::services::Services;
+use awm_core::services::access::VisibleProjects;
 use awm_core::services::agents::{AgentsService, RegisterOptions};
 use awm_core::services::context::ServiceContext;
+use awm_core::services::search::SearchService;
 use awm_db::Db;
 use awm_shared::model_b::RegisterAgentInput;
 use awm_shared::model_d::ServerEvent;
@@ -157,4 +159,57 @@ async fn rejects_bad_input_and_unknown_projects_find_nothing() {
     assert!(text.contains(">=1 characters at query"), "{text}");
     let r = call(&s, "recall", json!({"query": "x", "projectId": "nope"})).await;
     assert_eq!(r["hits"], json!([]));
+}
+
+#[tokio::test]
+async fn finds_a_handoff_by_words_only_in_its_retro() {
+    let s = services().await;
+    let input: RegisterAgentInput =
+        serde_json::from_value(json!({"name": "rc2", "project": "recall-b"})).unwrap();
+    let a = s
+        .get::<AgentsService>()
+        .register(input, RegisterOptions::default())
+        .await
+        .unwrap()
+        .agent;
+    let t = call(
+        &s,
+        "create_task",
+        json!({"projectId": a.project_id, "agentId": a.id, "title": "Importer"}),
+    )
+    .await;
+    let tid = t["id"].as_str().unwrap().to_owned();
+    call(&s, "claim_task", json!({"taskId": tid, "agentId": a.id})).await;
+    call(
+        &s,
+        "update_task",
+        json!({"taskId": tid, "agentId": a.id, "status": "done",
+            "summary": {"changed": "Rebuilt the importer",
+                "retro": {"friction": ["wombatlatch blocked the build"], "notes": "numbatgate next time"}}}),
+    )
+    .await;
+
+    for word in ["wombatlatch", "numbatgate"] {
+        // REST / palette search.
+        let query = serde_json::from_value(json!({"q": word, "kinds": ["handoff"]})).unwrap();
+        let found = s
+            .get::<SearchService>()
+            .search(&query, &VisibleProjects::All, false)
+            .await
+            .unwrap();
+        assert_eq!(found.results.len(), 1, "{word}");
+        assert_eq!(found.results[0].task_id.as_deref(), Some(tid.as_str()));
+
+        let r = call(&s, "recall", json!({"query": word})).await;
+        let hit = &r["hits"][0];
+        assert_eq!(hit["kind"], "handoff", "{r}");
+        assert_eq!(hit["taskId"], tid);
+        assert!(
+            hit["snippet"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("**{word}**"))
+        );
+        assert_eq!(hit["context"]["changed"], "Rebuilt the importer");
+    }
 }
