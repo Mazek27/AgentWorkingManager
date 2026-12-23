@@ -94,8 +94,8 @@ pub fn in_overview_summary(t: &OverviewTask) -> bool {
         || t.task.assigned_agent_id.is_some()
 }
 
-/// `view=summary`: project the full overview to the slim payload; pure.
-pub fn summarize_overview(o: &Overview) -> OverviewSummary {
+/// `view=summary`: project the full overview to the slim payload; pure. `claimed` = `OverviewService::claimed_at`.
+pub fn summarize_overview(o: &Overview, claimed: &HashMap<String, String>) -> OverviewSummary {
     let mut counts = OverviewCounts {
         needs_input: 0,
         in_review: 0,
@@ -136,6 +136,11 @@ pub fn summarize_overview(o: &Overview) -> OverviewSummary {
                 open_questions: t.task.open_questions.max(0) as u64,
                 orphaned: t.task.orphaned,
                 updated_at: t.task.updated_at.clone(),
+                claimed_at: t
+                    .task
+                    .assigned_agent_id
+                    .as_ref()
+                    .and_then(|_| claimed.get(&t.task.id).cloned()),
                 subtask_counts: t.task.subtask_counts,
             })
             .collect(),
@@ -166,6 +171,19 @@ fn to_agent(r: AgentsRow) -> Agent {
 }
 
 impl OverviewService {
+    /// Task id -> time of its latest claim or assignment, for the assigned tasks of `o`.
+    pub async fn claimed_at(&self, o: &Overview) -> Result<HashMap<String, String>, AwmError> {
+        let ids: Vec<&str> = o
+            .tasks
+            .iter()
+            .filter(|t| t.task.assigned_agent_id.is_some())
+            .map(|t| t.task.id.as_str())
+            .collect();
+        let ids = serde_json::to_string(&ids).map_err(|e| AwmError::Internal(e.to_string()))?;
+        let mut conn = self.ctx.db.pool().acquire().await?;
+        Ok(repo::claimed_at(&mut conn, &ids).await?.into_iter().collect())
+    }
+
     /// Cross-project attention list. `now_ms` defaults to the clock; `visible` limits it to the projects the caller
     /// sees, throughput included. `throughput` is an approximation of the Metrics replay (see overview.ts).
     pub async fn get(

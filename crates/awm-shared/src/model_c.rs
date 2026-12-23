@@ -1659,6 +1659,7 @@ structs! {
         pub open_questions: u64,
         pub orphaned: bool,
         pub updated_at: Timestamp,
+        pub claimed_at: Option<Timestamp>,
         pub subtask_counts: SubtaskCounts,
     }
     pub struct OverviewCounts {

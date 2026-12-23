@@ -184,7 +184,7 @@ async fn daily_throughput() {
         d.iter().map(|x| x.partial).collect::<Vec<_>>(),
         [false, false, false, false, false, false, true]
     );
-    let s = serde_json::to_value(summarize_overview(&o)).unwrap();
+    let s = serde_json::to_value(summarize_overview(&o, &HashMap::new())).unwrap();
     assert!(s.get("throughputDaily").is_none());
 }
 
@@ -238,7 +238,45 @@ async fn tasks_agents_and_summary() {
     let names: Vec<&str> = o.agents.iter().map(|a| a.agent.name.as_str()).collect();
     assert_eq!(names, ["other", "alice", "assignee"]);
 
-    let s = summarize_overview(&o);
+    // claimedAt: the latest claim / assignment of an assigned task; other updates and unassigned tasks give none.
+    run(
+        &ctx,
+        "UPDATE tasks SET assigned_agent_id = 'a3' WHERE id IN ('w1', 'w2')",
+    )
+    .await;
+    for (i, (id, kind, payload, at)) in [
+        ("b2", "task.updated", r#"{"changed":["title"]}"#, "01"),
+        ("w1", "task.claimed", "{}", "02"),
+        ("w1", "task.updated", r#"{"changed":["assignedAgentId"]}"#, "03"),
+        ("w1", "task.updated", r#"{"changed":["notes"]}"#, "04"),
+        ("w2", "task.claimed", "{}", "05"),
+        ("r1", "task.claimed", "{}", "06"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        run(
+            &ctx,
+            &format!(
+                "INSERT INTO activity (id, project_id, task_id, type, payload, created_at) VALUES ('c{i}', 'pa', '{id}', '{kind}', '{payload}', '2026-03-{at}T00:00:00.000Z')"
+            ),
+        )
+        .await;
+    }
+    let o = svc.get(now, &VisibleProjects::All).await.unwrap();
+    let s = summarize_overview(&o, &svc.claimed_at(&o).await.unwrap());
+    let claimed: Vec<(&str, &str)> = s
+        .tasks
+        .iter()
+        .filter_map(|t| Some((t.id.as_str(), t.claimed_at.as_deref()?)))
+        .collect();
+    assert_eq!(
+        claimed,
+        [
+            ("w2", "2026-03-05T00:00:00.000Z"),
+            ("w1", "2026-03-03T00:00:00.000Z")
+        ]
+    );
     assert_eq!(
         (
             s.counts.needs_input,

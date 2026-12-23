@@ -6041,6 +6041,8 @@ export const OverviewSummaryTaskSchema = z.object({
   openQuestions: z.number().int().nonnegative(),
   orphaned: z.boolean(),
   updatedAt: Timestamp,
+  /** Latest claim or assignment of the current assignee; null when unassigned or not in the activity log. */
+  claimedAt: Timestamp.nullable(),
   subtaskCounts: SubtaskCountsSchema,
 });
 export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
