@@ -236,25 +236,18 @@ describe('CommandPalette / SearchButton', () => {
 });
 
 describe('SearchOptions', () => {
-  const html = (mode: 'fts' | 'hybrid', kinds: Parameters<typeof SearchOptions>[0]['kinds'] = []) =>
-    renderStatic(<SearchOptions mode={mode} onMode={() => {}} kinds={kinds} onKinds={() => {}} />);
+  const html = (kinds: Parameters<typeof SearchOptions>[0]['kinds'] = []) =>
+    renderStatic(<SearchOptions kinds={kinds} onKinds={() => {}} />);
 
-  it('shows Keyword / Semantic with tips and "All kinds" while no kind is picked', () => {
-    const fts = html('fts');
-    expect(fts).toContain('aria-label="Search mode"');
-    expect(fts).toContain('data-tip="Full-text match"');
-    expect(fts).toContain('data-tip="Full-text and semantic (embeddings) ranking"');
-    expect(fts).toContain('Keyword');
-    expect(fts).toContain('Semantic');
-    expect(fts).toContain('All kinds');
-    // The selected tab is the active mode.
-    expect(fts.indexOf('aria-selected="true"')).toBeLessThan(fts.indexOf('Semantic'));
-    const hybrid = html('hybrid');
-    expect(hybrid.indexOf('aria-selected="true"')).toBeGreaterThan(hybrid.indexOf('Keyword'));
+  it('shows "All kinds" while no kind is picked and no search mode toggle', () => {
+    const out = html();
+    expect(out).toContain('All kinds');
+    expect(out).not.toContain('Search mode');
+    expect(out).not.toContain('Semantic');
   });
 
   it('summarises the picked kinds', () => {
-    const picked = html('fts', ['task', 'decision']);
+    const picked = html(['task', 'decision']);
     expect(picked).toContain('2 kinds');
     expect(picked).not.toContain('All kinds');
   });
