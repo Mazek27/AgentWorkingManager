@@ -34,6 +34,18 @@ describe('MessageActions', () => {
     expect(html).toMatch(/aria-label="Helpful"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="Helpful"/);
   });
 
+  it('shows the version switcher, visible and with "next" enabled on an earlier version', () => {
+    const html = renderStatic(<MessageActions markdown="x" versions={{ index: 0, count: 3, onChange: vi.fn() }} />);
+    expect(html).toContain('1 / 3');
+    expect(html).toContain('data-open="true"');
+    expect(html).toMatch(
+      /<button[^>]*disabled=""[^>]*aria-label="Previous version"|aria-label="Previous version"[^>]*disabled=""/,
+    );
+    expect(html).not.toMatch(
+      /<button[^>]*disabled=""[^>]*aria-label="Next version"|aria-label="Next version"[^>]*disabled=""/,
+    );
+  });
+
   it('renders the extra slot', () => {
     expect(renderStatic(<MessageActions markdown="x" extra={<b>Send back to agent</b>} />)).toContain(
       'Send back to agent',

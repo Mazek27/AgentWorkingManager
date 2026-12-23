@@ -4,7 +4,8 @@
 // wave state file (wave-state.json next to the shared brief) that lets a new session resume the wave.
 //   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
 //           every open question of the tickets not finished, with its age
-//   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them)
+//   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them),
+//           each flat or nested with the reason (kindDecision)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
 //   state   show | set | lease | resume the wave state file (`next --brief` records each launched ticket in it)
 // Exit 0 = done (result on stdout), 1 = bad usage or input, 2 = server or network error.
@@ -15,7 +16,6 @@ import { api, findProject, projectIdentity } from '../hooks/scripts/lib.mjs';
 import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import {
   AGENT_KINDS,
-  agentKindOf,
   applyOpusGuard,
   argsFromState,
   briefSkeleton,
@@ -27,6 +27,8 @@ import {
   findMilestone,
   findProjectByRef,
   HARNESS_SUBAGENT_CAP,
+  hasOpusStep,
+  kindDecision,
   mergeState,
   parseState,
   parseTaskIds,
@@ -42,6 +44,7 @@ import {
   scopeQuestions,
   TICKET_STATUSES,
 } from './lib/orchestrate.mjs';
+import { repoBrief } from './lib/repo-brief.mjs';
 
 const SCOPE = '(--milestone <name|id> | --parent <taskId> | --tasks <id,id,...>) [--project <name|id>]';
 const USAGE = [
@@ -285,7 +288,8 @@ async function run(argv) {
   if (command === 'brief') {
     if (args.milestone && args.scope) throw new UsageError('use either --milestone or --scope, not both');
     const scope = args.milestone ? `milestone "${args.milestone}"` : args.scope;
-    return briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
+    const skeleton = briefSkeleton({ scope, lock: args.lock || DEFAULT_LOCK, project: args.project || '<project>' });
+    return [skeleton, repoBrief()].filter(Boolean).join('\n\n');
   }
 
   if (command === 'state') return runState(args, rest[0]);
@@ -297,7 +301,8 @@ async function run(argv) {
   if (!AGENT_KINDS.includes(kindFlag)) throw new UsageError(`--kind must be one of ${AGENT_KINDS.join(', ')}`);
   const model = args.model || 'sonnet';
   if (!['opus', 'sonnet'].includes(model)) throw new UsageError('--model must be opus or sonnet');
-  const kindOf = (t) => agentKindOf(t, kindFlag);
+  const decide = (t) => kindDecision(t, kindFlag);
+  const kindOf = (t) => decide(t).kind;
   const { project, scope, tasks } = await loadScope(args);
   const plan = planWave(Array.isArray(tasks) ? tasks : [], opts);
 
@@ -311,7 +316,7 @@ async function run(argv) {
       priority: t.priority ?? null,
       isReady: t.isReady !== false,
       blockedBy: t.blockedBy ?? [],
-      kind: kindOf(t),
+      ...decide(t),
     });
     return {
       project: { id: project.id, name: project.name },
@@ -340,21 +345,28 @@ async function run(argv) {
 
   // Each launched ticket in full (the prompt inlines its plan) and the project once (Definition of Done).
   const full = await Promise.all(plan.launch.map((t) => fetchTask(t.id)));
-  const withKind = plan.launch.map((t, i) => ({ id: t.id, task: t, detail: full[i], kind: kindOf(full[i] || t) }));
+  const withKind = plan.launch.map((t, i) => {
+    const { kind, reason } = decide(full[i] || t);
+    // A flat ticket's one implementer does the opus steps too, so it runs on opus.
+    const agentModel = kind === 'nested' ? model : hasOpusStep(full[i] || t) ? 'opus' : 'sonnet';
+    return { id: t.id, task: t, detail: full[i], kind, reason, model: agentModel };
+  });
   const guard = applyOpusGuard({
     launch: withKind,
     runningKinds: plan.groups.running.map(kindOf),
+    runningFlatOpus: plan.groups.running.filter((t) => kindOf(t) === 'flat' && hasOpusStep(t)).length,
     model,
     confirm: Boolean(args['confirm-opus']),
   });
   const dod = guard.launch.length ? ((await fetchProject(project.id)) || {}).definitionOfDone || [] : [];
-  const prompts = guard.launch.map(({ task: t, detail, kind }) => ({
+  const prompts = guard.launch.map(({ task: t, detail, kind, reason, model: agentModel }) => ({
     taskId: t.id,
     title: t.title,
     description: `${kind === 'flat' ? 'Implement' : 'Orchestrate'} ticket ${t.id}`,
     kind,
+    reason,
     subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
-    model: kind === 'flat' ? 'sonnet' : model,
+    model: agentModel,
     prompt: buildPrompt({
       task: t,
       briefPath: args.brief,
@@ -365,6 +377,10 @@ async function run(argv) {
     }),
   }));
   if (prompts.length > 0 && !args['no-state']) recordLaunched(args, project, prompts);
+  const onSonnet = prompts.filter((p) => p.kind === 'nested' && p.model === 'sonnet').map((p) => p.taskId);
+  const modelWarning = onSonnet.length
+    ? `Warning: nested ticket(s) ${onSonnet.join(', ')} launch their orchestrator on sonnet, which ends unfinished more often than opus (9.1% vs 2.1%); rerun \`next\` with \`--model opus\`.`
+    : null;
   if (args.json)
     return {
       scope,
@@ -374,6 +390,7 @@ async function run(argv) {
       waitingReady: plan.counts.ready - prompts.length,
       opusWarning: guard.opusWarning,
       heldForOpus: guard.heldForOpus,
+      modelWarning,
       prompts,
     };
   if (prompts.length === 0) {
@@ -381,6 +398,7 @@ async function run(argv) {
   }
   const out = [
     ...(guard.opusWarning ? [guard.opusWarning, ''] : []),
+    ...(modelWarning ? [modelWarning, ''] : []),
     `${prompts.length} prompt(s) for ${scope} (${plan.slots} free slot(s), ${
       plan.batch ? `at most ${plan.batch} per message` : 'launch them all in one message'
     }):`,
@@ -388,7 +406,7 @@ async function run(argv) {
   for (const p of prompts)
     out.push(
       '',
-      `----- ${p.taskId} ${JSON.stringify(p.title)} (${p.kind}: subagent_type "${p.subagentType}", model "${p.model}") -----`,
+      `----- ${p.taskId} ${JSON.stringify(p.title)} (${p.kind}, ${p.reason}: subagent_type "${p.subagentType}", model "${p.model}") -----`,
       p.prompt,
     );
   return out.join('\n');

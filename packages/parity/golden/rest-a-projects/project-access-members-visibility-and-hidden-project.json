@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -592,10 +594,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -675,11 +679,8 @@
           },
           {
             "id": "<id:11>",
+            "phase": "after-merge",
             "text": "Deployed"
-          },
-          {
-            "id": "<id:12>",
-            "text": "Documented"
           }
         ],
         "description": null,
@@ -713,7 +714,7 @@
           ]
         },
         "githubRepo": null,
-        "id": "<id:13>",
+        "id": "<id:12>",
         "key": "ALP",
         "memberCount": 1,
         "name": "Alpha Renamed",
@@ -739,6 +740,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 2
       },
       {
@@ -757,15 +759,17 @@
         "createdAt": "<ts>",
         "definitionOfDone": [
           {
-            "id": "<id:14>",
+            "id": "<id:13>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
-            "id": "<id:15>",
+            "id": "<id:14>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
-            "id": "<id:16>",
+            "id": "<id:15>",
             "text": "No commits left on an unpushed branch"
           }
         ],
@@ -800,7 +804,7 @@
           ]
         },
         "githubRepo": null,
-        "id": "<id:17>",
+        "id": "<id:16>",
         "key": "DKP",
         "memberCount": 1,
         "name": "Derived Key Project",
@@ -824,6 +828,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       },
       {
@@ -842,15 +847,17 @@
         "createdAt": "<ts>",
         "definitionOfDone": [
           {
-            "id": "<id:18>",
+            "id": "<id:17>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
-            "id": "<id:19>",
+            "id": "<id:18>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
-            "id": "<id:20>",
+            "id": "<id:19>",
             "text": "No commits left on an unpushed branch"
           }
         ],
@@ -885,7 +892,7 @@
           ]
         },
         "githubRepo": null,
-        "id": "<id:21>",
+        "id": "<id:20>",
         "key": "NP",
         "memberCount": 1,
         "name": "Notes Project",
@@ -909,6 +916,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       }
     ],
@@ -940,10 +948,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -1193,10 +1203,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -1289,21 +1301,21 @@
       "project_members": [
         {
           "created_at": "<ts>",
-          "project_id": "<id:13>",
+          "project_id": "<id:12>",
           "role": "owner",
           "updated_at": "<ts>",
           "user_id": "<id:9>"
         },
         {
           "created_at": "<ts>",
-          "project_id": "<id:17>",
+          "project_id": "<id:16>",
           "role": "owner",
           "updated_at": "<ts>",
           "user_id": "<id:9>"
         },
         {
           "created_at": "<ts>",
-          "project_id": "<id:21>",
+          "project_id": "<id:20>",
           "role": "owner",
           "updated_at": "<ts>",
           "user_id": "<id:9>"
@@ -1329,14 +1341,15 @@
           "auto_resume": "{\"enabled\":true,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:10>\",\"text\":\"Reviewed\"},{\"id\":\"<id:11>\",\"text\":\"Deployed\"},{\"id\":\"<id:12>\",\"text\":\"Documented\"}]",
+          "definition_of_done": "[{\"id\":\"<id:10>\",\"text\":\"Reviewed\"},{\"id\":\"<id:11>\",\"text\":\"Deployed\",\"phase\":\"after-merge\"}]",
           "description": null,
           "gates": "{\"enabled\":true,\"mode\":\"block\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":\"make\",\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
-          "id": "<id:13>",
+          "id": "<id:12>",
           "key": "ALP",
           "name": "Alpha Renamed",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
@@ -1355,14 +1368,15 @@
           "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:14>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:15>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:16>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "definition_of_done": "[{\"id\":\"<id:13>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:14>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:15>\",\"text\":\"No commits left on an unpushed branch\"}]",
           "description": null,
           "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
-          "id": "<id:17>",
+          "id": "<id:16>",
           "key": "DKP",
           "name": "Derived Key Project",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
@@ -1381,14 +1395,15 @@
           "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:18>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:19>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:20>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "definition_of_done": "[{\"id\":\"<id:17>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:18>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:19>\",\"text\":\"No commits left on an unpushed branch\"}]",
           "description": null,
           "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
-          "id": "<id:21>",
+          "id": "<id:20>",
           "key": "NP",
           "name": "Notes Project",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
@@ -1407,7 +1422,7 @@
           "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
           "description": null,
           "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
@@ -1415,6 +1430,7 @@
           "key": "AP",
           "name": "Access Project",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,

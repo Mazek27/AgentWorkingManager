@@ -6,8 +6,8 @@
 //   node scripts/cargo.mjs [--optional] @lint            cargo fmt --check, then clippy with warnings as errors
 //   node scripts/cargo.mjs [--optional] @test            cargo test for the whole workspace
 //
-// Neither cargo nor Docker available: without --optional the script exits 1; with --optional (what `pnpm lint` and
-// `pnpm check` pass) it prints a notice and exits 0, so web-only and plugin-only work on such a machine is not
+// Neither cargo nor Docker available: without --optional the script exits 1; with --optional (what `pnpm lint`
+// passes) it prints a notice and exits 0, so web-only and plugin-only work on such a machine is not
 // blocked. `AWM_REQUIRE_RUST=1` turns --optional off (use it where the Rust gate must not be skipped).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';

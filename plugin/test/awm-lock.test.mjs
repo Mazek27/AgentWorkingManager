@@ -1,7 +1,7 @@
 // The merge + deploy lock helper: the pure parts (plugin/scripts/lib/lock.mjs) and plugin/scripts/awm-lock.mjs as a
 // child process against a lock file in a temp folder (needs the util-linux `flock` binary; skipped without it).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -18,6 +18,7 @@ import {
   describeLeaseQueue,
   describeOwner,
   describeQueue,
+  formatAge,
   formatLeaseToken,
   formatTicket,
   HOLDER_SCRIPT,
@@ -30,6 +31,7 @@ import {
   parseOwner,
   parseTicket,
   QUEUE_STALE_SEC,
+  renewRetryMs,
   TICKET_RE,
   ticketName,
   ticketState,
@@ -371,6 +373,13 @@ describe.skipIf(!hasFlock)('awm-lock.mjs', () => {
 });
 
 describe('lock.mjs lease helpers (pure)', () => {
+  it('formatAge: seconds, minutes, hours; empty for junk', () => {
+    const t = Date.parse('2026-01-01T00:00:00Z');
+    const age = (sec) => formatAge('2026-01-01T00:00:00Z', t + sec * 1000);
+    expect([age(45), age(185), age(7620), age(-5)]).toEqual(['45s', '3m05s', '2h07m', '0s']);
+    expect(formatAge('a')).toBe('');
+  });
+
   it('formatLeaseToken / parseLeaseToken round trip; file tokens and junk are not lease tokens', () => {
     const t = formatLeaseToken({ projectId: 'P1', agentId: 'A_b-c', name: 'merge-deploy' });
     expect(t).toBe('lease:P1:A_b-c:merge-deploy');
@@ -397,6 +406,18 @@ describe('lock.mjs lease helpers (pure)', () => {
     expect(clampLeaseTtl('90')).toBe(90);
     expect(clampLeaseTtl(12.9)).toBe(12);
     for (const junk of ['abc', undefined, NaN, Infinity]) expect(clampLeaseTtl(junk), String(junk)).toBe(1800);
+  });
+
+  it('renewRetryMs: backoff, Retry-After, never past half of the lease time left', () => {
+    const at = (o) => renewRetryMs({ failures: 1, leftMs: 180000, ...o });
+    expect([1, 2, 3, 4, 5, 9].map((failures) => at({ failures }))).toEqual([5000, 10000, 20000, 40000, 60000, 60000]);
+    expect(at({ retryAfter: '30' })).toBe(30000);
+    expect(at({ retryAfter: '1' })).toBe(5000);
+    expect(at({ retryAfter: 'Thu, 01 Jan 2026 00:00:20 GMT', now: Date.parse('2026-01-01T00:00:00Z') })).toBe(20000);
+    expect(at({ retryAfter: 'junk' })).toBe(5000);
+    expect(at({ retryAfter: '3600' })).toBe(90000);
+    expect(at({ retryAfter: '3600', leftMs: 1000 })).toBe(1000);
+    expect(at({ retryAfter: '3600', leftMs: -5 })).toBe(60000);
   });
 
   it('describeLeaseHolder / describeLeaseQueue / describeLeaseBusy', () => {
@@ -440,15 +461,18 @@ function startFake() {
   const fake = {
     requests: [],
     holder: null,
+    queue: [],
     leases404: false,
     acquire502: 0,
     leases502: false,
     all502: false,
     acquireDelayMs: 200,
+    fail: [], // {status, headers?} answers for the next renew / release calls
+    oldBoard: false, // ignores `acquiredAt`
     port: 0,
     server: null,
   };
-  const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: [] });
+  const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: fake.queue });
   const mkHolder = (agentId, body = {}) => ({
     agentId,
     agent: { name: `agent-${agentId}` },
@@ -501,6 +525,13 @@ function startFake() {
             fake.acquireDelayMs,
           );
         }
+        const f = fake.fail.shift();
+        if (f) {
+          res.writeHead(f.status, { 'content-type': 'application/json', ...f.headers });
+          return res.end('{"error":"injected"}');
+        }
+        if (body?.acquiredAt && !fake.oldBoard && !(mine && fake.holder.acquiredAt === body.acquiredAt))
+          return send(409, { error: 'the acquisition ended' });
         if (lm[2] === 'renew') {
           if (!mine) return send(409, { error: 'lease not held by you' });
           fake.holder = { ...fake.holder, ttlSeconds: body.ttlSeconds || fake.holder.ttlSeconds };
@@ -548,13 +579,18 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
   const reset = () => {
     fake.requests.length = 0;
     fake.holder = null;
+    fake.queue = [];
     fake.leases404 = false;
     fake.acquire502 = 0;
     fake.leases502 = false;
     fake.all502 = false;
     fake.acquireDelayMs = 200;
+    fake.fail = [];
+    fake.oldBoard = false;
+    rmSync(LOG, { force: true });
   };
   const posts = (action) => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/${action}`));
+  const LOG = join(dir, 'lock-renewer.log');
   const TOKEN = formatLeaseToken({ projectId: PID, agentId: 'A', name: 'merge-deploy' });
 
   it('acquire: lease token, wait body, agent header, then release frees it', async () => {
@@ -627,6 +663,129 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     expect(r.stderr).toContain('not held by token');
     expect(posts('release')).toHaveLength(1);
   });
+
+  /** A renewer's requests arrive after `hold` returned: wait for them. */
+  async function until(pred) {
+    for (let i = 0; i < 300 && !pred(); i++) await sleepMs(50);
+    expect(pred()).toBe(true);
+  }
+  const mine = () => ({ agentId: 'A', agent: { name: 'a' }, acquiredAt: 'first', expiresAt: 'b', ttlSeconds: 1800 });
+  const holdEnv = { AWM_LOCK_HOLD_MS: '100' };
+  const sleeper = () => spawn('sleep', ['30'], { stdio: 'ignore' });
+  const hold = (pid) =>
+    runL(['hold', '--agent', 'A', '--token', TOKEN, '--pid', String(pid), '--json'], { env: holdEnv });
+
+  it('hold: renews process-bound while the pid lives, releases after it exits', async () => {
+    reset();
+    fake.holder = mine();
+    const p = sleeper();
+    try {
+      const r = await hold(p.pid);
+      expect(r.code, r.stderr).toBe(0);
+      expect(JSON.parse(r.stdout)).toMatchObject({ holding: true, pid: p.pid });
+      expect(posts('renew')[0]).toMatchObject({
+        agent: 'A',
+        body: { ttlSeconds: 180, processBound: true, acquiredAt: 'first' },
+      });
+      await until(() => posts('renew').length >= 3);
+      expect(posts('release')).toHaveLength(0);
+    } finally {
+      p.kill('SIGKILL');
+    }
+    await until(() => posts('release').length === 1);
+    expect(posts('release')[0].body).toEqual({ acquiredAt: 'first' });
+    expect(fake.holder).toBeNull();
+    expect(existsSync(LOG)).toBe(false);
+  }, 20000);
+
+  it('hold: the renewer stops on 409 and leaves a later acquisition alone', async () => {
+    for (const lost of [null, { ...mine(), acquiredAt: 'second' }]) {
+      reset();
+      fake.holder = mine();
+      const p = sleeper();
+      try {
+        expect((await hold(p.pid)).code).toBe(0);
+        fake.holder = lost;
+        const seen = posts('renew').length;
+        await until(() => posts('renew').length > seen);
+        await sleepMs(500);
+        const after = posts('renew').length;
+        await sleepMs(500);
+        expect(posts('renew')).toHaveLength(after);
+        expect(readFileSync(LOG, 'utf8')).toContain('lease lost while the process runs');
+        expect(fake.holder?.ttlSeconds).toBe(lost?.ttlSeconds); // a later acquisition is not renewed
+      } finally {
+        p.kill('SIGKILL');
+      }
+      await sleepMs(500);
+      expect(posts('release')).toHaveLength(0);
+    }
+  }, 30000);
+
+  it('hold: a pid that exits after the lease was acquired again releases nothing, also on an older board', async () => {
+    reset();
+    fake.oldBoard = true;
+    fake.holder = mine();
+    const p = sleeper();
+    const child = runL(['hold', '--agent', 'A', '--token', TOKEN, '--pid', String(p.pid)], {
+      env: { AWM_LOCK_HOLD_MS: '3000' },
+    });
+    expect((await child).code).toBe(0);
+    const later = { ...mine(), acquiredAt: 'second' };
+    fake.holder = later;
+    const seen = fake.requests.length;
+    p.kill('SIGKILL');
+    await until(() => fake.requests.length > seen);
+    await sleepMs(500);
+    expect(posts('release')).toHaveLength(0);
+    expect(posts('renew')).toHaveLength(1);
+    expect(fake.holder).toBe(later);
+  }, 20000);
+
+  it('hold: 429 / 408 / 403 on a renewal and on the release are retried and logged', async () => {
+    reset();
+    fake.holder = mine();
+    const p = sleeper();
+    try {
+      expect((await hold(p.pid)).code).toBe(0);
+      const seen = posts('renew').length;
+      fake.fail = [{ status: 429, headers: { 'retry-after': '7' } }];
+      await until(() => existsSync(LOG));
+      expect(readFileSync(LOG, 'utf8')).toMatch(/renewal failed \(1 in a row\), retry in 7s: .*HTTP 429: injected/);
+      await until(() => posts('renew').length > seen + 1);
+      await until(() => readFileSync(LOG, 'utf8').includes('renewed again after 1 failed'));
+      fake.fail = [{ status: 408 }];
+      await until(() => /retry in 5s: .*HTTP 408/.test(readFileSync(LOG, 'utf8')));
+    } finally {
+      p.kill('SIGKILL');
+    }
+    fake.fail = [{ status: 403 }];
+    await until(() => /release failed .*HTTP 403/.test(readFileSync(LOG, 'utf8')));
+    await until(() => fake.holder === null);
+  }, 60000);
+
+  it('hold fails loudly: dead pid, lost lease, file token, no pid', async () => {
+    reset();
+    const dead = spawnSync('true').pid;
+    expect((await hold(dead)).stderr).toContain('no such process');
+    expect((await hold(process.pid)).code).toBe(3);
+    const file = await runL(['hold', '--token', 'a1b2c3', '--pid', '1']);
+    expect(file.code).toBe(1);
+    expect(file.stderr).toContain('flock');
+    expect((await runL(['hold', '--token', TOKEN])).code).toBe(1);
+  }, 15000);
+
+  it('status: age and the caller place (holder, queued, not queued)', async () => {
+    reset();
+    fake.holder = { ...mine(), acquiredAt: new Date(Date.now() - 185000).toISOString(), taskKey: 'AWM-9' };
+    const own = await runL(['status', '--agent', 'A']);
+    expect(own.stdout).toMatch(/task=AWM-9 .*age=3m0\ds\nyou: holder/);
+    expect((await runL(['status', '--agent', 'C'])).stdout).toContain('you: not queued');
+    fake.queue = ['B', 'C'].map((agentId, i) => ({ position: i + 1, agentId, enqueuedAt: 'x' }));
+    const queued = await runL(['status', '--agent', 'C']);
+    expect(queued.stdout).toContain('queue (2): ');
+    expect(queued.stdout).toContain('you: queue position 2 of 2');
+  }, 15000);
 
   it('status prints the holder (and queue when there is one)', async () => {
     reset();
@@ -762,5 +921,108 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
       expect(rel.code, rel.stderr).toBe(0);
       expect(fake.requests).toHaveLength(0);
     }, 20000);
+  });
+});
+
+describe('need / acquire --if-needed', () => {
+  let dir;
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) throw new Error(r.stderr);
+  };
+  const put = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  const commit = (path, text) => {
+    put(path, text);
+    git('add', '-A');
+    git('commit', '-qm', path);
+  };
+  /** A fresh branch off `main` for one case. */
+  const branch = (name) => git('checkout', '-qB', name, 'main');
+  const run = (...args) =>
+    spawnSync(process.execPath, [SCRIPT, ...args], {
+      cwd: dir,
+      encoding: 'utf8',
+      // No agent and a dead board: nothing here may talk to a real one.
+      env: { ...process.env, AWM_AGENT_ID: '', AWM_MCP_URL: 'http://127.0.0.1:9/mcp', AWM_HOME: join(dir, '.git') },
+    });
+  const need = (...args) => run('need', '--base', 'main', ...args);
+  const config = JSON.stringify({
+    numberedPaths: ['migrations/**', 'plugin.json'],
+    numberedLinePatterns: [{ file: 'src/consts.js', pattern: 'PROTOCOL_VERSION' }],
+  });
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'awm-need-'));
+    git('init', '-qb', 'main');
+    put('src/consts.js', 'const PROTOCOL_VERSION = 1;\nconst other = 1;\n');
+    commit('.claude/awm.json', config);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('no lease for a branch without a numbered path or line, also after main took a number', () => {
+    branch('plain');
+    commit('src/consts.js', 'const PROTOCOL_VERSION = 1;\nconst other = 2;\n');
+    git('checkout', '-q', 'main');
+    commit('migrations/0001.sql', 'x');
+    git('checkout', '-q', 'plain');
+    const r = need();
+    expect(r.stdout).toContain('no lease needed');
+    expect(r.status).toBe(0);
+  });
+
+  it('lease needed (exit 10) with the files and lines', () => {
+    branch('numbered');
+    put('migrations/0002.sql', 'x');
+    commit('src/consts.js', 'const PROTOCOL_VERSION = 2;\nconst other = 1;\n');
+    const r = need('--json');
+    expect(r.status).toBe(10);
+    expect(JSON.parse(r.stdout)).toEqual({
+      needed: true,
+      base: 'main',
+      reasons: ['migrations/0002.sql', 'src/consts.js: -const PROTOCOL_VERSION = 1;'],
+    });
+  });
+
+  it('a moved numbered file counts', () => {
+    branch('moved');
+    commit('plugin.json', '{}');
+    git('checkout', '-qb', 'moved-2');
+    git('mv', 'plugin.json', 'renamed.json');
+    git('commit', '-qm', 'mv');
+    expect(run('need', '--base', 'moved').stdout).toContain('plugin.json');
+  });
+
+  it('without numberedPaths the lease is always needed; a broken value or base cannot tell (exit 2)', () => {
+    branch('unconfigured');
+    put('.claude/awm.json', '{}');
+    expect(need().status).toBe(10);
+    put('.claude/awm.json', '{"numberedPaths": "migrations/**"}');
+    expect(need().status).toBe(2);
+    put('.claude/awm.json', config);
+    expect(run('need', '--base', 'nope').status).toBe(2);
+    expect(run('need').status).toBe(2); // no origin here
+  });
+
+  it.skipIf(!hasFlock)('acquire --if-needed: no queue when not needed, else as acquire', () => {
+    const lock = join(dir, '.git', 'if-needed.lock');
+    const acquire = () => run('acquire', '--if-needed', '--base', 'main', '--local', '--lock', lock, '--json');
+    branch('free');
+    commit('a.txt', 'a');
+    const free = acquire();
+    expect(free.status).toBe(0);
+    expect(JSON.parse(free.stdout)).toMatchObject({ needed: false });
+    expect(existsSync(lock) || existsSync(`${lock}.queue`)).toBe(false);
+
+    commit('migrations/0003.sql', 'x');
+    const held = acquire();
+    expect(held.status).toBe(0);
+    const { token } = JSON.parse(held.stdout);
+    expect(run('release', '--token', token, '--lock', lock).status).toBe(0);
   });
 });
