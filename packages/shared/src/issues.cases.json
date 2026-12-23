@@ -12697,6 +12697,244 @@
     ]
   },
   {
+    "schema": "ParkAgentInput",
+    "name": "taskId: missing",
+    "input": {
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["taskId"],
+        "message": "Invalid input: expected string, received undefined"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "taskId: wrong type number",
+    "input": {
+      "taskId": 123,
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["taskId"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "taskId: empty",
+    "input": {
+      "taskId": "",
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_small",
+        "minimum": 1,
+        "inclusive": true,
+        "path": ["taskId"],
+        "message": "Too small: expected string to have >=1 characters"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "kind: bad enum",
+    "input": {
+      "taskId": "x",
+      "kind": "bogus",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "code": "invalid_value",
+        "values": ["command", "file", "lease", "task", "question"],
+        "path": ["kind"],
+        "message": "Invalid option: expected one of \"command\"|\"file\"|\"lease\"|\"task\"|\"question\""
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "target: too long",
+    "input": {
+      "taskId": "x",
+      "kind": "command",
+      "target": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_big",
+        "maximum": 500,
+        "inclusive": true,
+        "path": ["target"],
+        "message": "Too big: expected string to have <=500 characters"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "kind: missing",
+    "input": {
+      "taskId": "x",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "code": "invalid_value",
+        "values": ["command", "file", "lease", "task", "question"],
+        "path": ["kind"],
+        "message": "Invalid option: expected one of \"command\"|\"file\"|\"lease\"|\"task\"|\"question\""
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "subtaskId: wrong type number",
+    "input": {
+      "taskId": "x",
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z",
+      "subtaskId": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["subtaskId"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "subtaskId: empty",
+    "input": {
+      "taskId": "x",
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z",
+      "subtaskId": ""
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_small",
+        "minimum": 1,
+        "inclusive": true,
+        "path": ["subtaskId"],
+        "message": "Too small: expected string to have >=1 characters"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "deadline: bad pattern",
+    "input": {
+      "taskId": "x",
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "not valid!"
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "invalid_format",
+        "format": "datetime",
+        "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$/",
+        "path": ["deadline"],
+        "message": "Invalid ISO datetime"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "resume: too long",
+    "input": {
+      "taskId": "x",
+      "kind": "command",
+      "target": "x",
+      "resume": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "deadline": "2026-01-15T10:00:00Z"
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_big",
+        "maximum": 2000,
+        "inclusive": true,
+        "path": ["resume"],
+        "message": "Too big: expected string to have <=2000 characters"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "taskId: missing + subtaskId: wrong type number",
+    "input": {
+      "kind": "command",
+      "target": "x",
+      "resume": "x",
+      "deadline": "2026-01-15T10:00:00Z",
+      "subtaskId": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["taskId"],
+        "message": "Invalid input: expected string, received undefined"
+      },
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["subtaskId"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ParkAgentInput",
+    "name": "not an object",
+    "input": "x",
+    "issues": [
+      {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received string"
+      }
+    ]
+  },
+  {
     "schema": "PostMessageInput",
     "name": "projectId: missing",
     "input": {
@@ -25391,6 +25629,8 @@
         "project.created",
         "project.created",
         "project.created",
+        "project.created",
+        "project.created",
         "project.created"
       ]
     },
@@ -25398,10 +25638,10 @@
       {
         "origin": "array",
         "code": "too_big",
-        "maximum": 123,
+        "maximum": 125,
         "inclusive": true,
         "path": ["events"],
-        "message": "Too big: expected array to have <=123 items"
+        "message": "Too big: expected array to have <=125 items"
       }
     ]
   },
@@ -26001,6 +26241,136 @@
   },
   {
     "schema": "WaitForAnswerInput",
+    "name": "not an object",
+    "input": "x",
+    "issues": [
+      {
+        "expected": "object",
+        "code": "invalid_type",
+        "path": [],
+        "message": "Invalid input: expected object, received string"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "since: missing",
+    "input": {},
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["since"],
+        "message": "Invalid input: expected string, received undefined"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "since: wrong type number",
+    "input": {
+      "since": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["since"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "sessionId: empty",
+    "input": {
+      "since": "x",
+      "sessionId": ""
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_small",
+        "minimum": 1,
+        "inclusive": true,
+        "path": ["sessionId"],
+        "message": "Too small: expected string to have >=1 characters"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "sessionId: too long",
+    "input": {
+      "since": "x",
+      "sessionId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "issues": [
+      {
+        "origin": "string",
+        "code": "too_big",
+        "maximum": 200,
+        "inclusive": true,
+        "path": ["sessionId"],
+        "message": "Too big: expected string to have <=200 characters"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "sessionId: wrong type number",
+    "input": {
+      "since": "x",
+      "sessionId": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["sessionId"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "returnClaim: wrong type number",
+    "input": {
+      "since": "x",
+      "returnClaim": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["returnClaim"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
+    "name": "since: missing + sessionId: wrong type number",
+    "input": {
+      "sessionId": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["since"],
+        "message": "Invalid input: expected string, received undefined"
+      },
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["sessionId"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "WakeAgentInput",
     "name": "not an object",
     "input": "x",
     "issues": [

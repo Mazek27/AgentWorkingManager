@@ -318,6 +318,7 @@ pub(crate) async fn tasks_with_counts_in(
             auto_resume_attempts: auto_resumes
                 .remove(&t.id)
                 .filter(|_| status != Status::Done),
+            parked: None,
             description: t.description.clone(),
             assigned_agent: agent,
         });

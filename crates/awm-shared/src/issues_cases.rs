@@ -150,6 +150,7 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
             run::<NotificationFeedQuery>(input, validate_notification_feed_query)
         }
         "OverviewQuery" => run::<OverviewQuery>(input, |_| Ok(())), // no validate_* fn
+        "ParkAgentInput" => run::<ParkAgentInput>(input, validate_park_agent_input),
         "PostMessageInput" => run::<PostMessageInput>(input, validate_post_message_input),
         "ProjectActivityQuery" => {
             run::<ProjectActivityQuery>(input, validate_project_activity_query)
@@ -251,6 +252,7 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "ViewQuery" => run::<ViewQuery>(input, validate_view_query),
         "VoteDecisionInput" => run::<VoteDecisionInput>(input, validate_vote_decision_input),
         "WaitForAnswerInput" => run::<WaitForAnswerInput>(input, validate_wait_for_answer_input),
+        "WakeAgentInput" => run::<WakeAgentInput>(input, validate_wake_agent_input),
         "WorkerStoppedInput" => run::<WorkerStoppedInput>(input, validate_worker_stopped_input),
         "WorkersQuery" => run::<WorkersQuery>(input, |_| Ok(())), // no validate_* fn
         _ => return None,

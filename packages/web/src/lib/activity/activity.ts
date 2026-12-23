@@ -99,6 +99,10 @@ function describe(a: Activity): string {
     }
     case 'task.path_conflict':
       return `path conflict: ${str(p.pattern)} overlaps ${str(p.otherTaskKey) || 'another task'} (${str(p.otherPattern)})`;
+    case 'task.parked':
+      return `parked, waiting for ${str(p.kind)}: ${str(p.target)}`;
+    case 'task.unparked':
+      return 'stopped waiting';
     case 'task.unlinked':
       return `unlinked ${externalRefLabel(str(p.externalRef)) ?? 'the external issue'}`;
     case 'task.updated': {

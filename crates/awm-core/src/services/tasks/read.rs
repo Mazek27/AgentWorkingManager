@@ -163,6 +163,7 @@ impl TasksService {
             comments,
             comments_total,
             auto_resume_attempts: Some(auto_resume_attempts),
+            parked: None,
             documents,
             effort,
             budget,

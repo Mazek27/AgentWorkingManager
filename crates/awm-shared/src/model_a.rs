@@ -1541,6 +1541,113 @@ pub struct StopAckInput {
     pub released_task_ids: Vec<String>,
 }
 
+str_enum!(
+    /// What a parked agent waits for.
+    ParkKind, PARK_KINDS {
+        Command = "command",
+        File = "file",
+        Lease = "lease",
+        Task = "task",
+        Question = "question",
+    }
+);
+
+/// Max length of `ParkAgentInput.resume`.
+pub const PARK_RESUME_MAX: usize = 2000;
+
+/// `PUT /api/agents/:id/park`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkAgentInput {
+    pub task_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtask_id: Option<String>,
+    pub kind: ParkKind,
+    /// What is waited for, one line.
+    pub target: String,
+    /// The text the agent is resumed with.
+    pub resume: String,
+    /// The Claude Code session the agent runs in; a wake must name the same one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Claude Code's id of the subagent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness_agent_id: Option<String>,
+    /// UTC (`Z`), so that deadlines compare as text.
+    pub deadline: String,
+}
+pub fn validate_park_agent_input(v: &ParkAgentInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("taskId", s_len(&v.task_id, 1, usize::MAX));
+    if let Some(s) = &v.subtask_id {
+        acc.add("subtaskId", s_len(s, 1, usize::MAX));
+    }
+    acc.add("target", s_len(&v.target, 1, 500));
+    acc.add("resume", s_len(&v.resume, 1, PARK_RESUME_MAX));
+    if let Some(s) = &v.session_id {
+        acc.add("sessionId", s_len(s, 1, 200));
+    }
+    if let Some(s) = &v.harness_agent_id {
+        acc.add("harnessAgentId", s_len(s, 1, 200));
+    }
+    acc.add("deadline", crate::model_c::iso_datetime(&v.deadline, false));
+    acc.finish()
+}
+
+/// One parked agent on a task list item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPark {
+    pub agent_id: String,
+    pub agent_name: String,
+    pub subtask_id: Option<String>,
+    pub kind: ParkKind,
+    pub target: String,
+    pub since: String,
+    pub deadline: String,
+    /// When the resume text was handed out; `None` = nobody woke the agent yet.
+    pub wake_claimed_at: Option<String>,
+}
+
+/// One parked agent on the task detail: also what is needed to resume it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskParkDetail {
+    #[serde(flatten)]
+    pub park: TaskPark,
+    pub resume: String,
+    pub session_id: Option<String>,
+    pub harness_agent_id: Option<String>,
+}
+
+/// `POST /api/agents/:id/park/wake`: claims the one wake of the park record that started at `since`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WakeAgentInput {
+    /// `since` of the record the caller read: a claim never hits a later park of the same agent.
+    pub since: String,
+    /// Required when the record has a `sessionId`, and must equal it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Gives an undelivered claim back instead of claiming: the `wakeClaimedAt` that claim returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_claim: Option<String>,
+}
+pub fn validate_wake_agent_input(v: &WakeAgentInput) -> Check {
+    v.session_id
+        .as_deref()
+        .map_or(Ok(()), |s| s_len(s, 1, 200).at("sessionId"))
+}
+
+/// An agent's whole park record: the answer of the park and wake routes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPark {
+    #[serde(flatten)]
+    pub detail: TaskParkDetail,
+    pub task_id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Agent {
@@ -2667,6 +2774,9 @@ macro_rules! task_item {
             /// List items: only while not done and above zero. `TaskDetail` sends its own field instead.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub auto_resume_attempts: Option<i64>,
+            /// Parked agents; absent when there are none. `TaskDetail` sends its own field instead.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub parked: Option<Vec<TaskPark>>,
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
@@ -3131,6 +3241,8 @@ str_enum!(
         TaskPathsReserved = "task.paths_reserved",
         TaskPathsReleased = "task.paths_released",
         TaskPathConflict = "task.path_conflict",
+        TaskParked = "task.parked",
+        TaskUnparked = "task.unparked",
     }
 );
 
@@ -3199,7 +3311,7 @@ mod tests {
             json!("in_review")
         );
         assert_eq!(STATUSES.len(), 5);
-        assert_eq!(ACTIVITY_TYPES.len(), 127);
+        assert_eq!(ACTIVITY_TYPES.len(), 129);
         assert_eq!(
             serde_json::to_value(ActivityType::TaskDueSoon).unwrap(),
             json!("task.due_soon")

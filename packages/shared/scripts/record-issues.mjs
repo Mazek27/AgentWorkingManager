@@ -24,6 +24,7 @@ const BASES = {
   BulkUpdateTasksInput: { patch: { priority: 'p1' } },
   CreateScheduleInput: { cron: '0 9 * * *' },
   CreateWebhookInput: { personal: true },
+  ParkAgentInput: { deadline: '2026-01-15T10:00:00Z' },
   RecordGateCheckInput: { sha: SHA, base: SHA },
   ReviewRecordInput: { sha: SHA },
   SetMyEmailInput: { email: 'a@example.com' },
