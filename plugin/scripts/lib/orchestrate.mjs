@@ -18,8 +18,13 @@ export const DEFAULT_BATCH = null;
 export const HARNESS_SUBAGENT_CAP = 64;
 /** More opus agents than this need the user's confirmation (`--confirm-opus`). */
 export const OPUS_WARN_LIMIT = 5;
-/** The agent kinds of a ticket: flat = one sonnet implementer owns it, nested = an orchestrator delegates its steps. */
+/** The agent kinds of a ticket: flat = one implementer owns it, nested = an orchestrator delegates its steps. */
 export const AGENT_KINDS = ['auto', 'flat', 'nested'];
+/** A ticket is nested only with at least this many subtasks ... */
+export const NESTED_MIN_SUBTASKS = 3;
+/** ... whose estimates add up to more than this many minutes. */
+export const NESTED_MIN_MINUTES = 480;
+const ESTIMATE_MINUTES = { S: 30, M: 120, L: 480, XL: 1440 };
 /** Fallback lock file (flock only, never removed; see lock.mjs) for when the board lease is unavailable. */
 export const DEFAULT_LOCK = '/tmp/awm-merge-deploy.lock';
 /** The server lease that serialises merge + deploy across machines (awm-lock.mjs lease mode). */
@@ -92,47 +97,73 @@ export function groupOf(task) {
   return 'ready';
 }
 
+const hours = (minutes) =>
+  [minutes >= 60 && `${Math.floor(minutes / 60)}h`, minutes % 60 && `${minutes % 60}m`].filter(Boolean).join('');
+
 /**
- * `flat` (one implementer owns the ticket) or `nested` (an orchestrator delegates its steps) for one ticket:
- * nested = 3+ subtasks and not all of them estimate S, or any subtask on model opus; everything else is flat.
- * Uses the full `subtasks[]` when present (estimates known), else `subtaskCounts.total` / `subtaskModels.opus` of the
- * list item (estimates unknown: not all S). `override` = `flat` | `nested` forces it (`auto` or empty: the rule).
+ * `{kind, reason}` for one ticket: `nested` (an orchestrator delegates its steps) only when it has at least
+ * NESTED_MIN_SUBTASKS subtasks estimated at more than NESTED_MIN_MINUTES in total (S=30, M=120, L=480, XL=1440, a
+ * number = minutes, missing = M), else `flat` (one implementer owns it). Uses the full `subtasks[]` when present, else
+ * `subtaskCounts.total` of the list item with every step counted as M. `override` = `flat` | `nested` forces it (`auto`
+ * or empty: the rule).
  */
-export function agentKindOf(task, override = 'auto') {
-  if (override === 'flat' || override === 'nested') return override;
+export function kindDecision(task, override = 'auto') {
+  if (override === 'flat' || override === 'nested') return { kind: override, reason: 'forced by --kind' };
   const subs = Array.isArray(task.subtasks) ? task.subtasks : null;
-  if (subs) {
-    if (subs.some((x) => x && x.model === 'opus')) return 'nested';
-    return subs.length >= 3 && !subs.every((x) => x && x.estimate === 'S') ? 'nested' : 'flat';
-  }
-  const total = task.subtaskCounts && Number.isInteger(task.subtaskCounts.total) ? task.subtaskCounts.total : 0;
-  const opus = task.subtaskModels && Number.isInteger(task.subtaskModels.opus) ? task.subtaskModels.opus : 0;
-  return opus > 0 || total >= 3 ? 'nested' : 'flat';
+  const total = subs ? subs.length : (task.subtaskCounts?.total ?? 0);
+  const counted = `${total} subtask${total === 1 ? '' : 's'}`;
+  if (total < NESTED_MIN_SUBTASKS) return { kind: 'flat', reason: `${counted} (< ${NESTED_MIN_SUBTASKS})` };
+  const minutes = subs
+    ? subs.reduce(
+        (sum, x) =>
+          sum + (typeof x?.estimate === 'number' ? x.estimate : (ESTIMATE_MINUTES[x?.estimate] ?? ESTIMATE_MINUTES.M)),
+        0,
+      )
+    : total * ESTIMATE_MINUTES.M;
+  const nested = minutes > NESTED_MIN_MINUTES;
+  const note = subs ? '' : ', each counted as M';
+  return {
+    kind: nested ? 'nested' : 'flat',
+    reason: `${counted}, ${hours(minutes)} estimated (${nested ? '>' : '<='} ${hours(NESTED_MIN_MINUTES)}${note})`,
+  };
+}
+
+/** The `kind` of kindDecision. */
+export function agentKindOf(task, override = 'auto') {
+  return kindDecision(task, override).kind;
+}
+
+/** Whether any step of the ticket is planned on opus (full `subtasks[]`, else the list item's `subtaskModels`). */
+export function hasOpusStep(task) {
+  if (Array.isArray(task.subtasks)) return task.subtasks.some((x) => x?.model === 'opus');
+  return (task.subtaskModels?.opus ?? 0) > 0;
 }
 
 /**
- * The opus guard: opus agents = the running nested tickets (when `model` is opus) + the new nested launches. Above
- * `limit` without `confirm`, only nested launches within the budget go out (flat ones always do). `launch` = tickets
- * `{id, kind}` in launch order, `runningKinds` = kinds of the running tickets. Returns `{ launch, heldForOpus, opusWarning }`
- * (`opusWarning` = text or null; `heldForOpus` = ids).
+ * The opus guard: opus agents = the running nested tickets (when `model` is opus) + the running flat tickets on opus
+ * (`runningFlatOpus`) + the new launches of either sort. Above `limit` without `confirm`, only opus launches within the
+ * budget go out (the others always do). `launch` = tickets `{id, kind, model}` in launch order (`model` matters for
+ * flat ones; a nested one runs on the `model` argument), `runningKinds` = kinds of the running tickets. Returns
+ * `{ launch, heldForOpus, opusWarning }` (`opusWarning` = text or null; `heldForOpus` = ids).
  */
 export function applyOpusGuard({
   launch,
   runningKinds = [],
+  runningFlatOpus = 0,
   model = 'opus',
   confirm = false,
   limit = OPUS_WARN_LIMIT,
 }) {
-  const opus = model === 'opus';
-  const live = opus ? runningKinds.filter((k) => k === 'nested').length : 0;
-  const fresh = launch.filter((x) => x.kind === 'nested').length;
-  const total = opus ? live + fresh : 0;
-  if (confirm || !opus || total <= limit) return { launch, heldForOpus: [], opusWarning: null };
+  const isOpus = (x) => (x.kind === 'nested' ? model : x.model) === 'opus';
+  const live = (model === 'opus' ? runningKinds.filter((k) => k === 'nested').length : 0) + runningFlatOpus;
+  const fresh = launch.filter(isOpus).length;
+  const total = live + fresh;
+  if (confirm || fresh === 0 || total <= limit) return { launch, heldForOpus: [], opusWarning: null };
   let budget = Math.max(0, limit - live);
   const kept = [];
   const held = [];
   for (const x of launch) {
-    if (x.kind !== 'nested' || budget-- > 0) kept.push(x);
+    if (!isOpus(x) || budget-- > 0) kept.push(x);
     else held.push(x.id);
   }
   return {
@@ -320,7 +351,7 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `**Repo rules (binding).** The repo's \`CLAUDE.md\` files and contract docs. Key points:`,
     `- You are in your own git worktree on a fresh branch from the main branch (\`feat/<short-name>\`). Never commit on the main branch.`,
     `- Tests: only the tests related to the files you changed, as \`CLAUDE.md\` says; never the full suite.`,
-    `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): reserve each with \`reserve_number\` (floor = the highest value on the freshly pulled main branch), never from main alone; call it again INSIDE the lease at merge time with the floor from the freshly merged main (same value back = still yours; \`superseded\` = renumber yours). Other tickets merge in parallel; two tickets once took the same plugin version by checking while they queued.`,
+    `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): reserve each with \`reserve_number\` (floor = the highest value on the freshly pulled main branch), never from main alone; call it again INSIDE the lease at merge time with the floor from the freshly merged main, with the agentId that holds the lease: that value is final (int counters: it must be main+1, else call again with the right floor; numbers reserved outside the lease are provisional). Use the returned value and renumber whenever it differs from the one in your files (\`superseded\` may be null). Other tickets merge in parallel; two tickets once took the same plugin version by checking while they queued.`,
     `- TODO: other rules every ticket must know (contract docs to update, generated files, ...).`,
     '',
     `**Finishing: merge + deploy are serialised across the parallel orchestrators (and machines) by the board lease \`${DEFAULT_LEASE}\`.** Hold it with the plugin helper; it waits on the server queue, git runs as plain Bash calls in your worktree:`,
@@ -330,7 +361,7 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `node "<scripts dir>/awm-lock.mjs" release --agent <your agentId> --token <token>     # always, also when a step failed`,
     '```',
     `Run every \`acquire\` as its own Bash call with \`timeout: 600000\` (it waits up to ${DEFAULT_WAIT_SEC} s; the default 120 s tool timeout ends it early and leaves you silent). Each \`acquire\` call is your heartbeat while you wait: no notes about acquiring, queueing or releasing the lease (the board shows the holder and the queue). Exit 3 means you are still queued (the server keeps your place for 180 s): run \`acquire\` again until it prints a token. \`awm-lock.mjs status --agent <your agentId>\` shows the holder and the queue (also live on the project page). The lease frees itself when the holder goes stale or after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as the health check passed. Without the script the MCP tools \`acquire_lease {name: "${DEFAULT_LEASE}", wait: true, timeoutSec: 50}\` (repeat until acquired) / \`renew_lease\` / \`release_lease\` do the same. Fallback: with no agent, \`--local\`, or the board unreachable / without leases the script uses the flock file \`${l}\` instead and says so on stderr; that file is never removed and its existence means nothing: never delete it, never use a noclobber / mkdir scheme. Steps while you hold it:`,
-    `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts), then re-check the numbers on that freshly merged main (\`reserve_number\` again with that floor): the plugin version, the protocol version and the migration number may have been taken while you waited; renumber yours if so. Re-run the related tests, push.`,
+    `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts), then re-check the numbers on that freshly merged main (\`reserve_number\` again with that floor): call it with the agentId that holds the lease and renumber whenever the returned value differs from the one in your files. Re-run the related tests, push.`,
     `2. \`gh pr create\` (if not yet), then \`gh pr merge <number or branch> --merge --delete-branch --repo <owner>/<repo>\` (with \`--repo\` gh deletes only the REMOTE branch through the API and leaves your checkout alone; plain \`--delete-branch\` would also try to delete the local branch and switch to main, which fails in a worktree).`,
     `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,
     `4. TODO: the deploy command from the repo root of your worktree (e.g. \`node scripts/deploy.mjs\`), then the health check (e.g. \`curl -s http://localhost:4000/api/health\`).`,
@@ -490,7 +521,7 @@ export function classifyResume(state, tasks) {
         detail: 'relaunch (claim_task takes it over)',
         kind,
         subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
-        model: kind === 'flat' ? 'sonnet' : tk.model || 'sonnet',
+        model: tk.model || (kind === 'flat' && hasOpusStep(task) ? 'opus' : 'sonnet'),
         prompt: buildPrompt({ task, briefPath: state.brief, branch: tk.branch || '', kind }),
       });
     }
