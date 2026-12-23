@@ -7,7 +7,7 @@
 //! See docs/plans/rust-http-routes.md for the recipe.
 
 use crate::AppState;
-use crate::actor::{AGENT_HEADER, ActingAgent, is_agent_request, names_agent};
+use crate::actor::{AGENT_HEADER, ActingAgent, is_human_request, names_agent};
 use crate::auth::can_manage_users;
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
@@ -116,7 +116,8 @@ async fn get_one(
     ))
 }
 
-/// `PATCH /api/projects/:id`. Any agent header (even an unknown id) counts as an agent for the admin-only gate commands.
+/// `PATCH /api/projects/:id`. Any agent header (even an unknown id) counts as an agent for the admin-only gate commands;
+/// `ownerAway` needs a human request.
 async fn update(
     State(app): State<Arc<AppState>>,
     ActingAgent(actor): ActingAgent,
@@ -125,9 +126,10 @@ async fn update(
     Extension(client): Extension<ClientInfo>,
     req: Request,
 ) -> Result<Json<Project>, ApiError> {
+    let human = is_human_request(&req);
     let input: UpdateProjectInput = parse_body(req, validate_update_project_input).await?;
     let opts = UpdateOpts {
-        agent_request: names_agent(&headers),
+        agent_request: names_agent(&headers) || (input.owner_away.is_some() && !human),
         local: Some(client.local),
     };
     let project = app
@@ -266,7 +268,7 @@ async fn create_decision(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<(StatusCode, Json<Decision>), ApiError> {
-    let agent_request = is_agent_request(&req);
+    let agent_request = !is_human_request(&req);
     let input: CreateDecisionInput = parse_body(req, validate_create_decision_input).await?;
     let d = app
         .services
@@ -276,14 +278,14 @@ async fn create_decision(
     Ok((StatusCode::CREATED, Json(d)))
 }
 
-/// `POST /api/projects/:id/grants`: 403 for an agent.
+/// `POST /api/projects/:id/grants`: 403 unless a human request.
 async fn create_grant(
     State(app): State<Arc<AppState>>,
     ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     req: Request,
 ) -> Result<(StatusCode, Json<Decision>), ApiError> {
-    let agent_request = is_agent_request(&req);
+    let agent_request = !is_human_request(&req);
     let input: CreateGrantInput = parse_body(req, validate_create_grant_input).await?;
     let d = app
         .services
