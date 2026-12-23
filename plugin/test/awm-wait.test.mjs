@@ -363,7 +363,7 @@ describe('awm-wait park record and heartbeats', () => {
     expect(calls[0].raw).not.toContain(dir);
   });
 
-  it.each(['NAME_SECRET=fake-arg', '/no/such dir/fake a b', '/no/such/fake=arg'])(
+  it.each(['NAME_SECRET=fake-arg', 'NAME_SECRET=fake/arg', '/no/such dir/fake a b', '/no/such/fake=arg'])(
     'shows the word command, never the program %s',
     async (program) => {
       reset();
@@ -478,13 +478,61 @@ describe('redactor', () => {
     expect(redact(text)).not.toContain('PLACEHOLDER');
   });
 
+  // every name form with every separator it accepts
+  const assigned = ['=', ':', ' = ', ' : ', ' =', '= ', ': ', ':=', ' := ', ' => ', '=='];
+  const FORMS = [
+    [
+      ['--password', '--api-key', '"--token"'],
+      [' ', ...assigned],
+    ],
+    [['password', 'NAME_SECRET', '"api_key"', "'token'", '\\"token\\"'], assigned],
+    [['Authorization', '"Authorization"', "'authorization'", '\\"Authorization\\"'], assigned],
+    [
+      ['Bearer', 'bearer'],
+      [' ', ...assigned],
+    ],
+    [['auth: password', 'password: token', 'auth : secret', '--token password', 'Bearer password'], assigned],
+    [
+      ['--token Bearer', 'token: Bearer', 'password: --token', 'bearer --token', 'key: --secret'],
+      [' ', ...assigned],
+    ],
+  ];
+  const VALUES = ['PLACEHOLDER1', '"PLACEHOLDER1 PLACEHOLDER2"', "'PLACEHOLDER1 PLACEHOLDER2'"];
+
+  it('leaves nothing of the value after any name and separator', () => {
+    const texts = FORMS.flatMap(([names, seps]) =>
+      names.flatMap((n) => seps.flatMap((sep) => VALUES.map((v) => `run ${n}${sep}${v}`))),
+    );
+    expect(texts.filter((t) => redact(t).includes('PLACEHOLDER'))).toEqual([]);
+  });
+
   it('keeps what follows a quoted Authorization value', () => {
     expect(redact('{"Authorization": "Custom PLACEHOLDER1", "page": 2}')).toContain('"page": 2');
   });
 
   it('stays fast on very long input', () => {
     const start = Date.now();
-    const units = ['a', 'key', '-', 'a.', ' ', '://', '"', "'", '\\"', 'key: ', '{', '--key ', 'authorization: "'];
+    const units = [
+      'a',
+      'key',
+      '-',
+      'a.',
+      ' ',
+      '://',
+      '"',
+      "'",
+      '\\"',
+      'key: ',
+      '{',
+      '--key ',
+      'authorization: "',
+      '--key = ',
+      'key = ',
+      'bearer ',
+      '=',
+      ':',
+      '\\',
+    ];
     for (const unit of [...units, '-----BEGIN ', '-----BEGIN A-----\n']) {
       redact(unit.repeat(200000));
       redact(`authorization --key ${unit.repeat(200000)}`);

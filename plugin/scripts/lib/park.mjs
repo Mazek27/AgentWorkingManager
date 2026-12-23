@@ -83,23 +83,31 @@ const NAMED = '(?=[\\w-]*(?:token|password|secret|key|auth))';
 const DOUBLE = String.raw`"(?:\\[\s\S]|[^"\\])*`;
 const SINGLE = String.raw`'(?:\\[\s\S]|[^'\\])*`;
 const VALUE = `(?:${DOUBLE}"?|${SINGLE}'?|[^\\s"'])+`;
-// further `name:` / `name=` before the value (`auth: password: x`) are masked with it; a quoted name must close,
+// the closing quote of a quoted name, also an escaped one (`\"token\":`)
+const CLOSE = `(?:\\\\*["'])?`;
+// `=`, `:`, `:=`, `=>`, `==`, with or without spaces
+const MARK = '[:=][:=>]*';
+const SEP = `\\s*${MARK}\\s*`;
+// the same after `--name` / `bearer`, or plain space; the mark comes first, so it is never taken for the value
+const SEP_OR_SPACE = `(?:${SEP}|\\s+)`;
+// further `name:` / `name =` before the value (`auth: password: x`) are masked with it; a quoted name must close,
 // so the chain never eats the quote that opens a value
-const CHAIN = `(?:[{\\[(]*(?:"[\\w-]+"|'[\\w-]+'|[\\w-]+)\\s*[:=]\\s+)*`;
+const CHAIN = `(?:[{\\[(]*(?:"[\\w-]+"|'[\\w-]+'|[\\w-]+)(?:\\s+${MARK}\\s*|${MARK}\\s+))*`;
 const PATTERNS = [
   // first: `key: -----BEGIN` would otherwise lose only the marker
   [/-----BEGIN [\s\S]*?(?:-----END [^-]*-----|$)/g, '***'],
   // the whole header value, whatever the scheme: up to its closing quote, else up to the end of the line
   [
-    new RegExp(`\\b(authorization["']?\\s*[:=]\\s*)(?:(")${DOUBLE.slice(1)}|(')${SINGLE.slice(1)}|[^\\r\\n]+)`, 'gi'),
+    new RegExp(`\\b(authorization${CLOSE}${SEP})(?:(")${DOUBLE.slice(1)}|(')${SINGLE.slice(1)}|[^\\r\\n]+)`, 'gi'),
     '$1$2$3***',
   ],
-  [/\b(bearer\s+)[^\s'"]+/gi, '$1***'],
+  // before --name value, which would take `Bearer` for its value in `--token Bearer x`
+  [new RegExp(`\\b(bearer${SEP_OR_SPACE})${CHAIN}(?!--)${VALUE}`, 'gi'), '$1***'],
   [/(:\/\/)[^\s/'"]+@/g, '$1***@'],
   // --name value; before name: value, which would take `--name` for its value in `key: --token x`
-  [new RegExp(`${START}(?=--)${NAMED}([\\w-]+\\s+)${CHAIN}(?!--)${VALUE}`, 'gi'), '$1***'],
+  [new RegExp(`${START}(?=--)${NAMED}([\\w-]+${CLOSE}${SEP_OR_SPACE})${CHAIN}(?!--)${VALUE}`, 'gi'), '$1***'],
   // name=value, name: value, "name": "value"
-  [new RegExp(`${START}${NAMED}([\\w-]+["']?\\s*[:=]\\s*)${CHAIN}${VALUE}`, 'gi'), '$1***'],
+  [new RegExp(`${START}${NAMED}([\\w-]+${CLOSE}${SEP})${CHAIN}${VALUE}`, 'gi'), '$1***'],
 ];
 
 /** A function that blanks the known secrets of this agent, the API token and secret-looking values in a text. */

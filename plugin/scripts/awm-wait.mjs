@@ -119,7 +119,8 @@ const after = () => `after ${Math.round((Date.now() - startedAt) / 1000)} s`;
 /** The program's name as far as it is safe to show: argv[0] may be `NAME_SECRET=x` (no shell). */
 function programName(cmd) {
   const name = basename(cmd);
-  return /^[\w.+-]+$/.test(name) ? name.slice(0, 40) : 'command';
+  // the whole argv[0]: the basename of `NAME_SECRET=a/b` looks like a program
+  return !cmd.includes('=') && /^[\w.+-]+$/.test(name) ? name.slice(0, 40) : 'command';
 }
 
 function runCommand([cmd, ...args]) {
