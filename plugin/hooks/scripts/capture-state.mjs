@@ -12,6 +12,7 @@
 // (absent = working normally) and the register_agent flags refresh the pause gate's cache (rememberControl).
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
 import {
+  deliveredAnswers,
   FINISHED_STATUSES,
   loadState,
   loadSubagent,
@@ -171,6 +172,11 @@ await main(async (input) => {
     rememberControl(sessionId, result.agentId, normalizeControl(result));
   } else if (result && typeof args.agentId === 'string' && args.agentId) {
     rememberControl(sessionId, plainAgentId(args.agentId), normalizeControl(result.agentControl));
+  }
+
+  // The model has this answer: the UserPromptSubmit / Stop hooks must not deliver it again.
+  if (tool === 'wait_for_answer' && result && result.status === 'answered' && result.questionId) {
+    patch.answersDelivered = deliveredAnswers(state, [result.questionId]);
   }
 
   if (tool === 'register_agent' && result && result.agentId) {
