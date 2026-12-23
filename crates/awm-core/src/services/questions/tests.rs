@@ -1036,6 +1036,56 @@ async fn list_answered_by() {
     );
 }
 
+// A subagent's answers reach every agent above it, not its siblings or the subagent's children's peers.
+#[tokio::test]
+async fn list_answered_by_includes_subagents() {
+    let f = fx().await;
+    let parent = f.actor.agent_id.clone().unwrap();
+    let register = async |name: &str, under: &str| {
+        let input = json!({"name": name, "project": "demo", "parentAgentId": under});
+        f.services
+            .get::<AgentsService>()
+            .register(
+                serde_json::from_value(input).unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+            .agent
+            .id
+    };
+    let child = register("child", &parent).await;
+    let grandchild = register("grandchild", &child).await;
+    let q = f
+        .svc
+        .ask(
+            &f.task_id,
+            ask_input(json!({"question": "deep"})),
+            &Actor::agent(grandchild.clone()),
+        )
+        .await
+        .unwrap()
+        .question;
+    f.tasks()
+        .answer_question(&q.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
+    for (agent, found) in [(&parent, 1), (&child, 1), (&grandchild, 1)] {
+        assert_eq!(
+            f.svc.list_answered_by(agent, None).await.unwrap().len(),
+            found
+        );
+    }
+    let sibling = register("sibling", &parent).await;
+    assert!(
+        f.svc
+            .list_answered_by(&sibling, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
 // --- owner away (CONTRACT "Owner away")
 
 impl Fx {

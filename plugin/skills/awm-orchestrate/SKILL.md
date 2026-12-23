@@ -13,7 +13,7 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 
 ## When an agent hands back unfinished
 
-Check the board (`get_task`: status, subtasks, open questions), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completion notice is no proof). Stale alone is not gone. On a second hand-back read the board, not the message.
+Check the board (`get_task`), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completion notice is no proof). Stale alone is not gone. On a second hand-back read the board, not the message.
 
 ## Limits
 
@@ -27,7 +27,7 @@ Check the board (`get_task`: status, subtasks, open questions), then `SendMessag
 
 ## Steps
 
-0. **Resume a wave** (new session after a usage limit or lost login ended every agent; `Interrupted by` notes): `node "<dir>/awm-orchestrate.mjs" state resume --brief "<brief>"` prints per ticket finished, running (leave it) or relaunch (with its prompt, kind and model); then step 5.
+0. **Resume a wave** (a usage limit or lost login ended every agent; `Interrupted by` notes): `node "<dir>/awm-orchestrate.mjs" state resume --brief "<brief>"` prints per ticket finished, running (leave it) or relaunch (with its prompt, kind and model); then step 5.
 
 1. **Resolve:** `node "<dir>/awm-orchestrate.mjs" status --milestone "<name>"` (or `--parent <epicId>` / `--tasks a,b,c`; `--project <name>` outside the repo) groups the tickets with free slots and kinds. Unplanned tickets: `/awm:awm-plan` first.
 
@@ -38,7 +38,7 @@ Check the board (`get_task`: status, subtasks, open questions), then `SendMessag
 4. **Launch:** `node "<dir>/awm-orchestrate.mjs" next --milestone "<name>" --brief "<scratchpad>/brief.md" [--running <n>] [--max <n>] [--branch-prefix feat/] [--orchestrator <taskId>] --json` records the launches in the wave state, returns one prompt per free slot. Launch all free slots in one message: `subagent_type` = the entry's `subagentType`, `model` = its `model`, `isolation: "worktree"`, `description` and `prompt` as printed; `add_note` the ids.
 
 5. **Loop until every ticket is finished:**
-   - Wait for task notifications or a Monitor on `awm-lock.mjs status`. Then `status`: of its "Open questions", print each one (ticket, questionId, age, question, options) to the user in every cycle.
+   - Wait for task notifications or a Monitor on `awm-lock.mjs status`; on tickets use `get_task` `waitForChange` (with `taskIds`), not re-reads. Then `status`: of its "Open questions", print each one (ticket, questionId, age, question, options) to the user in every cycle.
    - A finished agent: `state set --brief <brief> --task <id> --status done|failed --worktree <path>`; read its ticket (`get_task` `view: "full"`), not only its message. Not `done`: see below.
    - A `done`, merged ticket: `git worktree remove <path>`.
    - Refill with `next`. A **stale** ticket: is its subagent still running? Then leave it.
