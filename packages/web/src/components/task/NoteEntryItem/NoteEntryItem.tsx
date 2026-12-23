@@ -27,7 +27,7 @@ export function NoteEntryItem({
       id={`note-${entry.id}`}
       className={cn('group/msg text-fg-body', compact ? 'px-3 py-2 text-xs' : 'px-4 py-3 text-[13px] leading-[19px]')}
     >
-      <p className="mb-1 text-xs text-muted">
+      <p className="mb-1 wrap-anywhere text-xs text-muted">
         {entry.agentName ?? entry.userName ?? 'You'} · <RelativeTime iso={entry.createdAt} now={now} />
         {on ? ` · on "${on}"` : ''}
       </p>

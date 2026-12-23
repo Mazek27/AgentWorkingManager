@@ -363,6 +363,24 @@ describe('awm-wait park record and heartbeats', () => {
     expect(calls[0].raw).not.toContain(dir);
   });
 
+  it.each(['NAME_SECRET=fake-arg', 'NAME_SECRET=fake/arg', '/no/such dir/fake a b', '/no/such/fake=arg'])(
+    'shows the word command, never the program %s',
+    async (program) => {
+      reset();
+      const r = await run(['--agent', 'AG12', '--task', 'T12', '--timeout', '30', '--', program, 'fake-arg']);
+      expect(r.code).toBe(127);
+      expect(JSON.parse(calls[0].raw).target).toBe('command');
+      expect(calls[0].raw + r.stdout + r.stderr).not.toContain('fake');
+      expect(r.stdout).toContain('exit 127: command ENOENT');
+    },
+  );
+
+  it('cuts a long program name', async () => {
+    reset();
+    await run(['--agent', 'AG13', '--task', 'T13', '--timeout', '30', '--', 'x'.repeat(60)]);
+    expect(JSON.parse(calls[0].raw).target).toBe('x'.repeat(40));
+  });
+
   it('masks secret-looking values in --label and --resume', async () => {
     reset();
     const text = LOOKALIKES.join(' ; ');
@@ -443,13 +461,79 @@ describe('redactor', () => {
     '--token -PLACEHOLDER1',
     '--auth-token PLACEHOLDER1',
     'https://user:PLACEHOLDER1@host/x',
+    'password="PLACEHOLDER1\nPLACEHOLDER2"',
+    "token='PLACEHOLDER1 PLACEHOLDER2",
+    '-----BEGIN PRIVATE KEY-----\nPLACEHOLDER1\n-----END PRIVATE KEY-----',
+    'key: -----BEGIN RSA PRIVATE KEY-----\nPLACEHOLDER1',
+    'password=a"PLACEHOLDER1 PLACEHOLDER2',
+    'secret: "a: PLACEHOLDER1 PLACEHOLDER2"',
+    'key: --token PLACEHOLDER1',
+    'auth: password: PLACEHOLDER1',
+    '--token password: PLACEHOLDER1',
+    'auth: {"password": "PLACEHOLDER1 PLACEHOLDER2"}',
+    'Authorization: Digest username="PLACEHOLDER1", response="PLACEHOLDER2"',
+    'Authorization: OAuth oauth_nonce="PLACEHOLDER1", realm="PLACEHOLDER2"',
+    '{"Authorization": "Digest username=\\"PLACEHOLDER1\\", response=\\"PLACEHOLDER2\\""}',
   ])('leaves nothing of the value in %s', (text) => {
     expect(redact(text)).not.toContain('PLACEHOLDER');
   });
 
+  // every name form with every separator it accepts
+  const assigned = ['=', ':', ' = ', ' : ', ' =', '= ', ': ', ':=', ' := ', ' => ', '=='];
+  const FORMS = [
+    [
+      ['--password', '--api-key', '"--token"'],
+      [' ', ...assigned],
+    ],
+    [['password', 'NAME_SECRET', '"api_key"', "'token'", '\\"token\\"'], assigned],
+    [['Authorization', '"Authorization"', "'authorization'", '\\"Authorization\\"'], assigned],
+    [
+      ['Bearer', 'bearer'],
+      [' ', ...assigned],
+    ],
+    [['auth: password', 'password: token', 'auth : secret', '--token password', 'Bearer password'], assigned],
+    [
+      ['--token Bearer', 'token: Bearer', 'password: --token', 'bearer --token', 'key: --secret'],
+      [' ', ...assigned],
+    ],
+  ];
+  const VALUES = ['PLACEHOLDER1', '"PLACEHOLDER1 PLACEHOLDER2"', "'PLACEHOLDER1 PLACEHOLDER2'"];
+
+  it('leaves nothing of the value after any name and separator', () => {
+    const texts = FORMS.flatMap(([names, seps]) =>
+      names.flatMap((n) => seps.flatMap((sep) => VALUES.map((v) => `run ${n}${sep}${v}`))),
+    );
+    expect(texts.filter((t) => redact(t).includes('PLACEHOLDER'))).toEqual([]);
+  });
+
+  it('keeps what follows a quoted Authorization value', () => {
+    expect(redact('{"Authorization": "Custom PLACEHOLDER1", "page": 2}')).toContain('"page": 2');
+  });
+
   it('stays fast on very long input', () => {
     const start = Date.now();
-    for (const unit of ['a', 'key', '-', 'a.', ' ', '://']) {
+    const units = [
+      'a',
+      'key',
+      '-',
+      'a.',
+      ' ',
+      '://',
+      '"',
+      "'",
+      '\\"',
+      'key: ',
+      '{',
+      '--key ',
+      'authorization: "',
+      '--key = ',
+      'key = ',
+      'bearer ',
+      '=',
+      ':',
+      '\\',
+    ];
+    for (const unit of [...units, '-----BEGIN ', '-----BEGIN A-----\n']) {
       redact(unit.repeat(200000));
       redact(`authorization --key ${unit.repeat(200000)}`);
     }
