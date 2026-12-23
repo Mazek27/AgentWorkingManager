@@ -19,7 +19,7 @@ Arguments: `[--role planner|implementer|reviewer|researcher|other] [--subtask] [
 | `other` | docs, data fixes, investigations | `general-purpose` | `sonnet`, `haiku` for mechanical work |
 | task orchestrator (role `implementer`) | a nested planned task, one subagent per subtask | `awm:orchestrator` | `opus` |
 
-**Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`.
+**Model from the subtask:** a subtask with a `model` (the header shows `(model sonnet)`) launches on exactly that `model`; null: use the table and set it with `update_subtask` `model`. `fable` (twice the price of opus) only when asked for by name, never a default.
 
 Board roles are closed: the orchestrator registers as `implementer`, `researcher` (read-only `awm:researcher`) as `other`. Without the `awm:implementer` agent type use `general-purpose` with `brief ... --full`.
 
@@ -48,7 +48,7 @@ Board roles are closed: the orchestrator registers as `implementer`, `researcher
 
 ## Orchestrating a planned task
 
-A task planned with `/awm:awm-plan` has one owning agent, never a task- and a subtask-level one. `flat` (default): ONE `awm:implementer` (`sonnet`; `opus` when a step is) works the subtasks itself. Nested (only 3+ subtasks estimated above 8 h in total; S=30m, M=2h, L=8h, XL=24h, missing = M): an `awm:orchestrator` (`opus`) runs an `awm:implementer` per subtask.
+A task planned with `/awm:awm-plan` has one owning agent, never a task- and a subtask-level one. `flat` (default): ONE `awm:implementer` (`sonnet`; `opus` or `fable` when a step is) works the subtasks itself. Nested (only 3+ subtasks estimated above 8 h in total; S=30m, M=2h, L=8h, XL=24h, missing = M): an `awm:orchestrator` (`opus`) runs an `awm:implementer` per subtask.
 
 - **Main session:** the task unassigned (`release_task` it), `brief --task <taskId> --role implementer` (no `--subtask`) plus the brief (goal, branch or worktree, the repo's finishing rules), launch the flat `awm:implementer` or `subagent_type: "awm:orchestrator"` (`model` as above). Leave the task alone while it runs; then step 6.
 - **Orchestrator:** `claim_task`; per subtask in plan order: `in_progress`, `brief --task <taskId> --subtask <subtaskId> --role implementer`, launch `awm:implementer` on the subtask's `model`, read the result, set the subtask `done` (or `blocked` + note). Schema / migration / contract steps first and alone; parallel only on different files (`isolation: "worktree"`). Then verify, commit, finish per the repo's CLAUDE.md (delete its branches; the main session removes its worktree), handoff.

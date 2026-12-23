@@ -188,7 +188,7 @@
     },
     "req": "POST /api/projects/<id:4>/tasks/bulk",
     "res": {
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "tasks": [
         {
           "blockedBy": [],
@@ -478,6 +478,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -610,6 +611,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -672,6 +674,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,

@@ -4,7 +4,17 @@
  */
 
 /** Badge / chip tones: semantic (status, counts) chips are weight 600, descriptive chips weight 400 (see `Chip`). */
-export type BadgeTone = 'neutral' | 'accent' | 'purple' | 'amber' | 'green' | 'red' | 'opus' | 'sonnet' | 'haiku';
+export type BadgeTone =
+  | 'neutral'
+  | 'accent'
+  | 'purple'
+  | 'amber'
+  | 'green'
+  | 'red'
+  | 'fable'
+  | 'opus'
+  | 'sonnet'
+  | 'haiku';
 
 /** Background + text classes of each badge tone. */
 export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
@@ -14,7 +24,8 @@ export const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
   amber: 'bg-amber-chip text-amber-text',
   green: 'bg-green-chip text-green-text',
   red: 'bg-red-bg text-red-text',
-  /** Model families (opus / sonnet / haiku): own chip tokens in index.css. */
+  /** Model families (fable / opus / sonnet / haiku): own chip tokens in index.css. */
+  fable: 'bg-fable-chip text-fable-text',
   opus: 'bg-opus-chip text-opus-text',
   sonnet: 'bg-sonnet-chip text-sonnet-text',
   haiku: 'bg-haiku-chip text-haiku-text',
@@ -31,6 +42,7 @@ export const BADGE_RING_CLASSES: Record<BadgeTone, string> = {
   amber: 'shadow-[inset_0_0_0_1px_var(--color-amber-ring)]',
   green: 'shadow-[inset_0_0_0_1px_var(--color-line-input)]',
   red: 'shadow-[inset_0_0_0_1px_var(--color-red-border)]',
+  fable: 'shadow-[inset_0_0_0_1px_var(--color-fable-ring)]',
   opus: 'shadow-[inset_0_0_0_1px_var(--color-opus-ring)]',
   sonnet: 'shadow-[inset_0_0_0_1px_var(--color-sonnet-ring)]',
   haiku: 'shadow-[inset_0_0_0_1px_var(--color-haiku-ring)]',

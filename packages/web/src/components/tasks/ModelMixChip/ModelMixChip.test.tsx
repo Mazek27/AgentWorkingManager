@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { ModelMixChip } from './ModelMixChip';
 
-const mix = (o: Partial<Record<'opus' | 'sonnet' | 'haiku' | 'none', number>>) => ({
+const mix = (o: Partial<Record<'fable' | 'opus' | 'sonnet' | 'haiku' | 'none', number>>) => ({
   opus: 0,
   sonnet: 0,
+  fable: 0,
   haiku: 0,
   none: 0,
   ...o,

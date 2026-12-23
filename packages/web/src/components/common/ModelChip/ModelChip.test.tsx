@@ -3,7 +3,7 @@ import { renderStatic } from '@/test/renderStatic';
 import { ModelChip } from './ModelChip';
 
 describe('ModelChip', () => {
-  for (const m of ['opus', 'sonnet', 'haiku']) {
+  for (const m of ['fable', 'opus', 'sonnet', 'haiku']) {
     it(`${m}: tinted ring chip with meter`, () => {
       const html = renderStatic(<ModelChip model={m} />);
       expect(html).toContain(`bg-${m}-chip`);

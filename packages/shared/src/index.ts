@@ -603,7 +603,7 @@ export const REVIEW_FINDING_STATUSES = ['confirmed', 'uncertain', 'rejected'] as
 export type ReviewFindingStatus = (typeof REVIEW_FINDING_STATUSES)[number];
 
 /** Reviewer model aliases (the values of SUBTASK_MODELS, which is declared further down). */
-export const REVIEW_MODELS = ['haiku', 'sonnet', 'opus'] as const;
+export const REVIEW_MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const;
 export type ReviewModel = (typeof REVIEW_MODELS)[number];
 
 /** The `/awm:awm-review` levels (low = haiku, medium = sonnet, high = opus unless the gate forces a model). */
@@ -1435,8 +1435,11 @@ export const EffortTotalsSchema = z.object({
 });
 export type EffortTotals = z.infer<typeof EffortTotalsSchema>;
 
-/** Model that should execute a subtask: `haiku` mechanical, `sonnet` regular implementation, `opus` risky / cross-cutting. */
-export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'] as const;
+/**
+ * Model that should execute a subtask: `haiku` mechanical, `sonnet` by default, `opus` only where a mistake is costly
+ * and tests would not catch it, `fable` (twice the price of opus) only when asked for by name.
+ */
+export const SUBTASK_MODELS = ['fable', 'opus', 'sonnet', 'haiku'] as const;
 export const SubtaskModel = z.enum(SUBTASK_MODELS);
 export type SubtaskModel = z.infer<typeof SubtaskModel>;
 
@@ -1462,7 +1465,7 @@ export const SubtaskSchema = z.object({
   effort: EffortSchema.nullable(),
   /** Estimate (CONTRACT "Estimates and actual time"), else null. MCP results omit it while null. */
   estimate: EstimateSchema.nullable(),
-  /** Model that should execute the step (`opus` | `sonnet` | `haiku`), else null. MCP results omit it while null. */
+  /** Model that should execute the step (`fable` | `opus` | `sonnet` | `haiku`), else null. MCP results omit it while null. */
   model: SubtaskModel.nullable(),
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
@@ -1531,6 +1534,7 @@ export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
  * every status per `model`; `none` = subtasks without a model.
  */
 export const SubtaskModelCountsSchema = z.object({
+  fable: z.number().int(),
   opus: z.number().int(),
   sonnet: z.number().int(),
   haiku: z.number().int(),
@@ -2199,7 +2203,7 @@ export const TaskWithCountsSchema = TaskSchema.omit({ notes: true }).extend({
    * Live subtasks (every status) per model, `none` = without a model (CONTRACT "Task list items"); every server
    * response has it, the default covers older servers / payloads. MCP results omit it while the task has no subtasks.
    */
-  subtaskModels: SubtaskModelCountsSchema.default({ opus: 0, sonnet: 0, haiku: 0, none: 0 }),
+  subtaskModels: SubtaskModelCountsSchema.default({ fable: 0, opus: 0, sonnet: 0, haiku: 0, none: 0 }),
   assignedAgent: AgentSchema.nullable(),
   /** Ids of the tasks this task waits on (its prerequisites), in insertion order. */
   blockedBy: z.array(Id),
@@ -5694,7 +5698,7 @@ export const UpdateSubtaskInput = z.object({
   effort: EffortInput.nullable().optional(),
   /** Estimate: `S` | `M` | `L` | `XL` or minutes; null clears it. */
   estimate: EstimateSchema.nullable().optional(),
-  /** Model that should execute the step: `opus` | `sonnet` | `haiku`; null clears it. */
+  /** Model that should execute the step: `fable` | `opus` | `sonnet` | `haiku`; null clears it. */
   model: SubtaskModel.nullable().optional(),
 });
 export type UpdateSubtaskInput = z.infer<typeof UpdateSubtaskInput>;
