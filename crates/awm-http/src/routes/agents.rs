@@ -8,7 +8,7 @@ use crate::auth::can_manage_users;
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
-use awm_core::services::access::AccessService;
+use awm_core::services::access::{AccessKind, AccessService};
 use awm_core::services::agent_cost::AgentCostService;
 use awm_core::services::agent_credentials::agent_credential_of;
 use awm_core::services::agent_parks::AgentParksService;
@@ -255,6 +255,26 @@ async fn own_park(
     Ok(actor)
 }
 
+/// The id of a task named in a body (the access guard only sees the path): one the request's user cannot see answers
+/// like an unknown one, with the reference as sent, so a key does not resolve to an id.
+async fn visible_task(app: &AppState, reference: &str) -> Result<String, AwmError> {
+    let id = app
+        .services
+        .get::<TasksService>()
+        .resolve_ref(reference)
+        .await?;
+    let access = app.services.get::<AccessService>();
+    let mut conn = app.services.ctx().db.pool().acquire().await?;
+    access
+        .assert_resource(&mut conn, AccessKind::Task, &id, None)
+        .await
+        .map_err(|e| match e {
+            AwmError::NotFound(_) => AwmError::not_found("Task", reference, None),
+            e => e,
+        })?;
+    Ok(id)
+}
+
 /// `PUT /api/agents/:id/park`: records what the agent waits for; `taskId` may be a task key.
 async fn park(
     State(app): App,
@@ -265,11 +285,7 @@ async fn park(
 ) -> Result<Json<AgentPark>, ApiError> {
     let actor = own_park(&app, &parts, actor, &id).await?;
     let mut input: ParkAgentInput = parse_body(req, validate_park_agent_input).await?;
-    input.task_id = app
-        .services
-        .get::<TasksService>()
-        .resolve_ref(&input.task_id)
-        .await?;
+    input.task_id = visible_task(&app, &input.task_id).await?;
     Ok(Json(
         app.services
             .get::<AgentParksService>()

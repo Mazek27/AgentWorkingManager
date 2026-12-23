@@ -730,3 +730,131 @@ async fn park_routes_are_the_agents_own_and_a_wake_is_claimed_once() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A restricted user cannot park against, probe or wake anything of a project hidden from them.
+#[tokio::test]
+async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
+    let dir = std::env::temp_dir().join(format!("awm-park-hidden-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("awm.db");
+    let db = Db::<ServerEvent>::open(path.to_str().unwrap())
+        .await
+        .unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
+    let cfg = Config::from_env(|_: &str| None, None).unwrap();
+    let admin = "0123456789abcdef0123456789abcdef";
+    let o = AppOptions {
+        auth: AuthConfig {
+            token: Some(admin.into()),
+            source: AuthSource::Flag,
+            require_loopback: false,
+            file_path: None,
+        },
+        ..Default::default()
+    };
+    let state = Arc::new(AppState::new(services, &cfg, o));
+    let member = state
+        .services
+        .get::<UsersService>()
+        .create(CreateUserInput {
+            name: "Ann".into(),
+            role: UserRole::Member,
+            email: None,
+        })
+        .await
+        .unwrap()
+        .token;
+    let app = router(state.clone());
+    let call = async |token: &str, m: Method, uri: &str, agent: Option<&str>, body: Value| {
+        let mut b = Request::builder()
+            .method(m)
+            .uri(uri)
+            .header("host", "localhost:4000")
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "application/json");
+        if let Some(a) = agent {
+            b = b.header("x-awm-agent-id", a);
+        }
+        let mut req = b.body(Body::from(body.to_string())).unwrap();
+        let addr: SocketAddr = "192.168.1.50:50000".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(addr));
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status().as_u16();
+        let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+        (
+            status,
+            serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+        )
+    };
+    let mut ids = Vec::new();
+    for (name, project) in [("open-agent", "Shown"), ("hidden-agent", "Hidden")] {
+        let body = json!({"name": name, "project": project});
+        let (s, r) = call(admin, Method::POST, "/api/agents/register", None, body).await;
+        assert_eq!(s, 200, "{r}");
+        ids.push((
+            r["agentId"].as_str().unwrap().to_string(),
+            r["projectId"].as_str().unwrap().to_string(),
+        ));
+    }
+    let (shown, hidden) = (ids[0].0.clone(), ids[1].clone());
+    let body = json!({"projectId": hidden.1, "title": "Secret"});
+    let (s, task) = call(admin, Method::POST, "/api/tasks", None, body).await;
+    assert_eq!(s, 201, "{task}");
+    let owner = state
+        .services
+        .get::<UsersService>()
+        .create(CreateUserInput {
+            name: "Olga".into(),
+            role: UserRole::Member,
+            email: None,
+        })
+        .await
+        .unwrap();
+    let access = state
+        .services
+        .get::<awm_core::services::access::AccessService>();
+    access
+        .add_member(
+            &hidden.1,
+            &owner.user.id,
+            awm_shared::model_d::ProjectMemberRole::Owner,
+            &Default::default(),
+        )
+        .await
+        .unwrap();
+    access
+        .set_visibility(
+            &hidden.1,
+            awm_shared::model_a::ProjectVisibility::Restricted,
+            &Default::default(),
+        )
+        .await
+        .unwrap();
+
+    let body = |task: &Value| {
+        json!({"taskId": task, "kind": "command", "target": "t", "resume": "r",
+            "deadline": "2099-01-01T00:00:00Z"})
+    };
+    let park = format!("/api/agents/{shown}/park");
+    for reference in [&task["key"], &task["id"]] {
+        let (s, v) = call(&member, Method::PUT, &park, Some(&shown), body(reference)).await;
+        let want = format!("Task not found: {}", reference.as_str().unwrap());
+        assert_eq!((s, v["error"].as_str()), (404, Some(want.as_str())), "{v}");
+    }
+    let theirs = format!("/api/agents/{}/park", hidden.0);
+    let wake = format!("{theirs}/wake");
+    for (m, uri, b) in [
+        (Method::PUT, &theirs, body(&task["id"])),
+        (Method::DELETE, &theirs, json!({})),
+        (
+            Method::POST,
+            &wake,
+            json!({"since": "2000-01-01T00:00:00.000Z"}),
+        ),
+    ] {
+        let (s, v) = call(&member, m, uri, Some(&hidden.0), b).await;
+        assert_eq!(s, 404, "{uri} {v}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
