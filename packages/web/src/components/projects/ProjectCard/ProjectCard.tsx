@@ -37,6 +37,7 @@ export function ProjectCard({
   orphaned?: number;
 }) {
   const c = project.taskCounts;
+  const waiting = project.waitingCount ?? project.openQuestions;
   // With several checkouts (CONTRACT "Root paths") the one for this browser's OS; the tooltip lists them all.
   const roots = projectRoots(project);
   const shownRoot = rootFor('', roots, isWindowsClient());
@@ -58,16 +59,16 @@ export function ProjectCard({
         <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
         <ProjectVisibilityBadge visibility={project.visibility} chip />
         <ProjectTypeBadge project={project} chip />
-        {(project.openQuestions > 0 || orphaned > 0) && (
+        {(waiting > 0 || orphaned > 0) && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            {project.openQuestions > 0 && (
+            {waiting > 0 && (
               <Badge
                 tone="purple"
                 semantic
                 className="shrink-0 px-2.5"
-                tip="Open questions from agents waiting for your answer"
+                tip="Open questions and owner actions waiting for you"
               >
-                {project.openQuestions} waiting
+                {waiting} waiting
               </Badge>
             )}
             {orphaned > 0 && (

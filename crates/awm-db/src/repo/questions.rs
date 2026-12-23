@@ -232,3 +232,46 @@ pub async fn task_refs(
     }
     q.fetch_all(conn).await
 }
+
+/// `(id, project_id, created_at)` of the owner-action tasks that wait for the human (`GET /api/waiting`); `project_ids`
+/// as in `Filter`.
+pub async fn owner_tasks(
+    conn: &mut SqliteConnection,
+    project_ids: Option<&[String]>,
+) -> R<Vec<(String, String, String)>> {
+    let mut sql = String::from(
+        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL",
+    );
+    if let Some(ids) = project_ids {
+        let marks = vec!["?"; ids.len()].join(", ");
+        sql.push_str(&format!(" AND project_id IN ({marks})"));
+    }
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in project_ids.unwrap_or_default() {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
+
+/// `(prerequisite id, id, key, title, status)` of the live, not done dependents of the tasks, board order.
+pub async fn open_dependents(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> R<Vec<(String, String, Option<String>, String, String)>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT d.depends_on_task_id, t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
+         t.title, t.status FROM task_dependencies d JOIN tasks t ON t.id = d.task_id \
+         WHERE t.deleted_at IS NULL AND t.status <> 'done' AND d.depends_on_task_id IN ({}) \
+         ORDER BY t.position, t.created_at, t.id",
+        vec!["?"; ids.len()].join(", ")
+    );
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in ids {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}

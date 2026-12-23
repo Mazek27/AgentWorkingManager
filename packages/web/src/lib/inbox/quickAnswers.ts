@@ -4,25 +4,14 @@ import type { Question } from '@awm/shared';
 /** Time the answered state (check + chosen label) stays visible before the row folds away. */
 export const FOLD_DELAY_MS = 1100;
 
-export interface QuickAnswers {
-  primary: string;
-  /** Null when the question has a single option. */
-  secondary: string | null;
-  /** Options beyond the two shown; they stay in the detail pane. */
-  more: number;
-}
-
 /**
- * The inline answers of an open question: kind `approval` -> Yes / No; two options -> both; more options -> the
- * first two (`more` counts the rest, answered in the detail pane); no options (free text, info, blocker) -> null.
+ * The inline answers of an open question, all one click: kind `approval` -> Yes / No; else every option (the server
+ * allows 6); no options (free text, info, blocker) -> none.
  */
-export function quickAnswers(q: Pick<Question, 'kind' | 'options' | 'status'>): QuickAnswers | null {
-  if (q.status !== 'open') return null;
-  if (q.kind === 'approval') return { primary: 'Yes', secondary: 'No', more: 0 };
-  const options = (q.options ?? []).map((o) => o.trim()).filter((o) => o.length > 0);
-  const [primary, secondary] = options;
-  if (primary === undefined) return null;
-  return { primary, secondary: secondary ?? null, more: Math.max(0, options.length - 2) };
+export function quickAnswers(q: Pick<Question, 'kind' | 'options' | 'status'>): string[] {
+  if (q.status !== 'open') return [];
+  if (q.kind === 'approval') return ['Yes', 'No'];
+  return (q.options ?? []).map((o) => o.trim()).filter((o) => o.length > 0);
 }
 
 /**

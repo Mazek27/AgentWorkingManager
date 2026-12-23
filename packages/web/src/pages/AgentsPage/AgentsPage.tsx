@@ -79,7 +79,8 @@ export function AgentsPage() {
   });
   const [view, setView] = useSearchParamState('view', parseView, { default: 'list', persist: 'agents' });
   const showRemoved = removedParam === '1';
-  const agents = useAgents({ includeRemoved: showRemoved || view === 'tree' });
+  // The tree also needs the finished subagents of the agents still on the board (branch roll-ups), not every removed one.
+  const agents = useAgents({ includeRemoved: showRemoved, removedRelatives: view === 'tree' });
   const costs = useAgentCosts(view === 'tree');
   const costByAgent = useMemo(() => new Map((costs.data ?? []).map((c) => [c.agentId, c.costUsd ?? 0])), [costs.data]);
   const projects = useProjects();
@@ -92,7 +93,7 @@ export function AgentsPage() {
   // On a phone the map becomes an outline grouped by project, with the preview in a bottom sheet.
   const narrow = useNarrow();
 
-  // The tree needs the removed agents too (finished subagents stay in their branch); the list and the counts do not.
+  // The tree keeps the removed agents it got (finished subagents stay in their branch); the list and the counts do not.
   const everyAgent = agents.data ?? [];
   const all = showRemoved ? everyAgent : everyAgent.filter((a) => a.removedAt === null);
   const counts = filterCounts(all, now);
