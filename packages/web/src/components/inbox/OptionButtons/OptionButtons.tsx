@@ -1,15 +1,20 @@
+import { Badge } from '@/components/ui/Badge';
+
 /**
  * The suggested answers of a question as full-width option buttons: a click picks one (again to unpick). The picked option has `aria-pressed="true"` and a 2px purple border. `readOnly`
  * (Answered tab) keeps the chosen option marked and disables the buttons.
  */
 export function OptionButtons({
   options,
+  recommended,
   selected,
   onSelect,
   readOnly = false,
 }: {
   options: readonly string[];
   selected: string | null;
+  /** The option the agent advises; marked "recommended". */
+  recommended?: string | null;
   onSelect: (option: string | null) => void;
   readOnly?: boolean;
 }) {
@@ -29,6 +34,7 @@ export function OptionButtons({
             onClick={() => onSelect(active ? null : o)}
           >
             <span className="min-w-0 break-words">{o}</span>
+            {o === recommended && <Badge className="ml-auto">recommended</Badge>}
           </button>
         );
       })}

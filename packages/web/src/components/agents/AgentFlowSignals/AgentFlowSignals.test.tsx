@@ -36,6 +36,13 @@ describe('buildSignal', () => {
     expect(s?.hops.map((h) => h.path)).toEqual([link('a>b')?.reversePath, link('project:p>a')?.reversePath]);
   });
 
+  it('finish keeps the delays once the link of the gone node is missing', () => {
+    const gone = layoutFlow([{ id: 'project:p', children: [{ id: 'a', children: [] }] }]);
+    const c = change({ kind: 'finish', path: ['b', 'a'], receiverId: 'a' });
+    expect(buildSignal(c, layout)?.hops.map((h) => h.delayMs)).toEqual([0, 550]);
+    expect(buildSignal(c, gone)?.hops.map((h) => h.delayMs)).toEqual([550]);
+  });
+
   it('gives null when nothing is left to show', () => {
     expect(buildSignal(change({ agentId: 'x', parentId: 'x', path: ['x'], receiverId: null }), layout)).toBeNull();
   });

@@ -121,6 +121,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Not the question lists: they carry no task fields, and closing / trashing / restoring a task with open
       // questions emits question.changed for each of them (cancelOpenForTask / emitOpenForTask on the server).
       inv(keys.overview());
+      inv(keys.waiting());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
       // Delete / restore (and purge) move tasks in and out of the trash.
@@ -136,6 +137,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.questions(ev.projectId));
       inv(keys.questionsAcross());
+      inv(keys.waiting());
       inv(keys.overview());
       break;
     case 'subtask.changed':

@@ -52,12 +52,15 @@ fn is_null(row: &Obj, k: &str) -> bool {
     matches!(row.get(k), Some(Value::Null))
 }
 
-/// `lean`: drops the NULLABLE_LEAN fields while they are null.
+/// `lean`: drops the NULLABLE_LEAN fields while they are null and `ownerAction` while false.
 pub fn lean(row: &mut Obj) {
     for k in NULLABLE_LEAN {
         if is_null(row, k) {
             row.shift_remove(k);
         }
+    }
+    if row.get("ownerAction") == Some(&Value::Bool(false)) {
+        row.shift_remove("ownerAction");
     }
 }
 
@@ -205,7 +208,7 @@ pub fn list_item(task: &Obj) -> Obj {
 
 /// `compactListItem`: the one-line item of `list_tasks` (default): id, key, title, status, priority, `assignee` (name),
 /// isReady, `blockedBy` as task keys, `subtasks` {done, total}, `milestone` (name) and, only when set, appType,
-/// parentId, orphaned and openQuestions.
+/// parentId, ownerAction, orphaned and openQuestions.
 pub fn compact_list_item(
     task: &Obj,
     key_of: impl Fn(&str) -> String,
@@ -258,6 +261,9 @@ pub fn compact_list_item(
         .filter(|p| p.as_str().is_some_and(|s| !s.is_empty()))
     {
         item.insert("parentId".into(), p.clone());
+    }
+    if task.get("ownerAction") == Some(&Value::Bool(true)) {
+        item.insert("ownerAction".into(), Value::Bool(true));
     }
     if task.get("orphaned") == Some(&Value::Bool(true)) {
         item.insert("orphaned".into(), Value::Bool(true));
@@ -415,6 +421,7 @@ pub const BRIEF_FIELDS: &[(&str, Brief)] = &[
     ("parentId", Keep),
     ("estimate", Keep),
     ("dueDate", Keep),
+    ("ownerAction", Keep),
     ("isReady", Keep),
     ("orphaned", Keep),
     ("openQuestions", Keep),

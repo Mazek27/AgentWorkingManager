@@ -321,6 +321,10 @@
                   "description": "UI use; prefer name.",
                   "type": "string"
                 },
+                "ownerAction": {
+                  "description": "Only the human can do it (owner inbox).",
+                  "type": "boolean"
+                },
                 "parentId": {
                   "description": "Parent (epic) task id or key.",
                   "type": "string"
@@ -523,6 +527,9 @@
                       "milestoneId": {
                         "description": "UI use; prefer name.",
                         "type": "string"
+                      },
+                      "ownerAction": {
+                        "type": "boolean"
                       },
                       "parentId": {
                         "description": "Batch key, or parent (epic) task id or key.",
@@ -812,6 +819,9 @@
                     }
                   ],
                   "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                },
+                "ownerAction": {
+                  "type": "boolean"
                 },
                 "parentId": {
                   "anyOf": [
@@ -1929,10 +1939,14 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
+                  "type": "string"
+                },
+                "ifNoAnswer": {
+                  "description": "What you do meanwhile.",
                   "type": "string"
                 },
                 "kind": {
@@ -1954,6 +1968,10 @@
                 },
                 "question": {
                   "description": "Max 2000 chars.",
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The option you advise.",
                   "type": "string"
                 },
                 "subtaskId": {

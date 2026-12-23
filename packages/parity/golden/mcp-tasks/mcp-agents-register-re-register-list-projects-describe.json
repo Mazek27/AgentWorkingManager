@@ -65,7 +65,7 @@
         "projectId": "<id:5>",
         "projectName": "Parity Agents Project",
         "projectNotes": null,
-        "protocolVersion": 53,
+        "protocolVersion": 55,
         "recentHandoffs": [],
         "requireCriteria": false,
         "reviewRequired": false,
@@ -145,8 +145,8 @@
         "projectId": "<id:5>",
         "projectName": "Parity Agents Project",
         "projectNotes": null,
-        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 53. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-        "protocolVersion": 53,
+        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+        "protocolVersion": 55,
         "recentHandoffs": [],
         "requireCriteria": false,
         "reviewRequired": false,
@@ -232,8 +232,8 @@
         "projectId": "<id:5>",
         "projectName": "Parity Agents Project",
         "projectNotes": null,
-        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 53. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-        "protocolVersion": 53,
+        "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 55. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+        "protocolVersion": 55,
         "recentHandoffs": [],
         "requireCriteria": false,
         "reviewRequired": false,
@@ -254,7 +254,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"projects\":[{\"id\":\"<id:5>\",\"name\":\"Parity Agents Project\",\"key\":\"PAP\",\"rootPath\":\"/tmp/parity-agents\",\"rootPaths\":[],\"repoUrl\":\"https://github.com/example/parity-agents\",\"githubRepo\":null,\"description\":null,\"definitionOfDone\":[{\"id\":\"<id:2>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:3>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"No commits left on an unpushed branch\"}],\"agentCleanup\":{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true},\"autoResume\":{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2},\"wipLimit\":0,\"reviewRequired\":false,\"requireCriteria\":false,\"gates\":{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600},\"visibility\":\"open\",\"prMergeAction\":\"none\",\"prKeyMatch\":true,\"toolTrace\":false,\"budgetUsd\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"memberCount\":1,\"taskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0,\"in_review\":0},\"archivedCount\":0,\"openQuestions\":0,\"orphanedCount\":0}]}",
+          "text": "{\"projects\":[{\"id\":\"<id:5>\",\"name\":\"Parity Agents Project\",\"key\":\"PAP\",\"rootPath\":\"/tmp/parity-agents\",\"rootPaths\":[],\"repoUrl\":\"https://github.com/example/parity-agents\",\"githubRepo\":null,\"description\":null,\"definitionOfDone\":[{\"id\":\"<id:2>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:3>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"No commits left on an unpushed branch\"}],\"agentCleanup\":{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true},\"autoResume\":{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2},\"wipLimit\":0,\"reviewRequired\":false,\"requireCriteria\":false,\"gates\":{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600},\"visibility\":\"open\",\"prMergeAction\":\"none\",\"prKeyMatch\":true,\"toolTrace\":false,\"budgetUsd\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"memberCount\":1,\"taskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0,\"in_review\":0},\"archivedCount\":0,\"openQuestions\":0,\"waitingCount\":0,\"orphanedCount\":0}]}",
           "type": "text"
         }
       ],
@@ -345,6 +345,7 @@
             "toolTrace": false,
             "updatedAt": "<ts>",
             "visibility": "open",
+            "waitingCount": 0,
             "wipLimit": 0
           }
         ]
@@ -567,6 +568,7 @@
           "key": "PAP",
           "name": "Parity Agents Project",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
