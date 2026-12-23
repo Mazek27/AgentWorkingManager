@@ -13,6 +13,7 @@ import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { SubtaskProgressCard } from '@/components/inbox/SubtaskProgressCard';
 import { TaskChipsCard } from '@/components/inbox/TaskChipsCard';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { ProvisionalBadge } from '@/components/questions/ProvisionalBadge';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Badge } from '@/components/ui/Badge';
 import { Button, buttonVariants } from '@/components/ui/Button';
@@ -25,7 +26,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Tip } from '@/components/ui/Tooltip';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
-import { answeredOption, composeAnswer } from '@/lib/inbox/inbox';
+import { answeredOption, composeAnswer, provisionalButtonLabel } from '@/lib/inbox/inbox';
 import { taskPath } from '@/lib/nav/hrefs';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 
@@ -52,11 +53,12 @@ export function QuestionDetail({
   onResolved: () => void;
   onSkip: () => void;
 }) {
-  const readOnly = question.status !== 'open';
+  const pending = question.provisional === 'pending';
+  const readOnly = question.status !== 'open' && !pending;
   const task = useTask(question.taskId);
   const actions = useQuestionActions(question);
   const { answer, cancel, busy, dismiss } = actions;
-  const [option, setOption] = useState<string | null>(null);
+  const [option, setOption] = useState<string | null>(pending ? question.recommended : null);
   const [note, setNote] = useState('');
 
   const options = question.options ?? [];
@@ -115,7 +117,13 @@ export function QuestionDetail({
             </span>
           </>
         )}
-        {question.status === 'answered' && (
+        {pending && (
+          <>
+            <ProvisionalBadge />
+            {kindChip}
+          </>
+        )}
+        {question.status === 'answered' && !pending && (
           <>
             <Badge tone="green" semantic icon={<CheckIcon />}>
               answered
@@ -144,13 +152,18 @@ export function QuestionDetail({
           <span>
             <strong className="font-semibold text-fg">{askerName}</strong> asked{' '}
             <RelativeTime iso={question.createdAt} now={now} />
-            {readOnly ? '' : ' and is waiting'}
+            {question.status === 'open' ? ' and is waiting' : ''}
           </span>
         </div>
         <h2 className="max-w-[640px] whitespace-pre-wrap break-words text-[22px] font-semibold leading-[1.3]">
           {question.question}
         </h2>
         {subtaskTitle && <p className="max-w-[640px] text-fg-body">On subtask “{subtaskTitle}”.</p>}
+        {!readOnly && question.ifNoAnswer && (
+          <p className="max-w-[640px] whitespace-pre-wrap break-words text-fg-body">
+            If no answer: {question.ifNoAnswer}
+          </p>
+        )}
       </div>
 
       {readOnly ? (
@@ -179,7 +192,14 @@ export function QuestionDetail({
             send();
           }}
         >
-          {options.length > 0 && <OptionButtons options={options} selected={option} onSelect={setOption} />}
+          {options.length > 0 && (
+            <OptionButtons
+              options={options}
+              selected={option}
+              recommended={question.recommended}
+              onSelect={setOption}
+            />
+          )}
           <Label variant="strong" htmlFor="inbox-note" className="mt-1.5">
             {options.length > 0 ? 'Add a note to your answer (optional)' : 'Your answer'}
           </Label>
@@ -196,23 +216,31 @@ export function QuestionDetail({
           <div className="flex flex-wrap items-center gap-2.5">
             <Tip
               content={
-                askerState && askerState !== 'live'
-                  ? 'The agent is offline; it sees the answer on its next call.'
-                  : 'The agent resumes as soon as you answer.'
+                pending
+                  ? 'The agent already went on with the recommended option.'
+                  : askerState && askerState !== 'live'
+                    ? 'The agent is offline; it sees the answer on its next call.'
+                    : 'The agent resumes as soon as you answer.'
               }
             >
               <span className="inline-flex">
                 <Button type="submit" variant="primary" size="sm" disabled={busy || !text}>
-                  {answer.isPending ? 'Sending...' : 'Send'}
+                  {answer.isPending
+                    ? 'Sending...'
+                    : pending
+                      ? provisionalButtonLabel(question.recommended, text)
+                      : 'Send'}
                 </Button>
               </span>
             </Tip>
             <Button size="sm" disabled={busy} onClick={onSkip}>
               Skip
             </Button>
-            <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
-              {cancel.isPending ? 'Cancelling...' : 'Cancel the question'}
-            </Button>
+            {!pending && (
+              <Button variant="link" className="ml-auto" disabled={busy} onClick={() => dismiss.ask()}>
+                {cancel.isPending ? 'Cancelling...' : 'Cancel the question'}
+              </Button>
+            )}
           </div>
         </form>
       )}

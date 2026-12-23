@@ -20,6 +20,7 @@ import {
   wheelFactor,
   zoomAt,
 } from '@/lib/agents/flowCanvas';
+import { FLOW_FADE_MS } from '@/lib/agents/flowGhosts';
 import {
   drawFlow,
   type FlowNodePosition,
@@ -221,6 +222,8 @@ export function FlowCanvas({ scene, openId, focusId, onHit, onBackground, overla
           at.y = n.y;
         }
         if (at.bornAt !== 0 && time - at.bornAt < NODE_IN_MS) moving = true;
+        at.leftAt = n.leaving ? (at.leftAt ?? time) : undefined;
+        if (at.leftAt !== undefined && time - at.leftAt < FLOW_FADE_MS) moving = true;
       }
       for (const id of pos.keys()) if (!moved.has(id)) pos.delete(id);
 
@@ -285,10 +288,12 @@ export function FlowCanvas({ scene, openId, focusId, onHit, onBackground, overla
     const el = canvas.current;
     if (!el || !view.current) return null;
     const rect = el.getBoundingClientRect();
-    const nodes = sceneRef.current.nodes.map((n) => {
-      const at = positions.current.get(n.id);
-      return { ...n, x: at?.x ?? n.x, y: at?.y ?? n.y };
-    });
+    const nodes = sceneRef.current.nodes
+      .filter((n) => !n.leaving)
+      .map((n) => {
+        const at = positions.current.get(n.id);
+        return { ...n, x: at?.x ?? n.x, y: at?.y ?? n.y };
+      });
     return hitTest(nodes, view.current, e.clientX - rect.left, e.clientY - rect.top);
   };
 

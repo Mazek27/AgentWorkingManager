@@ -176,6 +176,7 @@
           "key": "PO",
           "name": "Parity One",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
