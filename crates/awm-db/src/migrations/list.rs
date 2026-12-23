@@ -588,8 +588,8 @@ pub(super) const LIST: &[Entry] = &[
         has_run: false,
     },
     Entry {
-        id: "0098_review_unassign_days",
-        sql: include_str!("../../migrations/0098_review_unassign_days.sql"),
+        id: "0097_review_unassign_days",
+        sql: include_str!("../../migrations/0097_review_unassign_days.sql"),
         foreign_keys_off: false,
         has_run: false,
     },
