@@ -1048,6 +1048,11 @@ async fn claim_warns_about_file_overlaps_once() {
     let other = f
         .create(json!({"projectId": p, "title": "other", "status": "in_progress"}))
         .await;
+    f.sql(&format!(
+        "UPDATE tasks SET assigned_agent_id = '{}' WHERE id = '{}'",
+        agent.id, other.task.id
+    ))
+    .await;
     let me = f.create(json!({"projectId": p, "title": "me"})).await;
     for (id, files) in [
         (&other.task.id, r#"["a.ts","b.ts"]"#),

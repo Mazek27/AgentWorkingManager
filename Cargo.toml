@@ -18,6 +18,9 @@ awm-integrations = { path = "crates/awm-integrations" }
 awm-jobs = { path = "crates/awm-jobs" }
 awm-shared = { path = "crates/awm-shared" }
 
+# Network interfaces (getifaddrs / GetAdaptersAddresses) for the Host allowlist; `unsafe` is forbidden here.
+if-addrs = "0.15"
+
 # Versions as in docs/plans/rust-rewrite-adr.md (2.4).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
