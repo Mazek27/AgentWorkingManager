@@ -67,6 +67,8 @@ export const NOTIFY_RULES: readonly Rule[] = [
     title: 'Needs input',
     plural: (n) => `${n} questions need input`,
     item: (h) => h.question ?? taskLine(h),
+    // Answered provisionally (owner away): nobody has to answer it now.
+    when: (h) => !h.provisional,
   },
   {
     type: 'task.status_changed',
@@ -632,6 +634,7 @@ export function notificationFromActivity(
   if (lookup.taskTitle !== undefined) h.title = lookup.taskTitle;
   if (lookup.subtaskTitle !== undefined) h.subtaskTitle = lookup.subtaskTitle;
   if (row.type === 'question.asked' && typeof row.payload.question === 'string') h.question = row.payload.question;
+  if (row.type === 'question.asked' && row.payload.provisional === true) h.provisional = true;
   if (row.type === 'comment.mentioned' && typeof row.payload.excerpt === 'string') h.comment = row.payload.excerpt;
   if (row.type === 'agent.registered' && lookup.isNew !== undefined) h.isNew = lookup.isNew;
   const rule = findRule(h, true);

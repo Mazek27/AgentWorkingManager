@@ -6,6 +6,7 @@ import {
   latestNoteParagraph,
   latestNoteText,
   latestQuestionByTask,
+  provisionalButtonLabel,
   questionsByAgent,
   questionsByTask,
   selectNext,
@@ -163,5 +164,14 @@ describe('answerMayBeMoot', () => {
     expect(answerMayBeMoot('idle')).toBe(false);
     expect(answerMayBeMoot('live')).toBe(false);
     expect(answerMayBeMoot(null)).toBe(false);
+  });
+});
+
+describe('provisionalButtonLabel', () => {
+  it('Confirm for the recommended option with or without a note, else Overturn', () => {
+    expect(provisionalButtonLabel('A', 'A')).toBe('Confirm');
+    expect(provisionalButtonLabel('A', composeAnswer('A', 'note'))).toBe('Confirm');
+    expect(provisionalButtonLabel('A', 'B')).toBe('Overturn');
+    expect(provisionalButtonLabel('A', '')).toBe('Overturn');
   });
 });

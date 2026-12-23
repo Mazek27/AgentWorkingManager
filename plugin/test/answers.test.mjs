@@ -122,6 +122,15 @@ describe('answer delivery', () => {
     expect(res.json.reason).toMatch(/pass it on/);
   });
 
+  it('an overturned provisional decision says what it overturns', async () => {
+    writeState('an5', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
+    routes[answersUrl(SINCE)] = () => [
+      200,
+      [{ ...answered, answer: 'no', provisional: 'overturned', recommended: 'ship' }],
+    ];
+    expect((await stop('an5')).json.reason).toMatch(/answered: "no" \(overturns your provisional "ship"\)/);
+  });
+
   it('the Stop hook blocks once with a new answer; a server without the route stays silent', async () => {
     writeState('an2', { agentId: 'a1', projectId: 'p1', answersSeenAt: SINCE });
     routes[answersUrl(SINCE)] = () => [200, [answered]];
