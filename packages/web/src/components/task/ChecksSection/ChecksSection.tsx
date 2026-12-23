@@ -4,6 +4,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { FlakyTestsList } from '@/components/task/FlakyTestsList';
 import { TaskSection } from '@/components/task/TaskSection';
 import { Badge } from '@/components/ui/Badge';
+import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 
@@ -46,9 +47,13 @@ function CheckRow({ check, subtaskTitle, now }: { check: TaskCheck; subtaskTitle
   if (!hasDetail) return <li className="py-1">{summary}</li>;
   return (
     <li className="py-1">
-      <details>
-        <summary className="cursor-pointer">{summary}</summary>
-        <div className="mt-1.5 flex flex-col gap-2 pl-3">
+      <details className="group">
+        {/* Own chevron: the list marker drops to a line of its own when the row is wider than the space beside it. */}
+        <summary className="flex cursor-pointer list-none items-start gap-1.5 rounded-seg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron-down" className="mt-[3px] size-3.5 shrink-0 -rotate-90 text-muted group-open:rotate-0" />
+          {summary}
+        </summary>
+        <div className="mt-1.5 flex flex-col gap-2 pl-5">
           {failures.length > 0 && (
             <ul className="flex flex-col gap-1.5" aria-label="Failures">
               {failures.map((f, i) => (

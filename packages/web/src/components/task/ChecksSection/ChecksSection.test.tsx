@@ -81,6 +81,16 @@ describe('ChecksSection', () => {
     expect(html).toContain('wrap-anywhere font-mono text-xs');
   });
 
+  it('draws its own chevron beside the row instead of the list marker', () => {
+    const html = renderStatic(
+      <ChecksSection task={task([check({ retriedPass: [{ file: 'b.test.ts', name: 'wobbles' }] })])} />,
+    );
+    const summary = html.slice(html.indexOf('<summary'), html.indexOf('</summary>'));
+    expect(summary).toContain('flex cursor-pointer list-none items-start');
+    expect(summary).toContain('focus-visible:ring-2');
+    expect(summary).toContain('<svg');
+  });
+
   it('shows the project flaky tests this task touched when a check has retried passes', () => {
     const flaky: FlakyTest = {
       id: 'f1',
