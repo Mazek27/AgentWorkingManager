@@ -5,7 +5,9 @@ import { useProjectAgents } from '@/api/queries';
 import { AgentDot } from '@/components/common/AgentDot';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
+import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { ProvisionalBadge } from '@/components/questions/ProvisionalBadge';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +16,7 @@ import { Label } from '@/components/ui/Label';
 import { useTick } from '@/hooks/useTick';
 import { agentState } from '@/lib/agents/agents';
 import { QUESTION_CONFLICT_TEXT } from '@/lib/common/errors';
+import { composeAnswer, provisionalButtonLabel } from '@/lib/inbox/inbox';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 
 /**
@@ -34,13 +37,17 @@ export function QuestionCard({
   const actions = useQuestionActions(question);
   const { answer, busy, dismiss } = actions;
   const [text, setText] = useState('');
+  // A provisional decision: options pick instead of sending, the recommended one preselected.
+  const pending = question.provisional === 'pending';
+  const [option, setOption] = useState<string | null>(pending ? question.recommended : null);
+  const draft = composeAnswer(option, text);
   const asker = agents.data?.find((a) => a.id === question.askedByAgentId);
   const askerState = asker ? agentState(asker, now) : null;
 
   const send = (value: string) => actions.send(value, () => setText(''));
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    send(text);
+    send(draft);
   };
   const offline = askerState && askerState !== 'live';
   const kind = questionKind(question);
@@ -58,14 +65,27 @@ export function QuestionCard({
           asked <RelativeTime iso={question.createdAt} now={now} />
         </span>
         {kind && <Badge tone={QUESTION_KIND_TONES[kind]}>{QUESTION_KIND_LABELS[kind]}</Badge>}
+        {pending && <ProvisionalBadge />}
       </div>
       {subtaskTitle && <p className="text-[13px] text-muted">on subtask &ldquo;{subtaskTitle}&rdquo;</p>}
       <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-5">{question.question}</p>
-      {question.options && question.options.length > 0 && (
+      {question.ifNoAnswer && (
+        <p className="whitespace-pre-wrap break-words text-[13px] text-fg-body">If no answer: {question.ifNoAnswer}</p>
+      )}
+      {pending && question.options && (
+        <OptionButtons
+          options={question.options}
+          selected={option}
+          recommended={question.recommended}
+          onSelect={setOption}
+        />
+      )}
+      {!pending && question.options && question.options.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {question.options.map((o) => (
             <Button key={o} type="button" disabled={busy} onClick={() => send(o)}>
               {o}
+              {o === question.recommended && <Badge className="ml-1.5">recommended</Badge>}
             </Button>
           ))}
         </div>
@@ -79,20 +99,22 @@ export function QuestionCard({
           type="text"
           className="min-w-0 flex-[1_1_260px] border-purple-option px-3 py-[9px]"
           maxLength={10000}
-          placeholder="Or write your own answer"
+          placeholder={pending ? 'Add a note (optional)' : 'Or write your own answer'}
           value={text}
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
         />
-        <Button type="submit" variant="purple" className="min-h-10 px-4" disabled={busy || !text.trim()}>
-          {answer.isPending ? 'Sending...' : 'Send'}
+        <Button type="submit" variant="purple" className="min-h-10 px-4" disabled={busy || !draft}>
+          {answer.isPending ? 'Sending...' : pending ? provisionalButtonLabel(question.recommended, draft) : 'Send'}
         </Button>
       </form>
       <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
-        <Button variant="link" className="text-muted" disabled={busy} onClick={() => dismiss.ask()}>
-          Dismiss
-        </Button>
+        {!pending && (
+          <Button variant="link" className="text-muted" disabled={busy} onClick={() => dismiss.ask()}>
+            Dismiss
+          </Button>
+        )}
         {offline && <span className="text-muted">Agent offline; it will see the answer on its next get_task.</span>}
       </div>
       <DismissQuestionDialog question={question} actions={actions} />
