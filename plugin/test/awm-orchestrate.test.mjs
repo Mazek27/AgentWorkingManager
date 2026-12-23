@@ -20,7 +20,10 @@ import {
   findMilestone,
   groupOf,
   HARNESS_SUBAGENT_CAP,
+  kindDecision,
   mergeState,
+  NESTED_MIN_MINUTES,
+  NESTED_MIN_SUBTASKS,
   OPUS_WARN_LIMIT,
   parseState,
   parseTaskIds,
@@ -150,22 +153,34 @@ describe('groupOf / planWave', () => {
 
 describe('agentKindOf / opus guard / one owner', () => {
   const subs = (...xs) => xs.map(([estimate, model], i) => ({ id: `s${i}`, estimate, model: model ?? null }));
-  it('flat for 0-2 subtasks, for 3+ only when all are S and none is opus; nested otherwise', () => {
-    expect(agentKindOf(t('a', { subtasks: [] }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtasks: subs(['M']) }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtasks: subs(['L'], ['M']) }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['S']) }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['M']) }))).toBe('nested');
-    expect(agentKindOf(t('a', { subtasks: subs(['S', 'opus']) }))).toBe('nested');
-    expect(agentKindOf(t('a', { subtasks: subs(['S'], ['S'], ['S'], ['S']) }))).toBe('flat');
+  it('nested only for 3+ subtasks estimated above 8h; opus steps do not matter', () => {
+    expect([NESTED_MIN_SUBTASKS, NESTED_MIN_MINUTES]).toEqual([3, 480]);
+    const of = (...xs) => kindDecision(t('a', { subtasks: subs(...xs) }));
+    expect(of()).toEqual({ kind: 'flat', reason: '0 subtasks (< 3)' });
+    expect(of(['XL', 'opus'], ['XL'])).toEqual({ kind: 'flat', reason: '2 subtasks (< 3)' });
+    expect(of(['M'], ['M'], ['M', 'opus'])).toEqual({ kind: 'flat', reason: '3 subtasks, 6h estimated (<= 8h)' });
+    // Exactly the threshold is flat, one minute more is nested; a number is minutes.
+    expect(of([240], [120], [120])).toEqual({ kind: 'flat', reason: '3 subtasks, 8h estimated (<= 8h)' });
+    expect(of([241], [120], [120])).toEqual({ kind: 'nested', reason: '3 subtasks, 8h1m estimated (> 8h)' });
+    expect(of(['L'], ['S'], ['S']).kind).toBe('nested');
+    expect(of(['XL'], ['S'], ['S']).kind).toBe('nested');
+    // A missing estimate counts as M.
+    expect(of([null], [null], [null], [null])).toEqual({ kind: 'flat', reason: '4 subtasks, 8h estimated (<= 8h)' });
+    expect(of(['L'], ['L'], ['S'], ['S']).reason).toBe('4 subtasks, 17h estimated (> 8h)');
+    expect(agentKindOf(t('a', { subtasks: subs(['L'], ['L'], ['L']) }))).toBe('nested');
   });
-  it('list items: counts only (estimates unknown = not all S); override wins', () => {
-    expect(agentKindOf(t('a', { subtaskCounts: { total: 1 } }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtaskCounts: { total: 2 } }))).toBe('flat');
-    expect(agentKindOf(t('a', { subtaskCounts: { total: 3 } }))).toBe('nested');
-    expect(agentKindOf(t('a', { subtaskCounts: { total: 1 }, subtaskModels: { opus: 1 } }))).toBe('nested');
+  it('list items: every step counts as M; override wins', () => {
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 4 } }))).toBe('flat');
+    expect(kindDecision(t('a', { subtaskCounts: { total: 5 } }))).toEqual({
+      kind: 'nested',
+      reason: '5 subtasks, 10h estimated (> 8h, each counted as M)',
+    });
+    expect(agentKindOf(t('a', { subtaskCounts: { total: 1 }, subtaskModels: { opus: 1 } }))).toBe('flat');
     expect(agentKindOf(t('a'))).toBe('flat');
-    expect(agentKindOf(t('a', { subtaskCounts: { total: 9 } }), 'flat')).toBe('flat');
+    expect(kindDecision(t('a', { subtaskCounts: { total: 9 } }), 'flat')).toEqual({
+      kind: 'flat',
+      reason: 'forced by --kind',
+    });
     expect(agentKindOf(t('a'), 'nested')).toBe('nested');
   });
   it('a ticket with an in-progress step or an assignee is never ready', () => {
@@ -187,6 +202,11 @@ describe('agentKindOf / opus guard / one owner', () => {
     expect(running.heldForOpus).toEqual(['n2']);
     expect(applyOpusGuard({ launch: nested(6), confirm: true }).heldForOpus).toEqual([]);
     expect(applyOpusGuard({ launch: nested(6), model: 'sonnet' }).heldForOpus).toEqual([]);
+    // Flat tickets on opus count and are held too, whatever the nested model is.
+    const flat = Array.from({ length: 3 }, (_, i) => ({ id: `f${i}`, kind: 'flat', model: 'opus' }));
+    const mixed = applyOpusGuard({ launch: flat, runningFlatOpus: 3, model: 'sonnet' });
+    expect(mixed.launch.map((x) => x.id)).toEqual(['f0', 'f1']);
+    expect(mixed.heldForOpus).toEqual(['f2']);
   });
 });
 
@@ -407,6 +427,11 @@ describe('wave state (pure)', () => {
     expect(rows.td.prompt).toContain('You are the implementer who owns this whole task');
     expect(rows.h.action).toBe('check');
     expect(rows.gone.action).toBe('missing');
+    // A flat ticket with an opus step and no recorded model resumes on opus; a recorded model wins.
+    const opusTask = t('td', { subtaskModels: { opus: 1 } });
+    expect(classifyResume(state, [opusTask]).find((r) => r.taskId === 'td').model).toBe('opus');
+    const recorded = { ...state, tickets: { td: { status: 'launched', model: 'sonnet' } } };
+    expect(classifyResume(recorded, [opusTask])[0].model).toBe('sonnet');
     const text = renderResume({ ...state, scope: { milestone: 'M 1' }, project: 'p1' }, Object.values(rows));
     expect(text).toContain('--milestone "M 1" --project p1');
     expect(text).toContain('AWM-Delegate: task=o role=implementer');
@@ -519,7 +544,7 @@ describe('awm-orchestrate.mjs', () => {
     expect(r.stdout).toContain('2 prompt(s) for milestone "Features One"');
     expect(r.stdout).toContain('launch them all in one message');
     expect(r.stdout).toContain(
-      '----- ready1 "Task ready1" (flat: subagent_type "awm:implementer", model "sonnet") -----\nAWM-Delegate: task=ready1 role=implementer',
+      '----- ready1 "Task ready1" (flat, 1 subtask (< 3): subagent_type "awm:implementer", model "sonnet") -----\nAWM-Delegate: task=ready1 role=implementer',
     );
     expect(r.stdout).toContain('on branch `feat/ready2`');
     const j = await runOrchestrate([
@@ -540,6 +565,7 @@ describe('awm-orchestrate.mjs', () => {
     expect(out.prompts[0]).toMatchObject({
       description: 'Implement ticket ready1',
       kind: 'flat',
+      reason: '1 subtask (< 3)',
       subagentType: 'awm:implementer',
       model: 'sonnet',
     });
@@ -580,8 +606,15 @@ describe('awm-orchestrate.mjs', () => {
       ['nested', 'awm:orchestrator', 'sonnet'],
     ]);
     expect(nout.prompts[0].prompt).toContain('task orchestrator');
+    // Nested on sonnet warns with the ticket ids and the fix; flat (above) and --model opus (below) do not.
+    expect(out.modelWarning).toBeNull();
+    expect(nout.modelWarning).toContain(nout.prompts.map((p) => p.taskId).join(', '));
+    expect(nout.modelWarning).toContain('--model opus');
+    const text = await runOrchestrate([...base.slice(0, -1), '--kind', 'nested']);
+    expect(text.stdout).toContain(nout.modelWarning);
     const s = JSON.parse((await runOrchestrate([...base, '--kind', 'nested', '--model', 'opus'])).stdout);
     expect(s.prompts[0].model).toBe('opus');
+    expect(s.modelWarning).toBeNull();
   });
 
   it('next: --max above the harness cap is refused; an in-progress step keeps a ticket out of the launch', async () => {
@@ -601,7 +634,7 @@ describe('awm-orchestrate.mjs', () => {
 
   it('next: the 6th nested ticket is held without --confirm-opus (flat ones still go out)', async () => {
     const nestedFull = [
-      { id: 'a', title: 'A', status: 'todo', estimate: 'M', model: 'sonnet' },
+      { id: 'a', title: 'A', status: 'todo', estimate: 'L', model: 'sonnet' },
       { id: 'b', title: 'B', status: 'todo', estimate: 'M', model: 'sonnet' },
       { id: 'c', title: 'C', status: 'todo', estimate: 'L', model: 'sonnet' },
     ];
@@ -621,6 +654,21 @@ describe('awm-orchestrate.mjs', () => {
       expect(ok.prompts).toHaveLength(8);
     } finally {
       tasks.length = 4;
+    }
+  });
+
+  it('next: a flat ticket with an opus step runs on opus; status --json carries the reason', async () => {
+    const fullSubtasks = [{ id: 'a', title: 'A', status: 'todo', estimate: 'M', model: 'opus' }];
+    tasks.push(t('op', { position: 20, fullSubtasks }));
+    try {
+      board();
+      const scope = ['--milestone', 'm1', '--project', 'p1'];
+      const out = JSON.parse((await runOrchestrate(['next', ...scope, '--brief', '/b.md', '--json'])).stdout);
+      expect(out.prompts.find((p) => p.taskId === 'op')).toMatchObject({ kind: 'flat', model: 'opus' });
+      const status = JSON.parse((await runOrchestrate(['status', ...scope, '--json'])).stdout);
+      expect(status.groups.ready[0]).toMatchObject({ kind: 'flat', reason: '0 subtasks (< 3)' });
+    } finally {
+      tasks.pop();
     }
   });
 
