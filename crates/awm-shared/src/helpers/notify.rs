@@ -7,6 +7,7 @@
 //! `blocked`).
 
 use super::js_trim;
+use crate::issues::{Acc, At, Check, arr_len, format_fail, int_range, text_len};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -782,6 +783,29 @@ pub struct UnreadCount {
 
 /// Max page size of `GET /api/me/notifications`.
 pub const NOTIFICATION_FEED_LIMIT_MAX: u32 = 100;
+
+/// `NotificationFeedQuery` (`GET /api/me/notifications`); `unread` is a `z.stringbool()`, parsed by the route.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationFeedQuery {
+    pub unread: Option<String>,
+    pub limit: Option<i64>,
+    pub before: Option<String>,
+    pub kind: Option<NotifyKind>,
+}
+pub fn validate_notification_feed_query(v: &NotificationFeedQuery) -> Check {
+    let mut acc = Acc::new();
+    if let Some(limit) = v.limit {
+        acc.add(
+            "limit",
+            int_range(limit, 1, i64::from(NOTIFICATION_FEED_LIMIT_MAX)),
+        );
+    }
+    if let Some(before) = &v.before {
+        acc.add("before", text_len(before, 1, usize::MAX));
+    }
+    acc.finish()
+}
 /// Max ids per `POST /api/me/notifications/read`.
 pub const MARK_NOTIFICATIONS_READ_MAX: usize = 200;
 
@@ -789,8 +813,13 @@ pub const MARK_NOTIFICATIONS_READ_MAX: usize = 200;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum MarkNotificationsReadInput {
-    Ids { ids: Vec<String> },
-    All { all: bool },
+    Ids {
+        ids: Vec<String>,
+    },
+    All {
+        #[schemars(extend("const" = true))]
+        all: bool,
+    },
 }
 
 /// `WATCH_SOURCES`.
@@ -884,6 +913,37 @@ pub struct PushSubscribeInput {
 #[serde(rename_all = "camelCase")]
 pub struct PushEndpointInput {
     pub endpoint: String,
+}
+
+/// `z.url({ protocol: /^https$/ }).max(2000)`.
+// shortcut: https prefix + no whitespace instead of the WHATWG URL parser; upgrade when `url` is a dependency here.
+fn push_endpoint(e: &str) -> Check {
+    let url = e.to_ascii_lowercase().starts_with("https://")
+        && e.len() > "https://".len()
+        && !e.contains(char::is_whitespace);
+    let mut acc = Acc::new();
+    if !url {
+        acc.add_root(Err(format_fail(
+            "url",
+            "Invalid URL",
+            serde_json::json!({}),
+        )));
+    }
+    acc.add_root(text_len(e, 0, PUSH_ENDPOINT_MAX));
+    acc.finish()
+}
+pub fn validate_push_endpoint_input(v: &PushEndpointInput) -> Check {
+    push_endpoint(&v.endpoint).at("endpoint")
+}
+pub fn validate_push_subscribe_input(v: &PushSubscribeInput) -> Check {
+    let mut acc = Acc::new();
+    acc.add("endpoint", push_endpoint(&v.endpoint));
+    let mut keys = Acc::new();
+    keys.add("p256dh", text_len(&v.keys.p256dh, 1, 200));
+    keys.add("auth", text_len(&v.keys.auth, 1, 100));
+    acc.add("keys", keys.finish());
+    acc.add("kinds", arr_len(v.kinds.len(), 0, NOTIFY_KINDS.len()));
+    acc.finish()
 }
 
 /// `PushSubscriptionInfoSchema`.

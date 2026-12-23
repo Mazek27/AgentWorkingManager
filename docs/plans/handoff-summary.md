@@ -5,7 +5,7 @@
 > Stored as structured fields, rendered in the UI, and returned to the next agent that claims a
 > dependent/related task.
 
-## Update: typed lists (protocol 57)
+## Update: typed lists (protocol 58)
 
 The free-text `remaining` mixed follow-up work, owner actions and disclaimers. The summary now also takes `followUps: [{title, why}]`, `ownerActions: [{text}]` and `notVerified: [text]` (optional in the API, expand / contract; `[]` = none, list items not repeated in `remaining`). The protocol texts and the `awm-handoff` skill ask for them; `awm-handoff.mjs` drafts them empty; the Stop hook asks to file `followUps` only. Limits and readers: CONTRACT "Handoff summary". The sections below describe the original three-field feature.
 

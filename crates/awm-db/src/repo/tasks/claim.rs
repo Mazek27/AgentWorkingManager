@@ -32,6 +32,30 @@ pub async fn set_released(conn: &mut SqliteConnection, id: &str, status: &str, a
     .map(|_| ())
 }
 
+/// Live todo tasks whose assignee was removed or marked stale more than the project's `unassign_days` (no review row:
+/// `default_days`) before `now`: `(task_id, agent_id, removed, days)`, oldest task first.
+pub async fn abandoned_todos(
+    conn: &mut SqliteConnection,
+    default_days: i64,
+    now: &str,
+) -> R<Vec<(String, String, bool, i64)>> {
+    sqlx::query_as(
+        "SELECT id, agent_id, removed_at IS NOT NULL, days FROM (SELECT t.id, t.created_at, g.id AS agent_id, \
+         g.removed_at, g.stale_at, coalesce(r.unassign_days, ?) AS days FROM tasks t \
+         INNER JOIN agents g ON g.id = t.assigned_agent_id \
+         LEFT JOIN project_reviews r ON r.project_id = t.project_id \
+         WHERE t.status = 'todo' AND t.deleted_at IS NULL AND t.archived_at IS NULL \
+         AND (g.removed_at IS NOT NULL OR g.stale_at IS NOT NULL)) \
+         WHERE removed_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days') \
+         OR stale_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days') ORDER BY created_at, id",
+    )
+    .bind(default_days)
+    .bind(now)
+    .bind(now)
+    .fetch_all(conn)
+    .await
+}
+
 /// `(id, key, title, status)` of the agent's live in_progress tasks, board order (`inProgressOf`).
 pub async fn in_progress_of(conn: &mut SqliteConnection, agent_id: &str) -> R<Vec<super::RefRow>> {
     sqlx::query_as(

@@ -364,7 +364,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
+          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0,\"unassigned_in_progress\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
           "type": "text"
         }
       ],
@@ -376,7 +376,8 @@
             "orphaned": 0,
             "overdue_milestone": 0,
             "stale_in_progress": 0,
-            "thin_todo": 3
+            "thin_todo": 3,
+            "unassigned_in_progress": 0
           },
           "findings": {
             "items": [
@@ -448,7 +449,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
+          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0,\"unassigned_in_progress\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
           "type": "text"
         }
       ],
@@ -460,7 +461,8 @@
             "orphaned": 0,
             "overdue_milestone": 0,
             "stale_in_progress": 0,
-            "thin_todo": 3
+            "thin_todo": 3,
+            "unassigned_in_progress": 0
           },
           "findings": {
             "items": [
@@ -547,7 +549,7 @@
     "res": {
       "content": [
         {
-          "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_board_review: Invalid option: expected one of \"stale_in_progress\"|\"thin_todo\"|\"duplicate_title\"|\"orphaned\"|\"old_question\"|\"overdue_milestone\" at kinds[0]",
+          "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_board_review: Invalid option: expected one of \"stale_in_progress\"|\"thin_todo\"|\"duplicate_title\"|\"orphaned\"|\"old_question\"|\"overdue_milestone\"|\"unassigned_in_progress\" at kinds[0]",
           "type": "text"
         }
       ],

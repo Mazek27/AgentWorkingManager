@@ -10064,6 +10064,43 @@
   },
   {
     "schema": "ListAgentsQuery",
+    "name": "removedRelatives: wrong type number",
+    "input": {
+      "removedRelatives": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["removedRelatives"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ListAgentsQuery",
+    "name": "includeRemoved: wrong type number + removedRelatives: wrong type number",
+    "input": {
+      "includeRemoved": 123,
+      "removedRelatives": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["includeRemoved"],
+        "message": "Invalid input: expected string, received number"
+      },
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["removedRelatives"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ListAgentsQuery",
     "name": "not an object",
     "input": "x",
     "issues": [
@@ -14856,14 +14893,38 @@
   },
   {
     "schema": "ReleaseLeaseInput",
-    "name": "name: missing + name: wrong type number",
-    "input": {},
+    "name": "acquiredAt: wrong type number",
+    "input": {
+      "name": "x",
+      "acquiredAt": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["acquiredAt"],
+        "message": "Invalid input: expected string, received number"
+      }
+    ]
+  },
+  {
+    "schema": "ReleaseLeaseInput",
+    "name": "name: missing + acquiredAt: wrong type number",
+    "input": {
+      "acquiredAt": 123
+    },
     "issues": [
       {
         "expected": "string",
         "code": "invalid_type",
         "path": ["name"],
         "message": "Invalid input: expected string, received undefined"
+      },
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["acquiredAt"],
+        "message": "Invalid input: expected string, received number"
       }
     ]
   },
@@ -15453,6 +15514,38 @@
         "code": "invalid_type",
         "path": ["ttlSeconds"],
         "message": "Invalid input: expected number, received string"
+      }
+    ]
+  },
+  {
+    "schema": "RenewLeaseInput",
+    "name": "processBound: wrong type string",
+    "input": {
+      "name": "x",
+      "processBound": "yes"
+    },
+    "issues": [
+      {
+        "expected": "boolean",
+        "code": "invalid_type",
+        "path": ["processBound"],
+        "message": "Invalid input: expected boolean, received string"
+      }
+    ]
+  },
+  {
+    "schema": "RenewLeaseInput",
+    "name": "acquiredAt: wrong type number",
+    "input": {
+      "name": "x",
+      "acquiredAt": 123
+    },
+    "issues": [
+      {
+        "expected": "string",
+        "code": "invalid_type",
+        "path": ["acquiredAt"],
+        "message": "Invalid input: expected string, received number"
       }
     ]
   },

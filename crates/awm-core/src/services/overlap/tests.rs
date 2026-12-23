@@ -59,8 +59,8 @@ impl Fx {
         subs: &[&[&str]],
     ) {
         awm_db::sqlx::query(
-            "INSERT INTO tasks (id, project_id, title, status, files, number, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, 't', 't')",
+            "INSERT INTO tasks (id, project_id, title, status, files, number, assigned_agent_id, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, 'a1', 't', 't')",
         )
         .bind(id)
         .bind(project)
@@ -478,4 +478,43 @@ async fn current_overlap_warnings_are_read_only() {
     assert_eq!(w.len(), 1);
     assert_eq!(w[0].message, "a.ts also linked by DEM-1 (in_review)");
     assert_eq!(f.count("SELECT count(*) FROM activity").await, 0);
+}
+
+#[tokio::test]
+async fn an_epic_or_an_abandoned_in_progress_task_is_never_a_source() {
+    let f = fx().await;
+    f.mk("me", 1, "in_progress", &["a.ts"], &[]).await;
+    f.mk("epic", 2, "in_progress", &["a.ts"], &[]).await;
+    f.mk("child", 3, "todo", &[], &[]).await;
+    f.mk("unassigned", 4, "in_progress", &["a.ts"], &[]).await;
+    f.mk("stale", 5, "in_progress", &["a.ts"], &[]).await;
+    f.mk("review", 6, "in_review", &["a.ts"], &[]).await;
+    for sql in [
+        "UPDATE tasks SET parent_id = 'epic' WHERE id = 'child'",
+        "UPDATE tasks SET assigned_agent_id = NULL WHERE id IN ('unassigned', 'review')",
+        "INSERT INTO agents (id, name, project_id, registered_at, last_seen_at, stale_at) VALUES ('a2', 'eve', 'p1', 't', 't', 't')",
+        "UPDATE tasks SET assigned_agent_id = 'a2' WHERE id = 'stale'",
+    ] {
+        exec(&f.ctx, sql).await;
+    }
+    let ids: Vec<_> = f.find("me", None).await;
+    assert_eq!(
+        ids.iter()
+            .map(|o| o.other_task_id.as_str())
+            .collect::<Vec<_>>(),
+        ["review"]
+    );
+    assert_eq!(
+        f.warn("epic", 2, Status::InProgress, None, true).await,
+        vec![]
+    );
+    let rows = [OverlapRow {
+        id: "me".into(),
+        project_id: "p1".into(),
+        status: "in_progress".into(),
+    }];
+    let mut c = f.ctx.db.pool().acquire().await.unwrap();
+    let map = overlap_refs_for(&mut c, &rows).await.unwrap();
+    assert_eq!(map["me"].len(), 1);
+    assert_eq!(map["me"][0].other_task_id, "review");
 }
