@@ -286,10 +286,10 @@ describe('priorityRank', () => {
 });
 
 describe('protocolLines (short form + awm://guide)', () => {
-  it('keeps at most 8 numbered rules under 3 KB and points to awm://guide for priority, labels and WIP', () => {
+  it('keeps at most 8 numbered rules under 3200 chars and points to awm://guide for priority, labels and WIP', () => {
     const lines = protocolLines('claude-code');
     const text = lines.join('\n');
-    expect(text.length).toBeLessThan(3000);
+    expect(text.length).toBeLessThan(3200);
     expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(8);
     expect(text).toContain('claim_task the highest-priority ready task');
     expect(text).toMatch(/^More in the MCP resource awm:\/\/guide: .*priority, labels, WIP limit/m);
@@ -926,7 +926,9 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('- [in_progress] Pick DB (1/3 subtasks) #q1 [needs input: 2]');
     expect(ctx).toMatch(/- \[todo\] Plain \(1\/3 subtasks\) #q2$/m);
-    expect(ctx).toContain('5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer');
+    expect(ctx).toContain(
+      '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer',
+    );
   });
 
   it('marks tasks held by a live other agent', async () => {

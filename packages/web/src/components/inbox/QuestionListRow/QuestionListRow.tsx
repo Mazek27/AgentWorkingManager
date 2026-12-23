@@ -7,6 +7,7 @@ import { LiveDot } from '@/components/common/LiveDot';
 import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { FoldRow } from '@/components/inbox/FoldRow';
+import { ProvisionalBadge } from '@/components/questions/ProvisionalBadge';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -60,7 +61,8 @@ export function QuestionListRow({
   const ref = useScrollIntoViewWhen<HTMLAnchorElement>(selected);
   const open = question.status === 'open';
   const kind = questionKind(question);
-  const at = open ? question.createdAt : (question.answeredAt ?? question.updatedAt);
+  const pending = question.provisional === 'pending';
+  const at = open || pending ? question.createdAt : (question.answeredAt ?? question.updatedAt);
   const actions = useQuestionActions(question);
   const choices = quickAnswers(question);
   const quick = choices.length > 0;
@@ -90,13 +92,14 @@ export function QuestionListRow({
               {question.toUserName && ` → ${question.toUserName}`}
             </span>
             <span className="shrink-0">
-              {open ? 'asked' : 'answered'} <RelativeTime iso={at} now={now} format="compact" />
+              {open || pending ? 'asked' : 'answered'} <RelativeTime iso={at} now={now} format="compact" />
             </span>
             {kind && (
               <Badge tone={QUESTION_KIND_TONES[kind]} className="shrink-0">
                 {QUESTION_KIND_LABELS[kind]}
               </Badge>
             )}
+            {pending && <ProvisionalBadge className="shrink-0" />}
             {askerState === 'idle' && (
               <Badge tone="amber" semantic icon={<PauseIcon />}>
                 agent idle

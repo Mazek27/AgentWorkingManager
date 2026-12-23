@@ -37,6 +37,7 @@ pub struct Filter<'a> {
     pub project_ids: Option<&'a [String]>,
     pub asked_by_agent_id: Option<&'a str>,
     pub status: Option<&'a str>,
+    pub provisional: Option<&'a str>,
     /// `answered_at > since`.
     pub answered_after: Option<&'a str>,
     /// Leaves out questions of deleted tasks.
@@ -58,6 +59,7 @@ pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<Questio
         ("q.project_id", f.project_id),
         ("q.asked_by_agent_id", f.asked_by_agent_id),
         ("q.status", f.status),
+        ("q.provisional", f.provisional),
     ] {
         if let Some(v) = v {
             sql.push_str(&format!(" AND {col} = ?"));
@@ -118,8 +120,9 @@ pub async fn subtask_owner(
 pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
-         answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, \
+         recommended, if_no_answer, provisional) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -138,27 +141,32 @@ pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     .bind(&r.answered_by_user_id)
     .bind(&r.kind)
     .bind(&r.cancel_reason)
+    .bind(&r.recommended)
+    .bind(&r.if_no_answer)
+    .bind(&r.provisional)
     .execute(conn)
     .await?;
     Ok(())
 }
 
-/// Marks a question answered.
+/// Marks a question answered; `provisional` = the verdict on a provisional answer (`None` for a plain question).
 pub async fn answer(
     conn: &mut SqliteConnection,
     id: &str,
     answer: &str,
     by_agent: Option<&str>,
     by_user: Option<&str>,
+    provisional: Option<&str>,
     ts: &str,
 ) -> R<()> {
     sqlx::query(
         "UPDATE questions SET status = 'answered', answer = ?, answered_by_agent_id = ?, answered_by_user_id = ?, \
-         answered_at = ?, updated_at = ? WHERE id = ?",
+         provisional = ?, answered_at = ?, updated_at = ? WHERE id = ?",
     )
     .bind(answer)
     .bind(by_agent)
     .bind(by_user)
+    .bind(provisional)
     .bind(ts)
     .bind(ts)
     .bind(id)

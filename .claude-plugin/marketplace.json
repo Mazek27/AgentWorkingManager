@@ -9,7 +9,7 @@
       "name": "awm",
       "source": "./plugin",
       "description": "AWM task board for Claude Code: MCP server, hooks that keep the board current, the skills awm-start, awm-plan, awm-resume, awm-delegate, awm-orchestrate, awm-review, awm-ship, awm-handoff, awm-ask, awm-cleanup and awm-update, agents for implementing, orchestrating, research, review, tests, inbox and board review, a monitor pane and a statusline segment.",
-      "version": "0.133.1"
+      "version": "0.135.0"
     }
   ]
 }
