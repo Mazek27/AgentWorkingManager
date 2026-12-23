@@ -1,15 +1,15 @@
 # Plan: park-and-wake (AWM-679)
 
-Status: spec, waiting for the owner. An agent that waits for a long run, a lease, an answer or another task ends its turn as **parked**, and the end of the wait resumes that same agent once. The main session does not relay.
+Status: spec, accepted by the owner (D1-D4, question 2GuWP4tVJiaq); spike done (section 6). An agent that waits for a long run, a lease, an answer or another task ends its turn as **parked**, and the end of the wait resumes that same agent once. The main session does not relay.
 
-Each claim about Claude Code carries a mark: **[doc]** documented, **[obs]** observed in session transcripts, **[n/v]** not verified (needs the spike in section 6). Claims about this repo were read in the code at `487ae524`; line numbers are from that commit. Harness version here: 2.1.357.
+Each claim about Claude Code carries a mark: **[doc]** documented, **[obs]** observed in session transcripts or in the section 6 spike, **[n/v]** not verified. Claims about this repo were read in the code at `487ae524`; line numbers are from that commit. Harness version here: 2.1.357.
 
 ## Summary
 
 - **Most relays need no new mechanism.** Claude Code already wakes a background subagent when that subagent's own background command ends. The rule is: one wait = one `run_in_background` command owned by the waiting agent.
 - A small script, `awm-wait.mjs`, is that command. It also keeps the agent live on the board and records the park.
 - The board gets a **park record** beside the task status, not a new status.
-- A mod (hooks module) covers the rest: a wait whose command is gone, and the notices that reach the main session for nothing. It depends on the spike.
+- A mod (hooks module) covers the rest: a wait whose command is gone, and the notices that reach the main session for nothing. The spike passed (section 6).
 - The board can never wake an agent, and nothing wakes one while its parent session is closed (section 4).
 
 Why (audit of 880 subagents, 120 main sessions): 74 of 140 relayed messages said only "your run finished, continue". The median gap from hand-back to resume was 4.9 min, p90 175 min, 45 h in total. 391 of 819 notifications to main sessions were "waiting on its own background work"; after 89% of them the main session made no tool call.
@@ -59,7 +59,7 @@ One wait per agent at a time. A failed run also wakes the agent, so the resume t
 
 | Path | Reaches | Use |
 |---|---|---|
-| Mod: `$.session.send({to: {agentId}, text})` | the chosen subagent, "the same delivery the SendMessage tool makes" [doc: [mods API](https://code.claude.com/docs/en/plugins/mods/api)]; sending to a finished one was not tried [n/v] | **the fallback wake** |
+| Mod: `$.session.send({to: {agentId}, text})` | the chosen subagent, "the same delivery the SendMessage tool makes" [doc: [mods API](https://code.claude.com/docs/en/plugins/mods/api)]; a send to a finished one resumes it once, with its history, also in auto mode [obs: spike] | **the fallback wake** |
 | Mod: `$.prompt.submit` | the main conversation, one turn [doc] | no |
 | `asyncRewake` hook, exit 2 | the session [doc: [hooks](https://code.claude.com/docs/en/hooks)]; the input has no agent id | no |
 | `SubagentStop` returning `block` | keeps the subagent running: a busy wait | no |
@@ -70,9 +70,10 @@ One wait per agent at a time. A failed run also wakes the agent, so the resume t
 
 AWM already ships a module, `plugin/hooks/monitor/register.tsx`: a 2 s timer (`startTimer`, `:216`), `$.agent.list()` (`:123`), file reads and board GETs (`pollBoard`). Add to it, for park records of **its own session** only:
 
-- **Wake.** When an agent has sent no heartbeat for 10 min and is not running, the wait is lost. The mod checks the condition itself where it can (status file, task, question, deadline; for a lost lease wait the text says to acquire again). Then it calls `POST /api/agents/:id/park/wake`. The server hands the resume text out once (a second caller gets 409), and the mod sends it.
-- **Refused send** (`isDelivered: false`, for example after Esc): the mod gives the claim back and tries again after the next `turn.complete`.
-- **Mute.** `agent.report` fires "before an agent's report reaches its parent"; returning `{consumed: reason}` means "the parent gets no notice and waits no longer" [doc: [type declarations](https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts)]. Whether the "waiting on its own background work" notice passes through it is [n/v]. Mute only when the agent has a park record **and** `parentAgentId` is absent (the parent is the main conversation). A nested orchestrator that waits for the agent would otherwise stop waiting.
+- **Wake.** When an agent has sent no heartbeat for 10 min and is not running, the wait is lost. Address it by the harness agent id in the park record, never through `$.agent.list()`: a finished agent can drop out of the list, and after `claude --resume` the list is empty, yet a send to the stored id works. [obs: spike] The mod checks the condition itself where it can (status file, task, question, deadline; for a lost lease wait the text says to acquire again). Then it calls `POST /api/agents/:id/park/wake`. The server hands the resume text out once (a second caller gets 409), and the mod sends it. The text says that this is a new run and needs a new `SubagentHandback`; without that, one auto-mode agent handed back its old report and the new answer was lost. [obs: spike]
+- **Auto mode.** A mod's send is not reviewed; the woken agent's actions are (a requested force push was denied, 2 of 2). [obs: spike] So send only the resume text the agent itself stored.
+- **Refused send** (`isDelivered: false`). "the session was stopped and nobody has sent input since": the mod gives the claim back and tries again after the next `turn.complete`. "was stopped ... Treat its work as cancelled": the mod drops the wake and does not retry. [obs: spike, headless interrupt, not the Esc key]
+- **Mute.** `agent.report` fires "before an agent's report reaches its parent"; returning `{consumed: reason}` means "the parent gets no notice and waits no longer" [doc: [type declarations](https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts)]. It fires for the "waiting on its own background work" notice; consuming it saves the parent's turn, and the later report still arrives. [obs: spike] Mute only when the agent has a park record **and** `parentAgentId` is absent (the parent is the main conversation) or that parent has finished (the field still names it, but the notice goes to main). A nested orchestrator that is still waiting for the agent would otherwise stop waiting (muting under a running parent was not tried).
 
 Between the claim and the send a crash can lose one wake. That is the safe side: never two resumes. The task then shows "wake sent" and an old time.
 
@@ -141,17 +142,17 @@ Resume: Read <output file>. Exit 0: commit and go on with step 3. Else: fix the 
 | `done` line, or no line (D4) | `done` | removed | report |
 | no report | `blocked` | removed | as today |
 
-An own-task agent loses its mapping at every stop (`:672`); keep it too while parked. `rememberHandback` (`:341`) must clear the stored message after a parked stop, or the next stop reads the old one. Each stop replaces the step's measured effort (it does not add up), so check that the time spent parked is not counted as work.
+An own-task agent loses its mapping at every stop (`:672`); keep it too while parked. `rememberHandback` (`:341`) must clear the stored message after a parked stop, or the next stop reads the old one. Each stop replaces the step's measured effort (it does not add up), so the time spent parked must not be counted as work: the harness's `duration_ms` includes it. [obs: spike] `SubagentStart` fires again at the wake, with the same `agent_id`, and a second `SubagentStop` follows. [obs: spike]
 
 **`awm-orchestrate`, on a parked hand-back** (section "When an agent hands back unfinished"):
 
 1. Do nothing: no `get_task`, no `SendMessage`, no second agent. The slot stays used.
 2. `awm-orchestrate.mjs status` lists parked tickets with kind, target and age. Act only on one that is past its deadline or stale: `SendMessage` the same agent the printed resume text, unchanged.
-3. The agent is gone (the send fails): relaunch, with the resume text in the prompt.
+3. The agent is gone (the send fails): relaunch, with the resume text in the prompt. Not when the refusal says it was stopped and its work is cancelled: then start a new one only if the user asks.
 
 `awm-delegate` step 6 and the wait lines in `plugin/agents/implementer.md:21` and `orchestrator.md:36` get the same rule and name `awm-wait.mjs`. The open-question rule (`:23`, `:38`) changes from "end the run with the question" to "park with `--question`". The question still goes into the hand-back, so the human sees it in chat. These texts change what agents do: protocol bump and plugin minor version. The orchestrate skill is near its 6000 byte limit, so replace text there, do not add.
 
-An orchestrator that waits for its own subagents is not parked. The harness resumes it itself, and "a run that only waits on agents of its own reports once they have". [doc: type declarations, `agent.report`]
+An orchestrator that waits for its own subagents is not parked. "A run that only waits on agents of its own reports once they have" [doc: type declarations, `agent.report`], but do not rely on the harness to resume a nested one: in 2 of 2 manual-mode runs it was reported finished and never woken (its child's reports went to main), in one auto-mode run it was woken. The cause was not isolated. [obs: spike]
 
 ## 4. What stays impossible
 
@@ -160,13 +161,13 @@ An orchestrator that waits for its own subagents is not parked. The harness resu
 | 1 | **The AWM server cannot wake an agent.** Something inside the parent session has to deliver the message. | The documented ways to a subagent are the SendMessage tool, a mod, and the user typing into its transcript [doc: sub-agents, mods API]. No inbound address for one was found. |
 | 2 | **A command hook or plain script cannot resume a chosen agent.** | `asyncRewake` wakes "an idle session" [doc: hooks]; no hook output names a target agent. The one exception is indirect: a script the agent itself started in the background (1a). |
 | 3 | **An agent cannot simply keep waiting in its turn.** | Foreground commands have a timeout ceiling and can be moved to the background [doc: tools-reference]. The audit counted 203 blocked foreground sleeps [obs]. Parking is the normal state, not a failure. |
-| 4 | **Nothing wakes an agent while its session is closed.** Background commands and mod timers belong to that process. | Transcripts persist, and a subagent can be resumed "after restarting Claude Code by resuming the same session" [doc: sub-agents]. Whether a mod reaches such an agent is [n/v]. |
-| 5 | **After Esc / Stop there is no automatic wake through a mod** until the user types something. | `Agent "<id>" was not resumed: the session was stopped and nobody has sent input since` [doc: mods API]. Whether the agent's own command notice is held too is [n/v]. |
-| 6 | **An agent the user stopped with `x` refuses messages from Claude.** | "the message is refused and Claude is told the agent was cancelled" [doc: sub-agents]. The same for a mod is assumed [n/v]. |
+| 4 | **Nothing wakes an agent while its session is closed.** Background commands and mod timers belong to that process. | Transcripts persist, and a subagent can be resumed "after restarting Claude Code by resuming the same session" [doc: sub-agents]. A mod send to the stored id reaches it, also after the session was killed while it was parked; the old command's end is then never announced. [obs: spike] |
+| 5 | **After Esc / Stop there is no automatic wake through a mod** until the user types something. | `Agent "<id>" was not resumed: the session was stopped and nobody has sent input since` [doc: mods API]. The real Esc key was not tried [n/v]. A headless interrupt, only an approximation, stopped a parked agent and its command: nothing woke it, and mod sends to it stayed refused after new input. A finished agent took a send again after the next user message. [obs: spike] |
+| 6 | **An agent the user stopped with `x` refuses messages from Claude.** | "the message is refused and Claude is told the agent was cancelled" [doc: sub-agents]. The same for a mod is assumed: an `x`-stopped agent was not tried [n/v]. A send to one stopped by the headless interrupt is refused. [obs: spike] |
 | 7 | **There is no native "parked" hand-back.** | `SubagentHandback` takes one `message`; its report status is only `completed`, `failed` or `stopped` [doc: type declarations]. Hence the text line in section 3. |
-| 8 | **No setting that silences the interim notices was found.** | Not in the pages read. `agent.report` is the only candidate [n/v]. Without it every park costs the main session one turn. |
+| 8 | **No setting that silences the interim notices was found.** | Not in the pages read. A mod's `agent.report` hook does it (main turns 3 to 2 per park) [obs: spike]. Without it every park costs the main session one turn. |
 | 9 | **Unattended runs cannot wait for hours in one command.** | Background commands in `-p`, SDK, CI and cloud sessions get 30 min by default and 2 h at most; a `-p` run with a text prompt defaults to 10 min. Local interactive sessions have no limit [doc: tools-reference]. The agent is told about the stop and can wait again. |
-| 10 | **"Delivered" does not mean "read".** | `isDelivered: true` means queued at the recipient [doc: type declarations]. |
+| 10 | **"Delivered" does not mean "read".** | `isDelivered: true` means queued at the recipient [doc: type declarations]. In auto mode a woken agent once answered in plain text and then handed back its old report [obs: spike]. |
 
 ## 5. Not planned
 
@@ -176,28 +177,40 @@ An orchestrator that waits for its own subagents is not parked. The harness resu
 
 ## 6. Spike (before the hook and mod tickets)
 
-Throwaway mod in a scratch repo, on the current CLI. Write each result into this file and change the [n/v] marks.
+Throwaway mod in a scratch repo, on CLI 2.1.357: headless `claude -p`, haiku, 7 runs for items 1-3 and 10 for items 4-6, mostly one run per case. Not tried: an interactive terminal, auto mode together with `--resume`, two sends at once, muting a nested child while its parent runs.
 
 1. **Own command, no mod.** A background subagent parks on a 2 min command. Which hooks fire at the interim stop and at the wake: `SubagentStop`, and `SubagentStart` again? The code comment at `subagent-lifecycle.mjs:499` says it fires on a resume; the hooks page says only "when a subagent is spawned". What does the parent get?
+   **Yes, it wakes itself**, with its history. `SubagentStop` at the interim stop; at the wake `SubagentStart` again (same `agent_id`), then `SubagentStop`. The parent gets two notices ("waiting on its own background work", "finished"), one turn each. `duration_ms` includes the parked time.
 2. **Send to a finished subagent.** `$.session.send` from a timer: does it resume, once, with its history? Where does the next report go? Repeat for a nested subagent, with its parent running and with its parent finished.
+   **Yes**: one send, one resume, with history. The report goes to main for a direct child, to the parent if it is still running, to main if the parent has finished. A finished child can leave `$.agent.list()`; the stored id still works.
 3. **`agent.report` consumed.** Does it fire for the "waiting on its own background work" notice? Does `{consumed}` save the parent's turn, and does the later real report still arrive?
+   **Yes to all three**, in manual and auto mode: main turns went from 3 to 2, and the real report arrived.
 4. **After `claude --resume`.** Does `$.agent.list()` show the older subagents, and do 2 and 3 work on them?
+   **The list is empty**; 2 and 3 work by id, for a finished, a nested and a killed-while-parked agent.
 5. **Auto mode.** Is a mod's send reviewed, refused or passed? The declarations say a send to a new `to` is "judged again", but not by what.
+   **Passed without review** (debug log: auto mode classifier skipped for the plugin's `SendMessage`). The woken agent's actions are still reviewed: a force push was denied, 2 of 2.
 6. **After Esc.** Do the agent's own command notices still wake it?
+   **Real Esc not tried** [n/v]. The stream-json interrupt, which may differ from the key, stopped the parked agent and its command. Owner steps, in any interactive session, about 2 min:
+   1. Paste: `Start one background subagent (run_in_background true) with this prompt: "Run the Bash command sleep 60 with run_in_background true, then end your turn at once with INTERIM. When you are told it ended, finish with FINAL." Then run sleep 100 yourself in the foreground.`
+   2. When the subagent has reported INTERIM or shows as waiting, and main is still in `sleep 100`, press Esc **once**. Type nothing.
+   3. Wait until 90 s after the start, then open `/tasks`. Record whether the subagent and its `sleep 60` are running, stopped or finished, and whether FINAL appeared without input.
+   4. Type `go on`. Record whether a held FINAL notice arrives now.
 
 If 2 fails, drop the mod wake: the parent then sends the printed resume text (section 3, step 2). If 3 fails, drop the muting. Sections 1a, 2 and 3 stand without the mod.
 
-## 7. Implementation tickets (proposed, not created)
+**Outcome: D3 holds. Mod wake: yes. Muting: yes.** Evidence: items 2 to 5; conditions: section 1c. The open Esc check does not change this: it is about the agent's own command notice, not the mod.
+
+## 7. Implementation tickets
 
 | # | Title | Scope | Blocked by | Model, size |
 |---|---|---|---|---|
 | T1 | Spike: wake and mute a subagent from a mod | Section 6; results into this file. No product code. | - | opus, M |
 | T2 | Board: park record for a waiting agent | Migration, service, three REST routes, activity rows, `parked` on the DTO, record in the claim result, `autoResume` condition (D2), CONTRACT, parity | - | opus, L |
 | T3 | Plugin: `awm-wait.mjs`, one background command per wait | Section 1a, heartbeats, park record also from `awm-lock.mjs acquire --wait`, tests, plugin README | T2 | sonnet, M |
-| T4 | Plugin: SubagentStop keeps a parked step open | Result line parser, the table in section 3, mapping kept, parked time out of the effort, tests | T1, T2 | sonnet, M |
+| T4 | Plugin: SubagentStop keeps a parked step open | Result line parser, the table in section 3, mapping kept across the second `SubagentStart`, parked time out of the effort (`duration_ms` includes it), tests | T1, T2 | sonnet, M |
 | T5 | Protocol and skills: park instead of "not finished" | `awm-orchestrate`, `awm-delegate`, both agent files, guide text, protocol bump; include AWM-869 | T3, T4 | sonnet, M |
 | T6 | `awm-orchestrate.mjs`: show parked tickets, `state resume` action `parked` | `status` output, `classifyResume`, tests | T2 | sonnet, S |
 | T7 | Web: parked chip and task page line | Card, task page, overdue state, live update, the two activity labels | T2 | sonnet, S |
-| T8 | Mod: wake lost waits and mute interim notices | Section 1c, `hooks.wake` switch, README "Monitor pane" no longer read-only | T1, T3, T4; D3 | opus, L |
+| T8 | Mod: wake lost waits and mute interim notices | Wake and mute as in section 1c (D3 holds): stored id, new-run resume text, no retry of a stopped agent, mute also under a finished parent; `hooks.wake` switch, README "Monitor pane" no longer read-only | T1, T3, T4; D3 | opus, L |
 
 T1 goes first; T2 can run beside it. After T5 has run for one wave, count the relays and notices again from the activity rows and transcripts. If few lost waits remain, T8 shrinks to the muting.
