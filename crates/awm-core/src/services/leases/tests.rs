@@ -625,6 +625,49 @@ async fn the_stale_sweep_releases_a_stale_agent_leases() {
     assert_eq!(names, [NAME, "other"]);
 }
 
+// AWM-673: a subagent starts a detached run under a lease and hands back. Cleanup removes it, then it turns stale, while
+// the run is alive and its TTL has not passed. The lease must stay with it and the waiter must keep waiting.
+// Adapt when "held by process" exists: mark the lease so in the acquire (or first renew) and drop the `#[ignore]`.
+#[tokio::test]
+#[ignore = "AWM-673: fails until a lease can be held by a process (the stale sweep releases it)"]
+async fn a_lease_held_by_a_live_run_survives_agent_cleanup_and_staleness() {
+    let f = fx().await;
+    let holder = f.agent("main/sub-run").await;
+    let next = f.agent("next").await;
+    f.acq(&holder.id, json!({"name": "run", "ttlSeconds": 7200}))
+        .await;
+    let agents = f.services.get::<AgentsService>();
+    let holder_of = async || {
+        let s = f.leases.get(&holder.project_id, "run").await.unwrap();
+        s.holder.map(|h| h.agent_id)
+    };
+
+    // 11 silent minutes: the idle cleanup (10 min, on by default) removes the agent.
+    let min = 60_000;
+    f.sql(&format!(
+        "UPDATE agents SET last_seen_at = '{}' WHERE id = '{}'",
+        iso_ms(f.start - 11 * min),
+        holder.id
+    ))
+    .await;
+    let removed = agents.sweep_removed(Some(f.now())).await.unwrap();
+    assert_eq!(removed.agent_ids, [holder.id.as_str()]);
+    assert_eq!(holder_of().await, Some(holder.id.clone()), "after cleanup");
+
+    // 16 silent minutes: the stale sweep marks the removed agent stale (15 min threshold).
+    f.advance(5 * min);
+    let swept = agents.sweep_stale(None, Some(f.now())).await.unwrap();
+    assert_eq!(swept.agent_ids, [holder.id.as_str()]);
+    assert_eq!(
+        holder_of().await,
+        Some(holder.id.clone()),
+        "after the stale sweep"
+    );
+    let r = f.acq(&next.id, json!({"name": "run", "wait": true})).await;
+    assert!(!r.acquired);
+    assert_eq!(r.position, Some(1));
+}
+
 // --- leases: renew, release, forceRelease, list
 
 // Ported from leases.test.ts "renew: holder only; an expired lease cannot be renewed"
