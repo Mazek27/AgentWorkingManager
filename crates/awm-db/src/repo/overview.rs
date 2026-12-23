@@ -60,3 +60,18 @@ pub async fn completed_since(conn: &mut SqliteConnection, since: &str) -> R<Vec<
     .fetch_all(conn)
     .await
 }
+
+/// `(task_id, latest claim or assignment time)`: `task.claimed` rows and `task.updated` rows that changed
+/// `assignedAgentId`, for the tasks in `ids` (JSON array).
+pub async fn claimed_at(conn: &mut SqliteConnection, ids: &str) -> R<Vec<(String, String)>> {
+    // -- dialect: sqlite (json_each on the activity payload)
+    sqlx::query_as(
+        "SELECT task_id, max(created_at) FROM activity WHERE task_id IN (SELECT value FROM json_each(?)) \
+           AND subtask_id IS NULL AND (type = 'task.claimed' OR (type = 'task.updated' \
+           AND EXISTS (SELECT 1 FROM json_each(payload, '$.changed') WHERE value = 'assignedAgentId'))) \
+         GROUP BY task_id",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await
+}

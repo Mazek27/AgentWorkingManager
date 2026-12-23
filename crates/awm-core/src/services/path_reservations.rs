@@ -322,8 +322,8 @@ impl PathReservationsService {
             .await
     }
 
-    /// Drops every reservation of a task that is done, released or trashed (`reason`: `task_done`, `task_released`
-    /// or `task_deleted`); call inside the caller's transaction. Records `task.paths_released`, emits nothing.
+    /// Drops every reservation of a task that is done, released, unassigned or trashed (`reason`: `task_done`,
+    /// `task_released`, `task_unassigned` or `task_deleted`); call inside the caller's transaction. Records `task.paths_released`, emits nothing.
     pub async fn clear_for_task(
         &self,
         tx: &mut Tx<ServerEvent>,

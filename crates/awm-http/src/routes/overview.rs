@@ -33,13 +33,12 @@ async fn overview(
         .visible_project_ids(&mut conn, None)
         .await?;
     drop(conn);
-    let o = app
-        .services
-        .get::<OverviewService>()
-        .get(None, &visible)
-        .await?;
+    let svc = app.services.get::<OverviewService>();
+    let o = svc.get(None, &visible).await?;
     Ok(match q.view {
-        Some(OverviewView::Summary) => Json(summarize_overview(&o)).into_response(),
+        Some(OverviewView::Summary) => {
+            Json(summarize_overview(&o, &svc.claimed_at(&o).await?)).into_response()
+        }
         None => {
             let mut body = serde_json::to_value(&o).unwrap_or_default();
             if let Some(tasks) = body.get_mut("tasks").and_then(|t| t.as_array_mut()) {

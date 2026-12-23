@@ -7,6 +7,8 @@ export const keys = {
   /** Child of keys.project(id), so `project.changed` invalidation refetches it too. */
   /** Daily Features tips reports of a project (`GET /api/projects/:id/tips`): `tips.changed` invalidates it. */
   projectTips: (id: string, days: number) => ['tips', id, days] as const,
+  /** Grouped retro friction of a project (`GET /api/projects/:id/friction`). */
+  projectFriction: (id: string, days: number) => ['tips', id, 'friction', days] as const,
   /** Daily Features tips reports across all projects (`GET /api/tips`). */
   globalTips: (days: number) => ['tips', 'global', days] as const,
   /** Prefix of every tips query (project and global). */
@@ -111,6 +113,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Under the `agentsWithRemoved` prefix, so whatever refreshes that list refreshes this one. */
+  agentsWithRelatives: () => ['agents-with-removed', 'relatives'] as const,
   /** Measured effort cost per agent (`GET /api/agents/effort`); polled, a heartbeat does not refetch it. */
   agentsEffort: () => ['agents-effort'] as const,
   /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */

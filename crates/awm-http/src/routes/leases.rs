@@ -16,6 +16,7 @@ use awm_shared::model_d::{
     ReleaseLeaseResult, RenewLeaseInput, RenewLeaseResult, validate_acquire_lease,
     validate_lease_name, validate_release_lease, validate_renew_lease,
 };
+use axum::body::to_bytes;
 use axum::extract::{Path, Request, State};
 use axum::http::HeaderMap;
 use axum::routing::{delete, get, post};
@@ -47,6 +48,10 @@ struct AcquireBody {
 struct RenewBody {
     #[serde(default)]
     ttl_seconds: Option<u32>,
+    #[serde(default)]
+    process_bound: Option<bool>,
+    #[serde(default)]
+    acquired_at: Option<String>,
 }
 
 fn invalid(msg: impl Into<String>) -> ApiError {
@@ -139,6 +144,8 @@ async fn renew(
     let input = RenewLeaseInput {
         name,
         ttl_seconds: b.ttl_seconds,
+        process_bound: b.process_bound,
+        acquired_at: b.acquired_at,
     };
     validate_renew_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     Ok(Json(
@@ -149,18 +156,30 @@ async fn renew(
     ))
 }
 
-/// `POST /api/projects/:id/leases/:name/release`.
+/// `POST /api/projects/:id/leases/:name/release` (the body is optional: older callers send none, so
+/// anything without `acquiredAt` is ignored).
 async fn release(
     State(app): App,
     ActingAgent(actor): ActingAgent,
     Path((id, name)): Path<(String, String)>,
+    req: Request,
 ) -> Result<Json<ReleaseLeaseResult>, ApiError> {
     project(&app, &id).await?;
-    let input = ReleaseLeaseInput {
-        name: name_of(&name)?,
-    };
-    validate_release_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
+    let name = name_of(&name)?;
     let agent_id = agent_of(&app, &actor, &id).await?;
+    let bytes = to_bytes(req.into_body(), usize::MAX)
+        .await
+        .map_err(|_| invalid("Unreadable body"))?;
+    let raw: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let acquired_at = raw
+        .get("acquiredAt")
+        .map(|v| {
+            let s = v.as_str().map(str::to_string);
+            s.ok_or_else(|| invalid("acquiredAt must be a string"))
+        })
+        .transpose()?;
+    let input = ReleaseLeaseInput { name, acquired_at };
+    validate_release_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     Ok(Json(
         app.services
             .get::<LeasesService>()

@@ -26,9 +26,12 @@ x-awm: &awm
     AWM_TRUST_PROXY: ${AWM_TRUST_PROXY:-subnet}
     # Clients on the Docker host itself (loopback published port -> docker-proxy) reach Caddy as the compose network
     # gateway; `gateway` = the container's default route = the host. They count like loopback: no token, no rate limit.
-    # LAN clients keep their real IP and need the token. Not on Docker Desktop / rootless Docker (every client looks
-    # like the gateway): deploy.mjs sets it empty there when AWM_BIND is not loopback. No colon: an empty value stays empty.
+    # LAN clients keep their real IP and need the token. With AWM_BIND beyond loopback the server ignores
+    # this default (LAN clients can look like the gateway); deploy.mjs sets `gateway` itself on a native Linux daemon
+    # (CONTRACT "Reverse proxy"). No colon: an empty value stays empty.
     AWM_LOCAL_PEERS: ${AWM_LOCAL_PEERS-gateway}
+    AWM_LOCAL_PEERS_EXPLICIT: ${AWM_LOCAL_PEERS+1}   # not a setting: tells the server a chosen value from the default
+    AWM_BIND: ${AWM_BIND:-}                          # only for that check; the proxy publishes the port
     # LAN access (README "Docker" > "Open the board on the LAN"): the server's Host guard only accepts loopback and the
     # container's own interface IPs, so list the names and the LAN IP the board is reached by (comma-separated).
     AWM_ALLOWED_HOSTS: ${AWM_ALLOWED_HOSTS:-}
@@ -59,6 +62,12 @@ x-awm: &awm
     # Inbox: backlog window for a newly registered agent (minutes, default 60, 0 = none) and the message retention sweep (days, default 14, `off` or 0 disables).
     AWM_INBOX_BACKLOG_MINUTES: ${AWM_INBOX_BACKLOG_MINUTES:-}
     AWM_MESSAGE_RETENTION_DAYS: ${AWM_MESSAGE_RETENTION_DAYS:-}
+    # GitHub (PR status, commit metadata, prMergeAction): token from the host `.env`; AWM_GITHUB_REMOTE=1 enables it although the bind is not loopback.
+    AWM_GITHUB_TOKEN: ${AWM_GITHUB_TOKEN:-}
+    AWM_GITHUB_REMOTE: ${AWM_GITHUB_REMOTE:-}
+    # Base URL for links in webhooks and mails (else http://0.0.0.0:4000); AWM_WEBHOOK_ALLOW_PRIVATE=1 lets webhooks reach LAN targets.
+    AWM_PUBLIC_URL: ${AWM_PUBLIC_URL:-}
+    AWM_WEBHOOK_ALLOW_PRIVATE: ${AWM_WEBHOOK_ALLOW_PRIVATE:-}
     # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data

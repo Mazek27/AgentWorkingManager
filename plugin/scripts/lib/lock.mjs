@@ -18,7 +18,8 @@ export const DEFAULT_TTL_SEC = 1800;
 export const MAX_TTL_SEC = 7200;
 /** How long `acquire` waits for the lock: below the 600 s limit of one Bash tool call. */
 export const DEFAULT_WAIT_SEC = 540;
-export const MAX_WAIT_SEC = 3600;
+/** A longer --wait is for a background Bash call: a queue behind hours-long runs. */
+export const MAX_WAIT_SEC = 86400;
 
 /** A waiting acquire refreshes its ticket's mtime every few seconds; one silent for this long is dead. */
 export const QUEUE_STALE_SEC = 20;
@@ -184,6 +185,17 @@ export function describeOwner(o) {
     .join(' ');
 }
 
+/** `45s` / `3m05s` / `2h07m` since the ISO time `since`; '' when it is not a time. */
+export function formatAge(since, now = Date.now()) {
+  const t = Date.parse(since);
+  if (Number.isNaN(t)) return '';
+  const s = Math.max(0, Math.floor((now - t) / 1000));
+  const two = (n) => String(n).padStart(2, '0');
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${two(s % 60)}s`;
+  return `${Math.floor(s / 3600)}h${two(Math.floor((s % 3600) / 60))}m`;
+}
+
 // --- Lease mode (server project leases) ---
 
 /** Lease name rule of the server (`LEASE_NAME_RE` in shared); the default lease is the merge + deploy one. */
@@ -242,4 +254,16 @@ export function describeLeaseQueue(queue) {
 export function describeLeaseBusy(state, position, waitSec) {
   const place = position ? `queue position ${position} of ${(state.queue || []).length}` : 'not queued';
   return `not acquired within ${waitSec}s: lease ${state.name} held by ${describeLeaseHolder(state.holder)}; ${place}; run acquire again within ${LEASE_WAITER_TTL_SEC}s to keep your place`;
+}
+
+/**
+ * How long the `hold` renewer waits after its `failures`-th failed call in a row: 5 s doubling up to 60 s, or the
+ * server's Retry-After (seconds or an HTTP date) when longer. Never more than half of the lease time left (`leftMs`),
+ * so one long header cannot lose the lease; once it ran out, at most 60 s.
+ */
+export function renewRetryMs({ failures, retryAfter = null, leftMs, now = Date.now() }) {
+  const backoff = Math.min(60000, 5000 * 2 ** (failures - 1));
+  const sec = Number(retryAfter);
+  const asked = retryAfter === null ? 0 : Number.isFinite(sec) ? sec * 1000 : Date.parse(retryAfter) - now || 0;
+  return Math.min(Math.max(backoff, asked), leftMs > 0 ? Math.max(1000, leftMs / 2) : 60000);
 }
