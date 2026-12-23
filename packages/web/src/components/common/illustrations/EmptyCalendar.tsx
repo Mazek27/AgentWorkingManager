@@ -8,9 +8,25 @@ export function EmptyCalendar({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 300 200" className={className} aria-hidden="true" focusable="false">
       {/* Back card */}
-      <rect x="84" y="18" width="160" height="120" rx="14" className="fill-surface-muted stroke-line-input" strokeWidth="1" />
+      <rect
+        x="84"
+        y="18"
+        width="160"
+        height="120"
+        rx="14"
+        className="fill-surface-muted stroke-line-input"
+        strokeWidth="1"
+      />
       {/* Middle card */}
-      <rect x="68" y="30" width="160" height="120" rx="14" className="fill-surface-muted stroke-line-input" strokeWidth="1" />
+      <rect
+        x="68"
+        y="30"
+        width="160"
+        height="120"
+        rx="14"
+        className="fill-surface-muted stroke-line-input"
+        strokeWidth="1"
+      />
       {/* Front card */}
       <rect x="50" y="44" width="200" height="136" rx="14" className="fill-surface stroke-line-input" strokeWidth="1" />
       <rect x="50" y="44" width="200" height="34" rx="14" className="fill-col-bg" />
