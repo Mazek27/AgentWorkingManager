@@ -301,6 +301,6 @@ export const FINGERPRINTS = {
     claudeMdBlock: '41e8f6b65c5a9169088d6f15a22d3b9d77225790a50188c1f7754b5662b7885c',
     mcpInstructions: '1d2996c690b1ed082335206bd8eb50be25eec070f3a81ccc4e5709cc0837cc4c',
     mcpGuide: '4fb123133df3a3cb82e7585f8f0f9088e500e8459aa33f5170044701f179a96b',
-    pluginProtocolLines: '838c648ebfe6c8002f48ff156709e87c1b25e1d0e2d9d29ac7161770c388baa6',
+    pluginProtocolLines: '6d4a7b3f362a60188b6fb1e281c50dad0ee5f45bc6158ec9b154e84934a6673c',
   },
 };
