@@ -3,18 +3,12 @@ import { orphanedByProject, projectsSubline, taskCountsRow } from './projects';
 
 describe('projectsSubline', () => {
   it('joins the three counts with middle dots', () => {
-    expect(projectsSubline({ projects: 3, agentsLive: 2, questionsWaiting: 3 })).toBe(
-      '3 projects · 2 agents live · 3 questions waiting',
-    );
+    expect(projectsSubline({ projects: 3, agentsLive: 2, waiting: 3 })).toBe('3 projects · 2 agents live · 3 waiting');
   });
 
   it('uses singulars at 1 and plurals at 0', () => {
-    expect(projectsSubline({ projects: 1, agentsLive: 1, questionsWaiting: 1 })).toBe(
-      '1 project · 1 agent live · 1 question waiting',
-    );
-    expect(projectsSubline({ projects: 0, agentsLive: 0, questionsWaiting: 0 })).toBe(
-      '0 projects · 0 agents live · 0 questions waiting',
-    );
+    expect(projectsSubline({ projects: 1, agentsLive: 1, waiting: 1 })).toBe('1 project · 1 agent live · 1 waiting');
+    expect(projectsSubline({ projects: 0, agentsLive: 0, waiting: 0 })).toBe('0 projects · 0 agents live · 0 waiting');
   });
 });
 
