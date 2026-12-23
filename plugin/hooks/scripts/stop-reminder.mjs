@@ -318,7 +318,8 @@ async function serverReachable(live) {
 }
 
 /**
- * Sentence asking to file the open follow-ups (handoff `remaining`, recorded by capture-state as followUpsDue)
+ * Sentence asking to file the open follow-ups (handoff `followUps`, else old-style `remaining`; recorded by
+ * capture-state as followUpsDue)
  * of finished tasks as unassigned board tasks with one create_tasks call; once per task (followUpsNudged).
  * '' when nothing is due or the server is unreachable (kept for a later Stop).
  */
@@ -329,13 +330,17 @@ async function followUpReason(sessionId, state, live) {
   if (ids.length === 0 || !(await serverReachable(live))) return '';
   saveState(sessionId, { followUpsDue: null, followUpsNudged: [...nudged, ...ids].slice(-NUDGED_KEEP) });
   const name = (id) => `#${id} '${clip(String((due[id] && due[id].title) || ''), 80)}'`;
+  const titles = ids.flatMap((id) => (due[id] && due[id].followUps) || []);
+  // Typed handoffs name their follow-ups; old-style ones only have the free-text `remaining`.
+  const listed = titles.length > 0 ? ` Follow-ups: ${titles.map((t) => `'${clip(t, 80)}'`).join(', ')}.` : '';
+  const source = ids.every((id) => due[id] && due[id].followUps) ? 'followUps' : 'remaining';
   const refs = ids.map((id) => `#${id}`).join(' / ');
   const which =
     ids.length === 1
-      ? `Task ${name(ids[0])} was finished with open follow-ups in its handoff (remaining).`
-      : `Tasks ${ids.map(name).join(', ')} were finished with open follow-ups in their handoffs (remaining).`;
+      ? `Task ${name(ids[0])} was finished with open follow-ups in its handoff (${source}).`
+      : `Tasks ${ids.map(name).join(', ')} were finished with open follow-ups in their handoffs (${source}).`;
   return (
-    `AWM: ${which} Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: ` +
+    `AWM: ${which}${listed} Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: ` +
     `omit agentId so they stay unassigned and claimable, give each a short description that references ${refs}, ` +
     'a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or ' +
     'need no work, and tell the user which tasks you created (ids). Then stop.'

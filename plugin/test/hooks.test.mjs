@@ -3251,6 +3251,25 @@ describe('follow-up tasks', () => {
     expect(readState('f6').followUpsNudged).toEqual(['t1', 't2']);
   });
 
+  it('typed handoff with followUps: nudges and lists their titles', async () => {
+    writeState('f9', { agentId: 'a1' });
+    routes['GET /api/meta'] = () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION }];
+    const followUps = [{ title: 'Add screenshots', why: 'docs' }];
+    await finish('f9', { resultSummary: { ...summary(''), followUps, ownerActions: [] } });
+    expect(readState('f9').followUpsDue).toEqual({ t1: { title: 'Build plugin', followUps: ['Add screenshots'] } });
+    expect((await stop('f9')).json.reason).toContain(
+      "in its handoff (followUps). Follow-ups: 'Add screenshots'. Before stopping",
+    );
+  });
+
+  it('typed handoff with empty or absent followUps does not nudge, whatever remaining says', async () => {
+    for (const lists of [{ followUps: [] }, { ownerActions: [{ text: 'Rotate key' }] }, { notVerified: [] }]) {
+      writeState('f10', { agentId: 'a1' });
+      await finish('f10', { resultSummary: { ...summary('Wire the UI'), ...lists } });
+      expect(readState('f10').followUpsDue, JSON.stringify(lists)).toBeUndefined();
+    }
+  });
+
   it('no nudge with stop_hook_active or an unreachable server (kept for a later Stop)', async () => {
     writeState('f7', { agentId: 'a1' });
     await finish('f7');

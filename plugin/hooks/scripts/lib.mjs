@@ -1266,7 +1266,7 @@ export function sessionActor(input, state = {}) {
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
- * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
+ * remaining} | {title, followUps: [title]}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
  * the Stop hook already asked about), gates (the project's gate settings from register_agent / session start:
  * push-gate's fallback when it cannot fetch the project), agentSecret, credentialChanged (a hook's register call
  * replaced the stored secret: the next prompt names the new credential), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own

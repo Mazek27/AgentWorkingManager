@@ -105,7 +105,27 @@ function rawResult(resp) {
 const NONE_RE = /^(?:none|n\/a|na|nil|null|no|nothing|-+|—|–)\.?$/i;
 const REMAINING_MAX = 2000;
 
-/** The handoff's open follow-ups (`summary.remaining` of the result, else of the call), or '' when none. */
+const TYPED_LISTS = ['followUps', 'ownerActions', 'notVerified'];
+
+/**
+ * What a handoff left to file as board tasks, as a followUpsDue entry, or null. A typed handoff (any of TYPED_LISTS,
+ * result else call) counts its `followUps` only; an old-style one counts a non-empty `remaining`.
+ */
+function handoffOpen(result, args) {
+  const typed = [result && result.summary, args.summary].find(
+    (s) => isObj(s) && TYPED_LISTS.some((k) => Array.isArray(s[k])),
+  );
+  if (typed) {
+    const followUps = (Array.isArray(typed.followUps) ? typed.followUps : [])
+      .map((f) => (isObj(f) && typeof f.title === 'string' ? f.title.trim() : ''))
+      .filter(Boolean);
+    return followUps.length > 0 ? { followUps } : null;
+  }
+  const remaining = handoffRemaining(result, args);
+  return remaining ? { remaining } : null;
+}
+
+/** `summary.remaining` of the result, else of the call, or '' when none. */
 function handoffRemaining(result, args) {
   const pick = (s) => (isObj(s) && typeof s.remaining === 'string' ? s.remaining.trim() : '');
   const text = pick(result && result.summary) || pick(args.summary);
@@ -196,12 +216,12 @@ await main(async (input) => {
       // A task loop ended: the next Stop checks plugin/server versions (awm-update skill).
       if (tool === 'update_task') patch.versionCheckDue = true;
       // Open follow-ups in its handoff: the next Stop asks to file them as board tasks (once per task).
-      const remaining = tool === 'update_task' ? handoffRemaining(result, args) : '';
+      const open = tool === 'update_task' ? handoffOpen(result, args) : null;
       const nudged = Array.isArray(state.followUpsNudged) ? state.followUpsNudged : [];
-      if (remaining && !nudged.includes(result.id)) {
+      if (open && !nudged.includes(result.id)) {
         patch.followUpsDue = {
           ...(isObj(state.followUpsDue) ? state.followUpsDue : {}),
-          [result.id]: { title: result.title, remaining },
+          [result.id]: { title: result.title, ...open },
         };
       }
     } else if (!done && !foreignRead(tool, result, state, patch)) {
