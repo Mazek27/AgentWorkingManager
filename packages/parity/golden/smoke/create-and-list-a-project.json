@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -97,10 +99,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -164,7 +168,7 @@
           "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "definition_of_done": "[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}]",
           "description": null,
           "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,

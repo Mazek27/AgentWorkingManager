@@ -68,8 +68,8 @@ use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::{
-    ActivityType, DOD_STATUSES, DodCheck, DodCheckItem, DodItem, MAX_CRITERIA_PER_TASK,
-    MAX_DEPENDENCIES, MAX_LABELS_PER_TASK, MAX_TASK_DEPTH, Status,
+    ActivityType, DOD_STATUSES, DodCheck, DodCheckItem, DodItem, DodNotApplicable,
+    MAX_CRITERIA_PER_TASK, MAX_DEPENDENCIES, MAX_LABELS_PER_TASK, MAX_TASK_DEPTH, Status,
 };
 use awm_shared::model_d::ServerEvent;
 use serde_json::{Map, Value, json};
@@ -267,6 +267,16 @@ pub fn assert_known_dod_ids(confirmed: &[String], items: &[DodItem]) -> Result<(
     )))
 }
 
+/// Marks the items of `check` listed in `na` as not applicable (stored trimmed; the first entry of an id wins).
+pub fn mark_not_applicable(check: &mut DodCheck, na: &[DodNotApplicable]) {
+    for item in &mut check.items {
+        if let Some(n) = na.iter().find(|n| n.id == item.id) {
+            item.confirmed = false;
+            item.not_applicable = Some(n.reason.trim().to_string());
+        }
+    }
+}
+
 /// A DoD check of `items` with `confirmed` ids ticked (ids must be known).
 pub fn dod_check_of(
     items: &[DodItem],
@@ -282,6 +292,7 @@ pub fn dod_check_of(
                 id: i.id.clone(),
                 text: i.text.clone(),
                 confirmed: confirmed.contains(&i.id),
+                not_applicable: None,
             })
             .collect(),
     })
