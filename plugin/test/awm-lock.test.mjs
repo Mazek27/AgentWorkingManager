@@ -448,6 +448,7 @@ function startFake() {
   const fake = {
     requests: [],
     holder: null,
+    queue: [],
     leases404: false,
     acquire502: 0,
     leases502: false,
@@ -456,7 +457,7 @@ function startFake() {
     port: 0,
     server: null,
   };
-  const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: [] });
+  const stateOf = () => ({ name: 'merge-deploy', holder: fake.holder, queue: fake.queue });
   const mkHolder = (agentId, body = {}) => ({
     agentId,
     agent: { name: `agent-${agentId}` },
@@ -556,6 +557,7 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
   const reset = () => {
     fake.requests.length = 0;
     fake.holder = null;
+    fake.queue = [];
     fake.leases404 = false;
     fake.acquire502 = 0;
     fake.leases502 = false;
@@ -704,6 +706,10 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     const own = await runL(['status', '--agent', 'A']);
     expect(own.stdout).toMatch(/task=AWM-9 .*age=3m0\ds\nyou: holder/);
     expect((await runL(['status', '--agent', 'C'])).stdout).toContain('you: not queued');
+    fake.queue = ['B', 'C'].map((agentId, i) => ({ position: i + 1, agentId, enqueuedAt: 'x' }));
+    const queued = await runL(['status', '--agent', 'C']);
+    expect(queued.stdout).toContain('queue (2): ');
+    expect(queued.stdout).toContain('you: queue position 2 of 2');
   }, 15000);
 
   it('status prints the holder (and queue when there is one)', async () => {
