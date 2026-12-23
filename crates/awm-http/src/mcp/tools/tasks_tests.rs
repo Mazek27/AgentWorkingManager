@@ -993,3 +993,43 @@ async fn dod_not_applicable_items_raise_no_dod_warning() {
         "research only"
     );
 }
+
+#[tokio::test]
+async fn assign_false_creates_unassigned_tasks_in_the_callers_project() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "assign": false, "title": "Follow-up"}),
+    )
+    .await;
+    let many = ok(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "assign": false, "tasks": [{"title": "A"}, {"title": "B"}]}),
+    )
+    .await;
+    for id in [&one["id"], &many["tasks"][0]["id"], &many["tasks"][1]["id"]] {
+        let t = ok(&s, "get_task", json!({"taskId": id})).await;
+        assert_eq!(t["projectId"], project.as_str());
+        assert!(t["assignedAgentId"].is_null(), "{t}");
+    }
+    ok(
+        &s,
+        "set_milestone",
+        json!({"projectId": project, "name": "v1"}),
+    )
+    .await;
+    let o = call(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "assign": false, "tasks": [{"title": "C", "milestone": "nope"}]}),
+    )
+    .await;
+    assert!(
+        o.error && o.text.contains("Milestone not found: nope (available: v1)"),
+        "{}",
+        o.text
+    );
+}
