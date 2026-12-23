@@ -708,6 +708,13 @@
                   },
                   "type": "array"
                 },
+                "dodNotApplicable": {
+                  "description": "[{id, reason}]",
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
                 "dueDate": {
                   "anyOf": [
                     {
