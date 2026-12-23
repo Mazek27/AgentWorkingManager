@@ -310,12 +310,17 @@ async fn agents(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<Agent>>, ApiError> {
-    let q: ListAgentsQuery = query(q.as_deref(), &[], &["includeRemoved"], no_check)?;
+    let q: ListAgentsQuery = query(
+        q.as_deref(),
+        &[],
+        &["includeRemoved", "removedRelatives"],
+        no_check,
+    )?;
     app.services.get::<ProjectsService>().must_get(&id).await?;
     Ok(Json(
         app.services
             .get::<AgentsService>()
-            .list(Some(&id), q.include_removed.unwrap_or(false))
+            .list_query(Some(&id), &q)
             .await?,
     ))
 }

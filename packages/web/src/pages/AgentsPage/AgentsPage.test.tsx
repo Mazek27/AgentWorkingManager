@@ -78,7 +78,7 @@ function seeded() {
   ]);
   qc.setQueryData(keys.questionsAcross('open'), [{ ...question, projectName: 'AgentWorkingManager' }]);
   qc.setQueryData(keys.agents(), [live, waiting, idle, stale]);
-  qc.setQueryData(keys.agentsWithRemoved(), [live, waiting, idle, stale]);
+  qc.setQueryData(keys.agentsWithRelatives(), [live, waiting, idle, stale]);
   qc.setQueryData(keys.overviewSummary(), {
     agents: [],
     tasks: [
