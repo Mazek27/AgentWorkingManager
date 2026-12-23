@@ -1397,6 +1397,7 @@ async fn docker_without_a_sandbox_implementation_fails_the_attempt() {
 
 // ---- real processes ----
 
+#[cfg(unix)]
 fn has(bin: &str, arg: &str) -> bool {
     std::process::Command::new(bin)
         .arg(arg)
