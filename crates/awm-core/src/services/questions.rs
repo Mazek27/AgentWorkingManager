@@ -11,7 +11,7 @@ use super::activity::{ActivityService, RecordActivityInput};
 use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
-use super::projects::ProjectsService;
+use super::projects::{ProjectsService, owner_away_active};
 use super::request_user::current_user;
 use super::task_events::emit_task_changed;
 use super::task_queries::task_ref;
@@ -22,10 +22,11 @@ use awm_db::repo::questions::{self as repo, Filter, QuestionView};
 use awm_db::rows::QuestionsRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
-    ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionStatus, TaskRef,
+    ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionProvisional,
+    QuestionStatus, TaskRef,
 };
 use awm_shared::model_c::{
-    AGENT_ANSWERS_LIMIT, AnswerQuestionInput, AskHumanInput, QuestionWithProject, WaitingItem,
+    AGENT_ANSWERS_LIMIT, AllQuestionsStatus, AskHumanInput, QuestionWithProject, WaitingItem,
     WaitingKind,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
@@ -100,6 +101,17 @@ impl CancelReason {
             Self::TaskDone => "task_done",
         }
     }
+}
+
+/// Message of the 403 for an agent settling a provisional decision (CONTRACT "Owner away").
+pub const PROVISIONAL_FORBIDDEN: &str =
+    "Only a human can confirm or overturn a provisional decision";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskResult {
+    pub question: Question,
+    /// The project's owner was away when it was asked.
+    pub away: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -177,6 +189,14 @@ fn to_question(v: QuestionView) -> Result<Question, AwmError> {
         answered_by_user_name: v.answered_by_user_name.clone(),
         answered_at: r.answered_at.clone(),
         cancel_reason: r.cancel_reason.clone(),
+        recommended: r.recommended.clone(),
+        if_no_answer: r.if_no_answer.clone(),
+        provisional: r
+            .provisional
+            .clone()
+            .map(|p| serde_json::from_value(Value::String(p)))
+            .transpose()
+            .map_err(bad)?,
         created_at: r.created_at.clone(),
         updated_at: r.updated_at.clone(),
     })
@@ -261,6 +281,8 @@ enum Resolution<'a> {
         answer: &'a str,
         by_agent: Option<&'a str>,
         by_user: Option<&'a str>,
+        /// Set for a provisional question: `confirmed` | `overturned`.
+        verdict: Option<QuestionProvisional>,
     },
     Cancel {
         text: Option<&'a str>,
@@ -285,7 +307,8 @@ impl QuestionsService {
         must_get_in(&mut c, id).await
     }
 
-    /// Moves an open question to `answered` / `cancelled` inside the caller's transaction. Conflict when not open.
+    /// Moves an open question to `answered` / `cancelled`, or settles a pending provisional one, inside the caller's
+    /// transaction. Conflict otherwise.
     async fn resolve(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -295,7 +318,14 @@ impl QuestionsService {
         activity_type: ActivityType,
         payload: Map<String, Value>,
     ) -> Result<(), AwmError> {
-        if cur.status != QuestionStatus::Open {
+        let settles = matches!(
+            how,
+            Resolution::Answer {
+                verdict: Some(_),
+                ..
+            }
+        );
+        if cur.status != QuestionStatus::Open && !settles {
             return Err(AwmError::Conflict(format!(
                 "Question already {}",
                 str_of!(cur.status)
@@ -307,7 +337,20 @@ impl QuestionsService {
                 answer,
                 by_agent,
                 by_user,
-            } => repo::answer(tx.conn(), &cur.id, answer, by_agent, by_user, &ts).await?,
+                verdict,
+            } => {
+                let verdict = verdict.map(|v| str_of!(v));
+                repo::answer(
+                    tx.conn(),
+                    &cur.id,
+                    answer,
+                    by_agent,
+                    by_user,
+                    verdict.as_deref(),
+                    &ts,
+                )
+                .await?
+            }
             Resolution::Cancel { text } => repo::cancel(tx.conn(), &cur.id, text, &ts).await?,
         }
         awm_db::repo::tasks::set_updated_at(tx.conn(), &cur.task_id, &ts).await?;
@@ -348,20 +391,25 @@ impl QuestionsService {
 
     /// Asks the human a question about a task. The task must exist and not be done; `subtask_id` must belong to it; at
     /// most MAX_OPEN_QUESTIONS_PER_TASK open questions per task; `to_user` must name an active user (NotFound listing
-    /// the names). The task status is not changed.
+    /// the names). The task status is not changed. While the project's owner is away, a question of kind `decision` or
+    /// `info` with a `recommended` option is answered with it at once, provisionally (CONTRACT "Owner away"); it is
+    /// never open, so the limit does not apply.
     pub async fn ask(
         &self,
         task_id: &str,
         input: AskHumanInput,
         actor: &Actor,
-    ) -> Result<Question, AwmError> {
+    ) -> Result<AskResult, AwmError> {
         let (this, task_id, actor_c) = (self.clone(), task_id.to_string(), actor.clone());
-        let id = self
+        let (id, away) = self
             .ctx
             .mutate(|tx| Box::pin(async move { this.ask_in(tx, &task_id, input, &actor_c).await }))
             .await?;
         self.touch(actor).await?;
-        self.must_get(&id).await
+        Ok(AskResult {
+            question: self.must_get(&id).await?,
+            away,
+        })
     }
 
     async fn ask_in(
@@ -370,7 +418,7 @@ impl QuestionsService {
         task_id: &str,
         input: AskHumanInput,
         actor: &Actor,
-    ) -> Result<String, AwmError> {
+    ) -> Result<(String, bool), AwmError> {
         let task = awm_db::repo::tasks::get(tx.conn(), task_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Task", task_id, None))?;
@@ -398,7 +446,18 @@ impl QuestionsService {
         if task.status == "done" {
             return Err(AwmError::Conflict("Task is done".into()));
         }
-        if repo::count_open(tx.conn(), task_id).await? >= MAX_OPEN_QUESTIONS_PER_TASK as i64 {
+        let project = ProjectsService::must_get_in(tx, &task.project_id).await?;
+        let away = owner_away_active(&project, &now());
+        // Only an explicit kind proceeds: approval, blocker and no kind wait for the owner.
+        let proceeds = away
+            && input.recommended.is_some()
+            && matches!(
+                input.kind,
+                Some(QuestionKind::Decision | QuestionKind::Info)
+            );
+        if !proceeds
+            && repo::count_open(tx.conn(), task_id).await? >= MAX_OPEN_QUESTIONS_PER_TASK as i64
+        {
             return Err(AwmError::Conflict(format!(
                 "Task already has {MAX_OPEN_QUESTIONS_PER_TASK} open questions; wait for answers or cancel one"
             )));
@@ -427,8 +486,8 @@ impl QuestionsService {
                 .map(serde_json::to_string)
                 .transpose()
                 .map_err(|e| AwmError::Internal(e.to_string()))?,
-            status: "open".into(),
-            answer: None,
+            status: if proceeds { "answered" } else { "open" }.into(),
+            answer: input.recommended.clone().filter(|_| proceeds),
             answered_by_agent_id: None,
             answered_at: None,
             created_at: ts.clone(),
@@ -437,6 +496,9 @@ impl QuestionsService {
             answered_by_user_id: None,
             kind: input.kind.map(|k| str_of!(k)),
             cancel_reason: None,
+            recommended: input.recommended.clone(),
+            if_no_answer: input.if_no_answer.as_deref().map(|s| s.trim().to_string()),
+            provisional: proceeds.then(|| str_of!(QuestionProvisional::Pending)),
         };
         repo::insert(tx.conn(), &row).await?;
         awm_db::repo::tasks::set_updated_at(tx.conn(), task_id, &ts).await?;
@@ -452,6 +514,15 @@ impl QuestionsService {
             payload.insert("toUserId".into(), json!(id));
             payload.insert("toUserName".into(), json!(name));
         }
+        if let Some(r) = &row.recommended {
+            payload.insert("recommended".into(), json!(r));
+        }
+        if let Some(t) = &row.if_no_answer {
+            payload.insert("ifNoAnswer".into(), json!(t));
+        }
+        if proceeds {
+            payload.insert("provisional".into(), json!(true));
+        }
         let rec = RecordActivityInput {
             task_id: Some(task_id.to_string()),
             subtask_id: row.subtask_id.clone(),
@@ -465,47 +536,66 @@ impl QuestionsService {
         self.activity.record(tx, rec, Default::default()).await?;
         tx.emit(changed_event(&row.project_id, task_id, &row.id));
         emit_task_changed(tx, &row.project_id, task_id, None, None).await?;
-        Ok(row.id)
+        Ok((row.id, away))
     }
 
-    /// Answers an open question (`answered_by_agent_id` = the agent actor, none for the UI; `answered_by_user_id` =
-    /// the request's named user when no agent answers). Conflict when not open.
-    pub async fn answer(
+    /// Answers an open question, or confirms / overturns a pending provisional one, inside the caller's transaction
+    /// (`answered_by_agent_id` = the agent actor, none for the UI; `answered_by_user_id` = the request's named user when
+    /// no agent answers). A pending one is for a human only: Forbidden for an agent. Conflict otherwise. Returns the
+    /// question as it was and whether the answer overturns it: the caller, `TasksService::answer_question`, then acts on
+    /// the task.
+    pub(crate) async fn answer_in(
         &self,
+        tx: &mut Tx<ServerEvent>,
         id: &str,
-        input: AnswerQuestionInput,
+        answer: &str,
         actor: &Actor,
-    ) -> Result<Question, AwmError> {
-        let (this, id_c, actor_c) = (self.clone(), id.to_string(), actor.clone());
-        self.ctx
-            .mutate(|tx| {
-                Box::pin(async move {
-                    let cur = must_get_in(tx.conn(), &id_c).await?;
-                    assert_task_live(tx.conn(), &cur.task_id).await?;
-                    let user = match actor_c.agent_id {
-                        Some(_) => None,
-                        None => current_user().map(|u| u.id),
-                    };
-                    let how = Resolution::Answer {
-                        answer: &input.answer,
-                        by_agent: actor_c.agent_id.as_deref(),
-                        by_user: user.as_deref(),
-                    };
-                    let payload = obj(json!({"questionId": id_c, "answer": input.answer}));
-                    this.resolve(
-                        tx,
-                        &cur,
-                        how,
-                        &actor_c,
-                        ActivityType::QuestionAnswered,
-                        payload,
-                    )
-                    .await
-                })
-            })
-            .await?;
-        self.touch(actor).await?;
-        self.must_get(id).await
+        agent_request: bool,
+    ) -> Result<(Question, bool), AwmError> {
+        let cur = must_get_in(tx.conn(), id).await?;
+        assert_task_live(tx.conn(), &cur.task_id).await?;
+        let pending = cur.provisional == Some(QuestionProvisional::Pending);
+        // Else an agent could sign off its own recommendation.
+        if pending && (actor.is_agent() || agent_request) {
+            return Err(AwmError::Forbidden(PROVISIONAL_FORBIDDEN.into()));
+        }
+        let user = match actor.agent_id {
+            Some(_) => None,
+            None => current_user().map(|u| u.id),
+        };
+        let mut payload = obj(json!({"questionId": id, "answer": answer}));
+        let verdict = pending.then(|| {
+            let recommended = cur.recommended.as_deref().unwrap_or_default();
+            // "<option>\n\n<note>" is what the Inbox sends for an option with a note.
+            let confirms = answer
+                .strip_prefix(recommended)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with("\n\n"));
+            if confirms {
+                QuestionProvisional::Confirmed
+            } else {
+                QuestionProvisional::Overturned
+            }
+        });
+        if let Some(v) = verdict {
+            payload.insert("provisional".into(), json!(v));
+            payload.insert("recommended".into(), json!(cur.recommended));
+        }
+        let how = Resolution::Answer {
+            answer,
+            by_agent: actor.agent_id.as_deref(),
+            by_user: user.as_deref(),
+            verdict,
+        };
+        self.resolve(
+            tx,
+            &cur,
+            how,
+            actor,
+            ActivityType::QuestionAnswered,
+            payload,
+        )
+        .await?;
+        Ok((cur, verdict == Some(QuestionProvisional::Overturned)))
     }
 
     /// Withdraws an open question, optionally with a reason text (who decided, where). Conflict when not open.
@@ -604,7 +694,7 @@ impl QuestionsService {
         query(&mut c, &f).await
     }
 
-    /// The questions `agent_id` asked that were answered after `since` (ISO, exclusive; `None` = all), oldest answer
+    /// The questions `agent_id` or one of its subagents (any depth) asked that were answered after `since` (ISO, exclusive; `None` = all), oldest answer
     /// first, at most AGENT_ANSWERS_LIMIT; questions of deleted tasks are left out. Read-only.
     pub async fn list_answered_by(
         &self,
@@ -613,13 +703,15 @@ impl QuestionsService {
     ) -> Result<Vec<Question>, AwmError> {
         let mut c = self.ctx.db.pool().acquire().await?;
         let f = Filter {
-            asked_by_agent_id: Some(agent_id),
+            asked_by_or_under: Some(agent_id),
             status: Some("answered"),
             answered_after: since,
             live_task: true,
             ..Filter::default()
         };
         let mut rows = query(&mut c, &f).await?;
+        // A provisional answer the owner has not reviewed yet is no answer to hand over.
+        rows.retain(|q| q.answered_at.is_some());
         // Stable, like Array.prototype.sort.
         rows.sort_by(|a, b| a.answered_at.cmp(&b.answered_at));
         rows.truncate(AGENT_ANSWERS_LIMIT);
@@ -630,17 +722,22 @@ impl QuestionsService {
     /// then id (the Inbox order), at most `limit`; questions of deleted tasks are left out.
     pub async fn list_across(
         &self,
-        status: QuestionStatus,
+        status: AllQuestionsStatus,
         limit: i64,
         visible: &VisibleProjects,
     ) -> Result<Vec<QuestionWithProject>, AwmError> {
         let Some(ids) = project_filter(visible) else {
             return Ok(Vec::new());
         };
-        let status = str_of!(status);
+        let (status, provisional) = match status {
+            AllQuestionsStatus::Open => (Some("open"), None),
+            AllQuestionsStatus::Answered => (Some("answered"), None),
+            AllQuestionsStatus::Provisional => (None, Some("pending")),
+        };
         let mut c = self.ctx.db.pool().acquire().await?;
         let f = Filter {
-            status: Some(&status),
+            status,
+            provisional,
             project_ids: ids.as_deref(),
             live_task: true,
             limit: Some(limit),

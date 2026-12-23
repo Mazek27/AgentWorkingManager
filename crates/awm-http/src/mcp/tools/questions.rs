@@ -6,7 +6,9 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
-use awm_core::services::questions::{CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL};
+use awm_core::services::questions::{
+    AskResult, CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL,
+};
 use awm_shared::model_a::{
     MAX_QUESTION_OPTION_LENGTH, Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC,
 };
@@ -53,6 +55,9 @@ struct Ask {
     rest: AskHumanInput,
 }
 
+const AWAY_HINT: &str =
+    "The owner is away: no answer soon. Go on with work that does not depend on it.";
+
 async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
     a.remove("agentId");
     let i: Ask = input(&a)?;
@@ -66,12 +71,21 @@ async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
         }
     }
     validate_ask_human_input(&i.rest)?;
-    let q = c
+    let AskResult { question: q, away } = c
         .services
         .get::<QuestionsService>()
         .ask(&i.task_id, i.rest, &actor(&c))
         .await?;
-    Ok(question_result(&q))
+    let mut out = question_result(&q);
+    if away {
+        out["away"] = json!(true);
+        if q.provisional.is_some() {
+            out["proceedWith"] = json!(q.recommended);
+        } else {
+            out["hint"] = json!(AWAY_HINT);
+        }
+    }
+    Ok(out)
 }
 
 async fn wait_for_answer(c: ToolCtx, mut a: Args) -> ToolResult {
@@ -98,6 +112,9 @@ async fn wait_for_answer(c: ToolCtx, mut a: Args) -> ToolResult {
     let mut out = question_result(&r.question);
     out["answer"] = json!(r.question.answer);
     out["timedOut"] = json!(r.timed_out);
+    if let Some(p) = r.question.provisional {
+        out["provisional"] = json!(p);
+    }
     Ok(out)
 }
 

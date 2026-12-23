@@ -187,6 +187,22 @@ describe('running calls', () => {
     expect(requests[0].body).toMatchObject({ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test' });
   });
 
+  it('picks up a trace switched on in Settings, asking at most once per interval', async () => {
+    let toolTrace = false;
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', toolTrace }];
+    routes['POST /api/agents/a1/tool-calls/start'] = () => [200, { agentId: 'a1', enabled: true }];
+    writeState('s1', { agentId: 'a1', projectId: 'p1', toolTrace: false });
+    await run('tool-trace-start.mjs', pre);
+    toolTrace = true;
+    await run('tool-trace-start.mjs', pre);
+    expect(requests.map((r) => r.url)).toEqual(['/api/projects/p1']);
+
+    writeState('s1', { ...readState('s1'), toolTraceCheckedAt: new Date(Date.now() - 60_000).toISOString() });
+    await run('tool-trace-start.mjs', pre);
+    expect(requests.map((r) => r.url).slice(1)).toEqual(['/api/projects/p1', '/api/agents/a1/tool-calls/start']);
+    expect(readState('s1').toolTrace).toBe(true);
+  });
+
   it('turns the trace off when the server says so', async () => {
     routes['POST /api/agents/a1/tool-calls/start'] = () => [200, { agentId: 'a1', enabled: false }];
     writeState('s1', { agentId: 'a1', toolTrace: true });

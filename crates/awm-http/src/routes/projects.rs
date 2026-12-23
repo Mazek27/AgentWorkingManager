@@ -7,7 +7,7 @@
 //! See docs/plans/rust-http-routes.md for the recipe.
 
 use crate::AppState;
-use crate::actor::{AGENT_HEADER, ActingAgent};
+use crate::actor::{AGENT_HEADER, ActingAgent, names_agent};
 use crate::auth::can_manage_users;
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
@@ -126,10 +126,7 @@ async fn update(
 ) -> Result<Json<Project>, ApiError> {
     let input: UpdateProjectInput = parse_body(req, validate_update_project_input).await?;
     let opts = UpdateOpts {
-        agent_request: headers
-            .get(AGENT_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| !v.trim().is_empty()),
+        agent_request: names_agent(&headers),
         local: Some(client.local),
     };
     let project = app

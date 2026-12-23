@@ -1684,9 +1684,9 @@
     "issues": [
       {
         "code": "invalid_value",
-        "values": ["open", "answered"],
+        "values": ["open", "answered", "provisional"],
         "path": ["status"],
-        "message": "Invalid option: expected one of \"open\"|\"answered\""
+        "message": "Invalid option: expected one of \"open\"|\"answered\"|\"provisional\""
       }
     ]
   },
@@ -1699,9 +1699,9 @@
     "issues": [
       {
         "code": "invalid_value",
-        "values": ["open", "answered"],
+        "values": ["open", "answered", "provisional"],
         "path": ["status"],
-        "message": "Invalid option: expected one of \"open\"|\"answered\""
+        "message": "Invalid option: expected one of \"open\"|\"answered\"|\"provisional\""
       }
     ]
   },
@@ -1781,9 +1781,9 @@
     "issues": [
       {
         "code": "invalid_value",
-        "values": ["open", "answered"],
+        "values": ["open", "answered", "provisional"],
         "path": ["status"],
-        "message": "Invalid option: expected one of \"open\"|\"answered\""
+        "message": "Invalid option: expected one of \"open\"|\"answered\"|\"provisional\""
       },
       {
         "expected": "number",
