@@ -462,3 +462,38 @@ async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
         o.text
     );
 }
+
+#[tokio::test]
+async fn dod_not_applicable_items_raise_no_dod_warning() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let task = ok(&s, "get_task", json!({"taskId": ids[2], "agentId": agent})).await;
+    let dod: Vec<&str> = task["definitionOfDone"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap())
+        .collect();
+    let na: Vec<Value> = dod
+        .iter()
+        .map(|id| json!({"id": id, "reason": "research only"}))
+        .collect();
+    ok(
+        &s,
+        "claim_task",
+        json!({"taskId": ids[2], "agentId": agent}),
+    )
+    .await;
+    let r = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[2], "status": "done", "dodNotApplicable": na, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r.get("dodWarning"), None, "{r}");
+    let after = ok(&s, "get_task", json!({"taskId": ids[2], "agentId": agent})).await;
+    assert_eq!(
+        after["dodCheck"]["items"][0]["notApplicable"],
+        "research only"
+    );
+}

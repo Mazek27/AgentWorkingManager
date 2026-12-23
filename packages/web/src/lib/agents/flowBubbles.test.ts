@@ -162,7 +162,10 @@ describe('layoutBubbles', () => {
   });
 
   it('shows a first bubble even when it alone is too wide', () => {
-    expect(layoutBubbles([b('1')], () => 400, 288, 6, 30).shown).toHaveLength(1);
+    expect(layoutBubbles([b('1')], () => 400, 288, 6, 30).shown[0]?.width).toBe(288);
+    // With more calls the `+N` chip still fits beside it.
+    const two = layoutBubbles([b('1'), b('2')], () => 400, 288, 6, 30);
+    expect([two.shown[0]?.width, two.overflowX + 30]).toEqual([252, 288]);
   });
 
   it('keeps the order once something has overflowed', () => {

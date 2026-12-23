@@ -25,6 +25,8 @@ export interface AgentPreviewTask {
   current: number | null;
   /** The task is orphaned (its agent stopped responding). */
   orphaned?: boolean;
+  /** The task is neither done nor in review: a removed agent left it behind. */
+  unfinished?: boolean;
 }
 
 export interface AgentPreviewChild {
@@ -297,8 +299,9 @@ export function AgentPreview({
   className,
 }: AgentPreviewProps) {
   const { agent, state } = row;
-  const finished = agent.removedAt !== null;
-  const stale = state === 'stale' && !finished;
+  const removed = agent.removedAt !== null;
+  const finished = removed && !task?.unfinished;
+  const stale = !finished && (removed || state === 'stale');
   const name = flowNodeName(agent.name, agent.parentAgentId !== null);
   const calls = toolCalls.slice(0, 5);
   const used = toolCount ?? toolCalls.length;
@@ -322,15 +325,15 @@ export function AgentPreview({
   }
   return (
     <div
-      data-state={finished ? 'finished' : state}
+      data-state={finished ? 'finished' : stale ? 'stale' : state}
       className={cn('flex min-w-0 flex-col rounded-board border border-line bg-surface text-xs', className)}
     >
       <Section>
         {!hideHeader && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <LiveDot state={finished ? 'idle' : state} label={agentRowStateTitle(agent, state, now)} />
+            <LiveDot state={removed ? 'idle' : state} label={agentRowStateTitle(agent, state, now)} />
             <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
-            {finished ? (
+            {removed ? (
               <Badge tone="neutral">removed</Badge>
             ) : stale ? (
               <span className={`font-semibold ${STATE_UI.stale.className}`}>Stale</span>
@@ -357,7 +360,7 @@ export function AgentPreview({
               Open task
             </Button>
           )}
-          {!finished && controls}
+          {!removed && controls}
           <span className="ml-auto whitespace-nowrap text-xs text-muted">{seen}</span>
         </div>
       </Section>
