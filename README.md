@@ -824,6 +824,8 @@ The web unit tests render components to static markup in Node, so nothing there 
 - `kanban-dnd`: dragging a card to another column by its handle; the new status is checked over REST.
 - `task-page`: adding a note on the task page.
 - `ws-reconnect`: the server stops and starts again; the client reconnects, resyncs and shows a change made while it was offline.
+- `tips`: `/tips` shows the empty state, then a stored Features tips report (its own server).
+- `playbook`: a parameterised template in the "New task" dialog ("Run playbook" fields, required value, substitution).
 
 `pnpm e2e` (repo root) builds the shared types and the UI and runs the specs; build the server first (`node scripts/cargo.mjs build --release -p awm-cli`). Each run starts the built server (`target/release/awm serve`; `AWM_E2E_BIN` names another binary) on 127.0.0.1 with a random port, a random `--token`, `AWM_TOKEN_LOOPBACK=1` (so the login form is used) and a database in a temp dir, and deletes the temp dir afterwards; your `~/.awm` is never touched. `pnpm --filter @awm/web e2e` reruns the specs without building (rebuild the web package after changing `src`). Extra arguments go to `playwright test`, e.g. `pnpm e2e -- e2e/login.spec.ts` or `--repeat-each=3`.
 
