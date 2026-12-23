@@ -286,9 +286,15 @@ export const FINGERPRINTS = {
     pluginProtocolLines: '819485e8f2164dd52c9b6d74452f2295d8a502b41c828170b3782f4096926c3a',
   },
   57: {
-    claudeMdBlock: '72fa65fed807fdf86bbece0f4ff922442d79fa187c367e8d4e7ee7ab0564ca62',
-    mcpInstructions: 'e92ade72932180a0178e4afd9a34e21334bca87a23f42f2a9dd1435a4424801c',
-    mcpGuide: '2da9ccf1a9c875778864cbf6a799fecb67213b8ad5d70fe85013158c86fe42e9',
-    pluginProtocolLines: '529ece87d20351d0defc99a1854f5ae76aef8501cd914649c4be86cf0185a006',
+    claudeMdBlock: '1040f249dd3a4573c765319d771fa650d51a08f984f356d7c4ba3bb4bf6ff472',
+    mcpInstructions: '9ccfc60c3bbbdbc2dad26dfa866fb831466791b9c6aa16c191cb9745577f1d62',
+    mcpGuide: 'bf2f7375eb54f8ead92fa373ae05fb5dd528444a0c76f1d0ef21023bc3d38e91',
+    pluginProtocolLines: '0c91a094f8550181d92692e826feeb612a383f30b91f77b395c934bc6245c879',
+  },
+  58: {
+    claudeMdBlock: '773f45fd5755c566febe4925506d9e4a26556b78b1c75b73fdd81aaad3845ee9',
+    mcpInstructions: '5a6de5d60e60646e7e8cdfcc7835badfa1c9db592d9ea933ae1eca2ed9f317ee',
+    mcpGuide: '7bb2678d7384884372471825dee1bca8fd506680669ee9162583ea424d260399',
+    pluginProtocolLines: '38b72a1c210bb29d5bef0c40cc8dbd8d091ee0a10b9dd8e79c5c4b37abba55f7',
   },
 };

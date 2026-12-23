@@ -152,14 +152,20 @@ async fn a_live_grant_answers_ask_human_without_a_question() {
             .await
             .unwrap()
     };
-    let ask = async |topic: Option<&str>| {
-        let mut args = json!({"taskId": f.task, "question": "may I?"});
+    let ask_text = async |text: &str, topic: Option<&str>| {
+        let mut args = json!({"taskId": f.task, "question": text});
         if let Some(t) = topic {
             args["topic"] = json!(t);
         }
         let (err, out) = f.call("ask_human", args).await;
         assert!(!err, "{out}");
         out
+    };
+    // A new text each time: a repeat of an open question is answered as a duplicate.
+    let n = std::cell::Cell::new(0);
+    let ask = async |topic: Option<&str>| {
+        n.set(n.get() + 1);
+        ask_text(&format!("may I, part {}?", n.get()), topic).await
     };
     let questions = async || {
         f.s.get::<QuestionsService>()
@@ -178,19 +184,26 @@ async fn a_live_grant_answers_ask_human_without_a_question() {
             .agent
             .project_id;
 
+    // Already open before the grant exists: the granted repeat below is not answered as a duplicate of it.
+    let open = ask_text("may I?", Some("run-budget")).await;
+    assert_eq!(open["status"], "open");
     let live = grant(&f.project, "run-budget").await;
     grant(&other, "elsewhere").await;
-    let out = ask(Some(" run-budget ")).await;
+    let out = ask_text("may I?", Some(" run-budget ")).await;
     assert_eq!(out["granted"], true, "{out}");
     assert_eq!(out["grant"]["limits"], "max 5 USD");
     assert_eq!(out.get("questionId"), None);
-    assert_eq!(questions().await, 0);
+    assert_eq!(out.get("duplicateOf"), None);
+    assert_eq!(questions().await, 1);
+    // Out of the way of the 5 open questions limit below.
+    let args = json!({"questionId": open["questionId"], "reason": "settled"});
+    assert!(!f.call("cancel_question", args).await.0);
 
     // Another topic, no topic and another project's grant ask as before.
     for topic in [Some("Run-Budget"), None, Some("elsewhere")] {
         assert_eq!(ask(topic).await["status"], "open");
     }
-    assert_eq!(questions().await, 3);
+    assert_eq!(questions().await, 4);
 
     decisions
         .revoke_grant(&live.id, &Actor::default(), false)
@@ -207,7 +220,7 @@ async fn a_live_grant_answers_ask_human_without_a_question() {
     .await
     .unwrap();
     assert_eq!(ask(Some("deploy")).await["status"], "open");
-    assert_eq!(questions().await, 5);
+    assert_eq!(questions().await, 6);
 }
 
 /// Owner away: the project setting is the only input, so a subagent gets the same result as its parent.
@@ -254,11 +267,18 @@ async fn away_a_subagent_gets_the_same_result_as_its_parent() {
     };
     let bare = |mut v: Value| {
         v.as_object_mut().unwrap().remove("questionId").unwrap();
+        v.as_object_mut().unwrap().remove("duplicateOf");
         v
     };
     let (e1, parent) = ask(&f.agent, json!({"kind": "decision"})).await;
     let (e2, kid) = ask(&child, json!({"kind": "decision", "subtaskId": step})).await;
     assert!(!e1 && !e2, "{parent} {kid}");
+    // The child repeats its parent's question: it gets that one back.
+    assert_eq!(
+        (&kid["questionId"], &kid["duplicateOf"]),
+        (&parent["questionId"], &parent["questionId"])
+    );
+    assert_eq!(parent.get("duplicateOf"), None);
     let (_, w) = f
         .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
         .await;
@@ -520,6 +540,29 @@ async fn comments_decisions_documents() {
         .call("get_document", json!({"documentId": did, "offset": 12}))
         .await;
     assert!(err);
+}
+
+#[tokio::test]
+async fn done_names_the_questions_left_open() {
+    let f = fx().await;
+    let ask = json!({"agentId": f.agent, "taskId": f.task, "question": "Which colour?"});
+    let (_, q) = call_with(&f.s, "ask_human", ask, CancellationToken::new()).await;
+    let want = format!(
+        "1 question(s) still open: {}. They stay in the owner's inbox; cancel_question any that is moot.",
+        q["questionId"].as_str().unwrap()
+    );
+    let update = async |v: Value| {
+        let (err, r) = call_with(&f.s, "update_task", v, CancellationToken::new()).await;
+        assert!(!err, "{r}");
+        r
+    };
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "title": "T2"})).await;
+    assert!(r.get("questionsWarning").is_none());
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "status": "done"})).await;
+    assert_eq!(r["questionsWarning"], want);
+    assert_eq!(r["task"]["openQuestions"], 1);
+    let r = update(json!({"agentId": f.agent, "taskIds": [f.task], "status": "done"})).await;
+    assert_eq!(r["results"][0]["questionsWarning"], want);
 }
 
 #[tokio::test]

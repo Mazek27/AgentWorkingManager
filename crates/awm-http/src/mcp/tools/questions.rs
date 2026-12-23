@@ -76,11 +76,18 @@ async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
         .get::<QuestionsService>()
         .ask_or_grant(&i.task_id, i.rest, &actor(&c))
         .await?;
-    let AskResult { question: q, away } = match asked {
+    let AskResult {
+        question: q,
+        away,
+        duplicate,
+    } = match asked {
         AskOutcome::Asked(r) => *r,
         AskOutcome::Granted(d) => return Ok(json!({ "granted": true, "grant": d.grant })),
     };
     let mut out = question_result(&q);
+    if duplicate {
+        out["duplicateOf"] = json!(q.id);
+    }
     if away {
         out["away"] = json!(true);
         if q.provisional.is_some() {

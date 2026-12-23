@@ -28,7 +28,7 @@ Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval questio
    **Retro.** Always pass `summary.retro: {friction: [...], notes?}`: what slowed you down (flaky test, tool trap, unclear brief, waits), at most three short lines, or an explicit `[]` when nothing did. Start from `draft.friction` (failed tool calls of the task, empty without a tool trace): keep only real friction and say why. A missing retro never blocks the handoff.
 
 4. **Definition of Done.** Use `dod` (else the project's `definitionOfDone`). List `- [ ] <text> #<id>` and say which were verified this session and how; only those go into `dodConfirmed`. Hook test evidence ("AWM: tests green ...", "Test evidence: ...") counts unless a later run failed. `dodRequired`: never finish with an empty `dodConfirmed`; nothing verifiable: hand off unfinished (7 (c)).
-   **Criteria:** list `openCriteria` as `- [ ] <text>`; tick the verified ones with `update_criterion` (`done: true`, ids from `get_task` `criteria`), explain the rest in `remaining` or `add_note`.
+   **Criteria:** list `openCriteria` as `- [ ] <text>`; tick the verified ones by passing their ids (`get_task` `criteria`) as `criteriaDone` on the finishing `update_task` (step 7; no separate `update_criterion` calls), explain the rest in `remaining` or `add_note`.
 
 5. **Uncommitted and unpushed changes.** Non-empty `uncommitted`: warn ("N files are not committed: ..."), offer to commit (then `add_links`, re-run the script). Non-empty `unpushed` or an unmerged PR: run `/awm:awm-ship` (PR, gates, lease, merge, deploy) before finishing.
 
@@ -36,8 +36,8 @@ Arguments: `[taskId] [--yes] [--base <ref>]`. `--yes` skips the approval questio
 
 7. **Finish.**
    - **Review gate:** `reviewGate.required` and `state` not `ok`: run `/awm:awm-review` first (ask the user; fix the `review:` subtasks, commit, re-run this script). With `--yes` do not finish: hand off unfinished (below) and tell the user the gate state.
-   - **No open subtasks:** `update_task` `status: "done"` with `summary` and `dodConfirmed` (`in_review` when the project requires review).
-   - **Open subtasks, interactive:** ask: (a) mark them done (`update_subtask`) and close, (b) close, listing them in `remaining`, (c) hand off unfinished: `update_task` with `summary` (no `status`), then `release_task` with `note: "Unfinished; see the handoff summary."`.
+   - **No open subtasks:** `update_task` `status: "done"` with `summary`, `dodConfirmed` and `criteriaDone` (`in_review` when the project requires review).
+   - **Open subtasks, interactive:** ask: (a) mark them done (one `update_subtask` with `subtaskIds` and `status: "done"`) and close, (b) close, listing them in `remaining`, (c) hand off unfinished: `update_task` with `summary` (no `status`), then `release_task` with `note: "Unfinished; see the handoff summary."`.
    - **Open subtasks with `--yes`:** always (c); tell the user it was released, not closed.
    - **After the PR is merged:** delete the merged local branch (`git branch -D <branch>` from a checkout that is not on it). Remove a worktree this session's task created: `ExitWorktree` with remove if entered via `EnterWorktree`, else `git worktree remove <path>` from outside it. Never touch other sessions' worktrees.
 
