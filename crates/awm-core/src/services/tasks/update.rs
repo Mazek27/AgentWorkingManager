@@ -8,7 +8,7 @@
 use super::standins::{self as si};
 use super::{
     TasksService, assert_criteria_gate, assert_known_dod_ids, assert_label_count,
-    assert_review_gate, clip_utf16, dod_check_of, is_dod_status, obj,
+    assert_review_gate, clip_utf16, dod_check_of, is_dod_status, mark_not_applicable, obj,
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
@@ -32,7 +32,9 @@ use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
 use awm_db::rows::TasksRow;
 use awm_db::sqlx::SqliteConnection;
-use awm_shared::model_a::{ActivityType, DodCheck, DodItem, LINK_LIMITS, MESSAGE_TEXT_MAX, Status};
+use awm_shared::model_a::{
+    ActivityType, DodCheck, DodItem, DodNotApplicable, LINK_LIMITS, MESSAGE_TEXT_MAX, Status,
+};
 use awm_shared::model_b::{
     HandoffFollowUp, HandoffLists, HandoffOwnerAction, Retro, SUMMARY_TEXT_MAX, SummaryInput,
     SummaryOverflow, TaskDetail, TaskSummary,
@@ -180,6 +182,7 @@ pub fn dod_on_status_change(
     to: Status,
     dod: &[DodItem],
     confirmed: Option<&[String]>,
+    not_applicable: Option<&[DodNotApplicable]>,
     ts: &str,
 ) -> Result<Option<Option<DodCheck>>, AwmError> {
     if is_dod_status(to) {
@@ -196,8 +199,16 @@ pub fn dod_on_status_change(
                 _ => Vec::new(),
             },
         };
+        assert_known_dod_ids(&na_ids(not_applicable.unwrap_or_default()), dod)?;
         if !dod.is_empty() {
-            return Ok(Some(Some(dod_check_of(dod, &carried, ts)?)));
+            let mut check = dod_check_of(dod, &carried, ts)?;
+            let na = match (not_applicable, cur_status, cur_check) {
+                (Some(na), ..) => na.to_vec(),
+                (None, Status::InReview, Some(stored)) => stored_na(stored, confirmed),
+                _ => Vec::new(),
+            };
+            mark_not_applicable(&mut check, &na);
+            return Ok(Some(Some(check)));
         }
         return Ok(cur_check.is_some().then_some(None));
     }
@@ -207,14 +218,38 @@ pub fn dod_on_status_change(
     Ok(None)
 }
 
+fn na_ids(na: &[DodNotApplicable]) -> Vec<String> {
+    na.iter().map(|n| n.id.clone()).collect()
+}
+
+/// The n/a entries recorded in `check`, without the ones `confirmed` now ticks.
+fn stored_na(check: &DodCheck, confirmed: Option<&[String]>) -> Vec<DodNotApplicable> {
+    check
+        .items
+        .iter()
+        .filter(|i| !confirmed.unwrap_or_default().contains(&i.id))
+        .filter_map(|i| {
+            Some(DodNotApplicable {
+                id: i.id.clone(),
+                reason: i.not_applicable.clone()?,
+            })
+        })
+        .collect()
+}
+
 /// `dod {confirmed, total}` of a `task.status_changed` payload for a new DoD check (empty when there is none).
 pub fn dod_summary(check: Option<&DodCheck>) -> Map<String, Value> {
     let mut m = Map::new();
     if let Some(c) = check {
         let confirmed = c.items.iter().filter(|i| i.confirmed).count();
+        let total = c
+            .items
+            .iter()
+            .filter(|i| i.not_applicable.is_none())
+            .count();
         m.insert(
             "dod".into(),
-            json!({"confirmed": confirmed, "total": c.items.len()}),
+            json!({"confirmed": confirmed, "total": total}),
         );
     }
     m
@@ -538,14 +573,32 @@ impl TasksService {
         let mut dod_value: Option<Option<DodCheck>> = None;
         let mut dod_auto_confirmed: Vec<String> = Vec::new();
         let confirmed: Option<Vec<String>> = input.dod_confirmed.as_deref().map(distinct);
-        if confirmed.is_some() && !is_dod_status(input.status.unwrap_or(cur_status)) {
+        let na = input.dod_not_applicable.as_deref();
+        if (confirmed.is_some() || na.is_some())
+            && !is_dod_status(input.status.unwrap_or(cur_status))
+        {
             return Err(AwmError::Conflict(format!(
-                "dodConfirmed only applies when the task is or becomes done{}",
+                "{} only applies when the task is or becomes done{}",
+                if confirmed.is_some() {
+                    "dodConfirmed"
+                } else {
+                    "dodNotApplicable"
+                },
                 if project.review_required {
                     " or in_review"
                 } else {
                     ""
                 }
+            )));
+        }
+        if let Some(n) = na
+            .unwrap_or_default()
+            .iter()
+            .find(|n| confirmed.as_deref().unwrap_or_default().contains(&n.id))
+        {
+            return Err(AwmError::Conflict(format!(
+                "DoD item {} is in both dodConfirmed and dodNotApplicable",
+                n.id
             )));
         }
         if let (true, Some(to)) = (status_changed, input.status) {
@@ -561,6 +614,7 @@ impl TasksService {
                 to,
                 dod,
                 confirmed.as_deref(),
+                na,
                 &now(),
             )?;
             // Reported checks confirm the "typecheck + tests green" item on their own when both newest runs passed.
@@ -570,7 +624,7 @@ impl TasksService {
                 let open: Vec<(String, String)> = check
                     .items
                     .iter()
-                    .filter(|i| !i.confirmed)
+                    .filter(|i| !i.confirmed && i.not_applicable.is_none())
                     .map(|i| (i.id.clone(), i.text.clone()))
                     .collect();
                 let auto = auto_confirmable_dod_ids(conn, id, &open).await?;
@@ -583,8 +637,9 @@ impl TasksService {
                     dod_auto_confirmed = auto;
                 }
             }
-        } else if let Some(confirmed) = &confirmed {
-            // Already done / in review: replace the confirmed set (validated against the snapshot), or take it now.
+        } else if confirmed.is_some() || na.is_some() {
+            // Already done / in review: replace the given set(s) (validated against the snapshot), or take it now.
+            let na_given = na_ids(na.unwrap_or_default());
             if let Some(stored) = &cur_check {
                 let items: Vec<DodItem> = stored
                     .items
@@ -592,22 +647,37 @@ impl TasksService {
                     .map(|i| DodItem {
                         id: i.id.clone(),
                         text: i.text.clone(),
+                        phase: None,
                     })
                     .collect();
-                let next = dod_check_of(&items, confirmed, &now())?;
-                if next
-                    .items
-                    .iter()
-                    .zip(&stored.items)
-                    .any(|(a, b)| a.confirmed != b.confirmed)
-                {
+                assert_known_dod_ids(&na_given, &items)?;
+                let ticked: Vec<String> = match &confirmed {
+                    Some(c) => c.clone(),
+                    None => stored
+                        .items
+                        .iter()
+                        .filter(|i| i.confirmed)
+                        .map(|i| i.id.clone())
+                        .collect(),
+                };
+                let mut next = dod_check_of(&items, &ticked, &now())?;
+                let na = match na {
+                    Some(na) => na.to_vec(),
+                    None => stored_na(stored, confirmed.as_deref()),
+                };
+                mark_not_applicable(&mut next, &na);
+                if next.items != stored.items {
                     dod_value = Some(Some(next));
                 }
             } else {
                 let dod = &project.definition_of_done;
-                assert_known_dod_ids(confirmed, dod)?;
+                let ticked = confirmed.as_deref().unwrap_or_default();
+                assert_known_dod_ids(ticked, dod)?;
+                assert_known_dod_ids(&na_given, dod)?;
                 if !dod.is_empty() {
-                    dod_value = Some(Some(dod_check_of(dod, confirmed, &now())?));
+                    let mut next = dod_check_of(dod, ticked, &now())?;
+                    mark_not_applicable(&mut next, na.unwrap_or_default());
+                    dod_value = Some(Some(next));
                 }
             }
             if dod_value.is_some() {
