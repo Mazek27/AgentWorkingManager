@@ -4,7 +4,7 @@
 //    (CONTRACT "Project leases", default name `merge-deploy`), shared by every agent and machine on the board. acquire
 //    long-polls the FIFO queue until it is this agent's turn; renew extends the ttl; release gives it up (the server
 //    also does when the ttl passes or the agent goes stale). The token `lease:<projectId>:<agentId>:<name>` needs no
-//    state file. acquire starts no renewer (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
+//    state file. An acquire that has to wait shows a park record (kind `lease`) until it ends. acquire starts no renewer (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
 //    hold --token <t> --pid <pid> binds the lease to a host process instead (a long run that outlives its agent):
 //    it renews once, then leaves a detached renewer that renews every 60 s (env AWM_LOCK_HOLD_MS) with ttl 180 and
 //    `processBound` (no agent heartbeat), releases the lease when the pid is gone and stops on 409 / 404. Other
@@ -83,6 +83,7 @@ import {
 } from './lib/lock.mjs';
 import { leaseNeed } from './lib/need.mjs';
 import { DEFAULT_LOCK } from './lib/orchestrate.mjs';
+import { findAgent, liveWait, park } from './lib/park.mjs';
 
 const USAGE = [
   'usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--if-needed] [--json]',
@@ -444,8 +445,21 @@ async function leaseAcquire(args, agent) {
       await api(leasePath(projectId, name, 'release'), { method: 'POST', headers, timeoutMs: 5000 });
     } catch {}
   };
+  // The park record of a waiting acquire (needs a task); inside awm-wait, that wait's record stays.
+  let parked = null;
+  const startPark = () => {
+    if (parked || liveWait(agent)) return;
+    parked = park('awm-lock', {
+      agent,
+      mapping: findAgent(agent),
+      task: args.task,
+      kind: 'lease',
+      target: `lease ${name}`,
+      deadline,
+    });
+  };
   const abort = () => {
-    leave().finally(() => process.exit(130));
+    Promise.all([leave(), parked?.end()]).finally(() => process.exit(130));
   };
   process.on('SIGINT', abort);
   process.on('SIGTERM', abort);
@@ -479,6 +493,7 @@ async function leaseAcquire(args, agent) {
         break;
       }
       if (Date.now() >= deadline) throw new NotHeld(describeLeaseBusy(r.state, r.position, waitSec));
+      startPark();
       if (Date.now() - t0 < 500) await sleepable(1000);
     }
     const holder = acquiredAt.state.holder;
@@ -499,6 +514,7 @@ async function leaseAcquire(args, agent) {
     if (acquiredAt || (queued && !(err instanceof NotHeld))) await leave();
     throw err;
   } finally {
+    await parked?.end();
     process.off('SIGINT', abort);
     process.off('SIGTERM', abort);
   }

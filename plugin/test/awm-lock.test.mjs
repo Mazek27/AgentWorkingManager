@@ -463,6 +463,7 @@ function startFake() {
     holder: null,
     queue: [],
     leases404: false,
+    park404: false,
     acquire502: 0,
     leases502: false,
     all502: false,
@@ -494,6 +495,7 @@ function startFake() {
         res.end(JSON.stringify(obj));
       };
       if (fake.all502) return send(502, { error: 'bad gateway' });
+      if (req.url.endsWith('/park')) return send(fake.park404 ? 404 : 200, {});
       const am = /^\/api\/agents\/([^/]+)$/.exec(req.url);
       if (req.method === 'GET' && am)
         return am[1] === 'GHOST' ? send(404, { error: 'agent not found' }) : send(200, { id: am[1], projectId: PID });
@@ -581,6 +583,7 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     fake.holder = null;
     fake.queue = [];
     fake.leases404 = false;
+    fake.park404 = false;
     fake.acquire502 = 0;
     fake.leases502 = false;
     fake.all502 = false;
@@ -592,6 +595,72 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
   const posts = (action) => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/${action}`));
   const LOG = join(dir, 'lock-renewer.log');
   const TOKEN = formatLeaseToken({ projectId: PID, agentId: 'A', name: 'merge-deploy' });
+
+  it('acquire that waits keeps a lease park record until it gives up; an immediate one makes none', async () => {
+    reset();
+    const parks = () => fake.requests.filter((r) => r.path.endsWith('/park'));
+    const free = await runL(['acquire', '--agent', 'A', '--task', 'T1']);
+    expect(free.code, free.stderr).toBe(0);
+    expect(parks()).toEqual([]);
+
+    const args = ['acquire', '--agent', 'B.s3cr3t', '--task', 'T1', '--wait', '1'];
+    const r = await runL(args);
+    expect(r.code).toBe(3);
+    expect(parks().map((p) => [p.method, p.path])).toEqual([
+      ['PUT', '/api/agents/B/park'],
+      ['DELETE', '/api/agents/B/park'],
+    ]);
+    expect(parks()[0].body).toMatchObject({ taskId: 'T1', kind: 'lease', target: 'lease merge-deploy' });
+    expect(parks()[0].body.deadline.endsWith('Z')).toBe(true);
+    expect(JSON.stringify(parks()[0].body) + r.stdout + r.stderr).not.toContain('s3cr3t');
+
+    // an old board: the same exit and output, one more line
+    fake.park404 = true;
+    fake.requests.length = 0;
+    const old = await runL(args);
+    expect(old.code).toBe(3);
+    expect(old.stderr).toContain('no park record');
+    expect(parks().map((p) => p.method)).toEqual(['PUT']);
+
+    // inside a live wait of the same agent: its record stays
+    mkdirSync(join(dir, 'sessions'), { recursive: true });
+    writeFileSync(join(dir, 'sessions', 'B.wait'), String(process.pid));
+    fake.requests.length = 0;
+    expect((await runL(args)).code).toBe(3);
+    expect(parks()).toEqual([]);
+    rmSync(join(dir, 'sessions', 'B.wait'));
+  });
+
+  /** An acquire of agent A queued behind B, resolved once its park record is on the board. */
+  async function parkedAcquire() {
+    reset();
+    fake.holder = { agentId: 'B', acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    let child;
+    const done = runL(['acquire', '--agent', 'A', '--task', 'T1', '--wait', '20'], { onChild: (c) => (child = c) });
+    for (let i = 0; i < 200 && !fake.requests.some((r) => r.method === 'PUT'); i++) await sleepMs(50);
+    return { child, done };
+  }
+  const parkMethods = () => fake.requests.filter((r) => r.path.endsWith('/park')).map((r) => r.method);
+
+  it('removes the lease park record when it acquires after waiting', async () => {
+    const { done } = await parkedAcquire();
+    fake.holder = null;
+    const r = await done;
+    expect(r.code, r.stderr).toBe(0);
+    expect(parkMethods()).toEqual(['PUT', 'DELETE']);
+  }, 30000);
+
+  it.runIf(process.platform !== 'win32')(
+    'removes the lease park record and leaves the queue on SIGTERM',
+    async () => {
+      const { child, done } = await parkedAcquire();
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(130);
+      expect(parkMethods()).toEqual(['PUT', 'DELETE']);
+      expect(posts('release')).toHaveLength(1);
+    },
+    30000,
+  );
 
   it('acquire: lease token, wait body, agent header, then release frees it', async () => {
     reset();
