@@ -18,6 +18,7 @@ import {
   describeLeaseQueue,
   describeOwner,
   describeQueue,
+  formatAge,
   formatLeaseToken,
   formatTicket,
   HOLDER_SCRIPT,
@@ -371,6 +372,13 @@ describe.skipIf(!hasFlock)('awm-lock.mjs', () => {
 });
 
 describe('lock.mjs lease helpers (pure)', () => {
+  it('formatAge: seconds, minutes, hours; empty for junk', () => {
+    const t = Date.parse('2026-01-01T00:00:00Z');
+    const age = (sec) => formatAge('2026-01-01T00:00:00Z', t + sec * 1000);
+    expect([age(45), age(185), age(7620), age(-5)]).toEqual(['45s', '3m05s', '2h07m', '0s']);
+    expect(formatAge('a')).toBe('');
+  });
+
   it('formatLeaseToken / parseLeaseToken round trip; file tokens and junk are not lease tokens', () => {
     const t = formatLeaseToken({ projectId: 'P1', agentId: 'A_b-c', name: 'merge-deploy' });
     expect(t).toBe('lease:P1:A_b-c:merge-deploy');
@@ -627,6 +635,76 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     expect(r.stderr).toContain('not held by token');
     expect(posts('release')).toHaveLength(1);
   });
+
+  /** A renewer's requests arrive after `hold` returned: wait for them. */
+  async function until(pred) {
+    for (let i = 0; i < 200 && !pred(); i++) await sleepMs(50);
+    expect(pred()).toBe(true);
+  }
+  const mine = () => ({ agentId: 'A', agent: { name: 'a' }, acquiredAt: 'first', expiresAt: 'b', ttlSeconds: 1800 });
+  const holdEnv = { AWM_LOCK_HOLD_MS: '100' };
+  const sleeper = () => spawn('sleep', ['30'], { stdio: 'ignore' });
+  const hold = (pid) =>
+    runL(['hold', '--agent', 'A', '--token', TOKEN, '--pid', String(pid), '--json'], { env: holdEnv });
+
+  it('hold: renews process-bound while the pid lives, releases after it exits', async () => {
+    reset();
+    fake.holder = mine();
+    const p = sleeper();
+    try {
+      const r = await hold(p.pid);
+      expect(r.code, r.stderr).toBe(0);
+      expect(JSON.parse(r.stdout)).toMatchObject({ holding: true, pid: p.pid });
+      expect(posts('renew')[0]).toMatchObject({ agent: 'A', body: { ttlSeconds: 180, processBound: true } });
+      await until(() => posts('renew').length >= 3);
+      expect(posts('release')).toHaveLength(0);
+    } finally {
+      p.kill('SIGKILL');
+    }
+    await until(() => posts('release').length === 1);
+    expect(fake.holder).toBeNull();
+  }, 20000);
+
+  it('hold: the renewer stops on 409 and leaves a later acquisition alone', async () => {
+    for (const lost of [null, { ...mine(), acquiredAt: 'second' }]) {
+      reset();
+      fake.holder = mine();
+      const p = sleeper();
+      try {
+        expect((await hold(p.pid)).code).toBe(0);
+        fake.holder = lost;
+        const seen = posts('renew').length;
+        await until(() => posts('renew').length > seen);
+        await sleepMs(500);
+        const after = posts('renew').length;
+        await sleepMs(500);
+        expect(posts('renew')).toHaveLength(after);
+      } finally {
+        p.kill('SIGKILL');
+      }
+      await sleepMs(500);
+      expect(posts('release')).toHaveLength(0);
+    }
+  }, 30000);
+
+  it('hold fails loudly: dead pid, lost lease, file token, no pid', async () => {
+    reset();
+    const dead = spawnSync('true').pid;
+    expect((await hold(dead)).stderr).toContain('no such process');
+    expect((await hold(process.pid)).code).toBe(3);
+    const file = await runL(['hold', '--token', 'a1b2c3', '--pid', '1']);
+    expect(file.code).toBe(1);
+    expect(file.stderr).toContain('flock');
+    expect((await runL(['hold', '--token', TOKEN])).code).toBe(1);
+  }, 15000);
+
+  it('status: age and the caller place (holder, queued, not queued)', async () => {
+    reset();
+    fake.holder = { ...mine(), acquiredAt: new Date(Date.now() - 185000).toISOString(), taskKey: 'AWM-9' };
+    const own = await runL(['status', '--agent', 'A']);
+    expect(own.stdout).toMatch(/task=AWM-9 .*age=3m0\ds\nyou: holder/);
+    expect((await runL(['status', '--agent', 'C'])).stdout).toContain('you: not queued');
+  }, 15000);
 
   it('status prints the holder (and queue when there is one)', async () => {
     reset();

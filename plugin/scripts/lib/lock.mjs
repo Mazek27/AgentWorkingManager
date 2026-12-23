@@ -18,7 +18,8 @@ export const DEFAULT_TTL_SEC = 1800;
 export const MAX_TTL_SEC = 7200;
 /** How long `acquire` waits for the lock: below the 600 s limit of one Bash tool call. */
 export const DEFAULT_WAIT_SEC = 540;
-export const MAX_WAIT_SEC = 3600;
+/** A longer --wait is for a background Bash call: a queue behind hours-long runs. */
+export const MAX_WAIT_SEC = 86400;
 
 /** A waiting acquire refreshes its ticket's mtime every few seconds; one silent for this long is dead. */
 export const QUEUE_STALE_SEC = 20;
@@ -182,6 +183,17 @@ export function describeOwner(o) {
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/** `45s` / `3m05s` / `2h07m` since the ISO time `since`; '' when it is not a time. */
+export function formatAge(since, now = Date.now()) {
+  const t = Date.parse(since);
+  if (Number.isNaN(t)) return '';
+  const s = Math.max(0, Math.floor((now - t) / 1000));
+  const two = (n) => String(n).padStart(2, '0');
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m${two(s % 60)}s`;
+  return `${Math.floor(s / 3600)}h${two(Math.floor((s % 3600) / 60))}m`;
 }
 
 // --- Lease mode (server project leases) ---

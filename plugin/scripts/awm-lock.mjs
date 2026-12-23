@@ -4,7 +4,10 @@
 //    (CONTRACT "Project leases", default name `merge-deploy`), shared by every agent and machine on the board. acquire
 //    long-polls the FIFO queue until it is this agent's turn; renew extends the ttl; release gives it up (the server
 //    also does when the ttl passes or the agent goes stale). The token `lease:<projectId>:<agentId>:<name>` needs no
-//    state file. No background renewer runs (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
+//    state file. acquire starts no renewer (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
+//    hold --token <t> --pid <pid> binds the lease to a host process instead (a long run that outlives its agent):
+//    it renews once, then leaves a detached renewer that renews every 60 s (env AWM_LOCK_HOLD_MS) with ttl 180 and
+//    `processBound` (no agent heartbeat), releases the lease when the pid is gone and stops on 409.
 //  - file mode (--local, no agent, or the board is unreachable / has no leases): `flock` on a lock file (default
 //    /tmp/awm-merge-deploy.lock) that is never removed; plain `flock <lock> <cmd>` users share the same lock.
 //      acquire  queue up (a ticket in <lock>.queue/), and when it is this ticket's turn start a detached holder
@@ -22,8 +25,8 @@
 // status exits 2. An unknown agent or a 400 / 403 is an error (exit 2). release / renew never fall back.
 // Between acquire and release, run git as plain Bash calls in your worktree (the worktree guard refuses git inside
 // `flock ... bash -c`), and MCP calls such as post_message. The holder exits by itself after --ttl seconds.
-// Exit 0 = done (acquired / released / renewed / status), 1 = bad usage or no `flock` binary (file mode), 2 = server
-// error, 3 = not acquired within --wait (acquire) or not held by --token (release / renew: released or expired).
+// Exit 0 = done (acquired / released / renewed / holding / status), 1 = bad usage or no `flock` binary (file mode), 2 = server
+// error, 3 = not acquired within --wait (acquire) or not held by --token (release / renew / hold: released or expired).
 // Dependency-free Node >= 20 ESM.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -53,6 +56,7 @@ import {
   describeLeaseQueue,
   describeOwner,
   describeQueue,
+  formatAge,
   formatLeaseToken,
   formatTicket,
   holderArgs,
@@ -76,9 +80,11 @@ import { DEFAULT_LOCK } from './lib/orchestrate.mjs';
 const USAGE = [
   'usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--json]',
   '       node awm-lock.mjs renew --token <token> [--ttl <sec>] [--agent <agentId>] [--json]',
+  '       node awm-lock.mjs hold --token <token> --pid <pid> [--agent <agentId>] [--json]',
   '       node awm-lock.mjs release --token <token> [--agent <agentId>] [--json]',
-  '       node awm-lock.mjs status [--agent <agentId>] [--name <lease>] [--local] [--json]',
+  '       node awm-lock.mjs status [--agent <agentId>] [--name <lease>] [--owner <label>] [--local] [--json]',
   '  lease mode: agent = --agent or env AWM_AGENT_ID, no --local (server lease --name, default merge-deploy).',
+  '  --wait up to 86400 s (above ~590 s run it as a background call). hold: lease tokens only, releases when <pid> exits.',
   '  file mode otherwise: acquire also takes --lock <file> --park <sec>; release and status take --lock <file>.',
 ].join('\n');
 
@@ -314,7 +320,9 @@ function status(args) {
     pid,
     since,
   }));
-  return { mode: 'file', lock, free, holder: o, exists: existsSync(lock), queue };
+  const me = cleanOwner(args.owner || basename(process.cwd()));
+  const you = { holder: o?.owner === me, position: queue.find((e) => e.owner === me)?.position ?? null };
+  return { mode: 'file', lock, free, holder: o, exists: existsSync(lock), queue, you };
 }
 
 // --- Lease mode ---
@@ -553,7 +561,13 @@ async function leaseStatus(args, agent) {
   const name = leaseName(args);
   const projectId = await projectOf(agent);
   const state = (await listLeases(projectId)).find((l) => l.name === name);
+  const id = plainAgentId(agent);
+  const you = {
+    holder: state?.holder?.agentId === id,
+    position: state?.queue.find((w) => w.agentId === id)?.position ?? null,
+  };
   return {
+    you,
     mode: 'lease',
     name,
     projectId,
@@ -563,35 +577,125 @@ async function leaseStatus(args, agent) {
   };
 }
 
+// --- hold: the lease follows a host process ---
+
+const HOLD_TTL_SEC = 180;
+const holdMs = () => Number(process.env.AWM_LOCK_HOLD_MS) || 60000;
+
+/** One process-bound renewal; returns the holder. */
+async function renewBound(tok, agent) {
+  const r = await api(leasePath(tok.projectId, tok.name, 'renew'), {
+    method: 'POST',
+    headers: leaseHeaders(agent),
+    body: { ttlSeconds: HOLD_TTL_SEC, processBound: true },
+    timeoutMs: 15000,
+  });
+  return r.state.holder;
+}
+
+// shortcut: the pid may be reused by another process, and a second `hold` on the same acquisition does not stop the
+// first (the first pid to exit releases). Track pid start time / one renewer per lease if that ever bites.
+/**
+ * The detached renewer. `acquiredAt` marks the acquisition it serves: a later one under the same token (release, then
+ * acquire again) is left alone. Network errors and 5xx are retried until the server says 409.
+ */
+async function renewLoop(tok, agent, pid, acquiredAt) {
+  const interval = holdMs();
+  let next = Date.now() + interval;
+  for (;;) {
+    await sleep(Math.min(interval, 1000));
+    const gone = !pidAlive(pid);
+    if (!gone && Date.now() < next) continue;
+    try {
+      const holder = await renewBound(tok, agent);
+      if (holder.acquiredAt !== acquiredAt) return;
+      if (gone) {
+        await api(leasePath(tok.projectId, tok.name, 'release'), {
+          method: 'POST',
+          headers: leaseHeaders(agent),
+          timeoutMs: 15000,
+        });
+        return;
+      }
+      next = Date.now() + interval;
+    } catch (err) {
+      if (err instanceof ApiError && err.status < 500) return; // 409: released or expired
+      next = Date.now() + Math.min(interval, 5000);
+      if (gone) await sleep(Math.min(interval, 5000));
+    }
+  }
+}
+
+async function leaseHold(args) {
+  const tok = tokenOf(args);
+  if (!tok)
+    throw new UsageError(
+      'hold needs a lease token; a file lock (--local) cannot follow a pid: run the command under `flock <lock> <cmd>`',
+    );
+  const pid = intArg(args.pid, 'pid', undefined, 1, 2 ** 31 - 1);
+  if (pid === undefined) throw new UsageError('hold needs --pid');
+  const agent = agentForToken(args, tok);
+  if (args.renewer) return renewLoop(tok, agent, pid, args.renewer);
+  if (!pidAlive(pid)) throw new UsageError(`--pid ${pid}: no such process`);
+  let holder;
+  try {
+    holder = await call(() => renewBound(tok, agent));
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409)
+      throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired): ${err.message}`);
+    throw err;
+  }
+  // The agent reference may carry its secret: env, not argv.
+  const child = spawn(
+    process.execPath,
+    [process.argv[1], 'hold', '--token', args.token, '--pid', String(pid), '--renewer', holder.acquiredAt],
+    { detached: true, stdio: 'ignore', env: { ...process.env, AWM_AGENT_ID: agent } },
+  );
+  child.unref();
+  return { holding: true, mode: 'lease', name: tok.name, token: args.token, pid, renewerPid: child.pid };
+}
+
+/** The `age=` suffix of a held status line and the caller's own place. */
+const ageOf = (since) => (formatAge(since) ? ` age=${formatAge(since)}` : '');
+const youLine = (r) =>
+  `you: ${r.you.holder ? 'holder' : r.you.position ? `queue position ${r.you.position} of ${r.queue.length}` : 'not queued'}`;
+
 function render(cmd, r) {
   if (r.mode === 'lease') {
     if (cmd === 'acquire')
       return `held lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}\nrelease: ${r.release}`;
     if (cmd === 'renew') return `renewed lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}`;
     if (cmd === 'release') return `released lease ${r.name} (token ${r.token})`;
-    const head = r.free ? `free lease ${r.name}` : `held lease ${r.name} by ${describeLeaseHolder(r.holder)}`;
-    return r.queue.length ? `${head}\nqueue (${r.queue.length}): ${describeLeaseQueue(r.queue)}` : head;
+    if (cmd === 'hold')
+      return `holding lease ${r.name} while pid ${r.pid} runs (renewer pid ${r.renewerPid}); released when it exits`;
+    const head = r.free
+      ? `free lease ${r.name}`
+      : `held lease ${r.name} by ${describeLeaseHolder(r.holder)}${ageOf(r.holder.acquiredAt)}`;
+    const queue = r.queue.length ? `\nqueue (${r.queue.length}): ${describeLeaseQueue(r.queue)}` : '';
+    return `${head}${queue}\n${youLine(r)}`;
   }
   if (cmd === 'acquire') return `held ${r.lock} token=${r.token} pid=${r.pid} ttl=${r.ttl}s\nrelease: ${r.release}`;
   if (cmd === 'release') return `released ${r.lock} (token ${r.token})`;
-  const head = r.free ? `free ${r.lock}` : `held ${r.lock} by ${describeOwner(r.holder)}`;
-  return r.queue.length ? `${head}\nqueue (${r.queue.length}): ${describeQueue(r.queue)}` : head;
+  const head = r.free ? `free ${r.lock}` : `held ${r.lock} by ${describeOwner(r.holder)}${ageOf(r.holder?.since)}`;
+  const queue = r.queue.length ? `\nqueue (${r.queue.length}): ${describeQueue(r.queue)}` : '';
+  return `${head}${queue}\n${youLine(r)}`;
 }
 
 const warn = (msg) => process.stderr.write(`awm-lock: ${msg}\n`);
 
 async function main(argv) {
   const args = parseArgs(argv, {
-    values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task'],
+    values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task', 'pid', 'renewer'],
     booleans: ['json', 'local'],
   });
   const [cmd, ...rest] = args._;
-  if (!['acquire', 'release', 'renew', 'status'].includes(cmd) || rest.length)
+  if (!['acquire', 'release', 'renew', 'hold', 'status'].includes(cmd) || rest.length)
     throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
   args.lock = args.lock || DEFAULT_LOCK;
   if (args.name !== undefined) leaseName(args);
   let r;
-  if (cmd === 'release' || cmd === 'renew') {
+  if (cmd === 'hold') r = await leaseHold(args);
+  else if (cmd === 'release' || cmd === 'renew') {
     const tok = tokenOf(args);
     if (tok) r = cmd === 'release' ? await leaseRelease(args, tok) : await leaseRenew(args, tok);
     else if (cmd === 'renew') throw new UsageError('file locks are not renewable; they end after --ttl');
@@ -617,6 +721,7 @@ async function main(argv) {
       r = cmd === 'acquire' ? await acquire(args) : status(args);
     }
   }
+  if (!r) return ''; // the renewer ended
   return args.json ? JSON.stringify(r) : render(cmd, r);
 }
 
