@@ -371,6 +371,17 @@ describe('awm-handoff.mjs', () => {
       expect(
         await run(gates, { gateCheck: { review: { verdict: 'pass', sha: 'b'.repeat(40), dirty: false } } }),
       ).toEqual({ required: true, state: 'stale' });
+      // a forced model: the record must name it, and a model the plugin does not know fails closed
+      const forced = (model) => ({ enabled: true, review: { enabled: true, steps: ['push'], model } });
+      const ran = (model) => ({ gateCheck: { review: { verdict: 'pass', sha: c1, dirty: false, model } } });
+      expect(await run(forced('opus'), ran('opus'))).toEqual({ required: true, state: 'ok', model: 'opus' });
+      expect(await run(forced('opus'), ran('sonnet'))).toEqual({ required: true, state: 'wrong-model', model: 'opus' });
+      expect(await run(forced('next-1'))).toEqual({
+        required: true,
+        state: 'none',
+        model: 'next-1',
+        problem: expect.stringContaining('does not know'),
+      });
       expect(await run({ enabled: true, review: { enabled: false } })).toMatchObject({ required: false });
       expect(await run({ enabled: false, review: { enabled: true } })).toMatchObject({ required: false });
       expect(await run(undefined)).toMatchObject({ required: false });
