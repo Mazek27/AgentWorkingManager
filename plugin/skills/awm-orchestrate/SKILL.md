@@ -40,6 +40,6 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
    - Refill with `next`. A **stale** ticket: is its subagent still running? Then leave it.
    - `add_note` on the wave subtask at each refill.
 
-6. **Consolidate:** every ticket `done` with a handoff; no open PRs (`gh pr list`); the board on the newest main (`/api/health`); cleanup (AWM: `node scripts/cleanup-worktrees.mjs`, then `--apply`; else `git worktree prune`); real follow-ups in one `create_tasks`; finish the orchestration task (`dodConfirmed`) and `post_message` it.
+6. **Consolidate:** every ticket `done` with a handoff; no open PRs (`gh pr list`); the board on the newest main (`/api/health`); cleanup (AWM: `node scripts/cleanup-worktrees.mjs`, then `--apply`; else `git worktree prune`); real follow-ups in one `create_tasks` (`assign: false`); finish the orchestration task (`dodConfirmed`) and `post_message` it.
 
 A usage limit or lost login ends every agent (`Interrupted by` note per ticket): resume with step 0.

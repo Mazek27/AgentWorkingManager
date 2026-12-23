@@ -686,7 +686,9 @@ Web only, no API change. The project's Graph tab (`/projects/:id/graph`, between
 
 ### Bulk create
 
-MCP `create_tasks` `{projectId, agentId?, tasks}` and `POST /api/projects/:id/tasks/bulk` `{tasks}` (schemas `CreateTasksInput` / `CreateTasksBody`, items `CreateTasksItem`) create several tasks in **one** IMMEDIATE transaction instead of N `create_task` calls.
+MCP `create_tasks` `{projectId?, agentId?, assign?, tasks}` and `POST /api/projects/:id/tasks/bulk` `{tasks}` (schemas `CreateTasksInput` / `CreateTasksBody`, items `CreateTasksItem`) create several tasks in **one** IMMEDIATE transaction instead of N `create_task` calls.
+
+**Who is assigned** (`create_task` and `create_tasks`, MCP only): with `agentId` the tasks are assigned to it; `assign: false` leaves them unassigned while `agentId` still identifies the caller (default `projectId`, activity author, heartbeat; such a create is not "given work", so it neither restores a removed agent nor is refused while paused). Without `agentId`, `projectId` is required. Follow-ups use `agentId` + `assign: false`. An unknown `milestone` name fails with `Milestone not found: <name> (available: a, b)` (or `(none defined)`).
 
 - **Items**: the `CreateTaskInput` fields without `projectId` / `agentId` (`title`, `description?`, `status?`, `subtasks?`, `template?`, `milestone?` / `milestoneId?`, `priority?`, `labels?` / `labelIds?`, `blockedBy?`, `parentId?`, `estimate?`, `dueDate?`) plus an optional `key` (trimmed, 1..64 chars, unique within the batch: duplicates are 400 / `isError`). 1..`MAX_BULK_TASKS` = 200 items (400 otherwise; the 1 MiB body limit still applies). `agentId` (MCP) or a valid `x-awm-agent-id` header (REST; a body `agentId` is ignored) assigns every task to that agent and attributes the activity, as for `create_task`.
 - **Order**: tasks get consecutive positions after the project's current last position, in input order.
