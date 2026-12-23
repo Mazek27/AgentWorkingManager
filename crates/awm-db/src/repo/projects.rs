@@ -267,3 +267,52 @@ pub async fn insert_member(
     .await
     .map(|_| ())
 }
+
+// --- delete
+
+/// `(live tasks, archived ones among them, decisions)` of project `id`: what blocks its deletion besides the notes.
+/// Trashed tasks are not counted.
+pub async fn delete_blockers(conn: &mut SqliteConnection, id: &str) -> R<(i64, i64, i64)> {
+    sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND deleted_at IS NULL), \
+         (SELECT COUNT(*) FROM tasks WHERE project_id = ?1 AND deleted_at IS NULL AND archived_at IS NOT NULL), \
+         (SELECT COUNT(*) FROM decisions WHERE project_id = ?1)",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await
+}
+
+/// Deletes project `id` with every row that names it. The caller checks [`delete_blockers`] in the same transaction:
+/// this removes live tasks too.
+pub async fn delete(conn: &mut SqliteConnection, id: &str) -> R<()> {
+    // Tables whose `project_id` has no ON DELETE CASCADE. Tasks first (their children cascade), agents after the rows
+    // that name them, search_docs after the rows whose triggers maintain it.
+    for sql in [
+        "DELETE FROM tasks WHERE project_id = ?",
+        "DELETE FROM task_documents WHERE project_id = ?",
+        "DELETE FROM task_path_reservations WHERE project_id = ?",
+        "DELETE FROM task_watchers WHERE project_id = ?",
+        "DELETE FROM handoff_feedback WHERE project_id = ?",
+        "DELETE FROM questions WHERE project_id = ?",
+        "DELETE FROM messages WHERE project_id = ?",
+        "DELETE FROM reactions WHERE project_id = ?",
+        "DELETE FROM agents WHERE project_id = ?",
+        "DELETE FROM webhook_deliveries WHERE project_id = ?",
+        "DELETE FROM mail_deliveries WHERE project_id = ?",
+        "DELETE FROM notifications WHERE project_id = ?",
+        "DELETE FROM user_notification_settings WHERE scope = ?",
+        "DELETE FROM commit_meta WHERE project_id = ?",
+        "DELETE FROM activity WHERE project_id = ?",
+        // An invite for this project only goes away: with the id taken out, `[]` would read as an unscoped invite.
+        "DELETE FROM invites WHERE project_ids <> '[]' \
+         AND NOT EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value <> ?)",
+        "UPDATE invites SET project_ids = (SELECT json_group_array(value) FROM json_each(project_ids) WHERE value <> ?1) \
+         WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value = ?1)",
+        "DELETE FROM projects WHERE id = ?",
+        "DELETE FROM search_docs WHERE project_id = ?",
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut *conn).await?;
+    }
+    Ok(())
+}

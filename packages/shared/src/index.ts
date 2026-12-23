@@ -7417,6 +7417,7 @@ export function bumpCounterValue(kind: CounterKind, width: number, base: string,
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
+    'project.deleted',
     'task.changed',
     'subtask.changed',
     'activity.added',

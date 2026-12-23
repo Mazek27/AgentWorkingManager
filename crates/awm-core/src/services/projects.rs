@@ -12,6 +12,7 @@ use super::context::{Actor, ServiceContext};
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
 use crate::errors::AwmError;
+use crate::log::logger;
 use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::projects as repo;
@@ -1088,6 +1089,55 @@ impl ProjectsService {
             updated_at: Some(row.updated_at),
             updated_by_name: row.updated_by_name,
         })
+    }
+
+    // --- delete
+
+    /// Deletes an empty project with every row that names it, and emits `project.deleted {projectId}`. NotFound when
+    /// unknown or hidden from the request's user; Conflict naming what is left when it has a task that is not in the
+    /// trash (archived ones count), project notes or a decision of any status. Trashed tasks go with it. No activity
+    /// row (the log goes too), only a server log line. Irreversible.
+    pub async fn delete(&self, project_id: &str, actor: &Actor) -> Result<(), AwmError> {
+        let (id, agent_id) = (project_id.to_string(), actor.agent_id.clone());
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let project = Self::must_get_in(tx, &id).await?;
+                    if !Self::can_see_project(tx, &id).await? {
+                        return Err(AwmError::not_found("Project", &id, None));
+                    }
+                    let (tasks, archived, decisions) = repo::delete_blockers(tx.conn(), &id).await?;
+                    let notes = Self::notes_of(&id, repo::notes(tx.conn(), &id).await?).notes;
+                    let mut left = Vec::new();
+                    if tasks > 0 {
+                        left.push(format!("tasks ({tasks}, {archived} of them archived)"));
+                    }
+                    if notes.is_some() {
+                        left.push("project notes".to_string());
+                    }
+                    if decisions > 0 {
+                        left.push(format!("decisions ({decisions})"));
+                    }
+                    if !left.is_empty() {
+                        return Err(AwmError::Conflict(format!(
+                            "Project \"{}\" is not empty, it still has: {}",
+                            project.name,
+                            left.join(", ")
+                        )));
+                    }
+                    repo::delete(tx.conn(), &id).await?;
+                    tx.emit(ServerEvent::new(ServerEventType::ProjectDeleted, &id));
+                    let user = current_user().map(|u| u.name);
+                    tx.after_commit(move || {
+                        logger("server").info(
+                            "project deleted",
+                            json!({"projectId": id, "name": project.name, "agentId": agent_id, "user": user}),
+                        );
+                    });
+                    Ok(())
+                })
+            })
+            .await
     }
 }
 

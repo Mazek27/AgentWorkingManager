@@ -299,12 +299,15 @@ struct Filter {
     hints: bool,
 }
 
-/// `agent.changed` / `project.changed` always pass; every other event needs the project to be visible to the socket's
+/// `agent.changed` / `project.changed` / `project.deleted` always pass (a deleted project is in no visible set any
+/// more); every other event needs the project to be visible to the socket's
 /// user, then the subscribe filter (a hinted `activity.added` passes with `hints`).
 fn passes(filter: &Filter, event: &ServerEvent, visible: Option<&HashSet<String>>) -> bool {
     if matches!(
         event.r#type,
-        ServerEventType::AgentChanged | ServerEventType::ProjectChanged
+        ServerEventType::AgentChanged
+            | ServerEventType::ProjectChanged
+            | ServerEventType::ProjectDeleted
     ) {
         return true;
     }
@@ -778,7 +781,10 @@ async fn deliver_queued(
     (seq, event): Queued,
     socket: &mut WebSocket,
 ) {
-    if event.r#type == ServerEventType::ProjectChanged {
+    if matches!(
+        event.r#type,
+        ServerEventType::ProjectChanged | ServerEventType::ProjectDeleted
+    ) {
         s.access = None;
     }
     if seq <= s.cursor {
