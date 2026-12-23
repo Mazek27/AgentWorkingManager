@@ -1,7 +1,7 @@
 // The delegation marker, buildBrief (pure), plugin/scripts/awm-delegate.mjs as a child process against a fake AWM
 // server, and the awm-delegate skill text.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
 import {
   AGENT_ROLES,
+  AGENT_RULES,
   buildBrief,
   delegateMarker,
   normalizeRole,
@@ -17,6 +18,7 @@ import {
   pickSubtask,
   SUBTASK_MODELS,
 } from '../scripts/lib/delegate.mjs';
+import { REPO_BRIEF_MAX_CHARS } from '../scripts/lib/repo-brief.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
@@ -85,23 +87,38 @@ describe('delegation marker', () => {
 describe('buildBrief', () => {
   const task = { id: 't1', title: 'Agent roles' };
 
-  it('implementer: only the marker and the scope line (the awm:implementer agent carries the rules)', () => {
+  it('implementer: only the marker, the scope line and AGENT_RULES (the awm:implementer agent carries the rest)', () => {
     const own = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
     expect(own).toBe(
-      'AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     const sub = buildBrief({ task, subtask: { id: 's2', title: 'Step' }, role: 'implementer' });
     expect(sub).toBe(
-      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     expect(parseDelegateMarker(sub)).toEqual({ taskId: 't1', subtaskId: 's2', role: 'implementer' });
+  });
+
+  it('every brief carries the short AGENT_RULES block: one ToolSearch with the tool names, and the three rules', () => {
+    expect(AGENT_RULES.length).toBeLessThan(600);
+    for (const s of [
+      'ONE ToolSearch',
+      'select:Monitor',
+      'claim_task',
+      'update_task',
+      'no heredocs',
+      'completion notice',
+    ])
+      expect(AGENT_RULES, s).toContain(s);
+    for (const role of AGENT_ROLES) expect(buildBrief({ task, role })).toContain(AGENT_RULES);
+    expect(buildBrief({ task, role: 'implementer', full: true })).toContain(AGENT_RULES);
   });
 
   it("names the subtask's model in the scope line (slim and full header) so the caller launches on it", () => {
     const subtask = { id: 's2', title: 'Step', model: 'haiku' };
     const slim = buildBrief({ task, subtask, role: 'implementer' });
     expect(slim).toBe(
-      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     expect(buildBrief({ task, subtask, role: 'reviewer' })).toContain(
       'step subtask #s2 "Step" (model haiku) of AWM task #t1',
@@ -139,7 +156,7 @@ describe('buildBrief', () => {
     expect(text).toContain('add_note (subtaskId s2)');
     expect(text).toContain('Do not change the status of task t1');
     expect(text).toContain('update_subtask s2 status "done"');
-    expect(text).not.toContain('claim_task');
+    expect(text).not.toContain('claim_task t1');
     expect(text).not.toContain('project "');
   });
 
@@ -201,10 +218,10 @@ beforeEach(() => {
   return () => rmSync(dir, { recursive: true, force: true });
 });
 
-function runDelegate(args, { url = fakeUrl } = {}) {
+function runDelegate(args, { url = fakeUrl, cwd = dir } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      cwd: dir,
+      cwd,
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -248,9 +265,9 @@ describe('awm-delegate.mjs brief', () => {
       '',
       'You are the implementer for AWM task #t1 "Agent roles".',
     ]);
-    expect(slim.stdout).not.toContain('claim_task');
+    expect(slim.stdout).not.toContain('claim_task t1');
     const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
-    expect(bare.stdout.trim().split('\n')).toHaveLength(3);
+    expect(bare.stdout.trim().split('\n')).toHaveLength(3 + 1 + AGENT_RULES.split('\n').length);
     expect(bare.stdout).not.toContain('Context');
     const full = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--full']);
     expect(full.code).toBe(0);
@@ -288,6 +305,52 @@ describe('awm-delegate.mjs brief', () => {
     expect(sub.stdout).not.toContain('Make roles work.');
     const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
     expect(bare.stdout).not.toContain('Make roles work.');
+  });
+
+  it('appends the repository notes file (also --bare, from a subdirectory), capped and confined to the repo', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'AgentWorkingManager' }];
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    mkdirSync(join(repo, 'sub'));
+    execFileSync('git', ['init', '-q', repo]);
+    const add = (file) => execFileSync('git', ['-C', repo, 'add', '-f', '--', file]);
+    const run = (...extra) =>
+      runDelegate(['brief', '--task', 't1', '--role', 'implementer', ...extra], { cwd: join(repo, 'sub') });
+    const plain = (await run()).stdout;
+    const bare = (await run('--bare')).stdout;
+
+    writeFileSync(join(repo, '.claude', 'awm-brief.md'), '  \n');
+    add('.claude/awm-brief.md');
+    expect((await run()).stdout).toBe(plain);
+
+    writeFileSync(join(repo, '.claude', 'awm-brief.md'), 'Use port 4100.\n');
+    const section = '\n## Repository notes (.claude/awm-brief.md)\n\nUse port 4100.\n';
+    expect((await run()).stdout).toBe(plain + section);
+    expect((await run('--bare')).stdout).toBe(bare + section);
+
+    writeFileSync(join(repo, 'env.md'), `${'a'.repeat(REPO_BRIEF_MAX_CHARS)}TAIL`);
+    add('env.md');
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile: 'env.md' }));
+    const long = (await run()).stdout;
+    expect(long).toContain('## Repository notes (env.md)');
+    expect(long).toContain(`a\n[cut at ${REPO_BRIEF_MAX_CHARS} characters: read env.md for the rest]`);
+    expect(long).not.toContain('TAIL');
+
+    writeFileSync(join(dir, 'secret'), 'SECRET');
+    symlinkSync(join(dir, 'secret'), join(repo, 'link.md'));
+    // Tracked or not, each of these stays out of the prompt: `.git/`, a non-.md file, an untracked file.
+    writeFileSync(join(repo, '.git', 'notes.md'), 'SECRET');
+    writeFileSync(join(repo, '.env'), 'SECRET');
+    add('.env');
+    writeFileSync(join(repo, 'local.md'), 'SECRET');
+    for (const briefFile of ['../secret', join(dir, 'secret'), 'link.md', 'sub', '.git/notes.md', '.env', 'local.md']) {
+      writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile }));
+      const r = await run();
+      expect(r.code, briefFile).toBe(0);
+      expect(r.stdout, briefFile).toBe(plain);
+      expect(r.stderr, briefFile).toContain('skipped');
+    }
   });
 
   it('prints the header for a subtask; a subtask of another task is a usage error', async () => {
