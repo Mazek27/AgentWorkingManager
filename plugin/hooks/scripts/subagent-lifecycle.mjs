@@ -463,7 +463,12 @@ async function subagentStart(input) {
   // The subagent's own prompt (its transcript), when already written, beats a guessed pending call: parallel
   // subagents starting at once can claim each other's call.
   const prompt = claimed && claimed.exact ? null : subagentPrompt(input);
-  if (prompt !== null) pending = { ...(pending || {}), prompt: prompt.slice(0, PROMPT_MAX) };
+  if (prompt !== null) {
+    const own = prompt.slice(0, PROMPT_MAX);
+    // A guessed call with another prompt is a sibling's: its description would mistitle this step.
+    const description = pending && pending.prompt === own ? pending.description : '';
+    pending = { ...(pending || {}), prompt: own, description };
+  }
   const verified = Boolean((claimed && claimed.exact) || prompt !== null);
   const toolless = isToollessAgentType(agentType);
   const delegated = parseDelegateMarker(pending && pending.prompt);

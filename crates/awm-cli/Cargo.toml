@@ -18,6 +18,7 @@ awm-integrations.workspace = true
 awm-jobs.workspace = true
 awm-shared.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 axum.workspace = true
 serde_json.workspace = true
 serde.workspace = true
@@ -25,6 +26,9 @@ clap.workspace = true
 reqwest.workspace = true
 regex.workspace = true
 chrono.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
 
 [lints]
 workspace = true
