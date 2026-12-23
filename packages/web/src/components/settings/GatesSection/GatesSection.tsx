@@ -9,6 +9,7 @@ import {
 } from '@awm/shared';
 import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
+import { ApiError } from '@/api/client';
 import { useUpdateProject } from '@/api/queries';
 import { MutationError } from '@/components/common/MutationError';
 import { SectionCard } from '@/components/common/SectionCard';
@@ -318,6 +319,12 @@ export function GatesForm({
       </fieldset>
 
       <MutationError error={error} />
+      {error instanceof ApiError && error.status === 403 && error.message.includes('gate commands') && (
+        <p className="text-sm text-muted">
+          Nothing was saved. Only an admin can change the build and test commands; on a board without sign-in, only a
+          browser on the board host can. Restore those two fields to save the other settings.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" disabled={!dirty || invalid || pending}>
           {pending ? 'Saving...' : 'Save'}
