@@ -905,6 +905,12 @@ impl TasksService {
         {
             self.agents.restore_if_working(tx, a).await?;
         }
+        // Unassigned: the dropped task stops warning others (a done task was cleared above, so this is a no-op).
+        if patched("assignedAgentId").is_some_and(Value::is_null) {
+            self.path_reservations
+                .clear_for_task(tx, id, &pid, "task_unassigned", actor)
+                .await?;
+        }
         // Crossing the done boundary changes the readiness of the tasks waiting on this one.
         if status_changed && (cur_status == Status::Done || next_status == Status::Done) {
             Self::emit_dependents(tx, &cur).await?;
