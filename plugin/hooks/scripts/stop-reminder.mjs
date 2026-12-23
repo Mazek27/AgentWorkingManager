@@ -15,7 +15,7 @@
 // note, acknowledges the request (POST /api/agents/:id/stop-ack) and never blocks.
 
 import { inboxAdvice } from './agent-types.mjs';
-import { headSha, isDirty, openReviewSubtasks, reviewState } from './gates.mjs';
+import { headSha, isDirty, openReviewSubtasks, reviewGateState } from './gates.mjs';
 import { clearRunning, flushAll } from './lib/tool-trace.mjs';
 import { digest, fileList } from './lib/transcript-digest.mjs';
 import {
@@ -152,9 +152,12 @@ function reviewHint(state, task, cwd) {
     } catch {
       sha = null;
     }
-    const rs = reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty);
-    if (rs === 'ok') return '';
-    return ` The project's review gate is on: run /awm:awm-review first (state: ${rs}), fix the review: subtasks, then write the handoff.`;
+    const record = task.gateCheck ? task.gateCheck.review : null;
+    const rs = reviewGateState(gates.review, record, openReviewSubtasks(task), sha, dirty);
+    if (rs.state === 'ok') return '';
+    if (rs.problem) return ` Do not finish the task: ${rs.problem} (state: ${rs.state}).`;
+    const on = rs.model ? ` on model ${rs.model}` : '';
+    return ` The project's review gate is on: run /awm:awm-review${on} first (state: ${rs.state}), fix the review: subtasks, then write the handoff.`;
   } catch {
     return '';
   }
