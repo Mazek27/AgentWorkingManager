@@ -1245,7 +1245,7 @@ The palette sends `mode` from a Keyword (`fts`) / Semantic (`hybrid`) toggle rem
 
 - **Indexed** (`SEARCH_KINDS`), one document each:
   - `task`: title, plus description and notes;
-  - `handoff`: the task's `summary.changed` and `remaining`, then the `summary.retro` friction items and notes (migration `0099_search_handoff_retro`, with a backfill), titled with the task title;
+  - `handoff`: the task's `summary.changed` and `remaining`, then the `summary.retro` friction items and notes (migration `0093_search_handoff_retro`, with a backfill), titled with the task title;
   - `subtask`: title and notes;
   - `note`: a note entry body;
   - `message`: a message's text;
