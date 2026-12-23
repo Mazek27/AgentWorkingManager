@@ -162,12 +162,28 @@ fn expected_of(root: &Value, s: &Value) -> Option<&'static str> {
 
 /// A missing required field, `expected` per its schema.
 fn missing(root: &Value, s: &Value, path: &[PathSeg], out: &mut Vec<Issue>) {
+    // A `z.unknown().refine(..)` field (no type to name): its own message.
+    if let Some(m) = s.get("x-missing").and_then(Value::as_str) {
+        out.push(Issue::custom(path.to_vec(), m.to_string()));
+        return;
+    }
     let r = resolve(root, s);
-    if let Some(values) = enum_values(r) {
+    if let Some(b) = r.get("const").and_then(Value::as_bool) {
+        out.push(literal_bool(path, b));
+    } else if let Some(values) = enum_values(r) {
         push(out, path, invalid_option(&values));
     } else if let Some(e) = expected_of(root, r) {
         push(out, path, invalid_type(e, "undefined"));
     }
+}
+
+/// `z.literal(true)`: zod's `invalid_value`.
+fn literal_bool(path: &[PathSeg], b: bool) -> Issue {
+    let mut i = Issue::custom(path.to_vec(), format!("Invalid input: expected {b}"));
+    i.code = "invalid_value".into();
+    i.extra
+        .insert("values".into(), Value::Array(vec![b.into()]));
+    i
 }
 
 fn walk(
@@ -190,6 +206,12 @@ fn walk(
     }
     if let Some(inner) = nullable_inner(s) {
         return walk(root, q, inner, Some(v), path, out);
+    }
+    if let Some(b) = s.get("const").and_then(Value::as_bool) {
+        if v.as_bool() != Some(b) {
+            out.push(literal_bool(path, b));
+        }
+        return;
     }
     if let Some(values) = enum_values(s) {
         if !v.as_str().is_some_and(|x| values.contains(&x)) {
@@ -243,10 +265,11 @@ fn walk(
             push(out, path, invalid_type("int", "number"));
         }
         // An unsigned field: serde would refuse a negative number with a text, zod's `.min(0)` has an issue.
-        "integer"
-            if s.get("minimum") == Some(&Value::from(0)) && v.as_i64().is_some_and(|n| n < 0) =>
-        {
-            if let Err(e) = int_range(v.as_i64().unwrap_or(0), 0, i64::MAX) {
+        // (the declared `minimum` is zod's `.min()`)
+        "integer" if v.as_i64().is_some_and(|n| n < 0) => {
+            if let Some(min) = s.get("minimum").and_then(Value::as_i64).filter(|m| *m >= 0)
+                && let Err(e) = int_range(v.as_i64().unwrap_or(0), min, i64::MAX)
+            {
                 push(out, path, e);
             }
         }

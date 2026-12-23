@@ -2,10 +2,11 @@
 //! lists recorded from the real schemas in `packages/shared/src/issues.cases.json` (`pnpm --filter @awm/shared
 //! record:issues`). One case = one invalid input of a REST body / query / MCP tool input; the failure message lists every
 //! deviation grouped by schema. The `match` table is generated from the case file (type + `validate_*` per schema); a
-//! schema without a `validate_*` fn runs with a no-op check, one without a Rust type is reported as a gap.
+//! schema without a `validate_*` fn runs with a no-op check, one without a Rust type fails the test.
 #![allow(unused_imports)]
 use crate::check::{parse_checked, parse_checked_query};
 use crate::errors::Issue;
+use crate::helpers::notify::*;
 use crate::issues::Check;
 use crate::model_a::*;
 use crate::model_b::*;
@@ -21,28 +22,6 @@ thread_local! {
     /// The schema under test is read from a query string (every value is a string).
     static QUERY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
-
-/// Schemas whose recorded issues Rust does not match yet, and why (follow-up work, not silently skipped).
-const KNOWN_GAPS: &[(&str, &str)] = &[
-    (
-        "AcquireLeaseInput",
-        "timeoutSec -1: serde rejects a negative u32 before the validator runs",
-    ),
-    (
-        "AgentAnswersQuery",
-        "no validate_* fn: `since` datetime pattern",
-    ),
-    (
-        "SetFieldValueInput",
-        "`value` missing: Option<Value> cannot tell absent from null",
-    ),
-    ("AttachDocumentMcpInput", "no Rust type in awm-shared"),
-    ("NotificationFeedQuery", "no Rust type in awm-shared"),
-    ("PushEndpointInput", "no Rust type in awm-shared"),
-    ("PushSubscribeInput", "no Rust type in awm-shared"),
-    ("UpdateTaskMcpInput", "no Rust type in awm-shared"),
-    ("ViewQuery", "no Rust type in awm-shared"),
-];
 
 const CASES: &str = include_str!("../../../packages/shared/src/issues.cases.json");
 
@@ -77,7 +56,7 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "AddNoteInput" => run::<AddNoteInput>(input, validate_add_note_input),
         "SummaryMcpInput" => run::<SummaryMcpInput>(input, validate_summary_mcp_input),
         "AddSubtasksInput" => run::<AddSubtasksInput>(input, validate_add_subtasks_input),
-        "AgentAnswersQuery" => run::<AgentAnswersQuery>(input, |_| Ok(())), // no validate_* fn
+        "AgentAnswersQuery" => run::<AgentAnswersQuery>(input, validate_agent_answers_query),
         "AgentCleanupPatchInput" => {
             run::<AgentCleanupPatchInput>(input, validate_agent_cleanup_patch)
         }
@@ -87,6 +66,9 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "ArchiveDoneInput" => run::<ArchiveDoneInput>(input, validate_archive_done_input),
         "AskHumanInput" => run::<AskHumanInput>(input, validate_ask_human_input),
         "AttachDocumentInput" => run::<AttachDocumentInput>(input, validate_attach_document_input),
+        "AttachDocumentMcpInput" => {
+            run::<AttachDocumentInput>(input, validate_attach_document_mcp_input)
+        }
         "AuthLoginInput" => run::<AuthLoginInput>(input, validate_auth_login),
         "BulkDeleteTasksInput" => {
             run::<BulkDeleteTasksInput>(input, validate_bulk_delete_tasks_input)
@@ -164,6 +146,9 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "MoveCriterionInput" => run::<MoveCriterionInput>(input, validate_move_criterion_input), // no validate_* fn
         "MoveSubtaskInput" => run::<MoveSubtaskInput>(input, validate_move_subtask_input), // no validate_* fn
         "MoveTaskInput" => run::<MoveTaskInput>(input, validate_move_task_input), // no validate_* fn
+        "NotificationFeedQuery" => {
+            run::<NotificationFeedQuery>(input, validate_notification_feed_query)
+        }
         "OverviewQuery" => run::<OverviewQuery>(input, |_| Ok(())), // no validate_* fn
         "PostMessageInput" => run::<PostMessageInput>(input, validate_post_message_input),
         "ProjectActivityQuery" => {
@@ -175,6 +160,8 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "ProposeDecisionInput" => {
             run::<ProposeDecisionInput>(input, validate_propose_decision_input)
         }
+        "PushEndpointInput" => run::<PushEndpointInput>(input, validate_push_endpoint_input),
+        "PushSubscribeInput" => run::<PushSubscribeInput>(input, validate_push_subscribe_input),
         "ReadMessagesInput" => run::<ReadMessagesInput>(input, validate_read_messages_input),
         "RecordGateCheckInput" => {
             run::<RecordGateCheckInput>(input, validate_record_gate_check_input)
@@ -253,6 +240,7 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "UpdateSprintInput" => run::<UpdateSprintInput>(input, validate_update_sprint_input),
         "UpdateSubtaskInput" => run::<UpdateSubtaskInput>(input, validate_update_subtask_input),
         "UpdateTaskInput" => run::<UpdateTaskInput>(input, validate_update_task_input),
+        "UpdateTaskMcpInput" => run::<UpdateTaskInput>(input, validate_update_task_input),
         "UpdateTemplateInput" => run::<UpdateTemplateInput>(input, validate_update_template_input),
         "UpdateUserInput" => run::<UpdateUserInput>(input, validate_update_user),
         "UpdateViewInput" => run::<UpdateViewInput>(input, validate_update_view_input),
@@ -260,6 +248,7 @@ fn pipeline(schema: &str, input: Value) -> Option<Vec<Value>> {
         "UpdateWorkerRunInput" => {
             run::<UpdateWorkerRunInput>(input, validate_update_worker_run_input)
         }
+        "ViewQuery" => run::<ViewQuery>(input, validate_view_query),
         "VoteDecisionInput" => run::<VoteDecisionInput>(input, validate_vote_decision_input),
         "WaitForAnswerInput" => run::<WaitForAnswerInput>(input, validate_wait_for_answer_input),
         "WorkerStoppedInput" => run::<WorkerStoppedInput>(input, validate_worker_stopped_input),
@@ -276,9 +265,6 @@ fn recorded_zod_issues_match() {
     for c in &cases {
         let schema = c["schema"].as_str().expect("schema");
         let name = c["name"].as_str().expect("name");
-        if KNOWN_GAPS.iter().any(|(g, _)| *g == schema) {
-            continue;
-        }
         let want = c["issues"].as_array().expect("issues").clone();
         let query = schema.ends_with("Query");
         // A query string only carries strings: a number can not reach a query schema.
