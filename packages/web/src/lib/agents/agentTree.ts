@@ -94,7 +94,8 @@ export function buildAgentTree<A extends TreeAgent>(
   };
   const out = roots.sort(byRegistration).map((r) => make(r, 0));
   // Cycle members were never reached from a root: show each remaining one as a root.
-  for (const a of [...agents].sort(byRegistration)) if (!seen.has(a.id)) out.push(make(a, 0));
+  // `make` marks its whole branch, so check again before showing each one.
+  for (const a of agents.filter((x) => !seen.has(x.id)).sort(byRegistration)) if (!seen.has(a.id)) out.push(make(a, 0));
   return out;
 }
 
