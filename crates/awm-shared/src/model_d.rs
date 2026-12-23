@@ -784,6 +784,9 @@ m! {
         pub comment: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub mentioned_user_ids: Option<Vec<String>>,
+        /// `question.asked` only: true when it was answered provisionally (owner away); such a question never notifies.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub provisional: Option<bool>,
     }
 }
 /// Length limits of an `ActivityHint` (titles / question 120, comment 200).

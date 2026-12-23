@@ -134,7 +134,7 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     assert_eq!(r.headers["cache-control"], "no-store");
     assert_eq!(
         r.json(),
-        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 54,
+        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 57,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})
     );
@@ -285,6 +285,7 @@ async fn security_headers_on_every_answer() {
             "{uri}: {csp}"
         );
         assert_eq!(r.headers["x-content-type-options"], "nosniff", "{uri}");
+        assert_eq!(r.headers["x-frame-options"], "DENY", "{uri}");
         assert!(
             !r.headers.contains_key("strict-transport-security"),
             "{uri}"

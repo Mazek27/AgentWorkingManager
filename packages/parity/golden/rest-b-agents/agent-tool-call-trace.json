@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-toolcall-agent",
       "project": "rb-toolcalls",
-      "protocolVersion": 54
+      "protocolVersion": 57
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,7 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-toolcalls",
       "projectNotes": null,
-      "protocolVersion": 54,
+      "protocolVersion": 57,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

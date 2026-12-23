@@ -22,6 +22,9 @@ const question: Question = {
   answeredByUserName: null,
   answeredAt: null,
   cancelReason: null,
+  recommended: null,
+  ifNoAnswer: null,
+  provisional: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };
@@ -52,5 +55,26 @@ describe('QuestionCard', () => {
     const none = renderStatic(<QuestionCard question={{ ...question, options: null }} />);
     expect(none).not.toContain('Decision');
     expect(none).not.toContain('Blocker');
+  });
+
+  it('a provisional decision is answerable: recommended preselected, Confirm, no Dismiss', () => {
+    const html = renderStatic(
+      <QuestionCard
+        question={{
+          ...question,
+          status: 'answered',
+          answer: 'B - bar',
+          recommended: 'B - bar',
+          ifNoAnswer: 'I build B',
+          provisional: 'pending',
+        }}
+      />,
+    );
+    expect(html).toContain('provisional decision');
+    expect(html).toContain('If no answer: I build B');
+    expect(html).toMatch(/aria-pressed="true"[^>]*><span[^>]*>B - bar/);
+    expect(html).toContain('recommended');
+    expect(html).toContain('>Confirm</button>');
+    expect(html).not.toContain('Dismiss');
   });
 });
