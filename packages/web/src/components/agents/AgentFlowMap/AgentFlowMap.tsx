@@ -158,7 +158,7 @@ export function AgentFlowMap({
   const rowOf = (id: string) => rowById.get(id)!;
   const stateOf = (a: RowAgent) => rowOf(a.id).state;
 
-  const treesOf = (list: AgentRowData[]): ProjectBranch[] => {
+  const treesOf = (list: readonly AgentRowData[]): ProjectBranch[] => {
     const byProject = new Map<string, AgentRowData[]>();
     for (const r of list) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
     const known = new Set(projects.map((p) => p.id));
