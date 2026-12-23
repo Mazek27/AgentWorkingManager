@@ -1,7 +1,7 @@
 // The delegation marker, buildBrief (pure), plugin/scripts/awm-delegate.mjs as a child process against a fake AWM
 // server, and the awm-delegate skill text.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,6 +17,7 @@ import {
   pickSubtask,
   SUBTASK_MODELS,
 } from '../scripts/lib/delegate.mjs';
+import { REPO_BRIEF_MAX_CHARS } from '../scripts/lib/repo-brief.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
@@ -201,10 +202,10 @@ beforeEach(() => {
   return () => rmSync(dir, { recursive: true, force: true });
 });
 
-function runDelegate(args, { url = fakeUrl } = {}) {
+function runDelegate(args, { url = fakeUrl, cwd = dir } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      cwd: dir,
+      cwd,
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -288,6 +289,44 @@ describe('awm-delegate.mjs brief', () => {
     expect(sub.stdout).not.toContain('Make roles work.');
     const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
     expect(bare.stdout).not.toContain('Make roles work.');
+  });
+
+  it('appends the repository notes file (also --bare, from a subdirectory), capped and confined to the repo', async () => {
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, detail];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', name: 'AgentWorkingManager' }];
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, '.claude'), { recursive: true });
+    mkdirSync(join(repo, 'sub'));
+    execFileSync('git', ['init', '-q', repo]);
+    const run = (...extra) =>
+      runDelegate(['brief', '--task', 't1', '--role', 'implementer', ...extra], { cwd: join(repo, 'sub') });
+    const plain = (await run()).stdout;
+    const bare = (await run('--bare')).stdout;
+
+    writeFileSync(join(repo, '.claude', 'awm-brief.md'), '  \n');
+    expect((await run()).stdout).toBe(plain);
+
+    writeFileSync(join(repo, '.claude', 'awm-brief.md'), 'Use port 4100.\n');
+    const section = '\n## Repository notes (.claude/awm-brief.md)\n\nUse port 4100.\n';
+    expect((await run()).stdout).toBe(plain + section);
+    expect((await run('--bare')).stdout).toBe(bare + section);
+
+    writeFileSync(join(repo, 'env.md'), `${'a'.repeat(REPO_BRIEF_MAX_CHARS)}TAIL`);
+    writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile: 'env.md' }));
+    const long = (await run()).stdout;
+    expect(long).toContain('## Repository notes (env.md)');
+    expect(long).toContain(`a\n[cut at ${REPO_BRIEF_MAX_CHARS} characters: read env.md for the rest]`);
+    expect(long).not.toContain('TAIL');
+
+    writeFileSync(join(dir, 'secret'), 'SECRET');
+    symlinkSync(join(dir, 'secret'), join(repo, 'link.md'));
+    for (const briefFile of ['../secret', join(dir, 'secret'), 'link.md', 'sub']) {
+      writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile }));
+      const r = await run();
+      expect(r.code, briefFile).toBe(0);
+      expect(r.stdout, briefFile).toBe(plain);
+      expect(r.stderr, briefFile).toContain('skipped');
+    }
   });
 
   it('prints the header for a subtask; a subtask of another task is a usage error', async () => {

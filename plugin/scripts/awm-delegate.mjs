@@ -6,6 +6,7 @@
 // Dependency-free Node >= 20 ESM; shares the REST helpers (base URL, token) with the hooks.
 import { fetchProject, fetchTask, parseArgs, runCli, UsageError } from './lib/cli.mjs';
 import { AGENT_ROLES, buildBrief, formatContext, normalizeRole, pickSubtask } from './lib/delegate.mjs';
+import { repoBrief } from './lib/repo-brief.mjs';
 
 const USAGE = `usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <${AGENT_ROLES.join('|')}> [--full] [--bare] [--awm-url <url>]`;
 
@@ -46,9 +47,10 @@ async function run(argv) {
       project: typeof project.name === 'string' ? project.name : '',
       full: Boolean(args.full),
     });
-    if (args.bare) return header;
-    const context = formatContext(task, { dod: project.definitionOfDone, subtaskId: subtask ? subtask.id : null });
-    return context ? `${header}\n\n${context}` : header;
+    const context = args.bare
+      ? ''
+      : formatContext(task, { dod: project.definitionOfDone, subtaskId: subtask ? subtask.id : null });
+    return [header, context, repoBrief()].filter(Boolean).join('\n\n');
   } catch (err) {
     throw new UsageError(err.message);
   }
