@@ -3,7 +3,7 @@
 
 use super::projects::query;
 use crate::AppState;
-use crate::actor::{ActingAgent, names_agent};
+use crate::actor::{ActingAgent, is_human_request};
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
@@ -63,15 +63,15 @@ async fn waiting(State(app): App) -> Result<Json<Vec<WaitingItem>>, ApiError> {
     ))
 }
 
-/// `POST /api/questions/:id/answer`. Any agent header (even an unknown id) counts as an agent for a provisional
-/// decision, which only a human settles.
+/// `POST /api/questions/:id/answer`. Only a human request settles a provisional decision; an open
+/// question takes any.
 async fn answer(
     State(app): App,
     ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Question>, ApiError> {
-    let agent_request = names_agent(req.headers());
+    let agent_request = !is_human_request(&req);
     let input: AnswerQuestionInput = parse_body(req, validate_answer_question_input).await?;
     Ok(Json(
         app.services
