@@ -7888,7 +7888,7 @@ export const REVIEW_LIMITS = {
 
 /**
  * Kinds of finding: `stale_in_progress` (no task activity for `staleDays`), `thin_todo` (empty description or fewer
- * than `minSteps` steps), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
+ * than `minSteps` steps; owner-action tasks are skipped), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
  * `orphaned` (held by a stale agent), `old_question` (open for `questionDays`), `overdue_milestone` (past its due
  * date with open tasks), `unassigned_in_progress` (in progress for over a day with no assignee or a removed one).
  */

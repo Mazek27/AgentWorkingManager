@@ -5,6 +5,7 @@
 import {
   DEFAULT_REVIEW_CRON,
   DEFAULT_REVIEW_THRESHOLDS,
+  DEFAULT_UNASSIGN_DAYS,
   REVIEW_FINDING_KINDS,
   type ReviewFinding,
   type ReviewFindingKind,
@@ -65,6 +66,7 @@ export interface ReviewFormState {
   questionDays: string;
   minSteps: string;
   duplicateThreshold: string;
+  unassignDays: string;
   allowProposals: boolean;
   postMessage: boolean;
 }
@@ -78,6 +80,7 @@ export function reviewFormFrom(s: ReviewSettings): ReviewFormState {
     questionDays: String(s.questionDays),
     minSteps: String(s.minSteps),
     duplicateThreshold: String(s.duplicateThreshold),
+    unassignDays: String(s.unassignDays),
     allowProposals: s.allowProposals,
     postMessage: s.postMessage,
   };
@@ -93,6 +96,7 @@ export function defaultReviewForm(timezone: string): ReviewFormState {
     questionDays: String(DEFAULT_REVIEW_THRESHOLDS.questionDays),
     minSteps: String(DEFAULT_REVIEW_THRESHOLDS.minSteps),
     duplicateThreshold: String(DEFAULT_REVIEW_THRESHOLDS.duplicateThreshold),
+    unassignDays: String(DEFAULT_UNASSIGN_DAYS),
     allowProposals: false,
     postMessage: true,
   };
@@ -106,7 +110,7 @@ export function reviewFormKey(s: ReviewSettings): string {
 const intIn = (v: string, min: number, max: number) => /^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max;
 
 export type ReviewFormErrors = Partial<
-  Record<'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold', string>
+  Record<'staleDays' | 'questionDays' | 'minSteps' | 'duplicateThreshold' | 'unassignDays', string>
 >;
 
 /** Per-field validity (bounds of the shared schema: days 1..90, minSteps 0..10, threshold 0.5..1). */
@@ -114,6 +118,7 @@ export function reviewFormErrors(f: ReviewFormState): ReviewFormErrors {
   const out: ReviewFormErrors = {};
   if (!intIn(f.staleDays, 1, 90)) out.staleDays = 'Whole days, 1 to 90.';
   if (!intIn(f.questionDays, 1, 90)) out.questionDays = 'Whole days, 1 to 90.';
+  if (!intIn(f.unassignDays, 1, 90)) out.unassignDays = 'Whole days, 1 to 90.';
   if (!intIn(f.minSteps, 0, 10)) out.minSteps = 'A whole number, 0 to 10.';
   const t = Number(f.duplicateThreshold);
   if (f.duplicateThreshold.trim() === '' || !Number.isFinite(t) || t < 0.5 || t > 1)
@@ -139,6 +144,7 @@ export function toSetReviewInput(f: ReviewFormState): SetReviewSettingsInput {
     questionDays: Number(f.questionDays),
     minSteps: Number(f.minSteps),
     duplicateThreshold: Number(f.duplicateThreshold),
+    unassignDays: Number(f.unassignDays),
     allowProposals: f.allowProposals,
     postMessage: f.postMessage,
   };

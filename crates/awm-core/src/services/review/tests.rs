@@ -668,3 +668,16 @@ async fn in_progress_without_a_live_assignee_is_unassigned_not_stale() {
         .unwrap();
     assert_eq!(gone.age_days, Some(3));
 }
+
+#[tokio::test]
+async fn thin_todo_skips_owner_action_tasks() {
+    let f = fx().await;
+    let at = "2026-10-05T07:00:00.000Z";
+    f.task("mine", "Buy a domain", "todo", at, "owner_action = 1")
+        .await;
+    f.task("thin", "Thin", "todo", at, "").await;
+
+    let r = f.build().await;
+    assert_eq!(kinds(&r, ReviewFindingKind::ThinTodo), ids(&["thin"]));
+    assert_eq!(r.counts["thin_todo"], 1);
+}

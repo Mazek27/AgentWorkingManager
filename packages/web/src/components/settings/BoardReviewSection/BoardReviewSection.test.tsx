@@ -43,6 +43,12 @@ describe('BoardReviewSection', () => {
     expect(html).not.toContain('Last result');
   });
 
+  it('shows the saved auto-unassign threshold', () => {
+    const html = render(settings({ unassignDays: 14, createdAt: '2026-10-01T00:00:00.000Z' }));
+    expect(html).toContain('Unassign after (days)');
+    expect(html).toContain('value="14"');
+  });
+
   it('shows Reset, the last result and the failure notice for a stored, auto-disabled review', () => {
     const html = render(
       settings({

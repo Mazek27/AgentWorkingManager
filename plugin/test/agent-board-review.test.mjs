@@ -29,6 +29,7 @@ describe('agents/board-review.md', () => {
   });
 
   it('caps notes and proposals, gates proposals on allowProposals and ends with one message', () => {
+    expect(body).toContain('unassigned_in_progress');
     expect(body).toContain('at most 15 notes');
     expect(body).toContain('Board review:');
     expect(body).toContain('24 h');

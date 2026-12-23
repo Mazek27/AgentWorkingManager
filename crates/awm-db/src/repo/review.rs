@@ -75,7 +75,7 @@ pub async fn unassigned_in_progress(
     .await
 }
 
-/// A todo with its live step count: `(id, title, description, created_at, steps)`, oldest first.
+/// A todo (owner-action tasks left out: they are the human's one-liners) with its live step count: `(id, title, description, created_at, steps)`, oldest first.
 pub type TodoRow = (String, String, Option<String>, String, i64);
 
 pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoRow>> {
@@ -84,7 +84,7 @@ pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoR
         "(SELECT count(*) FROM subtasks s WHERE s.task_id = t.id AND s.deleted_at IS NULL) AS steps ",
         "FROM tasks t WHERE ",
         live!(),
-        " AND t.status = 'todo' ORDER BY t.created_at ASC, t.id ASC"
+        " AND t.status = 'todo' AND t.owner_action = 0 ORDER BY t.created_at ASC, t.id ASC"
     ))
     .bind(project_id)
     .fetch_all(conn)

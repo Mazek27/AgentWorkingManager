@@ -346,7 +346,7 @@ async fn unassigned_in_progress(
         .collect())
 }
 
-/// Todo with an empty description or fewer than `minSteps` live steps, oldest first.
+/// Todo (not an owner action) with an empty description or fewer than `minSteps` live steps, oldest first.
 async fn thin_todo(
     conn: &mut SqliteConnection,
     project_id: &str,
