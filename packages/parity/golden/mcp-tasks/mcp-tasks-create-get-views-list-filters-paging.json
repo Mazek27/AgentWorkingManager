@@ -24,10 +24,12 @@
       "definitionOfDone": [
         {
           "id": "<id:3>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:4>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -588,7 +590,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -630,10 +632,12 @@
         "definitionOfDone": [
           {
             "id": "<id:3>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:4>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
@@ -723,7 +727,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"description\":\"with a plan\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p1\",\"estimate\":\"L\",\"number\":1,\"dueDate\":\"2030-01-15\",\"key\":\"PTP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":2,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":2,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:8>\",\"title\":\"Step one\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"Step two\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"M\",\"model\":\"sonnet\"}],\"criteria\":[{\"id\":\"<id:12>\",\"text\":\"It works\",\"done\":false},{\"id\":\"<id:13>\",\"text\":\"It is tested\",\"done\":false}],\"blockedByTasks\":[],\"blocks\":[{\"id\":\"<id:18>\",\"key\":\"PTP-3\",\"title\":\"Third task\",\"status\":\"todo\"}],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -765,10 +769,12 @@
         "definitionOfDone": [
           {
             "id": "<id:3>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:4>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
@@ -858,7 +864,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Second task\",\"description\":null,\"status\":\"blocked\",\"assignedAgentId\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p3\",\"number\":2,\"key\":\"PTP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:16>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second task\",\"key\":\"PTP-2\",\"subtaskCount\":0,\"status\":\"blocked\",\"priority\":\"p3\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"title\":\"Second task\",\"description\":null,\"status\":\"blocked\",\"assignedAgentId\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p3\",\"number\":2,\"key\":\"PTP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":null,\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:15>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:16>\",\"userName\":\"admin\",\"type\":\"task.created\",\"payload\":{\"title\":\"Second task\",\"key\":\"PTP-2\",\"subtaskCount\":0,\"status\":\"blocked\",\"priority\":\"p3\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -904,10 +910,12 @@
         "definitionOfDone": [
           {
             "id": "<id:3>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:4>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {

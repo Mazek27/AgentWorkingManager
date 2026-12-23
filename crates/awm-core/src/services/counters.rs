@@ -4,6 +4,10 @@
 //! lock, so two callers never read the same base; the partial unique index (project_id, counter, value) WHERE status =
 //! 'active' is the last guard. The server never reads the repo: the caller's `floor` (highest value on the freshly
 //! pulled main branch) seeds and raises the counter. SQL lives in `awm_db::repo::counters`.
+//!
+//! Lease mode (ADR-9): an int counter, a passed `floor` and a caller holding the project's unexpired `merge-deploy`
+//! lease. The holder is the one merging, so its floor replaces the stored one (also downwards) and it gets exactly
+//! floor+1.., displacing whoever held those values. Semver counters and everyone else never lower a floor.
 
 use super::activity::{ActivityService, RecordActivityInput, RecordActivityOptions};
 use super::container::{Service, Services};
@@ -12,6 +16,7 @@ use crate::errors::AwmError;
 use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::counters as repo;
+use awm_db::repo::leases;
 use awm_db::rows::{NumberReservationsRow, ProjectCountersRow};
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::counters::{
@@ -274,6 +279,8 @@ impl CountersService {
     /// `count` reserves that many consecutive values (one row each; a changed count re-reserves the range). An omitted
     /// floor on a new counter (or "0") means zero. Conflict for an agent of another project; InvalidInput for a floor
     /// that does not fit the counter kind; NotFound for an unknown task.
+    /// In lease mode (module comment) the result is floor+1..floor+count: other tasks' active rows of those values are
+    /// released as 'superseded', and the own reservation is reused only when it is exactly that range.
     pub async fn reserve(
         &self,
         actor: &Actor,
@@ -323,6 +330,14 @@ impl CountersService {
             h::CounterKind::Semver => CounterValue::Semver([0, 0, 0]),
             h::CounterKind::Int => CounterValue::Int(0),
         };
+        let in_lease = match actor.agent_id.as_deref() {
+            Some(agent_id) if kind == h::CounterKind::Int && input.floor.is_some() => {
+                leases::lease(tx.conn(), &project_id, "merge-deploy")
+                    .await?
+                    .is_some_and(|l| l.holder_agent_id == agent_id && l.expires_at > ts)
+            }
+            _ => false,
+        };
 
         let mut floor = existing.as_ref().and_then(|c| c.floor.clone());
         if let Some(raw) = &raw_floor {
@@ -343,9 +358,10 @@ impl CountersService {
                 )));
             };
             let normalized = format_counter_value(width, parsed);
-            if floor
-                .as_deref()
-                .is_none_or(|f| cmp(kind, &normalized, f) > 0)
+            if in_lease
+                || floor
+                    .as_deref()
+                    .is_none_or(|f| cmp(kind, &normalized, f) > 0)
             {
                 floor = Some(normalized);
             }
@@ -393,10 +409,29 @@ impl CountersService {
             .into_iter()
             .partition(|r| r.task_id.as_deref() == Some(task_id.as_str()));
         active = rest;
+        let mut wanted = Vec::new();
+        if in_lease {
+            let mut v = floor.clone();
+            for _ in 0..count {
+                v = bump(kind, width, &v, hbump(input.bump))?;
+                wanted.push(v.clone());
+            }
+            // Released before any insert: the partial unique index allows one active row per value.
+            for r in active.iter().filter(|r| wanted.contains(&r.value)) {
+                self.release_row(tx, r, ReservationReleaseReason::Superseded, actor, &ts)
+                    .await?;
+            }
+        }
         let mut superseded = None;
         if !own.is_empty() {
-            // Still valid (every value above the floor) and the same count: returned unchanged.
-            if own.len() == count && own.iter().all(|r| cmp(kind, &r.value, &floor) > 0) {
+            // Still valid (every value above the floor; in lease mode exactly the wanted range) and the same count:
+            // returned unchanged.
+            let valid = if in_lease {
+                own.iter().map(|r| &r.value).eq(&wanted)
+            } else {
+                own.len() == count && own.iter().all(|r| cmp(kind, &r.value, &floor) > 0)
+            };
+            if valid {
                 return Ok(ReserveNumberResult {
                     reservation: one(tx.conn(), &own[0]).await?,
                     values: own.iter().map(|r| r.value.clone()).collect(),
@@ -416,7 +451,10 @@ impl CountersService {
             superseded = Some(one(tx.conn(), &released[0]).await?);
         }
 
-        let mut base = current_of(&counter, &active).unwrap_or_else(|| floor.clone());
+        let mut base = match current_of(&counter, &active) {
+            Some(v) if !in_lease => v,
+            _ => floor.clone(),
+        };
         let mut rows = Vec::with_capacity(count);
         for _ in 0..count {
             let value = bump(kind, width, &base, hbump(input.bump))?;
