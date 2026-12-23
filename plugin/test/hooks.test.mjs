@@ -5607,7 +5607,7 @@ describe('subagent-lifecycle', () => {
       /^You are registered on the AWM board as agent "claude-code-sa0001\/sub-01234567" \(agentId sub1, projectId p1\) by the AWM plugin: reuse this agentId \(pass it to every AWM call\) and skip register_agent\. /,
     );
     expect(ctx).toContain(
-      "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links.",
+      "Your step is subtask #st1 'Fix login (general-purpose)' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links.",
     );
     expect(ctx).toContain('awm://guide');
 
@@ -5617,7 +5617,7 @@ describe('subagent-lifecycle', () => {
       taskId: 't1',
       agentId: 'sub1',
       agentName: 'claude-code-sa0001/sub-01234567',
-      title: 'Fix the login bug',
+      title: 'Fix login (general-purpose)',
       autoSubtask: true,
     });
     expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
@@ -6694,6 +6694,16 @@ describe('subagent-lifecycle', () => {
     await start('sa3', 'agent-c', 'Plan');
     const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
     expect(titles).toEqual(['Write the tests (general-purpose)', 'search (explore)', 'Subagent (Plan)']);
+  });
+
+  it('a long description is clipped so the agent type suffix stays', async () => {
+    writeState('sa3c', parentState);
+    startRoutes();
+    await preTool('sa3c', 'toolu_1', { prompt: 'p', description: 'd'.repeat(300), subagent_type: 'Explore' });
+    await start('sa3c', SUB, 'Explore');
+    const title = requests[0].body.titles[0];
+    expect(title).toHaveLength(120);
+    expect(title).toMatch(/d… \(Explore\)$/);
   });
 
   it('a long first line is clipped to 120 chars', async () => {
