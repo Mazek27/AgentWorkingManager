@@ -10,13 +10,27 @@ type R<T> = Result<T, sqlx::Error>;
 /// child tasks, and when `in_progress` its assignee is neither stale nor removed.
 pub type OpenTask = (String, Option<i64>, String, String, String, bool);
 
+/// SQL condition on the task row `$t`: `in_review`, or its assignee is neither stale nor removed (a warning may
+/// name it; file overlaps and path reservations share this).
+macro_rules! live_assignee_sql {
+    ($t:literal) => {
+        concat!(
+            "(",
+            $t,
+            ".status = 'in_review' OR EXISTS (SELECT 1 FROM agents a WHERE a.id = ",
+            $t,
+            ".assigned_agent_id AND a.stale_at IS NULL AND a.removed_at IS NULL))"
+        )
+    };
+}
+pub(crate) use live_assignee_sql;
+
 macro_rules! open_tasks_sql {
     ($filter:literal) => {
         concat!(
-            "SELECT id, number, title, status, files, \
-             (status = 'in_review' OR EXISTS (SELECT 1 FROM agents a \
-              WHERE a.id = tasks.assigned_agent_id AND a.stale_at IS NULL AND a.removed_at IS NULL)) \
-             AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = tasks.id AND c.deleted_at IS NULL) \
+            "SELECT id, number, title, status, files, ",
+            live_assignee_sql!("tasks"),
+            " AND NOT EXISTS (SELECT 1 FROM tasks c WHERE c.parent_id = tasks.id AND c.deleted_at IS NULL) \
              FROM tasks WHERE project_id = ? ",
             $filter,
             "AND status IN ('in_progress', 'in_review') \
