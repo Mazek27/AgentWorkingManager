@@ -241,7 +241,10 @@ export function AgentFlowMap({
         text: n.agent.description ?? fallbackText(row, now),
         meta: metaLine(n.agent, now),
         textIsFallback: n.agent.description === null || n.agent.description === undefined,
-        chips: hasChildren ? attentionChips(branchAttention(n, stateOf)) : [],
+        chips: [
+          ...(hasChildren ? attentionChips(branchAttention(n, stateOf)) : []),
+          ...(n.finished > 0 ? [{ kind: 'finished' as const, label: `${n.finished} finished` }] : []),
+        ],
         foldable: hasChildren,
         folded: hasChildren && folded.has(n.agent.id),
         foldedCount: hasChildren ? n.rollup.agents - 1 : undefined,
