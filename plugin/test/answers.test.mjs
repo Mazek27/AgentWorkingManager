@@ -110,7 +110,7 @@ describe('answer delivery', () => {
     // The same row served again is not repeated, by the prompt or the Stop hook.
     routes[answersUrl(answered.answeredAt)] = () => [200, [answered]];
     const third = await prompt('an1');
-    expect(third.json.hookSpecificOutput.additionalContext).not.toMatch(/answered your question/);
+    expect(third.stdout).not.toMatch(/answered your question/);
     expect((await stop('an1')).stdout).toBe('');
   });
 

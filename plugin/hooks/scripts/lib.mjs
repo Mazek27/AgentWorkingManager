@@ -1013,8 +1013,9 @@ export async function removeStraySubtask(input, sub) {
 const SUBTASK_TITLE_MAX = 120;
 
 /**
- * Title of a subagent's step subtask: first non-empty line of `pending.prompt` (a delegation marker line skipped),
- * else `pending.description`, else `Subagent (<type>)`; one line, max 120 chars.
+ * Title of a subagent's step subtask: `pending.description` of the Agent call with the agent type as a suffix (short and
+ * distinct per call, unlike the prompts), else the first non-empty line of `pending.prompt` (a delegation marker line
+ * skipped), else `Subagent (<type>)`; one line, max 120 chars.
  */
 export function subtaskTitle(pending, agentType) {
   const firstLine = String((pending && pending.prompt) || '')
@@ -1022,10 +1023,12 @@ export function subtaskTitle(pending, agentType) {
     .map((l) => l.trim())
     .find((l) => l && !isDelegateMarkerLine(l));
   const description = String((pending && pending.description) || '').trim();
-  const raw = (firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent'))
+  const suffix = description && agentType ? ` (${agentType})` : '';
+  const raw = (description || firstLine || (agentType ? `Subagent (${agentType})` : 'Subagent'))
     .replace(/\s+/g, ' ')
     .trim();
-  return raw.length > SUBTASK_TITLE_MAX ? `${raw.slice(0, SUBTASK_TITLE_MAX - 1)}…` : raw;
+  const max = SUBTASK_TITLE_MAX - suffix.length;
+  return (raw.length > max ? `${raw.slice(0, max - 1)}…` : raw) + suffix;
 }
 
 /** How long a hook waits for another hook of the same subagent that is creating its step subtask. */

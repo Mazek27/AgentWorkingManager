@@ -224,6 +224,8 @@ await main(async (input) => {
   const url = baseUrl();
   const state = loadState(input.session_id);
   const identity = projectIdentity(cwd);
+  // A compaction / resume may have dropped the identity line from the context: the next prompt sends it again.
+  if (state.identityShown) saveState(input.session_id, { identityShown: null });
 
   // The heartbeat (resume after idle) settles before the task list is read, so our own tasks are not orphaned.
   const [projectsRes, metaRes, liveRes] = await Promise.allSettled([

@@ -1,16 +1,24 @@
 // PreToolUse on Bash / PowerShell: a `git commit` is a checkpoint. With a current AWM task, remind Claude
-// (at most once per 10 min) to update the task's subtasks first, and that the PostToolUse hook links the
+// (once per session; per subagent inside one) to update the task's subtasks first, and that the PostToolUse hook links the
 // commit to the task. Registered but no current task: a one-time tip. No network, never blocks or asks:
 // the output is only `hookSpecificOutput.additionalContext` (no permissionDecision / decision).
 // PreToolUse on Edit / Write / MultiEdit / NotebookEdit: the first file edit of a session without a current task
 // (registered agent, not in a subagent) gets a one-time tip (`editTipShown`) to claim or create a task. Not gated by
-// `hooks.commitReminder`. Inside a subagent (`input.agent_id`) it writes no session state: a known subagent gets a subtask-scoped line
+// `hooks.commitReminder`. Inside a subagent (`input.agent_id`) it writes no session state (only `commitReminded` on its mapping): a known subagent gets a subtask-scoped line
 // (never "finish the task"), an unknown one nothing. Nothing while the agent is paused or asked to stop (the cached
 // control of the pause gate): it should not be committing at all.
-import { cachedControl, emit, isGitCommit, loadState, main, saveState, sessionActor } from './lib.mjs';
+import {
+  cachedControl,
+  emit,
+  isGitCommit,
+  loadState,
+  loadSubagent,
+  main,
+  saveState,
+  saveSubagent,
+  sessionActor,
+} from './lib.mjs';
 import { hookEnabled } from './settings.mjs';
-
-const REMIND_EVERY_MS = 10 * 60 * 1000;
 
 function context(text) {
   emit({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } });
@@ -38,7 +46,9 @@ await main(async (input) => {
 
   if (input.agent_id) {
     const actor = sessionActor(input, state);
-    if (actor.subtaskId && actor.taskId) {
+    const mapping = loadSubagent(sessionId, input.agent_id);
+    if (actor.subtaskId && actor.taskId && !mapping?.commitReminded) {
+      if (mapping) saveSubagent(sessionId, input.agent_id, { ...mapping, commitReminded: true });
       context(
         `AWM: the plugin links this commit to subtask #${actor.subtaskId} of task #${actor.taskId} unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId ${actor.subtaskId} for this step) and leave this task's status to the orchestrator.`,
       );
@@ -47,10 +57,8 @@ await main(async (input) => {
   }
 
   if (state.taskId) {
-    const last = Date.parse(state.lastCommitRemindedAt || '');
-    const now = Date.now();
-    if (!Number.isNaN(last) && now - last < REMIND_EVERY_MS) return;
-    saveState(sessionId, { lastCommitRemindedAt: new Date(now).toISOString() });
+    if (state.lastCommitRemindedAt) return;
+    saveState(sessionId, { lastCommitRemindedAt: new Date().toISOString() });
     const title = state.taskTitle ? ` '${state.taskTitle}'` : '';
     context(
       `AWM: before this commit, update task #${state.taskId}${title}: update_subtask done for the finished steps ` +
