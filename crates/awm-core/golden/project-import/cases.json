@@ -189,7 +189,8 @@
           "sprint_id": "#9",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": "#1"
+          "app_type_id": "#1",
+          "owner_action": 0
         },
         {
           "id": "#16",
@@ -219,7 +220,8 @@
           "sprint_id": "#8",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#17",
@@ -249,7 +251,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#18",
@@ -279,7 +282,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -1178,7 +1182,8 @@
           "sprint_id": "#9",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": "#1"
+          "app_type_id": "#1",
+          "owner_action": 0
         },
         {
           "id": "#16",
@@ -1208,7 +1213,8 @@
           "sprint_id": "#8",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#17",
@@ -1238,7 +1244,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#18",
@@ -1268,7 +1275,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -2287,7 +2295,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#9",
@@ -2317,7 +2326,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#10",
@@ -2347,7 +2357,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -3193,7 +3204,8 @@
           "sprint_id": "#7",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#9",
@@ -3223,7 +3235,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#10",
@@ -3253,7 +3266,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [],
@@ -3794,7 +3808,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#7",
@@ -3824,7 +3839,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#8",
@@ -3854,7 +3870,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [],
@@ -4565,7 +4582,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#8",
@@ -4595,7 +4613,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#9",
@@ -4625,7 +4644,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#10",
@@ -4655,7 +4675,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#11",
@@ -4685,7 +4706,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -5436,7 +5458,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -5699,7 +5722,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -6320,7 +6344,8 @@
           "sprint_id": "#11",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": "#1"
+          "app_type_id": "#1",
+          "owner_action": 0
         },
         {
           "id": "#25",
@@ -6350,7 +6375,8 @@
           "sprint_id": "#10",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#26",
@@ -6380,7 +6406,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#27",
@@ -6410,7 +6437,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#28",
@@ -6440,7 +6468,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#29",
@@ -6470,7 +6499,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#30",
@@ -6500,7 +6530,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#31",
@@ -6530,7 +6561,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#32",
@@ -6560,7 +6592,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -7850,7 +7883,8 @@
           "sprint_id": "#11",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": "#1"
+          "app_type_id": "#1",
+          "owner_action": 0
         },
         {
           "id": "#25",
@@ -7880,7 +7914,8 @@
           "sprint_id": "#10",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#26",
@@ -7910,7 +7945,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#27",
@@ -7940,7 +7976,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#28",
@@ -7970,7 +8007,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#29",
@@ -8000,7 +8038,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#30",
@@ -8030,7 +8069,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#31",
@@ -8060,7 +8100,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#32",
@@ -8090,7 +8131,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -9393,7 +9435,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#21",
@@ -9423,7 +9466,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#22",
@@ -9453,7 +9497,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#23",
@@ -9483,7 +9528,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#24",
@@ -9513,7 +9559,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#25",
@@ -9543,7 +9590,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [],
@@ -10114,7 +10162,8 @@
           "sprint_id": "#8",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#11",
@@ -10144,7 +10193,8 @@
           "sprint_id": "#9",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#12",
@@ -10174,7 +10224,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#13",
@@ -10204,7 +10255,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#14",
@@ -10234,7 +10286,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#15",
@@ -10264,7 +10317,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#16",
@@ -10294,7 +10348,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#17",
@@ -10324,7 +10379,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#18",
@@ -10354,7 +10410,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -11478,7 +11535,8 @@
           "sprint_id": "#8",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#11",
@@ -11508,7 +11566,8 @@
           "sprint_id": "#9",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#12",
@@ -11538,7 +11597,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#13",
@@ -11568,7 +11628,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#14",
@@ -11598,7 +11659,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#15",
@@ -11628,7 +11690,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#16",
@@ -11658,7 +11721,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#17",
@@ -11688,7 +11752,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#18",
@@ -11718,7 +11783,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [
@@ -12842,7 +12908,8 @@
           "sprint_id": "#8",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#11",
@@ -12872,7 +12939,8 @@
           "sprint_id": "#9",
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#12",
@@ -12902,7 +12970,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#13",
@@ -12932,7 +13001,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#14",
@@ -12962,7 +13032,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#15",
@@ -12992,7 +13063,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#16",
@@ -13022,7 +13094,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#17",
@@ -13052,7 +13125,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         },
         {
           "id": "#18",
@@ -13082,7 +13156,8 @@
           "sprint_id": null,
           "gate_check": null,
           "budget_usd": null,
-          "app_type_id": null
+          "app_type_id": null,
+          "owner_action": 0
         }
       ],
       "subtasks": [

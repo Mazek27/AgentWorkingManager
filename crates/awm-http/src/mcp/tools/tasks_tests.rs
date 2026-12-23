@@ -560,6 +560,63 @@ async fn update_subtask_start_next_and_subtask_ids() {
     assert!(r.error, "{}", r.text);
 }
 
+#[tokio::test]
+async fn owner_action_is_set_over_mcp_and_left_out_while_false() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"projectId": project, "title": "Sign", "ownerAction": true, "agentId": agent, "view": "full"}),
+    )
+    .await;
+    assert_eq!(one["ownerAction"], true);
+    ok(
+        &s,
+        "create_tasks",
+        json!({"projectId": project, "agentId": agent, "tasks": [{"title": "Pay", "ownerAction": true}]}),
+    )
+    .await;
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": true, "agentId": agent}),
+    )
+    .await;
+    let brief = |list: Value| -> Vec<(String, Value)> {
+        list["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["title"].as_str().unwrap().into(),
+                    t["ownerAction"].clone(),
+                )
+            })
+            .collect()
+    };
+    let got = brief(ok(&s, "list_tasks", json!({"projectId": project})).await);
+    for (title, flag) in &got {
+        let want = ["Sign", "Pay", "One"].contains(&title.as_str());
+        assert_eq!(
+            flag,
+            &if want { json!(true) } else { Value::Null },
+            "{title}"
+        );
+    }
+    assert_eq!(got.len(), 5);
+    let off = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": false, "agentId": agent, "view": "full"}),
+    )
+    .await;
+    assert_ne!(off["task"]["ownerAction"], true, "{off}");
+    let got = brief(ok(&s, "list_tasks", json!({"projectId": project})).await);
+    assert_eq!(got.iter().filter(|(_, f)| *f == json!(true)).count(), 2);
+}
+
 /// Task `t` with 10 subtasks (the first with long notes and links) and 5 long note entries.
 async fn heavy(s: &Arc<Services>, agent: &str, t: &str) {
     let titles: Vec<String> = (0..10).map(|i| format!("Step {i}")).collect();

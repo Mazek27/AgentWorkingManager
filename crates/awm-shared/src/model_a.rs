@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 60;
+pub const AWM_PROTOCOL_VERSION: i64 = 55;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -1440,11 +1440,22 @@ pub struct Project {
     pub pr_key_match: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
+    /// Absent while the owner is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_away: Option<OwnerAway>,
     #[serde(default)]
     #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
+}
+/// The project's owner is away until `until`; null = until turned off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerAway {
+    // `deserialize_with` makes a missing key an error, like the zod schema.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<String>,
 }
 fn pr_merge_action_none() -> PrMergeAction {
     PrMergeAction::None
@@ -1872,6 +1883,9 @@ pub struct Task {
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_type_id: Option<String>,
+    /// Only the human can do it (CONTRACT "Owner inbox").
+    #[serde(default)]
+    pub owner_action: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -2636,6 +2650,8 @@ macro_rules! task_item {
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub app_type_id: Option<String>,
+            #[serde(default)]
+            pub owner_action: bool,
             /// Task key (`AWM-12`); absent while the task has no number yet.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub key: Option<String>,
@@ -2766,6 +2782,12 @@ str_enum!(
     QuestionKind, QUESTION_KINDS { Decision = "decision", Approval = "approval", Info = "info", Blocker = "blocker" }
 );
 
+str_enum!(
+    /// Where a provisional answer (taken while the owner was away) stands.
+    QuestionProvisional, QUESTION_PROVISIONAL { Pending = "pending", Confirmed = "confirmed", Overturned = "overturned" }
+);
+pub const QUESTION_IF_NO_ANSWER_MAX: usize = 500;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Question {
@@ -2786,6 +2808,14 @@ pub struct Question {
     pub answered_at: Option<String>,
     #[serde(default)]
     pub cancel_reason: Option<String>,
+    /// The option the agent advises (one of `options`).
+    #[serde(default)]
+    pub recommended: Option<String>,
+    /// What the agent does meanwhile.
+    #[serde(default)]
+    pub if_no_answer: Option<String>,
+    #[serde(default)]
+    pub provisional: Option<QuestionProvisional>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
@@ -3130,14 +3160,14 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":60,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":55,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);

@@ -111,6 +111,8 @@ pub struct ActivityHint {
     pub is_new: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provisional: Option<bool>,
 }
 
 /// Minimal `ServerEvent` (what `classify` reads).
@@ -189,7 +191,8 @@ pub static NOTIFY_RULES: [Rule; 12] = [
         title: "Needs input",
         plural: |n| format!("{n} questions need input"),
         item: |h| h.question.clone().unwrap_or_else(|| task_line(h)),
-        when: None,
+        // Answered provisionally: nobody has to answer it now.
+        when: Some(|h| h.provisional != Some(true)),
         router_only: false,
     },
     Rule {
@@ -963,6 +966,7 @@ pub fn notification_from_activity(
             .get("question")
             .and_then(Value::as_str)
             .map(str::to_string);
+        h.provisional = payload.get("provisional").and_then(Value::as_bool);
     }
     if row.type_ == "comment.mentioned" {
         h.comment = payload
@@ -1197,6 +1201,12 @@ mod tests {
         let d = notification_from_activity(&q, &lookup()).unwrap();
         assert_eq!(d.body, "Ship it: why?\nProj");
         assert_eq!(d.direct_user_ids, Some(vec!["u2".to_string()]));
+        // Answered provisionally (owner away): no notification, not even to the addressee.
+        let q = row(
+            "question.asked",
+            json!({"question": "why?", "toUserId": "u2", "provisional": true}),
+        );
+        assert!(notification_from_activity(&q, &lookup()).is_none());
         // A row that does not notify.
         assert!(notification_from_activity(&row("task.created", json!({})), &lookup()).is_none());
         assert!(

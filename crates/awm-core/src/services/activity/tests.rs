@@ -111,6 +111,7 @@ async fn task_status_changed_by_an_agent_carries_the_hint() {
         is_new: None,
         comment: None,
         mentioned_user_ids: None,
+        provisional: None,
     });
     assert_eq!(f.added(), vec![want]);
 }

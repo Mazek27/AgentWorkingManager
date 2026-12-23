@@ -25,6 +25,9 @@ const q = {
   answeredByUserName: null,
   answeredAt: null,
   cancelReason: null,
+  recommended: null,
+  ifNoAnswer: null,
+  provisional: null,
   createdAt: '2026-10-13T09:56:00.000Z',
   updatedAt: '2026-10-13T09:56:00.000Z',
 } as QuestionWithProject;
@@ -103,7 +106,7 @@ describe('QuestionListRow', () => {
       />,
     );
 
-  it('inline quick answers: approval Yes / No, two options both, more options point to the details', () => {
+  it('inline quick answers: approval Yes / No, every option is a button', () => {
     const approval = withQ({ kind: 'approval' });
     expect(approval).toMatch(/<button[^>]*>Yes<\/button>/);
     expect(approval).toMatch(/<button[^>]*>No<\/button>/);
@@ -111,8 +114,7 @@ describe('QuestionListRow', () => {
     expect(two).toContain('Ship it');
     expect(two).toContain('Wait');
     const many = withQ({ options: ['A', 'B', 'C', 'D'] });
-    expect(many).toContain('+2 more in details');
-    expect(many).not.toMatch(/<button[^>]*>C<\/button>/);
+    for (const o of ['A', 'B', 'C', 'D']) expect(many).toMatch(new RegExp(`<button[^>]*>${o}</button>`));
   });
 
   it('free-text questions have no inline answers; the row link keeps its deep link', () => {
