@@ -49,6 +49,7 @@ One plan per roadmap feature, produced from the Master prompt in `../FEATURE_PLA
 | [plugin-hooks](plugin-hooks.md) | Plugin | [MCP] | Hooks do more of the protocol and survive a down server: offline outbox, a subtask + agent per subagent, push / PR gate, automatic PR links, per-subtask effort, test results as DoD evidence. Implemented: protocol v23, plugin 0.31.0, migrations `0028_task_prs`, `0029_subtask_effort`. |
 | [board-organization-a](board-organization-a.md) | Multi-agent | [MCP] | A busy board has no priority order, no per-agent WIP guard, no labels, no saved filters and no dependency graph. |
 | [named-users](named-users.md) | Infrastructure | [MCP] | One shared API token: the humans behind the UI, REST and MCP calls are anonymous; several named people with roles are needed. |
+| [park-and-wake](park-and-wake.md) | Multi-agent | [MCP] | An agent waiting for a long run hands back "not finished" and the main session relays "continue"; one wait per background command, a park record on the board, a hand-back line. Spec (AWM-679). |
 | [web-pagination](web-pagination.md) | UI | - | The web UI downloads the full activity feed, task lists and milestone list at once; page them (activity 5 at a time, Board/List infinite scroll, Milestones pager). |
 
 ## Cross-cutting notes
