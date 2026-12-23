@@ -37,6 +37,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { MultiSelect } from '@/components/ui/MultiSelect';
 import { Select } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/Switch';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 import { fieldValueOf, liveFields } from '@/lib/fields/fields';
@@ -85,6 +86,8 @@ export interface PropertyCardProps {
   onDueDateChange?: (dueDate: string | null) => void;
   /** The project's review gate (CONTRACT "Review gate"): offer `In review` in the status select. */
   reviewRequired?: boolean;
+  /** Marks / unmarks the task as something only the human can do (owner inbox); the row shows with it. */
+  onOwnerActionChange?: (ownerAction: boolean) => void;
   onUnassign: () => void;
   onAddDependency: (id: string) => void;
   onRemoveDependency: (id: string) => void;
@@ -164,6 +167,7 @@ export function PropertyCard({
   onEstimateChange,
   onDueDateChange,
   onBudgetChange,
+  onOwnerActionChange,
   reviewRequired = false,
   onUnassign,
   onAddDependency,
@@ -350,6 +354,17 @@ export function PropertyCard({
       <PropertyRow label={label('Assignee')}>
         <AssigneeValue agent={task.assignedAgent} now={now} pending={pending} onUnassign={onUnassign} />
       </PropertyRow>
+
+      {onOwnerActionChange && (
+        <PropertyRow label={label('Owner action', 'task-owner-action')}>
+          <Switch
+            id="task-owner-action"
+            checked={task.ownerAction ?? false}
+            disabled={pending}
+            onCheckedChange={onOwnerActionChange}
+          />
+        </PropertyRow>
+      )}
 
       <PropertyRow label={label('Blocked by')} align="start">
         <BlockedByValue

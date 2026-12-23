@@ -55,7 +55,7 @@ mod update_tests;
 type LabelDiff = (Vec<(String, String)>, Vec<(String, String)>, Vec<String>);
 
 /// The patchable columns in `PATCHABLE` order (the order of `changed` in `task.updated`).
-const PATCHABLE: [&str; 13] = [
+const PATCHABLE: [&str; 14] = [
     "title",
     "description",
     "notes",
@@ -69,6 +69,7 @@ const PATCHABLE: [&str; 13] = [
     "dueDate",
     "budgetUsd",
     "appTypeId",
+    "ownerAction",
 ];
 
 // --- pure helpers (top of tasks.ts)
@@ -265,6 +266,7 @@ fn cur_values(cur: &TasksRow) -> Map<String, Value> {
         "dueDate": cur.due_date,
         "budgetUsd": cur.budget_usd,
         "appTypeId": cur.app_type_id,
+        "ownerAction": cur.owner_action,
     }))
 }
 
@@ -285,6 +287,7 @@ fn set_column(row: &mut TasksRow, key: &str, v: &Value) {
         "dueDate" => row.due_date = s(),
         "budgetUsd" => row.budget_usd = v.as_f64(),
         "appTypeId" => row.app_type_id = s(),
+        "ownerAction" => row.owner_action = v.as_bool().unwrap_or(row.owner_action),
         _ => {}
     }
 }
@@ -442,6 +445,7 @@ impl TasksService {
                 "dueDate" => nullable(&input.due_date),
                 "budgetUsd" => input.budget_usd.map(|b| tv!(b)),
                 "appTypeId" => nullable(&app_type_id),
+                "ownerAction" => input.owner_action.map(|b| json!(b)),
                 _ => None,
             }
         };
