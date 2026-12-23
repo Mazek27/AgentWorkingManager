@@ -7169,7 +7169,12 @@ export const AcquireLeaseResultSchema = z.object({
 });
 export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
 
-export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export const RenewLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  /** REST only: a host process renews for the holder, so the lease outlives a removed or stale agent. */
+  processBound: z.boolean().optional(),
+});
 export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
 export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
 export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;

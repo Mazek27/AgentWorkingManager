@@ -985,6 +985,9 @@ m! {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub ttl_seconds: Option<u32>,
+        /// REST only: a host process renews for the holder, so the lease outlives a removed or stale agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub process_bound: Option<bool>,
     }
     pub struct RenewLeaseResult { pub state: LeaseState }
     pub struct ReleaseLeaseInput { pub name: String }

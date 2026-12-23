@@ -414,7 +414,7 @@ impl LeasesService {
     }
 
     /// Releases every lease `agent_id` holds (`reason: 'stale'`) and drops its waiter rows; runs in the stale sweep's
-    /// transaction.
+    /// transaction. A lease a host process renews stays: only its TTL, a release or a force release ends it.
     async fn release_all_of(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -422,6 +422,9 @@ impl LeasesService {
         now_ms: i64,
     ) -> Result<(), AwmError> {
         for lease in repo::held_by(tx.conn(), agent_id).await? {
+            if lease.process_bound {
+                continue;
+            }
             self.release_row(tx, &lease, LeaseReleaseReason::Stale, now_ms, None)
                 .await?;
         }
@@ -480,6 +483,7 @@ impl LeasesService {
                 &iso_ms(now_ms + ttl * 1000),
                 input.task_id.as_deref(),
                 input.note.as_deref(),
+                false,
             )
             .await?;
             if let Some(m) = &mine {
@@ -518,6 +522,7 @@ impl LeasesService {
                     acquired_at: ts.clone(),
                     renewed_at: ts.clone(),
                     expires_at: expires_at.clone(),
+                    process_bound: false,
                 },
             )
             .await?;
@@ -789,7 +794,9 @@ impl LeasesService {
     }
 
     /// renew_lease: extends the caller's lease to now + `ttlSeconds` (default: the lease's TTL). Conflict when the
-    /// caller does not hold it or it already expired. No activity; emits `lease.changed`.
+    /// caller does not hold it or it already expired. No activity; emits `lease.changed`. With `processBound` a host
+    /// process renews on the holder's behalf: the lease outlives the agent, whose liveness is not refreshed. A plain
+    /// renewal (or re-acquire) clears that mark.
     pub async fn renew(
         &self,
         agent_id: &str,
@@ -797,7 +804,10 @@ impl LeasesService {
     ) -> Result<RenewLeaseResult, AwmError> {
         validate_renew_lease(&input).map_err(AwmError::from)?;
         let agent = self.agents.must_get(agent_id).await?;
-        self.agents.touch(agent_id).await?;
+        let process_bound = input.process_bound.unwrap_or(false);
+        if !process_bound {
+            self.agents.touch(agent_id).await?;
+        }
         let this = self.clone();
         self.ctx
             .mutate(|tx| {
@@ -825,6 +835,7 @@ impl LeasesService {
                         &iso_ms(now_ms + ttl * 1000),
                         None,
                         None,
+                        process_bound,
                     )
                     .await?;
                     tx.emit(changed(pid, name));
@@ -839,6 +850,7 @@ impl LeasesService {
 
     /// release_lease: the holder releases (`lease.released {reason: 'released'}`), a waiter leaves the queue (no
     /// activity); neither: `{released: false, left: false}` (idempotent, no error). An expired lease is purged first.
+    /// Releasing a process-bound lease (its renewer does, when the process exits) is no sign of life of the agent.
     pub async fn release(
         &self,
         agent_id: &str,
@@ -846,7 +858,15 @@ impl LeasesService {
     ) -> Result<ReleaseLeaseResult, AwmError> {
         validate_release_lease(&input).map_err(AwmError::from)?;
         let agent = self.agents.must_get(agent_id).await?;
-        self.agents.touch(agent_id).await?;
+        let by_process = {
+            let mut c = self.ctx.db.pool().acquire().await?;
+            repo::lease(&mut c, &agent.project_id, &input.name)
+                .await?
+                .is_some_and(|l| l.process_bound && l.holder_agent_id == agent.id)
+        };
+        if !by_process {
+            self.agents.touch(agent_id).await?;
+        }
         let this = self.clone();
         self.ctx
             .mutate(|tx| {

@@ -47,6 +47,8 @@ struct AcquireBody {
 struct RenewBody {
     #[serde(default)]
     ttl_seconds: Option<u32>,
+    #[serde(default)]
+    process_bound: Option<bool>,
 }
 
 fn invalid(msg: impl Into<String>) -> ApiError {
@@ -139,6 +141,7 @@ async fn renew(
     let input = RenewLeaseInput {
         name,
         ttl_seconds: b.ttl_seconds,
+        process_bound: b.process_bound,
     };
     validate_renew_lease(&input).map_err(|e| ApiError::Validation(e.issues))?;
     Ok(Json(
