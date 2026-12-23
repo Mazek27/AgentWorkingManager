@@ -13,13 +13,15 @@ Arguments: `[taskId] [--no-deploy]`. Ship only what is committed: uncommitted fi
 
 1. **Before the PR.** Related tests, typecheck and lint through `node "<dir>/awm-test.mjs" <test|typecheck|lint> --task <taskId> -- <command>`. With a SessionStart "Gates" line: `node "<dir>/awm-gate.mjs" --task <taskId> --agent <agentId>` (exit 3 = a gate failed: fix, commit, rerun). Then `git push -u origin <branch>` and `gh pr create` (title and body from the handoff draft, `node "<dir>/awm-handoff.mjs" --task <taskId>`).
 
-2. **Take the lease.** One merge + deploy at a time, across agents and machines:
+2. **Take the lease, only if the merge needs it.** The lease serialises reserved numbers (migration, protocol, plugin version) and deploys:
 
    ```
-   node "<dir>/awm-lock.mjs" acquire --agent <agentId> --task <taskId> --owner "<ticket>"
+   node "<dir>/awm-lock.mjs" acquire --if-needed --agent <agentId> --task <taskId> --owner "<ticket>"
    ```
 
    Run it as its own Bash call with `timeout: 600000`. It prints `held lease merge-deploy token=<token>`; exit 3 = still queued: run it again (each call is a heartbeat). Without the script: MCP `acquire_lease {name: "merge-deploy", wait: true, timeoutSec: 50}`, repeated until acquired. No notes about queueing. From here on release the lease on every path, success or failure.
+
+   `no lease needed` (exit 0, no token): merge now, without queueing. `git fetch origin && git merge origin/main`, run the merge gate, push, then step 4 (main moved and it conflicts: merge `origin/main` again). If the change needs a deploy, take the lease after the merge with a plain `acquire` (no `--if-needed`) and go to step 5. Run `acquire --if-needed` again after a merge of `origin/main` that made you renumber. It asks `awm-lock.mjs need`, which reads `numberedPaths` / `numberedLinePatterns` of `.claude/awm.json`; without them every merge needs the lease.
 
 3. **Inside the lease: bring in main and re-check numbers.** `git fetch origin && git merge origin/main` (resolve conflicts). Call `reserve_number` again for every number the change carries (migration, protocol, plugin version) with the floor from this freshly merged main, with the agentId that holds the lease: that value is final (int counters: main+1, else call again with the right floor; numbers reserved outside the lease were provisional). Use it, and renumber and rerun the related tests whenever it differs from the one in your files (`superseded` may be null). Then the repo's merge gate (e.g. `pnpm check` and `pnpm lint`; fix every error), `git push`.
 
@@ -33,6 +35,7 @@ Arguments: `[taskId] [--no-deploy]`. Ship only what is committed: uncommitted fi
 
 ## Notes
 
+- Steps 3 and 6 apply to a lease you hold; without one there is nothing to release.
 - The lease frees itself when the holder goes stale or after 30 minutes; keep it as short as possible (related tests only inside it).
 - `awm-lock.mjs status --agent <agentId>` shows the holder and the queue. Fallback flock file `/tmp/awm-merge-deploy.lock` (no agent, `--local` or board unreachable): never delete it.
 - The script and this skill never change settings, `.env` or other agents' branches and worktrees.
