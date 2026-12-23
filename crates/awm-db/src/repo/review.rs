@@ -51,6 +51,30 @@ pub async fn stale_in_progress(
     .await
 }
 
+/// In progress with no assignee or a removed one, since before `cutoff`: `(id, title, since)`, oldest first. `since` is
+/// the assignee's removal, else the last claim / release / status / assignee change (else the creation): notes and links
+/// do not reset it.
+pub async fn unassigned_in_progress(
+    conn: &mut SqliteConnection,
+    project_id: &str,
+    cutoff: &str,
+) -> R<Vec<(String, String, String)>> {
+    sqlx::query_as(concat!(
+        "SELECT id, title, since FROM (SELECT t.id, t.title, coalesce(g.removed_at, ",
+        "(SELECT max(a.created_at) FROM activity a WHERE a.task_id = t.id AND (a.type IN ",
+        "('task.claimed', 'task.released', 'task.status_changed') OR (a.type = 'task.updated' AND EXISTS ",
+        "(SELECT 1 FROM json_each(a.payload, '$.changed') c WHERE c.value = 'assignedAgentId')))), ",
+        "t.created_at) AS since FROM tasks t LEFT JOIN agents g ON g.id = t.assigned_agent_id WHERE ",
+        live!(),
+        " AND t.status = 'in_progress' AND (t.assigned_agent_id IS NULL OR g.removed_at IS NOT NULL)) ",
+        "WHERE since < ? ORDER BY since ASC, id ASC"
+    ))
+    .bind(project_id)
+    .bind(cutoff)
+    .fetch_all(conn)
+    .await
+}
+
 /// A todo with its live step count: `(id, title, description, created_at, steps)`, oldest first.
 pub type TodoRow = (String, String, Option<String>, String, i64);
 

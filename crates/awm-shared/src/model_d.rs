@@ -1495,6 +1495,7 @@ pub const REVIEW_FINDING_KINDS: &[&str] = &[
     "orphaned",
     "old_question",
     "overdue_milestone",
+    "unassigned_in_progress",
 ];
 pub const DEFAULT_REVIEW_STALE_DAYS: u32 = 3;
 pub const DEFAULT_REVIEW_QUESTION_DAYS: u32 = 2;
@@ -1511,7 +1512,7 @@ pub mod review_limits {
 
 en! {
     #[serde(rename_all = "snake_case")]
-    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone }
+    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone, UnassignedInProgress }
 }
 fn d_stale() -> u32 {
     DEFAULT_REVIEW_STALE_DAYS

@@ -316,6 +316,34 @@ async fn stale_in_progress(
         .collect())
 }
 
+/// In progress for more than a day with no assignee or a removed one (fixed age, no setting).
+async fn unassigned_in_progress(
+    conn: &mut SqliteConnection,
+    project_id: &str,
+    now_ms: i64,
+) -> Result<Vec<ReviewFinding>, AwmError> {
+    let cutoff = iso_ms(now_ms - DAY_MS);
+    Ok(repo::unassigned_in_progress(conn, project_id, &cutoff)
+        .await?
+        .into_iter()
+        .map(|(id, title, since)| {
+            let days = age_days(&since, now_ms);
+            ReviewFinding {
+                age_days: Some(days),
+                ..finding(
+                    ReviewFindingKind::UnassignedInProgress,
+                    Some(id),
+                    clip(&title),
+                    format!(
+                        "In progress without an assignee for {}",
+                        plural(days.into(), "day")
+                    ),
+                )
+            }
+        })
+        .collect())
+}
+
 /// Todo with an empty description or fewer than `minSteps` live steps, oldest first.
 async fn thin_todo(
     conn: &mut SqliteConnection,
@@ -556,13 +584,17 @@ impl ReviewService {
         t.duplicate_threshold = overrides
             .duplicate_threshold
             .unwrap_or(t.duplicate_threshold);
-        let sections: [Section; 6] = [
-            all(stale_in_progress(conn, project_id, &t, now_ms).await?),
+        let unassigned = unassigned_in_progress(conn, project_id, now_ms).await?;
+        let mut stale = stale_in_progress(conn, project_id, &t, now_ms).await?;
+        stale.retain(|s| !unassigned.iter().any(|u| u.task_id == s.task_id));
+        let sections: [Section; 7] = [
+            all(stale),
             all(thin_todo(conn, project_id, &t, now_ms).await?),
             all(duplicate_titles(conn, project_id, &t).await?),
             orphaned(conn, project_id, now_ms).await?,
             old_questions(conn, project_id, &t, now_ms).await?,
             all(overdue_milestones(conn, project_id, now_ms).await?),
+            all(unassigned),
         ];
         let counts: BTreeMap<String, u32> = REVIEW_FINDING_KINDS
             .iter()

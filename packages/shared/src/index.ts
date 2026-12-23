@@ -7779,7 +7779,7 @@ export const REVIEW_LIMITS = {
  * Kinds of finding: `stale_in_progress` (no task activity for `staleDays`), `thin_todo` (empty description or fewer
  * than `minSteps` steps), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
  * `orphaned` (held by a stale agent), `old_question` (open for `questionDays`), `overdue_milestone` (past its due
- * date with open tasks).
+ * date with open tasks), `unassigned_in_progress` (in progress for over a day with no assignee or a removed one).
  */
 export const REVIEW_FINDING_KINDS = [
   'stale_in_progress',
@@ -7788,6 +7788,7 @@ export const REVIEW_FINDING_KINDS = [
   'orphaned',
   'old_question',
   'overdue_milestone',
+  'unassigned_in_progress',
 ] as const;
 export const ReviewFindingKindSchema = z.enum(REVIEW_FINDING_KINDS);
 export type ReviewFindingKind = z.infer<typeof ReviewFindingKindSchema>;

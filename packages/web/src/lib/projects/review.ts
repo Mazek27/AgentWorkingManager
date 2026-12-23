@@ -22,6 +22,7 @@ export const REVIEW_KIND_LABELS: Record<ReviewFindingKind, string> = {
   orphaned: 'Orphaned',
   old_question: 'Old questions',
   overdue_milestone: 'Overdue milestones',
+  unassigned_in_progress: 'Unassigned in progress',
 };
 
 export const REVIEW_KIND_TONES: Record<ReviewFindingKind, BadgeTone> = {
@@ -31,6 +32,7 @@ export const REVIEW_KIND_TONES: Record<ReviewFindingKind, BadgeTone> = {
   orphaned: 'red',
   old_question: 'purple',
   overdue_milestone: 'red',
+  unassigned_in_progress: 'red',
 };
 
 export interface ReviewGroup {
