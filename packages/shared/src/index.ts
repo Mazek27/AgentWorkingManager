@@ -5072,9 +5072,14 @@ export type TaskCardPage = z.infer<typeof TaskCardPageSchema>;
 export const TaskGraphPageSchema = taskPageOf(TaskGraphNodeSchema);
 export type TaskGraphPage = z.infer<typeof TaskGraphPageSchema>;
 
-/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+/**
+ * `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too.
+ * `removedRelatives=true` (the agent tree) lists only the removed agents that share a parent tree with an agent still
+ * on the board; `includeRemoved=true` wins.
+ */
 export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  removedRelatives: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
@@ -6069,6 +6074,8 @@ export const OverviewSummaryTaskSchema = z.object({
   openQuestions: z.number().int().nonnegative(),
   orphaned: z.boolean(),
   updatedAt: Timestamp,
+  /** Latest claim or assignment of the current assignee; null when unassigned or not in the activity log. */
+  claimedAt: Timestamp.nullable(),
   subtaskCounts: SubtaskCountsSchema,
 });
 export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
@@ -7428,6 +7435,7 @@ export function bumpCounterValue(kind: CounterKind, width: number, base: string,
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
+    'project.deleted',
     'task.changed',
     'subtask.changed',
     'activity.added',

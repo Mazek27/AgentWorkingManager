@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listItems, normaliseLine, relayStep, relaySteps } from './relay';
+import { listItems, normaliseLine, relayGaps, relayStep, relaySteps } from './relay';
 
 describe('normaliseLine', () => {
   it('strips list markers and checkboxes, collapses whitespace, ignores case', () => {
@@ -54,5 +54,16 @@ describe('relaySteps', () => {
     expect(steps).toHaveLength(2);
     expect(steps[0]?.carriedOver).toEqual(['- a']);
     expect(steps[1]?.lost).toEqual(['- a', '- b']);
+  });
+});
+
+describe('relayGaps', () => {
+  const at = (hour: number) => `2026-11-03T${String(hour).padStart(2, '0')}:00:00.000Z`;
+  const event = (id: string, hour: number) =>
+    ({ id, type: 'claimed', agentId: null, agentName: null, createdAt: at(hour) }) as const;
+
+  it('puts each event before the first handoff written after it, the rest at the end', () => {
+    const gaps = relayGaps([{ createdAt: at(2) }, { createdAt: at(4) }], [event('a', 1), event('b', 3), event('c', 5)]);
+    expect(gaps.map((g) => g.map((e) => e.id))).toEqual([['a'], ['b'], ['c']]);
   });
 });
