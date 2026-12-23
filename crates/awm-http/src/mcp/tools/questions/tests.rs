@@ -453,3 +453,26 @@ async fn comments_decisions_documents() {
         .await;
     assert!(err);
 }
+
+#[tokio::test]
+async fn done_names_the_questions_left_open() {
+    let f = fx().await;
+    let ask = json!({"agentId": f.agent, "taskId": f.task, "question": "Which colour?"});
+    let (_, q) = call_with(&f.s, "ask_human", ask, CancellationToken::new()).await;
+    let want = format!(
+        "1 question(s) still open: {}. They stay in the owner's inbox; cancel_question any that is moot.",
+        q["questionId"].as_str().unwrap()
+    );
+    let update = async |v: Value| {
+        let (err, r) = call_with(&f.s, "update_task", v, CancellationToken::new()).await;
+        assert!(!err, "{r}");
+        r
+    };
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "title": "T2"})).await;
+    assert!(r.get("questionsWarning").is_none());
+    let r = update(json!({"agentId": f.agent, "taskId": f.task, "status": "done"})).await;
+    assert_eq!(r["questionsWarning"], want);
+    assert_eq!(r["task"]["openQuestions"], 1);
+    let r = update(json!({"agentId": f.agent, "taskIds": [f.task], "status": "done"})).await;
+    assert_eq!(r["results"][0]["questionsWarning"], want);
+}

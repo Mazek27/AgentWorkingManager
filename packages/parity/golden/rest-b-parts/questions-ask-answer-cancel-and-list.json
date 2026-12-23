@@ -1033,22 +1033,6 @@
           "createdAt": "<ts>",
           "id": "<id:13>",
           "payload": {
-            "questionId": "<id:12>",
-            "reason": "task_done"
-          },
-          "projectId": "<id:4>",
-          "subtaskId": null,
-          "taskId": "<id:7>",
-          "type": "question.cancelled",
-          "userId": "<id:8>",
-          "userName": "admin"
-        },
-        {
-          "agentId": null,
-          "agentName": null,
-          "createdAt": "<ts>",
-          "id": "<id:14>",
-          "payload": {
             "dod": {
               "confirmed": 0,
               "total": 3
@@ -1067,7 +1051,7 @@
           "agentId": "<id:5>",
           "agentName": "rb-question-agent",
           "createdAt": "<ts>",
-          "id": "<id:15>",
+          "id": "<id:14>",
           "payload": {
             "options": null,
             "question": "Open at done?",
@@ -1084,7 +1068,7 @@
           "agentId": null,
           "agentName": null,
           "createdAt": "<ts>",
-          "id": "<id:16>",
+          "id": "<id:15>",
           "payload": {
             "cancelReason": "moot",
             "questionId": "<id:11>",
@@ -1101,7 +1085,7 @@
           "agentId": null,
           "agentName": null,
           "createdAt": "<ts>",
-          "id": "<id:17>",
+          "id": "<id:16>",
           "payload": {
             "questionId": "<id:10>",
             "reason": "cancelled"
@@ -1117,7 +1101,7 @@
           "agentId": null,
           "agentName": null,
           "createdAt": "<ts>",
-          "id": "<id:18>",
+          "id": "<id:17>",
           "payload": {
             "answer": "blue",
             "questionId": "<id:9>"
@@ -1133,7 +1117,7 @@
           "agentId": "<id:5>",
           "agentName": "rb-question-agent",
           "createdAt": "<ts>",
-          "id": "<id:19>",
+          "id": "<id:18>",
           "payload": {
             "options": null,
             "question": "Third question?",
@@ -1150,7 +1134,7 @@
           "agentId": "<id:5>",
           "agentName": "rb-question-agent",
           "createdAt": "<ts>",
-          "id": "<id:20>",
+          "id": "<id:19>",
           "payload": {
             "options": null,
             "question": "Second question?",
@@ -1167,7 +1151,7 @@
           "agentId": "<id:5>",
           "agentName": "rb-question-agent",
           "createdAt": "<ts>",
-          "id": "<id:21>",
+          "id": "<id:20>",
           "payload": {
             "options": [
               "red",
@@ -1274,7 +1258,7 @@
       "noteEntriesTotal": 0,
       "notes": null,
       "number": 1,
-      "openQuestions": 0,
+      "openQuestions": 1,
       "orphaned": false,
       "ownerAction": false,
       "parentId": null,
@@ -1290,7 +1274,7 @@
       "questions": [
         {
           "answer": null,
-          "answeredAt": "<ts>",
+          "answeredAt": null,
           "answeredByAgentId": null,
           "answeredByUserId": null,
           "answeredByUserName": null,
@@ -1306,7 +1290,7 @@
           "provisional": null,
           "question": "Open at done?",
           "recommended": null,
-          "status": "cancelled",
+          "status": "open",
           "subtaskId": null,
           "taskId": "<id:7>",
           "toUserId": null,
@@ -1421,7 +1405,7 @@
     "res": [
       {
         "answer": null,
-        "answeredAt": "<ts>",
+        "answeredAt": null,
         "answeredByAgentId": null,
         "answeredByUserId": null,
         "answeredByUserName": null,
@@ -1437,7 +1421,7 @@
         "provisional": null,
         "question": "Open at done?",
         "recommended": null,
-        "status": "cancelled",
+        "status": "open",
         "subtaskId": null,
         "taskId": "<id:7>",
         "toUserId": null,

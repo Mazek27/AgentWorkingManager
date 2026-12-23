@@ -492,7 +492,7 @@ parity(
     await s.rest('GET', `/api/projects/${p}/questions`);
     await s.rest('GET', `/api/agents/${ag}/answers`);
     await s.rest('GET', `/api/agents/${ag}/answers?since=2000-01-01T00:00:00Z`);
-    // done cancels open questions
+    // done leaves open questions open
     const q4 = await ask('Open at done?');
     await s.rest('PATCH', `/api/tasks/${t}`, { status: 'done' });
     await s.rest('GET', `/api/projects/${p}/questions`);

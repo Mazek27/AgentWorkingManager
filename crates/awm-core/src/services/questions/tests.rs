@@ -427,104 +427,58 @@ async fn open_questions_count_and_lists() {
     ));
 }
 
-// Ported from services.test.ts "setting the task to done cancels open questions with reason task_done in one
-// transaction" (goes through the tasks stand-in; `cancel_open_for_task` itself is covered below).
+// CONTRACT "Questions", "Task done": closing (and archiving) a task leaves its open questions open and answerable.
 #[tokio::test]
-async fn task_done_cancels_open_questions() {
+async fn task_done_keeps_open_questions() {
     let f = fx().await;
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
-    f.tasks()
-        .answer_question(&q1.id, ans("x"), &ui(), false)
-        .await
-        .unwrap();
     f.clear();
-    let done = f
-        .tasks()
-        .update(
-            &f.task_id,
-            serde_json::from_value(json!({"status": "done"})).unwrap(),
-            &f.actor,
-        )
-        .await
-        .unwrap();
-    assert_eq!(done.task.open_questions, 0);
-    assert_eq!(
-        f.svc.get(&q1.id).await.unwrap().unwrap().status,
-        QuestionStatus::Answered
+    let update = |v: Value| {
+        let (tasks, id, actor) = (f.tasks(), f.task_id.clone(), f.actor.clone());
+        async move {
+            tasks
+                .update(&id, serde_json::from_value(v).unwrap(), &actor)
+                .await
+                .unwrap()
+        }
+    };
+    let done = update(json!({"status": "done"})).await;
+    assert_eq!(done.task.open_questions, 2);
+    let waiting = async || -> Vec<String> {
+        let items = f.svc.waiting(&VisibleProjects::All).await.unwrap();
+        items.into_iter().map(|i| i.id).collect()
+    };
+    assert_eq!(waiting().await, [q1.id.as_str(), q2.id.as_str()]);
+    assert!(
+        f.activity()
+            .await
+            .iter()
+            .all(|a| a.activity_type != ActivityType::QuestionCancelled)
     );
-    assert_eq!(
-        f.svc.get(&q2.id).await.unwrap().unwrap().status,
-        QuestionStatus::Cancelled
-    );
-    let acts = f.activity().await;
-    let c = acts
-        .iter()
-        .find(|a| a.activity_type == ActivityType::QuestionCancelled)
-        .unwrap();
-    assert_eq!(c.payload["questionId"], json!(q2.id));
-    assert_eq!(c.payload["reason"], "task_done");
-    assert!(f.has(&f.changed(&q2.id)));
-    // Re-opening keeps cancelled questions cancelled.
-    f.tasks()
-        .update(
-            &f.task_id,
-            serde_json::from_value(json!({"status": "in_progress"})).unwrap(),
-            &ui(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        f.svc.get(&q2.id).await.unwrap().unwrap().status,
-        QuestionStatus::Cancelled
-    );
-}
-
-// The public replacement of the tasks stand-in `cancel_open_questions`: same rows, payload and events.
-#[tokio::test]
-async fn cancel_open_for_task_in_the_callers_transaction() {
-    let f = fx().await;
-    let q1 = f
-        .ask(json!({"question": "a", "subtaskId": f.subtask_id}))
+    let again = f
+        .svc
+        .ask(&f.task_id, ask_input(json!({"question": "a"})), &f.actor)
         .await;
-    let q2 = f.ask(json!({"question": "b"})).await;
+    assert_eq!(msg(again), AwmError::Conflict("Task is done".into()));
+
+    update(json!({"archived": true})).await;
+    assert_eq!(waiting().await, [q1.id.as_str(), q2.id.as_str()]);
     f.tasks()
         .answer_question(&q1.id, ans("x"), &ui(), false)
         .await
         .unwrap();
-    let q3 = f.ask(json!({"question": "c"})).await;
-    f.clear();
-    let (svc, tid, actor) = (f.svc.clone(), f.task_id.clone(), f.actor.clone());
-    f.ctx
-        .mutate(|tx| {
-            Box::pin(async move {
-                svc.cancel_open_for_task(tx, &tid, &actor, CancelReason::TaskDone)
-                    .await
-            })
-        })
+    // The asking agent still gets the answer; the task stays done.
+    let agent = f.actor.agent_id.as_deref().unwrap();
+    let got = f.svc.list_answered_by(agent, None).await.unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id, q1.id);
+    f.svc
+        .cancel(&q2.id, &f.actor, CancelReason::Cancelled, Some("moot"))
         .await
         .unwrap();
-    for q in [&q2, &q3] {
-        assert_eq!(
-            f.svc.get(&q.id).await.unwrap().unwrap().status,
-            QuestionStatus::Cancelled
-        );
-        assert!(f.has(&f.changed(&q.id)));
-    }
-    let acts = f.activity().await;
-    let cancelled: Vec<_> = acts
-        .iter()
-        .filter(|a| a.activity_type == ActivityType::QuestionCancelled)
-        .map(|a| serde_json::to_string(&a.payload).unwrap())
-        .collect();
-    // Newest question first, so its row is the older one.
-    assert_eq!(
-        cancelled,
-        [
-            serde_json::to_string(&json!({"questionId": q2.id, "reason": "task_done"})).unwrap(),
-            serde_json::to_string(&json!({"questionId": q3.id, "reason": "task_done"})).unwrap(),
-        ]
-    );
+    assert!(waiting().await.is_empty());
+    assert_eq!(f.detail(&f.task_id).await["status"], "done");
 }
 
 // Ported from services.test.ts "deleting the task keeps its questions (hidden) and emits question.changed for open ones"
@@ -804,9 +758,9 @@ async fn wait_rejects_when_the_task_is_deleted() {
     assert_eq!(f.ctx.bus.listener_count(), baseline);
 }
 
-// Ported from services.test.ts "waitForAnswer wakes with cancelled when the task is set to done"
+// Closing the task does not end a wait: the later answer does.
 #[tokio::test]
-async fn wait_wakes_when_the_task_is_done() {
+async fn wait_outlives_task_done() {
     let f = fx().await;
     let baseline = f.ctx.bus.listener_count();
     let q = f.ask(json!({"question": "a"})).await;
@@ -831,9 +785,13 @@ async fn wait_wakes_when_the_task_is_done() {
         )
         .await
         .unwrap();
+    f.tasks()
+        .answer_question(&q.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     let r = pending_wait.await.unwrap().unwrap();
     assert!(!r.timed_out);
-    assert_eq!(r.question.status, QuestionStatus::Cancelled);
+    assert_eq!(r.question.status, QuestionStatus::Answered);
 }
 
 // Ported from users.test.ts "activity, note entries, messages and answers of a human carry the user; agent writes do

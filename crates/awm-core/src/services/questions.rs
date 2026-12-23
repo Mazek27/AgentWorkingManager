@@ -87,18 +87,16 @@ async fn with_project(
         .collect())
 }
 
-/// Why a question was cancelled: withdrawn by an agent / the human, or closed because its task became done.
+/// Why a question was cancelled: withdrawn by an agent / the human. Old activity rows also hold `task_done`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelReason {
     Cancelled,
-    TaskDone,
 }
 
 impl CancelReason {
     fn as_str(self) -> &'static str {
         match self {
             Self::Cancelled => "cancelled",
-            Self::TaskDone => "task_done",
         }
     }
 }
@@ -673,21 +671,6 @@ impl QuestionsService {
             .await?;
         self.touch(actor).await?;
         self.must_get(id).await
-    }
-
-    /// Cancels every open question of the task with `reason` (used when the task becomes done), newest first, inside
-    /// the caller's transaction.
-    pub async fn cancel_open_for_task(
-        &self,
-        tx: &mut Tx<ServerEvent>,
-        task_id: &str,
-        actor: &Actor,
-        reason: CancelReason,
-    ) -> Result<(), AwmError> {
-        for q in self.open_of(tx.conn(), task_id).await? {
-            self.cancel_in_tx(tx, &q, actor, reason, None).await?;
-        }
-        Ok(())
     }
 
     /// Queues `question.changed` for every open question of the task (wakes waiters when the task is moved to the trash
