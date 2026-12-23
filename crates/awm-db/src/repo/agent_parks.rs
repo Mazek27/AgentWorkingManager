@@ -1,5 +1,6 @@
 //! Queries of the `agent_parks` service (docs/plans/park-and-wake.md section 2).
 
+use crate::repo::task_queries::rollups::ids_json;
 use crate::rows::AgentParksRow;
 use sqlx::{FromRow, Row, SqliteConnection};
 
@@ -39,6 +40,20 @@ pub async fn of_task(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<NamedP
          WHERE p.task_id = ? ORDER BY p.since, p.agent_id",
     )
     .bind(task_id)
+    .fetch_all(conn)
+    .await?
+    .iter()
+    .map(named)
+    .collect()
+}
+
+/// The parked agents of the tasks `ids`, longest wait first.
+pub async fn of_tasks(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<NamedPark>> {
+    sqlx::query(
+        "SELECT p.*, a.name AS agent_name FROM agent_parks p INNER JOIN agents a ON a.id = p.agent_id \
+         WHERE p.task_id IN (SELECT value FROM json_each(?)) ORDER BY p.since, p.agent_id",
+    )
+    .bind(ids_json(ids))
     .fetch_all(conn)
     .await?
     .iter()

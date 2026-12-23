@@ -23,6 +23,7 @@ use awm_shared::model_a::{
 use awm_shared::model_d::ServerEvent;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Why a park record was removed (`task.unparked.reason`).
@@ -140,6 +141,19 @@ impl AgentParksService {
             .into_iter()
             .map(to_detail)
             .collect()
+    }
+
+    /// The parked agents per task of `ids` (tasks without one are absent), in one read, for task lists.
+    pub async fn for_tasks(
+        conn: &mut SqliteConnection,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<TaskPark>>, AwmError> {
+        let mut out: HashMap<String, Vec<TaskPark>> = HashMap::new();
+        for p in repo::of_tasks(conn, ids).await? {
+            let task_id = p.row.task_id.clone();
+            out.entry(task_id).or_default().push(to_detail(p)?.park);
+        }
+        Ok(out)
     }
 
     /// Records what `agent_id` waits for, in place of its earlier record. The task must be in_progress in the agent's

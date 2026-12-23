@@ -297,7 +297,9 @@ async fn claim(
     let agent_id = actor.agent_id.ok_or_else(no_agent)?;
     let tasks = app.services.get::<TasksService>();
     let id = tasks.resolve_ref(&id).await?;
-    let out = tasks.claim_with_warnings(&id, &agent_id).await?;
+    let mut out = tasks.claim_with_warnings(&id, &agent_id).await?;
+    // In a claim result `parked` is what the claim removed, not the detail's own list.
+    out.task.parked = (!out.parked.is_empty()).then_some(out.parked);
     // After the claim committed: the WIP limit only warns, it never blocks.
     let wip_warning = tasks.wip_warning(&agent_id).await?;
     Ok(Json(task_json(&ClaimTaskResult {

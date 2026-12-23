@@ -609,3 +609,124 @@ async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn park_routes_are_the_agents_own_and_a_wake_is_claimed_once() {
+    // A file: the project access guard holds a connection while it reads the agent, and `:memory:` has only one.
+    let dir = std::env::temp_dir().join(format!("awm-park-routes-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = fx_at(dir.join("awm.db").to_str().unwrap()).await;
+    let register = async |name: &str| {
+        let (s, reg) = f
+            .call(
+                Method::POST,
+                "/api/agents/register",
+                None,
+                Some(json!({"name": name, "project": "P1"})),
+            )
+            .await;
+        assert_eq!(s, 200, "{reg}");
+        (
+            reg["agentId"].as_str().unwrap().to_string(),
+            reg["projectId"].as_str().unwrap().to_string(),
+        )
+    };
+    let (a, project) = register("alice").await;
+    let (b, _) = register("bob").await;
+    let (s, task) = f
+        .call(
+            Method::POST,
+            "/api/tasks",
+            None,
+            Some(json!({"projectId": project, "title": "T"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{task}");
+    let id = task["id"].as_str().unwrap().to_string();
+    let claim = format!("/api/tasks/{id}/claim");
+    let (s, v) = f.call(Method::POST, &claim, Some(&a), None).await;
+    assert_eq!(s, 200, "{v}");
+
+    let park = format!("/api/agents/{a}/park");
+    let body = json!({"taskId": task["key"], "kind": "command", "target": "tests", "resume": "go on",
+        "sessionId": "s1", "deadline": "2099-01-01T00:00:00Z"});
+    for other in [None, Some(b.as_str())] {
+        let (s, v) = f.call(Method::PUT, &park, other, Some(body.clone())).await;
+        assert_eq!(s, 403, "{v}");
+    }
+    let (s, v) = f
+        .call(Method::PUT, &park, Some(&a), Some(json!({"taskId": id})))
+        .await;
+    assert_eq!(s, 400, "{v}");
+    let (s, parked) = f
+        .call(Method::PUT, &park, Some(&a), Some(body.clone()))
+        .await;
+    assert_eq!(
+        (s, parked["taskId"].as_str()),
+        (200, Some(id.as_str())),
+        "{parked}"
+    );
+
+    // the list carries the park without resume and ids, the detail with them
+    let (_, list) = f
+        .call(
+            Method::GET,
+            &format!("/api/projects/{project}/tasks"),
+            None,
+            None,
+        )
+        .await;
+    let item = &list[0]["parked"][0];
+    assert_eq!(item["agentName"], "alice", "{list}");
+    assert!(item.get("resume").is_none() && item.get("sessionId").is_none());
+    let (_, detail) = f
+        .call(Method::GET, &format!("/api/tasks/{id}"), None, None)
+        .await;
+    assert_eq!(detail["parked"][0]["resume"], "go on", "{detail}");
+
+    let wake = format!("{park}/wake");
+    let claim_wake = json!({"since": parked["since"], "sessionId": "s1"});
+    for other in [None, Some(b.as_str())] {
+        let (s, v) = f
+            .call(Method::POST, &wake, other, Some(claim_wake.clone()))
+            .await;
+        assert_eq!(s, 403, "{v}");
+    }
+    let (s, v) = f
+        .call(Method::POST, &wake, Some(&a), Some(claim_wake.clone()))
+        .await;
+    assert_eq!((s, v["resume"].as_str()), (200, Some("go on")), "{v}");
+    let (s, v) = f
+        .call(Method::POST, &wake, Some(&a), Some(claim_wake))
+        .await;
+    assert_eq!(s, 409, "{v}");
+    assert!(!v.to_string().contains("go on"), "{v}");
+
+    assert_eq!(f.call(Method::DELETE, &park, Some(&b), None).await.0, 403);
+    // another agent takes the released task over: its claim result carries the record it removed
+    let (s, v) = f
+        .call(Method::PUT, &park, Some(&a), Some(body.clone()))
+        .await;
+    assert_eq!(s, 200, "{v}");
+    awm_db::sqlx::query(
+        "UPDATE agents SET stale_at = '2000-01-01T00:00:00.000Z', \
+         last_seen_at = '2000-01-01T00:00:00.000Z' WHERE name = 'alice'",
+    )
+    .execute(f.state.services.ctx().db.pool())
+    .await
+    .unwrap();
+    let (s, won) = f.call(Method::POST, &claim, Some(&b), None).await;
+    assert_eq!(
+        (s, won["parked"][0]["resume"].as_str()),
+        (200, Some("go on")),
+        "{won}"
+    );
+    let (_, detail) = f
+        .call(Method::GET, &format!("/api/tasks/{id}"), None, None)
+        .await;
+    assert!(detail.get("parked").is_none(), "{detail}");
+    for _ in 0..2 {
+        assert_eq!(f.call(Method::DELETE, &park, Some(&a), None).await.0, 204);
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

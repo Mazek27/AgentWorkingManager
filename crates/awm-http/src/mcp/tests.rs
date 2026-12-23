@@ -480,3 +480,56 @@ async fn resources_guide_templates_and_project_list() {
     assert_eq!(list[1]["description"], "0 tasks, 0 in progress, 0 blocked");
     let _ = &fx.services;
 }
+
+/// `claim_task` returns what it removed as `parked` (also in the brief view), and no `parked` otherwise.
+#[tokio::test]
+async fn claim_task_returns_the_park_records_it_removed() {
+    use awm_core::services::agent_parks::AgentParksService;
+    use awm_core::services::context::Actor;
+
+    let fx = fx().await;
+    let text = |r: Value| -> Value {
+        serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    let a = text(
+        fx.call("register_agent", json!({"name": "alice", "project": "P1"}))
+            .await,
+    );
+    let b = text(
+        fx.call("register_agent", json!({"name": "bob", "project": "P1"}))
+            .await,
+    );
+    let (a, b) = (a["agentId"].clone(), b["agentId"].clone());
+    let t = text(
+        fx.call("create_task", json!({"agentId": a, "title": "T"}))
+            .await,
+    );
+    let claimed = text(
+        fx.call("claim_task", json!({"agentId": a, "taskId": t["id"]}))
+            .await,
+    );
+    assert!(claimed.get("parked").is_none(), "{claimed}");
+    let alice = a.as_str().unwrap();
+    let input = serde_json::from_value(
+        json!({"taskId": t["id"], "kind": "command", "target": "tests",
+        "resume": "go on", "deadline": "2099-01-01T00:00:00Z"}),
+    )
+    .unwrap();
+    fx.services
+        .get::<AgentParksService>()
+        .park(alice, input, &Actor::agent(alice))
+        .await
+        .unwrap();
+    awm_db::sqlx::query(
+        "UPDATE agents SET stale_at = '2000-01-01T00:00:00.000Z', \
+         last_seen_at = '2000-01-01T00:00:00.000Z' WHERE name = 'alice'",
+    )
+    .execute(fx.services.ctx().db.pool())
+    .await
+    .unwrap();
+    let won = text(
+        fx.call("claim_task", json!({"agentId": b, "taskId": t["id"]}))
+            .await,
+    );
+    assert_eq!(won["parked"][0]["resume"], "go on", "{won}");
+}

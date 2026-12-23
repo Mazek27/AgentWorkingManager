@@ -1052,6 +1052,11 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
     let warning = tasks.wip_warning(&i.agent_id).await?;
     let dependency = tasks.dependency_handoffs(&task_id, None).await?;
     let mut out = if full { detail } else { claim_view(&detail) };
+    // In a claim result `parked` is what the claim removed, not the detail's own list.
+    out.remove("parked");
+    if !outcome.parked.is_empty() {
+        out.insert("parked".into(), json!(outcome.parked));
+    }
     out.insert("dependencyHandoffs".into(), json!(dependency));
     if let Some(w) = warning {
         out.insert("wipWarning".into(), json!(w));

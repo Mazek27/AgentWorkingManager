@@ -3,7 +3,7 @@
 
 use super::projects::{bad, no_check, query};
 use crate::AppState;
-use crate::actor::{ActingAgent, verify_acting_agent};
+use crate::actor::{AGENT_HEADER, ActingAgent, verify_acting_agent};
 use crate::auth::can_manage_users;
 use crate::errors::ApiError;
 use crate::validate::parse_body;
@@ -11,16 +11,22 @@ use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::agent_cost::AgentCostService;
 use awm_core::services::agent_credentials::agent_credential_of;
+use awm_core::services::agent_parks::AgentParksService;
 use awm_core::services::agents::{
     AgentsService, RegisterOptions, control_of, register_agent_result,
 };
+use awm_core::services::context::Actor;
 use awm_core::services::messages::MessagesService;
 use awm_core::services::questions::QuestionsService;
+use awm_core::services::tasks::TasksService;
 use awm_core::services::tool_calls::ToolCallsService;
 use awm_shared::model_a::StopAgentInput;
 use awm_shared::model_a::{
     Agent, AgentControl, InboxSummary, Question, StopAckInput, UpdateAgentInput,
     validate_stop_agent_input, validate_update_agent_input,
+};
+use awm_shared::model_a::{
+    AgentPark, ParkAgentInput, WakeAgentInput, validate_park_agent_input, validate_wake_agent_input,
 };
 use awm_shared::model_b::{
     RegisterAgentInput, RotateAgentSecretResult, ToolCallStartInput, ToolCallsBatch,
@@ -35,7 +41,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -232,6 +238,79 @@ async fn heartbeat(
     Ok(Json(control_of(&agent)))
 }
 
+/// The park routes are the parked agent's own: the path agent is verified like the heartbeat's, and `x-awm-agent-id`
+/// must name it too, so no other agent (a parent included) acts on its record.
+async fn own_park(
+    app: &AppState,
+    parts: &Parts,
+    actor: Actor,
+    id: &str,
+) -> Result<Actor, ApiError> {
+    verify_acting_agent(app, parts, id).await?;
+    if actor.agent_id.as_deref() != Some(id) {
+        return Err(ApiError::Domain(AwmError::Forbidden(format!(
+            "Only the agent itself can use its park record: send {AGENT_HEADER}: {id}"
+        ))));
+    }
+    Ok(actor)
+}
+
+/// `PUT /api/agents/:id/park`: records what the agent waits for; `taskId` may be a task key.
+async fn park(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    parts: Parts,
+    req: Request,
+) -> Result<Json<AgentPark>, ApiError> {
+    let actor = own_park(&app, &parts, actor, &id).await?;
+    let mut input: ParkAgentInput = parse_body(req, validate_park_agent_input).await?;
+    input.task_id = app
+        .services
+        .get::<TasksService>()
+        .resolve_ref(&input.task_id)
+        .await?;
+    Ok(Json(
+        app.services
+            .get::<AgentParksService>()
+            .park(&id, input, &actor)
+            .await?,
+    ))
+}
+
+/// `DELETE /api/agents/:id/park`: the wait ended; 204 also without a record.
+async fn unpark(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    parts: Parts,
+) -> Result<StatusCode, ApiError> {
+    let actor = own_park(&app, &parts, actor, &id).await?;
+    app.services
+        .get::<AgentParksService>()
+        .unpark(&id, &actor)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/agents/:id/park/wake`: claims the one wake (or gives it back with `returnClaim`); a second claim is 409.
+async fn park_wake(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    parts: Parts,
+    req: Request,
+) -> Result<Json<AgentPark>, ApiError> {
+    let actor = own_park(&app, &parts, actor, &id).await?;
+    let input: WakeAgentInput = parse_body(req, validate_wake_agent_input).await?;
+    Ok(Json(
+        app.services
+            .get::<AgentParksService>()
+            .wake(&id, input, &actor)
+            .await?,
+    ))
+}
+
 /// `POST /api/agents/:id/tool-calls`: a batch of finished tool calls (PostToolUse hook).
 async fn tool_calls_add(
     State(app): App,
@@ -359,6 +438,8 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/agents/{id}/stop", post(stop).delete(cancel_stop))
         .route("/api/agents/{id}/stop-ack", post(stop_ack))
         .route("/api/agents/{id}/heartbeat", post(heartbeat))
+        .route("/api/agents/{id}/park", put(park).delete(unpark))
+        .route("/api/agents/{id}/park/wake", post(park_wake))
         .route(
             "/api/agents/{id}/tool-calls",
             get(tool_calls_list).post(tool_calls_add),

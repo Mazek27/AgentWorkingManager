@@ -478,6 +478,7 @@ pub const BRIEF_FIELDS: &[(&str, Brief)] = &[
     ("noteEntriesTotal", Keep),
     ("commentsTotal", Keep),
     ("autoResumeAttempts", Keep),
+    ("parked", Drop), // resume text; claim_task adds what it removed itself
     // Only in `view: "full"` (or awm://task/{taskId}).
     ("position", Drop),
     ("overlaps", Drop),
@@ -588,6 +589,7 @@ fn clip_task_texts(out: &mut Obj, max: usize) {
         ("noteEntries", "body"),
         ("comments", "body"),
         ("subtasks", "notes"),
+        ("parked", "resume"),
     ] {
         if let Some(Value::Array(a)) = out.get_mut(list) {
             for row in a.iter_mut().filter_map(Value::as_object_mut) {
@@ -633,6 +635,7 @@ pub fn cap_task_result(out: &mut Obj) {
     }
     drop_oldest(out, "noteEntries", false, &mut len);
     drop_oldest(out, "comments", false, &mut len);
+    drop_oldest(out, "parked", false, &mut len);
 }
 
 /// The brief `get_task` result: `brief_task` of `trim`, with the project's current Definition of Done.
