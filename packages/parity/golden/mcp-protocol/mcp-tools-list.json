@@ -1907,7 +1907,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
+            "description": "Returns a document's Markdown (current or older version) in chunks of 20000 chars; call again with offset: nextOffset until it is null.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1917,8 +1917,8 @@
                   "type": "string"
                 },
                 "maxChars": {
-                  "default": 60000,
-                  "description": "Max chars (default and max 60000).",
+                  "default": 20000,
+                  "description": "Max chars (default 20000, max 45000).",
                   "type": "integer"
                 },
                 "offset": {
