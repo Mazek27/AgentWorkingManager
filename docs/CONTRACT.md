@@ -2384,7 +2384,7 @@ The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `
 | 54 | Owner away: with `options` the agent always gives `ask_human` `recommended` and `ifNoAnswer`, and sets `kind` `decision` or `info` (only these proceed) or `approval` for sign-offs; a result with `proceedWith` means go on with it, without waiting or asking again (see "Owner away"). |
 | 55 | Questions: the agent calls `wait_for_answer` once, then goes on with other work; the plugin hooks report the answer (see "Questions", answer delivery). A subagent or a client without the plugin reads it with `get_task`. |
 | 56 | Waiting on other tasks: agents wait with `get_task` `waitForChange` (and `view: "status"`, `taskIds`) instead of re-reading (see "MCP task views and acks"). `awm://guide` rule 14 and the `get_task` reference, the awm-orchestrate skill. Plugin 0.139.0. No migration. |
-| 57 | Standing grants: on a consent question the agent passes `ask_human` `topic`; `{granted: true, grant}` means go on within `grant.limits`, no question exists. `register_agent` `decisions` lines starting `OWNER-GRANT` are hints, only `granted: true` confirms consent; notes may not have such lines; the title prefix `Grant:` is refused on ordinary decisions. Agents cannot create grants (see "Standing grants"). Plugin 0.148.0. |
+| 57 | Standing grants: on a consent question the agent passes `ask_human` `topic`; `{granted: true, grant}` means go on within `grant.limits`, no question exists. `register_agent` `decisions` lines starting `OWNER-GRANT` are hints, only `granted: true` confirms consent; notes may not have such lines; the title prefix `Grant:` is refused on ordinary decisions. Agents cannot create grants (see "Standing grants"). Plugin 0.149.0. |
 
 ## Server config
 
