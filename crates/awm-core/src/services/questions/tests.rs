@@ -982,3 +982,77 @@ async fn list_answered_by() {
             .is_empty()
     );
 }
+
+// Owner inbox (CONTRACT "Owner inbox"): `GET /api/waiting`, the `ownerAction` flag and `waitingCount`.
+#[tokio::test]
+async fn waiting_lists_open_questions_and_owner_tasks() {
+    let f = fx().await;
+    let update = |id: String, v: Value| {
+        let tasks = f.tasks();
+        async move {
+            tasks
+                .update(&id, serde_json::from_value(v).unwrap(), &ui())
+                .await
+                .unwrap()
+        }
+    };
+    let id = |v: &Value| v["id"].as_str().unwrap().to_string();
+
+    let owner = f
+        .create(json!({"title": "buy a domain", "ownerAction": true}))
+        .await;
+    assert_eq!(owner["ownerAction"], true);
+    let owner = id(&owner);
+    let dep = id(&f
+        .create(json!({"title": "deploy", "blockedBy": [owner]}))
+        .await);
+    let dep_done = id(&f
+        .create(json!({"title": "old", "blockedBy": [owner]}))
+        .await);
+    update(dep_done, json!({"status": "done"})).await;
+    let gone = id(&f.create(json!({"title": "g", "ownerAction": true})).await);
+    update(gone.clone(), json!({"status": "done"})).await;
+    let shelved = id(&f.create(json!({"title": "a", "ownerAction": true})).await);
+    update(shelved.clone(), json!({"status": "done"})).await;
+    update(shelved, json!({"archived": true})).await;
+    let q = f.ask(json!({"question": "which?"})).await;
+    let answered = f.ask(json!({"question": "old"})).await;
+    f.svc.answer(&answered.id, ans("x"), &ui()).await.unwrap();
+    // Fixed ages: the question is the oldest.
+    f.sql("UPDATE questions SET created_at = '2026-01-01T00:00:00.000Z'")
+        .await;
+
+    let items = f.svc.waiting(&VisibleProjects::All).await.unwrap();
+    let got: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(got, [q.id.as_str(), owner.as_str()]);
+    let v = serde_json::to_value(&items).unwrap();
+    assert_eq!(v[0]["kind"], "question");
+    assert_eq!(v[0]["question"]["question"], "which?");
+    assert_eq!(v[0]["blocks"], json!([]));
+    assert_eq!(v[1]["kind"], "task");
+    assert_eq!(v[1]["question"], Value::Null);
+    assert_eq!(v[1]["taskId"], json!(owner));
+    assert_eq!(v[1]["taskTitle"], "buy a domain");
+    assert_eq!(v[1]["projectName"], "demo");
+    assert_eq!(v[1]["blocks"].as_array().unwrap().len(), 1);
+    assert_eq!(v[1]["blocks"][0]["id"], json!(dep));
+
+    let count = async || f.services.get::<ProjectsService>().list().await.unwrap()[0].waiting_count;
+    assert_eq!(count().await, Some(2));
+
+    let none = VisibleProjects::Some(Default::default());
+    assert!(f.svc.waiting(&none).await.unwrap().is_empty());
+    let other = VisibleProjects::Some(["other".to_string()].into_iter().collect());
+    assert!(f.svc.waiting(&other).await.unwrap().is_empty());
+
+    let off = update(owner.clone(), json!({"ownerAction": false})).await;
+    assert!(!off.task.owner_action);
+    assert_eq!(count().await, Some(1));
+    let last = f
+        .services
+        .get::<ActivityService>()
+        .list_for_task(&owner, 1, None)
+        .await
+        .unwrap();
+    assert_eq!(last[0].payload["changed"], json!(["ownerAction"]));
+}

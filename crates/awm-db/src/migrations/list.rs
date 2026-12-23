@@ -556,4 +556,29 @@ pub(super) const LIST: &[Entry] = &[
         foreign_keys_off: false,
         has_run: false,
     },
+    // No phase = before-merge, so the third default item ("No commits left on an unpushed branch") needs no change.
+    Entry {
+        id: "0092_dod_phase",
+        sql: include_str!("../../migrations/0092_dod_phase.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
+    Entry {
+        id: "0093_lease_process_bound",
+        sql: include_str!("../../migrations/0093_lease_process_bound.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
+    Entry {
+        id: "0094_search_handoff_retro",
+        sql: include_str!("../../migrations/0094_search_handoff_retro.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
+    Entry {
+        id: "0095_owner_action",
+        sql: include_str!("../../migrations/0095_owner_action.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
 ];

@@ -172,6 +172,44 @@ async fn groups_normalised_friction_most_frequent_first_with_the_tasks() {
     assert_eq!(normalize_friction("  Flaky   TESTS!. "), "flaky tests");
 }
 
+#[tokio::test]
+async fn friction_view_groups_similar_lines_of_the_period() {
+    let f = fx().await;
+    let pr = f.project("demo").await;
+    let (a, b) = (
+        f.task(&pr, "ta", 1, "A").await,
+        f.task(&pr, "tb", 2, "B").await,
+    );
+    f.handoff(
+        &pr,
+        &a,
+        &["pgrep -f matched its own shell"],
+        Some(ago(48 * HOUR)),
+    )
+    .await;
+    f.handoff(
+        &pr,
+        &b,
+        &["pgrep -f matched the own shell", "slow CI"],
+        None,
+    )
+    .await;
+    f.handoff(&pr, &b, &["too old"], Some(ago(24 * 40 * HOUR)))
+        .await;
+    let items = f.svc.friction(&pr, None).await.unwrap();
+    let got: Vec<_> = items.iter().map(|i| (i.label.clone(), i.count)).collect();
+    assert_eq!(
+        got,
+        vec![p("pgrep -f matched the own shell", 2), p("slow CI", 1)]
+    );
+    assert_eq!(items[0].task_ids, Some(vec![b, a]));
+    assert_eq!(
+        items[0].detail.as_deref(),
+        Some("pgrep -f matched its own shell")
+    );
+    assert!(f.svc.friction("nope", None).await.is_err());
+}
+
 // Ported from tips.test.ts "ranks failing checks per kind and flaky tests by retries in the window"
 #[tokio::test]
 async fn ranks_failing_checks_per_kind_and_flaky_tests_by_retries_in_the_window() {

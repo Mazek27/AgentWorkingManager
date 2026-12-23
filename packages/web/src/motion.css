@@ -10,6 +10,9 @@
 }
 :root {
   --awm-shimmer-hi: rgb(255 255 255 / 0.7);
+}
+/* Only while something shimmers: animating an inherited property on :root recalculates every element on every frame. */
+:root:has(.awm-shimmer, .awm-shimmer-text) {
   animation: awm-shimmer 1.8s linear infinite;
 }
 :root.dark {
@@ -164,7 +167,7 @@
   animation: awm-draw 0.4s ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root {
+  :root:has(.awm-shimmer, .awm-shimmer-text) {
     animation: none;
   }
   .awm-ray,

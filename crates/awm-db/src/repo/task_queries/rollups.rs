@@ -205,3 +205,17 @@ pub async fn effort(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(Strin
         .fetch_all(conn)
         .await
 }
+
+/// `(task_id, count)` of the `task.auto_resumed` rows of the listed tasks that have any.
+pub const AUTO_RESUMES_SQL: &str = "SELECT task_id, COUNT(*) FROM activity WHERE type = 'task.auto_resumed' \
+     AND task_id IN (SELECT value FROM json_each(?)) GROUP BY task_id";
+
+pub async fn auto_resume_attempts(
+    conn: &mut SqliteConnection,
+    ids: &[String],
+) -> R<Vec<(String, i64)>> {
+    sqlx::query_as(AUTO_RESUMES_SQL)
+        .bind(ids_json(ids))
+        .fetch_all(conn)
+        .await
+}

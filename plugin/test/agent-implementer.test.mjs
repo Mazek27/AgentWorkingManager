@@ -45,4 +45,16 @@ describe('agents/implementer.md', () => {
       expect(body, s).toContain(s);
     }
   });
+
+  it('carries the tool loading, worktree and waiting rules', () => {
+    for (const s of [
+      'ONE ToolSearch',
+      'select:Monitor',
+      'no heredocs',
+      'do not `cd`',
+      'completion notice',
+      '`pgrep -f`',
+    ])
+      expect(text, s).toContain(s);
+  });
 });
