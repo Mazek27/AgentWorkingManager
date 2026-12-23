@@ -21,7 +21,7 @@ use awm_shared::model_d::{BOARD_EVENT_PROJECT_ID, ServerEvent, ServerEventType};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// Items per section at most (the most significant first).
@@ -31,6 +31,8 @@ pub const TIPS_WINDOW_MS: i64 = 86_400_000;
 /// `list` default / max number of reports (one per day).
 pub const TIPS_LIST_DEFAULT_DAYS: i64 = 14;
 pub const TIPS_LIST_MAX_DAYS: i64 = 90;
+/// Default window of the friction view (days).
+pub const FRICTION_DEFAULT_DAYS: i64 = 30;
 
 type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
@@ -58,6 +60,86 @@ pub fn normalize_friction(text: &str) -> String {
     flat(&text.to_lowercase())
         .trim_end_matches(|c: char| is_js_space(c) || ".,;:!".contains(c))
         .to_string()
+}
+
+/// Words of 3+ characters, for comparing two friction lines.
+fn words(text: &str) -> HashSet<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .map(String::from)
+        .collect()
+}
+
+/// Same line after normalisation, or at least half of their words (Jaccard) shared.
+fn similar(a: &(String, HashSet<String>), b: &(String, HashSet<String>)) -> bool {
+    let shared = a.1.intersection(&b.1).count();
+    a.0 == b.0 || (shared > 0 && shared * 2 >= a.1.len() + b.1.len() - shared)
+}
+
+/// Groups the retro lines of the handoff rows (newest first) by similarity, most handoffs first. `label` is the newest
+/// wording of the group, `detail` up to three other wordings.
+fn group_friction(rows: &[repo::ActRow]) -> Vec<TipsItem> {
+    struct Line {
+        key: (String, HashSet<String>),
+        label: String,
+        others: Vec<String>,
+        handoffs: Vec<usize>,
+        task_ids: Vec<String>,
+    }
+    let mut groups: Vec<Line> = Vec::new();
+    for (n, r) in rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.2 == "task.handoff")
+    {
+        let payload: Value = serde_json::from_str(&r.3).unwrap_or_default();
+        for text in strings_of(payload.get("retro").and_then(|r| r.get("friction"))) {
+            let key = (normalize_friction(&text), words(&text));
+            if key.0.is_empty() {
+                continue;
+            }
+            let text = flat(&text);
+            // shortcut: greedy match against each group's first line, O(lines x groups); index by word if a window
+            // ever holds thousands of lines.
+            let i = match groups.iter().position(|g| similar(&g.key, &key)) {
+                Some(i) => i,
+                None => {
+                    groups.push(Line {
+                        key,
+                        label: text.clone(),
+                        others: Vec::new(),
+                        handoffs: Vec::new(),
+                        task_ids: Vec::new(),
+                    });
+                    groups.len() - 1
+                }
+            };
+            let g = &mut groups[i];
+            if text != g.label {
+                add(&mut g.others, &text);
+            }
+            if !g.handoffs.contains(&n) {
+                g.handoffs.push(n);
+            }
+            if let Some(t) = r.1.as_deref().filter(|t| !t.is_empty()) {
+                add(&mut g.task_ids, t);
+            }
+        }
+    }
+    // Stable: equal counts keep the newest first.
+    groups.sort_by_key(|g| std::cmp::Reverse(g.handoffs.len()));
+    groups
+        .into_iter()
+        .map(|g| TipsItem {
+            label: g.label,
+            count: g.handoffs.len() as i64,
+            detail: (!g.others.is_empty())
+                .then(|| g.others.into_iter().take(3).collect::<Vec<_>>().join("; ")),
+            task_ids: (!g.task_ids.is_empty()).then_some(g.task_ids),
+            project_id: None,
+        })
+        .collect()
 }
 
 fn is_day(s: &str) -> bool {
@@ -619,6 +701,22 @@ impl TipsService {
         let data = collect_in(&mut tx, project_id, window_start, window_end).await?;
         tx.commit().await?;
         Ok(data)
+    }
+
+    /// The retro friction lines of the project's handoffs of the last `days` days, grouped by similarity.
+    pub async fn friction(
+        &self,
+        project_id: &str,
+        days: Option<i64>,
+    ) -> Result<Vec<TipsItem>, AwmError> {
+        let now_at = (self.clock)();
+        let start = iso(now_at - Duration::days(days.unwrap_or(FRICTION_DEFAULT_DAYS)));
+        let end = iso(now_at + Duration::milliseconds(1));
+        let mut c = self.ctx.db.pool().acquire().await?;
+        must_get_project(&mut c, project_id).await?;
+        let mut rows = repo::warning_rows(&mut c, Some(project_id), &start, &end).await?;
+        rows.reverse();
+        Ok(group_friction(&rows))
     }
 
     /// Whether the window has anything to report for the project (None = any project): any activity row in

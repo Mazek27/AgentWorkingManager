@@ -5072,9 +5072,14 @@ export type TaskCardPage = z.infer<typeof TaskCardPageSchema>;
 export const TaskGraphPageSchema = taskPageOf(TaskGraphNodeSchema);
 export type TaskGraphPage = z.infer<typeof TaskGraphPageSchema>;
 
-/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+/**
+ * `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too.
+ * `removedRelatives=true` (the agent tree) lists only the removed agents that share a parent tree with an agent still
+ * on the board; `includeRemoved=true` wins.
+ */
 export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  removedRelatives: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
@@ -7195,12 +7200,23 @@ export const AcquireLeaseResultSchema = z.object({
 });
 export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
 
-export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export const RenewLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  /** REST only: a host process renews for the holder, so the lease outlives a removed or stale agent. */
+  processBound: z.boolean().optional(),
+  /** REST only: the holder's `acquiredAt` this call is meant for; another acquisition is a 409 and stays untouched. */
+  acquiredAt: z.string().optional(),
+});
 export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
 export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
 export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;
 
-export const ReleaseLeaseInputSchema = z.object({ name: LeaseNameSchema });
+export const ReleaseLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  /** REST only, as in RenewLeaseInput. */
+  acquiredAt: z.string().optional(),
+});
 export type ReleaseLeaseInput = z.infer<typeof ReleaseLeaseInputSchema>;
 export const LEASE_RELEASE_REASONS = ['released', 'expired', 'stale', 'forced'] as const;
 export type LeaseReleaseReason = (typeof LEASE_RELEASE_REASONS)[number];
@@ -7417,6 +7433,7 @@ export function bumpCounterValue(kind: CounterKind, width: number, base: string,
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
+    'project.deleted',
     'task.changed',
     'subtask.changed',
     'activity.added',

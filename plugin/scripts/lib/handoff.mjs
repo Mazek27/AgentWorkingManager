@@ -7,6 +7,7 @@ const UNCOMMITTED_MAX = 50;
 const HINT_COMMITS = 10;
 const HINT_MAX_CHARS = 500;
 const NOTE_MAX_CHARS = 160;
+const FRICTION_MAX = 3;
 const OPEN_STATUSES = new Set(['todo', 'in_progress', 'blocked']);
 
 /** `text` cut to `max` chars, ending in an ellipsis when it was cut. */
@@ -36,6 +37,24 @@ function openSubtasks(task) {
 }
 
 /**
+ * Friction lines proposed from the agent's traced tool calls (`GET /api/agents/:id/tool-calls`): the calls that
+ * failed since `since` (the claim; null = all buffered), grouped by tool and summary, most frequent first.
+ */
+export function frictionFromCalls(calls, since = null) {
+  const from = since ? Date.parse(since) : 0;
+  const counts = new Map();
+  for (const c of Array.isArray(calls) ? calls : []) {
+    if (c.status !== 'error' || !(Date.parse(c.at) >= from)) continue;
+    const name = c.summary ? `${c.tool} (${c.summary})` : c.tool;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, FRICTION_MAX)
+    .map(([name, n]) => `${name} failed ${n}x`);
+}
+
+/**
  * The handoff draft for a task. `diff` is the result of git.diffFiles, `commits` of git.commitsSince, `base` of
  * git.resolveBase, `claimedAt` of git.claimTime, `uncommitted` of git.uncommittedFiles (capped at 50, the rest is
  * counted in `uncommittedTruncated`), `projectDod` the project's `definitionOfDone` (used when the task has none),
@@ -43,7 +62,17 @@ function openSubtasks(task) {
  * of Done is non-empty: the skill must not set the task done without `dodConfirmed`.
  * `draft.changed` stays empty: the skill writes it; `changedHint` is raw material.
  */
-export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncommitted, projectDod, unpushed = null }) {
+export function buildHandoffDraft({
+  task,
+  base,
+  claimedAt,
+  diff,
+  commits,
+  uncommitted,
+  projectDod,
+  unpushed = null,
+  toolCalls = [],
+}) {
   const allCommits = Array.isArray(commits) ? commits : [];
   const paths = [...new Set([...diff.files.map((f) => f.path), ...(diff.untracked ?? [])])].sort();
   const files = paths.slice(0, FILES_MAX);
@@ -76,6 +105,6 @@ export function buildHandoffDraft({ task, base, claimedAt, diff, commits, uncomm
     dod,
     dodRequired: dod.length > 0,
     unpushed: Array.isArray(unpushed) ? unpushed.slice(0, COMMITS_MAX) : null,
-    draft: { changed: '', changedHint, files, remaining },
+    draft: { changed: '', changedHint, files, remaining, friction: frictionFromCalls(toolCalls, claimedAt) },
   };
 }
