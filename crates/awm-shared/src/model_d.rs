@@ -685,7 +685,7 @@ fn validate_to_statuses(v: &[Status]) -> Check {
     arr_len(v.len(), 1, STATUS_COUNT)
 }
 /// `WEBHOOK_EVENT_TYPES.length`.
-const WEBHOOK_EVENT_TYPE_COUNT: usize = 125;
+const WEBHOOK_EVENT_TYPE_COUNT: usize = 126;
 
 /// Applies the zod transforms: trims the name, deduplicates `events` and `toStatuses`.
 pub fn normalize_create_webhook(v: &mut CreateWebhookInput) {
