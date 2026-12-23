@@ -605,3 +605,13 @@ describe('describeActivity (release)', () => {
     );
   });
 });
+
+describe('describeActivity: park', () => {
+  const at = (type: string, payload: Record<string, unknown>) =>
+    describeActivity({ type, payload } as unknown as Parameters<typeof describeActivity>[0]);
+
+  it('labels task.parked and task.unparked', () => {
+    expect(at('task.parked', { kind: 'command', target: 'tests' })).toBe('parked, waiting for command: tests');
+    expect(at('task.unparked', { reason: 'wait_ended', waitedSec: 5 })).toBe('stopped waiting');
+  });
+});

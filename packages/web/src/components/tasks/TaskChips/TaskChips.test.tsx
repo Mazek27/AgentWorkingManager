@@ -76,6 +76,25 @@ describe('TaskChips', () => {
     expect(render(task())).toBe('');
   });
 
+  it('shows a park, as an Alert past its deadline, and none on a done task', () => {
+    const parked = (deadline: string) => [
+      {
+        agentId: 'a1',
+        agentName: 'reviewer',
+        subtaskId: null,
+        kind: 'command' as const,
+        target: 'tests',
+        since: iso(120_000),
+        deadline,
+        wakeClaimedAt: null,
+      },
+    ];
+    const open = parked(iso(-60_000));
+    expect(render(task({ status: 'in_progress', parked: open }))).toContain('>parked 2m<');
+    expect(render(task({ status: 'in_progress', parked: parked(iso(60_000)) }))).toContain('parked 2m, overdue<');
+    expect(render(task({ status: 'done', parked: open }))).not.toContain('parked');
+  });
+
   it('shows the due-date chip for an open task with a due date, never for a done one', () => {
     const past = addDays(localToday(), -2);
     expect(render(task({ dueDate: past }))).toContain('2d overdue');
