@@ -289,7 +289,7 @@ parity(
     const reg = await s.target.tool('register_agent', {
       name: 'parity-qm',
       project: 'Qm Project',
-      protocolVersion: 61,
+      protocolVersion: 55,
     });
     const agentId = reg.structuredContent?.agentId as string;
     s.record('registered agent', { agentId });
