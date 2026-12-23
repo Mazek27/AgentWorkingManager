@@ -1,10 +1,10 @@
-import type { TaskHandoff } from '@awm/shared';
+import type { TaskHandoff, TaskHandoffEvent } from '@awm/shared';
 import { useTaskHandoffs } from '@/api/queries';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
-import { type RelayStep, relaySteps } from '@/lib/handoffs/relay';
+import { type RelayStep, relayGaps, relaySteps } from '@/lib/handoffs/relay';
 
 /** Who wrote the handoff: the agent, the named user of a human handoff, else the UI. */
 export function handoffAuthor(h: Pick<TaskHandoff, 'agentName' | 'userName'>): string {
@@ -61,25 +61,44 @@ function Handover({ step, defaultOpen }: { step: RelayStep; defaultOpen: boolean
   );
 }
 
+/** The small markers of one gap: who claimed or released the task, and when. */
+function Markers({ events, now }: { events: readonly TaskHandoffEvent[]; now: number }) {
+  if (events.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-0.5 self-center text-xs text-muted" data-slot="handoff-relay-events">
+      {events.map((e) => (
+        <li key={e.id}>
+          {e.type} by {e.agentName ?? 'you (UI)'} · <RelativeTime iso={e.createdAt} now={now} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * The relay strip for handoffs given oldest first: one segment per handoff (agent, time), an arrow with the
- * carried-over / lost items between consecutive ones. Nothing for fewer than two handoffs.
+ * The relay strip for handoffs and claim / release events given oldest first: one segment per handoff (agent, time), an
+ * arrow with the carried-over / lost items between consecutive ones, the events as markers in between. Nothing for
+ * fewer than two handoffs unless the task was released (a plain first claim is not worth a strip).
  */
 export function HandoffRelayView({
   handoffs,
+  events = [],
   now,
   defaultOpen = false,
 }: {
   handoffs: readonly TaskHandoff[];
+  events?: readonly TaskHandoffEvent[];
   now: number;
   defaultOpen?: boolean;
 }) {
-  if (handoffs.length < 2) return null;
+  if (handoffs.length < 2 && !events.some((e) => e.type === 'released')) return null;
   const steps = relaySteps(handoffs);
+  const gaps = relayGaps(handoffs, events);
   return (
     <section aria-label="Handoff relay" className="flex flex-wrap items-start gap-2" data-slot="handoff-relay">
       {handoffs.map((h, i) => (
         <div key={h.id} className="flex items-start gap-2">
+          <Markers events={gaps[i]!} now={now} />
           <div className="flex flex-col rounded-ctl border border-divider px-2.5 py-1.5 text-xs">
             <span className="font-semibold">{handoffAuthor(h)}</span>
             <span className="text-muted">
@@ -89,13 +108,14 @@ export function HandoffRelayView({
           {steps[i] && <Handover step={steps[i]} defaultOpen={defaultOpen} />}
         </div>
       ))}
+      <Markers events={gaps[handoffs.length]!} now={now} />
     </section>
   );
 }
 
-/** Loads the task's handoff history and draws the relay; renders nothing until the task has two or more handoffs. */
+/** Loads the task's handoff history and draws the relay; renders nothing until there is something to relay. */
 export function HandoffRelay({ taskId }: { taskId: string }) {
   const now = useTick(30_000);
   const history = useTaskHandoffs(taskId);
-  return <HandoffRelayView handoffs={history.data?.handoffs ?? []} now={now} />;
+  return <HandoffRelayView handoffs={history.data?.handoffs ?? []} events={history.data?.events} now={now} />;
 }
