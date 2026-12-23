@@ -736,7 +736,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
     let raw = obj(&updated);
-    let task = if full {
+    let mut task = if full {
         brief_task(&trim_task(&c, &raw).await?)
     } else {
         status_view(&raw)
@@ -744,6 +744,15 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
     let finishing = status.is_some_and(is_dod_status);
     let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
+    // The plugin's Stop hook reads `summary.remaining` of the finishing result when the handoff was saved earlier.
+    let stored = raw.get("summary").and_then(|s| s.get("remaining"));
+    if !full
+        && finishing
+        && !has_summary_input
+        && let Some(r) = stored.filter(|r| r.as_str().is_some_and(|r| !r.is_empty()))
+    {
+        task.insert("summary".into(), json!({ "remaining": r }));
+    }
     let finished = is_dod_status(updated.task.status);
     let warning = if finished && (finishing || has_dod_input) {
         dod_warning(&raw)

@@ -709,3 +709,25 @@ async fn list_tasks_and_register_agent_results_are_capped() {
     assert!(reg["agentId"].is_string() && reg["gates"].is_object());
     assert!(!reg["claimableTasks"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn finishing_after_an_earlier_handoff_still_reports_what_remains() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let t = &ids[2];
+    ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    let saved = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "summary": {"changed": "x", "remaining": "follow up"}, "agentId": agent}),
+    )
+    .await;
+    assert!(saved["task"].get("summary").is_none());
+    let done = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(done["task"]["summary"], json!({"remaining": "follow up"}));
+}

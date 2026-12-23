@@ -433,7 +433,8 @@
       "templateParams": {
         "version": "1.2.0"
       },
-      "title": "Release 1.2"
+      "title": "Release 1.2",
+      "view": "full"
     },
     "res": {
       "content": [
