@@ -167,7 +167,7 @@
     "body": {
       "name": "rb-gate-agent",
       "project": "rb-review-gate",
-      "protocolVersion": 52
+      "protocolVersion": 57
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -232,7 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-review-gate",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 57,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": true,

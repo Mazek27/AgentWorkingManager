@@ -2336,6 +2336,7 @@ The plugin 0.29.0 additions (skills `awm-handoff`, `awm-review`, `awm-resume`, `
 | 50 | Playbooks: before writing a plan the agent calls `list_templates`; when a template with `params` fits, it passes `template` + `templateParams` instead of hand-writing the steps, and the template's `verification` items become the last `Verify:` subtasks (awm-plan skill, `awm://guide`). Plugin 0.97.0. |
 | 51 | Agent description: after claiming, and whenever the work changes, the agent calls `set_agent_description` with what it is doing, at most 2 sentences and 140 characters, plain text (see "Agent description"). The agents map shows it on the node. |
 | 52 | App types: a project defines app types (one per task, epic or milestone; untyped tasks inherit the nearest typed epic's, else the milestone's, on read). `create_task(s)` / `update_task` / `set_milestone` / `set_template` take `appType` (a name; `null` clears), `list_tasks` filters on the effective type, task results carry `appType {id, name, color, inheritedFrom}`, `register_agent` returns `appTypes`; new tools `list_app_types`, `set_app_type`, `delete_app_type` (the last two only when the user asks). See "App types". |
+| 57 | Owner away: with `options` the agent always gives `ask_human` `recommended` and `ifNoAnswer`, and sets `kind` `decision` or `info` (only these proceed) or `approval` for sign-offs; a result with `proceedWith` means go on with it, without waiting or asking again (see "Owner away"). |
 
 ## Server config
 

@@ -13,7 +13,7 @@ const task = async (s: Scenario, projectId: string, title: string, extra: Record
   id(await s.rest('POST', '/api/tasks', { projectId, title, ...extra }));
 const agent = async (s: Scenario, name: string, projectName: string, extra: Record<string, unknown> = {}) =>
   (
-    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 52, ...extra }))
+    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 57, ...extra }))
       .body as { agentId: string }
   ).agentId;
 
@@ -32,7 +32,7 @@ parity(
     const first = await s.rest('POST', '/api/agents/register', {
       name: 'rb-agent-one',
       project: 'rb-agents',
-      protocolVersion: 52,
+      protocolVersion: 57,
       rootPath: '/work/rb',
       sessionLabel: 'session A',
       role: 'implementer',
@@ -260,7 +260,7 @@ parity(
     const reg = await s.rest(
       'POST',
       '/api/workers/register',
-      { project: 'rb-workers', host: 'testhost', slot: 1, version: '1.0.0', label: 'worker-ok', protocolVersion: 52 },
+      { project: 'rb-workers', host: 'testhost', slot: 1, version: '1.0.0', label: 'worker-ok', protocolVersion: 57 },
       { schema: RegisterWorkerResultSchema },
     );
     const w = (reg.body as { agentId: string }).agentId;

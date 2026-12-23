@@ -34,7 +34,7 @@ parity(
       name: 'reg-agent',
       project: 'Parity Agents Project',
       role: 'implementer',
-      protocolVersion: 52,
+      protocolVersion: 57,
       sessionLabel: 'parity',
       rootPath: '/tmp/parity-agents',
       repoUrl: 'https://github.com/example/parity-agents.git',
