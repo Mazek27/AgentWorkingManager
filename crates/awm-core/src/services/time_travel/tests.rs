@@ -1699,7 +1699,8 @@ async fn restore_wakes_waiters_and_refreshes_dependents() {
         .get::<QuestionsService>()
         .ask(&fresh, de!({"question": "ok?"}), &ui())
         .await
-        .unwrap();
+        .unwrap()
+        .question;
     f.up(&kept, json!({"status": "todo"})).await;
     tick().await;
     let preview = f.tt().board(&pid, &at).await.unwrap();

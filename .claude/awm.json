@@ -1,0 +1,17 @@
+{
+  "numberedPaths": [
+    "crates/awm-db/src/migrations/list.rs",
+    "crates/awm-db/migrations/**",
+    "crates/awm-core/protocol/**",
+    "scripts/protocol-fingerprints.mjs",
+    "plugin/package.json",
+    "plugin/.claude-plugin/plugin.json",
+    ".claude-plugin/marketplace.json"
+  ],
+  "numberedLinePatterns": [
+    { "file": "packages/shared/src/index.ts", "pattern": "PROTOCOL_VERSION" },
+    { "file": "crates/awm-shared/src/model_a.rs", "pattern": "PROTOCOL_VERSION" },
+    { "file": "crates/awm-core/src/lib.rs", "pattern": "PROTOCOL_VERSION" },
+    { "file": "plugin/hooks/scripts/lib.mjs", "pattern": "PROTOCOL_VERSION" }
+  ]
+}

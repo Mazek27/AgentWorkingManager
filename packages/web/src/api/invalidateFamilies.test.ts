@@ -53,6 +53,7 @@ const FAMILIES = {
   fields: keys.fieldsList('p', false),
   webhooks: keys.webhooks('p'),
   notifications: keys.notificationFeed(true),
+  waiting: keys.waiting(),
 } as const;
 type Family = keyof typeof FAMILIES;
 type Ev = Parameters<typeof invalidateForEvent>[1];
@@ -93,6 +94,7 @@ describe('invalidateForEvent: which key families each event hits', () => {
         'trash',
         'overview',
         'changelog',
+        'waiting',
       ),
     );
   });
@@ -105,7 +107,7 @@ describe('invalidateForEvent: which key families each event hits', () => {
 
   it('question.changed hits row lists and the index, not relations or time travel', () => {
     expect(hitBy(ev('question.changed'))).toEqual(
-      set('projects', ...ROW_LISTS, 'taskIndex', 'taskDetail', 'questions', 'overview'),
+      set('projects', ...ROW_LISTS, 'taskIndex', 'taskDetail', 'questions', 'overview', 'waiting'),
     );
   });
 

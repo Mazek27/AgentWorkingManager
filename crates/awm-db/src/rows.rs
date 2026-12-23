@@ -35,11 +35,13 @@ pub struct ProjectsRow {
     pub auto_resume: String,
     pub budget_usd: Option<f64>,
     pub tool_trace: bool,
+    /// JSON `{"until": ISO | null}`; NULL = the owner is present.
+    pub owner_away: Option<String>,
 }
 
 impl ProjectsRow {
     pub const TABLE: &str = "projects";
-    pub const COLS: &str = "id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, pr_merge_action, pr_key_match, pr_sync_etag, gates, require_criteria, auto_resume, budget_usd, tool_trace";
+    pub const COLS: &str = "id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, pr_merge_action, pr_key_match, pr_sync_etag, gates, require_criteria, auto_resume, budget_usd, tool_trace, owner_away";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for ProjectsRow {
@@ -69,6 +71,7 @@ impl<'r> FromRow<'r, SqliteRow> for ProjectsRow {
             auto_resume: row.try_get("auto_resume")?,
             budget_usd: row.try_get("budget_usd")?,
             tool_trace: row.try_get("tool_trace")?,
+            owner_away: row.try_get("owner_away")?,
         })
     }
 }
@@ -538,11 +541,12 @@ pub struct TasksRow {
     pub gate_check: Option<String>,
     pub budget_usd: Option<f64>,
     pub app_type_id: Option<String>,
+    pub owner_action: bool,
 }
 
 impl TasksRow {
     pub const TABLE: &str = "tasks";
-    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id";
+    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for TasksRow {
@@ -576,6 +580,7 @@ impl<'r> FromRow<'r, SqliteRow> for TasksRow {
             gate_check: row.try_get("gate_check")?,
             budget_usd: row.try_get("budget_usd")?,
             app_type_id: row.try_get("app_type_id")?,
+            owner_action: row.try_get("owner_action")?,
         })
     }
 }
@@ -1195,11 +1200,15 @@ pub struct QuestionsRow {
     pub answered_by_user_id: Option<String>,
     pub kind: Option<String>,
     pub cancel_reason: Option<String>,
+    pub recommended: Option<String>,
+    pub if_no_answer: Option<String>,
+    /// NULL | `pending` | `confirmed` | `overturned`.
+    pub provisional: Option<String>,
 }
 
 impl QuestionsRow {
     pub const TABLE: &str = "questions";
-    pub const COLS: &str = "id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason";
+    pub const COLS: &str = "id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, recommended, if_no_answer, provisional";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for QuestionsRow {
@@ -1222,6 +1231,9 @@ impl<'r> FromRow<'r, SqliteRow> for QuestionsRow {
             answered_by_user_id: row.try_get("answered_by_user_id")?,
             kind: row.try_get("kind")?,
             cancel_reason: row.try_get("cancel_reason")?,
+            recommended: row.try_get("recommended")?,
+            if_no_answer: row.try_get("if_no_answer")?,
+            provisional: row.try_get("provisional")?,
         })
     }
 }

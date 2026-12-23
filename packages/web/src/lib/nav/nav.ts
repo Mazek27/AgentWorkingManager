@@ -111,9 +111,11 @@ export function sidebarProjects(projects: ReadonlyArray<ProjectWithCounts>) {
   }));
 }
 
-/** Inbox badge: open questions across projects (hidden at 0 by the sidebar). */
-export function inboxCount(projects: ReadonlyArray<Pick<Project, 'id'> & { openQuestions: number }>): number {
-  return projects.reduce((sum, p) => sum + Math.max(0, p.openQuestions), 0);
+/** Inbox badge: open questions + owner-action tasks across projects (`waitingCount`; hidden at 0 by the sidebar). */
+export function inboxCount(
+  projects: ReadonlyArray<Pick<ProjectWithCounts, 'id' | 'openQuestions' | 'waitingCount'>>,
+): number {
+  return projects.reduce((sum, p) => sum + Math.max(0, p.waitingCount ?? p.openQuestions), 0);
 }
 
 /** "N live" in the sidebar: agents seen within the live window and not marked stale. */

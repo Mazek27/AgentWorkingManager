@@ -316,6 +316,7 @@ pub fn registry() -> Vec<(&'static str, Schema)> {
         ("UserMembership", schema_for!(crate::model_d::UserMembership)),
         ("UserRole", schema_for!(crate::model_d::UserRole)),
         ("UserTokenResult", schema_for!(crate::model_d::UserTokenResult)),
+        ("WaitingItem", schema_for!(crate::model_c::WaitingItem)),
         ("Webhook", schema_for!(crate::model_d::Webhook)),
         ("WebhookDelivery", schema_for!(crate::model_d::WebhookDelivery)),
         ("WebhookDeliveryDetail", schema_for!(crate::model_d::WebhookDeliveryDetail)),

@@ -61,10 +61,10 @@ describe('Sidebar', () => {
 
   it('names open questions and unread notifications in the Inbox badge tooltip', () => {
     const both = linkOf(render('/', { inboxCount: 5, unreadNotifications: 2 }), '/inbox')!;
-    expect(both).toContain('data-tip="3 open questions, 2 unread notifications"');
+    expect(both).toContain('data-tip="3 waiting, 2 unread notifications"');
     expect(both).toContain('>5<');
     const onlyQuestions = linkOf(render('/', { inboxCount: 3 }), '/inbox')!;
-    expect(onlyQuestions).toContain('data-tip="3 open questions"');
+    expect(onlyQuestions).toContain('data-tip="3 waiting"');
   });
 
   it('puts a lock on restricted projects only', () => {
