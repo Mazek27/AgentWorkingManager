@@ -608,6 +608,7 @@ m! {
     /// `GET /api/webhooks/:id/deliveries?limit=&status=`.
     pub struct ListDeliveriesQuery {
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub status: Option<DeliveryStatus>,
@@ -965,6 +966,7 @@ m! {
     pub struct AcquireLeaseInput {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 10))]
         pub ttl_seconds: Option<u32>,
         #[serde(default)]
         pub wait: bool,
@@ -984,6 +986,7 @@ m! {
     pub struct RenewLeaseInput {
         pub name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 10))]
         pub ttl_seconds: Option<u32>,
     }
     pub struct RenewLeaseResult { pub state: LeaseState }
@@ -1099,6 +1102,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub note: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 1))]
         pub count: Option<u32>,
     }
     pub struct ReserveNumberResult {
@@ -1413,6 +1417,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub labels: Option<String>,
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
     }
     /// `POST /api/projects/:id/github/import`: `numbers` wins over the filters.
@@ -1424,6 +1429,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub labels: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(min = 1))]
         pub limit: Option<u32>,
     }
     pub struct GithubImportRef { pub number: i64, pub task_id: String }
@@ -2322,6 +2328,7 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub status: Option<MailDeliveryStatus>,
         #[serde(default = "d50")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub before: Option<String>,
@@ -2430,6 +2437,7 @@ m! {
     pub struct SearchQuery {
         pub q: String,
         #[serde(default = "d_search_limit")]
+        #[schemars(range(min = 1))]
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub project_id: Option<String>,

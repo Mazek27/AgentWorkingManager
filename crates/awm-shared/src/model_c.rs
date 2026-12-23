@@ -1273,6 +1273,11 @@ fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
     }
     acc.finish()
 }
+pub fn validate_agent_answers_query(v: &AgentAnswersQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("since", opt(&v.since, |s| iso_datetime(s, false)));
+    acc.finish()
+}
 pub fn validate_update_task_input(v: &UpdateTaskInput) -> Check {
     let mut acc = Acc::new();
     acc.add("title", opt_s(&v.title, 1, 300));

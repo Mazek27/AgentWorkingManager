@@ -13,7 +13,7 @@ use awm_core::services::request_user::current_user;
 use awm_core::services::users::{UsersService, mask_user};
 use awm_shared::helpers::notify::{
     MARK_NOTIFICATIONS_READ_MAX, MarkNotificationsReadInput, MyNotificationSettings,
-    NOTIFICATION_FEED_LIMIT_MAX, NotificationFeed, NotificationSettings, NotifyKind,
+    NotificationFeed, NotificationFeedQuery, NotificationSettings, NotifyKind,
     ProjectNotificationOverride, UnreadCount, kind_allows_channel, notify_kind_meta,
 };
 use awm_shared::model_d::{SetMyEmailInput, User, normalize_email, validate_set_my_email};
@@ -45,14 +45,6 @@ async fn set_email(State(app): State<Arc<AppState>>, req: Request) -> Result<Jso
     Ok(Json(mask_user(user, current_user().as_ref())))
 }
 
-#[derive(Deserialize, schemars::JsonSchema)]
-struct FeedParams {
-    unread: Option<String>,
-    limit: Option<i64>,
-    before: Option<String>,
-    kind: Option<NotifyKind>,
-}
-
 /// `z.stringbool()`.
 fn string_bool(s: &str) -> Result<bool, ApiError> {
     match s.to_ascii_lowercase().as_str() {
@@ -69,13 +61,11 @@ async fn feed(
     req: Request,
 ) -> Result<Json<NotificationFeed>, ApiError> {
     let id = user_id()?;
-    let p: FeedParams = parse_query_nums(req.uri().query(), &["limit"], |_| Ok(()))?;
-    let limit = p.limit.unwrap_or(50);
-    if !(1..=i64::from(NOTIFICATION_FEED_LIMIT_MAX)).contains(&limit) {
-        return Err(invalid(format!(
-            "Too big: expected number to be <={NOTIFICATION_FEED_LIMIT_MAX} at limit"
-        )));
-    }
+    let p: NotificationFeedQuery = parse_query_nums(
+        req.uri().query(),
+        &["limit"],
+        validate_notification_feed_query,
+    )?;
     let q = FeedQuery {
         unread: p
             .unread
@@ -84,7 +74,7 @@ async fn feed(
             .transpose()?
             .unwrap_or(false),
         kind: p.kind,
-        limit: Some(limit),
+        limit: Some(p.limit.unwrap_or(50)),
         before: p.before,
     };
     Ok(Json(
