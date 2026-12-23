@@ -704,8 +704,17 @@ async fn related_of(
     .await)
 }
 
+/// `assign: false`: `agentId` only identifies the caller (project default, actor, heartbeat), so the input goes on
+/// without it and nothing is assigned.
+fn apply_assign(a: &mut Args) {
+    if a.remove("assign") == Some(Value::Bool(false)) {
+        a.remove("agentId");
+    }
+}
+
 async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
     let full = a.remove("view").is_some_and(|v| v == "full");
+    apply_assign(&mut a);
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
     let warning = model_warning(&unmodelled(i.task.subtasks.as_deref()));
@@ -746,6 +755,7 @@ async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
 async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
     let full = a.remove("view").is_some_and(|v| v == "full");
     a.remove("appTypeId");
+    apply_assign(&mut a);
     if let Some(Value::Array(items)) = a.get_mut("tasks") {
         for t in items.iter_mut().filter_map(Value::as_object_mut) {
             t.remove("appTypeId");
