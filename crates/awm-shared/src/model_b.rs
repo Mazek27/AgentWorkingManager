@@ -1404,6 +1404,21 @@ pub struct DecisionVoteCounts {
     pub mine: Option<DecisionVote>,
 }
 
+pub const GRANT_TOPIC_MAX: usize = 80;
+pub const GRANT_LIMITS_MAX: usize = 1000;
+
+/// `Decision.grant`: the owner's standing consent to ask nothing about `topic`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionGrant {
+    pub topic: String,
+    pub limits: Option<String>,
+    pub valid_until: Timestamp,
+    pub revoked_at: Option<Timestamp>,
+    /// Accepted, not revoked and not expired when read.
+    pub live: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Decision {
@@ -1429,6 +1444,8 @@ pub struct Decision {
     pub updated_at: Timestamp,
     pub decided_at: Option<Timestamp>,
     pub votes: DecisionVoteCounts,
+    #[serde(default)]
+    pub grant: Option<DecisionGrant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1563,6 +1580,42 @@ pub fn validate_create_decision_input(v: &CreateDecisionInput) -> Check {
     a.finish()
 }
 
+/// `POST /api/projects/:id/grants`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGrantInput {
+    /// Default: the topic of `question_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<String>,
+    pub valid_until: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<Id>,
+}
+
+pub fn validate_create_grant_input(v: &CreateGrantInput) -> Check {
+    let mut a = Acc::new();
+    a.add(
+        "topic",
+        v.topic
+            .as_deref()
+            .map_or(Ok(()), |s| chk(s, 1, GRANT_TOPIC_MAX, true)),
+    );
+    a.add(
+        "limits",
+        v.limits
+            .as_deref()
+            .map_or(Ok(()), |s| chk(s, 0, GRANT_LIMITS_MAX, true)),
+    );
+    a.add(
+        "validUntil",
+        crate::model_c::iso_datetime(&v.valid_until, false),
+    );
+    a.add("questionId", chk_id_o(&v.question_id));
+    a.finish()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionVerdict {
@@ -1625,7 +1678,14 @@ pub fn validate_update_decision_input(v: &UpdateDecisionInput) -> Check {
     a.finish()
 }
 
-/// `GET /api/projects/:id/decisions?status=&taskId=` (empty values = absent).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantFilter {
+    All,
+    Live,
+}
+
+/// `GET /api/projects/:id/decisions?status=&taskId=&grants=` (empty values = absent).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListDecisionsQuery {
@@ -1633,6 +1693,9 @@ pub struct ListDecisionsQuery {
     pub status: Option<DecisionStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<Id>,
+    /// Only standing grants: all of them, or the live ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grants: Option<GrantFilter>,
 }
 
 /// Short form of the accepted decisions (`register_agent` decisions).
@@ -1988,6 +2051,69 @@ pub fn validate_retro(v: &Retro) -> Check {
     a.finish()
 }
 
+pub const HANDOFF_LIST_MAX: usize = 20;
+pub const HANDOFF_LIST_TITLE_MAX: usize = 300;
+pub const HANDOFF_LIST_TEXT_MAX: usize = 500;
+
+/// Work left for a later task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffFollowUp {
+    pub title: String,
+    pub why: String,
+}
+
+/// Something only the owner (a human) can do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffOwnerAction {
+    pub text: String,
+}
+
+/// Typed lists of a handoff, flattened next to the free-text `remaining`. `None` = not stated, empty = stated as none.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffLists {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_ups: Option<Vec<HandoffFollowUp>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_actions: Option<Vec<HandoffOwnerAction>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_verified: Option<Vec<String>>,
+}
+pub fn validate_handoff_lists(v: &HandoffLists) -> Check {
+    let mut a = Acc::new();
+    if let Some(l) = &v.follow_ups {
+        let mut c = Acc::new();
+        for (i, f) in l.iter().enumerate() {
+            let mut item = Acc::new();
+            item.add("title", chk(&f.title, 1, HANDOFF_LIST_TITLE_MAX, true));
+            item.add("why", chk(&f.why, 1, HANDOFF_LIST_TEXT_MAX, true));
+            c.add(i as u64, item.finish());
+        }
+        c.add_root(chk_arr(l.len(), 0, HANDOFF_LIST_MAX));
+        a.add("followUps", c.finish());
+    }
+    if let Some(l) = &v.owner_actions {
+        let mut c = Acc::new();
+        for (i, o) in l.iter().enumerate() {
+            c.add(
+                i as u64,
+                chk(&o.text, 1, HANDOFF_LIST_TEXT_MAX, true).at("text"),
+            );
+        }
+        c.add_root(chk_arr(l.len(), 0, HANDOFF_LIST_MAX));
+        a.add("ownerActions", c.finish());
+    }
+    if let Some(l) = &v.not_verified {
+        a.add(
+            "notVerified",
+            chk_texts(l, HANDOFF_LIST_MAX, HANDOFF_LIST_TEXT_MAX),
+        );
+    }
+    a.finish()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CheckKind {
@@ -2214,6 +2340,7 @@ fn summary_checks(
     files: &[String],
     remaining: &str,
     retro: &Option<Retro>,
+    lists: &HandoffLists,
     max: usize,
 ) -> Check {
     let mut a = Acc::new();
@@ -2224,6 +2351,7 @@ fn summary_checks(
     );
     a.add("remaining", chk(remaining, 0, max, true));
     a.add("retro", retro.as_ref().map_or(Ok(()), validate_retro));
+    a.add_root(validate_handoff_lists(lists));
     a.finish()
 }
 
@@ -2238,6 +2366,8 @@ pub struct SummaryInput {
     pub remaining: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<Retro>,
+    #[serde(flatten)]
+    pub lists: HandoffLists,
 }
 pub fn validate_summary_input(v: &SummaryInput) -> Check {
     summary_checks(
@@ -2245,6 +2375,7 @@ pub fn validate_summary_input(v: &SummaryInput) -> Check {
         &v.files,
         &v.remaining,
         &v.retro,
+        &v.lists,
         SUMMARY_TEXT_MAX,
     )
 }
@@ -2256,6 +2387,7 @@ pub fn validate_summary_mcp_input(v: &SummaryMcpInput) -> Check {
         &v.files,
         &v.remaining,
         &v.retro,
+        &v.lists,
         SUMMARY_OVERFLOW_MAX,
     )
 }
@@ -2277,6 +2409,8 @@ pub struct TaskSummary {
     pub remaining: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<Retro>,
+    #[serde(flatten)]
+    pub lists: HandoffLists,
     pub agent_id: Option<Id>,
     pub agent_name: Option<String>,
     #[serde(default)]
@@ -2284,6 +2418,27 @@ pub struct TaskSummary {
     #[serde(default)]
     pub user_name: Option<String>,
     pub created_at: Timestamp,
+}
+
+impl TaskSummary {
+    /// `remaining` plus the typed lists as Markdown list lines, for readers with one "what is left" text.
+    pub fn remaining_text(&self) -> String {
+        let l = &self.lists;
+        let mut out = Vec::new();
+        if !self.remaining.is_empty() {
+            out.push(self.remaining.clone());
+        }
+        for f in l.follow_ups.iter().flatten() {
+            out.push(format!("- Follow-up: {} ({})", f.title, f.why));
+        }
+        for o in l.owner_actions.iter().flatten() {
+            out.push(format!("- Owner: {}", o.text));
+        }
+        for n in l.not_verified.iter().flatten() {
+            out.push(format!("- Not verified: {n}"));
+        }
+        out.join("\n")
+    }
 }
 
 // Handoff feedback
@@ -2375,6 +2530,8 @@ pub struct TaskHandoff {
     pub remaining: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<Retro>,
+    #[serde(flatten)]
+    pub lists: HandoffLists,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -3757,7 +3914,7 @@ mod tests {
             "id":"d","projectId":"p","number":1,"title":"t","context":null,"decision":"x","consequences":null,
             "status":"proposed","supersedesId":null,"supersedesNumber":null,"supersededById":null,"supersededByNumber":null,
             "taskId":null,"taskTitle":null,"agentId":null,"agentName":null,"userId":null,"userName":null,
-            "createdAt":"c","updatedAt":"u","decidedAt":null,"votes":{"for":2,"against":0,"mine":"for"}
+            "createdAt":"c","updatedAt":"u","decidedAt":null,"votes":{"for":2,"against":0,"mine":"for"},"grant":null
         }));
         assert_eq!(d.votes.for_, 2);
         let v: VoteDecisionInput =
@@ -3845,6 +4002,24 @@ mod tests {
         assert!(validate_summary_mcp_input(&long).is_ok());
         let t: TaskSummary = serde_json::from_value(json!({"changed":"c","files":[],"remaining":"","agentId":null,"agentName":null,"createdAt":"x"})).unwrap();
         assert_eq!(t.user_id, None);
+        assert_eq!(t.remaining_text(), "");
+        let typed: TaskSummary = rt(
+            json!({"changed":"c","files":[],"remaining":"docs","followUps":[{"title":"t","why":"w"}],
+                "ownerActions":[{"text":"o"}],"notVerified":["n"],"agentId":null,"agentName":null,"userId":null,
+                "userName":null,"createdAt":"x"}),
+        );
+        assert_eq!(
+            typed.remaining_text(),
+            "docs\n- Follow-up: t (w)\n- Owner: o\n- Not verified: n"
+        );
+        for bad in [
+            json!({"changed":"c","followUps":[{"title":"t","why":" "}]}),
+            json!({"changed":"c","ownerActions":[{"text":"x".repeat(501)}]}),
+            json!({"changed":"c","notVerified":vec!["n"; 21]}),
+        ] {
+            let v: SummaryInput = serde_json::from_value(bad.clone()).unwrap();
+            assert!(validate_summary_input(&v).is_err(), "{bad}");
+        }
         let ck: ReportCheckInput =
             serde_json::from_value(json!({"kind":"test","status":"failed","command":"pnpm test"}))
                 .unwrap();

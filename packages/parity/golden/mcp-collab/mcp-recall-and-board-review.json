@@ -161,11 +161,12 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:9>\",\"key\":\"PRP-3\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"status\":\"todo\",\"subtaskIds\":[]}",
+          "text": "{\"id\":\"<id:9>\",\"key\":\"PRP-3\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"status\":\"todo\",\"subtaskIds\":[],\"duplicateWarning\":\"Possible duplicate titles: #<id:9> looks like #<id:8> \\\"Todo\\\"\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
+        "duplicateWarning": "Possible duplicate titles: #<id:9> looks like #<id:8> \"Todo\"",
         "id": "<id:9>",
         "key": "PRP-3",
         "projectId": "<id:2>",

@@ -393,6 +393,32 @@ async fn finishing_without_a_handoff_hints_and_warns() {
 }
 
 #[tokio::test]
+async fn typed_handoff_lists_come_back_from_get_task() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let summary = json!({"changed": "c", "followUps": [], "ownerActions": [{"text": "pay"}], "notVerified": ["n"]});
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "summary": summary, "agentId": agent}),
+    )
+    .await;
+    for view in ["brief", "full"] {
+        let t = ok(&s, "get_task", json!({"taskId": ids[0], "view": view})).await;
+        for k in ["followUps", "ownerActions", "notVerified"] {
+            assert_eq!(t["summary"][k], summary[k], "{view} {k}");
+        }
+    }
+    let r = call(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "summary": {"changed": "c", "followUps": [{"title": "no why"}]}, "agentId": agent}),
+    )
+    .await;
+    assert!(r.error && r.text.contains("why"), "{}", r.text);
+}
+
+#[tokio::test]
 async fn claiming_a_held_task_answers_with_the_ready_ones() {
     let s = services().await;
     let (agent, project, ids) = board(&s).await;
@@ -1083,6 +1109,42 @@ async fn dod_not_applicable_items_raise_no_dod_warning() {
         after["dodCheck"]["items"][0]["notApplicable"],
         "research only"
     );
+}
+
+#[tokio::test]
+async fn creating_a_near_identical_title_warns_and_still_creates() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let first = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "projectId": project, "title": "Add export of the task board"}),
+    )
+    .await;
+    assert!(first["duplicateWarning"].is_null(), "{first}");
+
+    let again = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "projectId": project, "title": "feat: add export of task board"}),
+    )
+    .await;
+    let w = again["duplicateWarning"].as_str().unwrap();
+    assert!(w.contains("Add export of the task board"), "{w}");
+
+    let bulk = ok(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "projectId": project, "tasks": [
+            {"title": "Rotate the webhook signing secret"},
+            {"title": "Rotate webhook signing secret"}
+        ]}),
+    )
+    .await;
+    assert_eq!(bulk["tasks"].as_array().unwrap().len(), 2, "{bulk}");
+    let w = bulk["duplicateWarning"].as_str().unwrap();
+    assert!(w.contains("Rotate"), "{w}");
+    assert!(!w.contains("export"), "older pairs are not reported: {w}");
 }
 
 #[tokio::test]

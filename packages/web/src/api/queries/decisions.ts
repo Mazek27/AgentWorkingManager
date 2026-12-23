@@ -1,5 +1,12 @@
-import type { CreateDecisionInput, Decision, DecisionVote, DecisionVoter, UpdateDecisionInput } from '@awm/shared';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  CreateDecisionInput,
+  CreateGrantInput,
+  Decision,
+  DecisionVote,
+  DecisionVoter,
+  UpdateDecisionInput,
+} from '@awm/shared';
+import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
 import { invalidateDecisions } from '@/api/queries/invalidation';
@@ -65,6 +72,57 @@ export function useClearDecisionVote() {
       apiFetch<Decision>(`/api/decisions/${encodeURIComponent(id)}/vote`, { method: 'DELETE' }),
     onSettled: (_data, _err, vars) => invalidateDecisions(qc, vars.projectId),
   });
+}
+
+/** `POST /api/projects/:id/grants`: a standing grant; it supersedes the live one on the same topic. */
+export function createGrantOptions(qc: QueryClient, projectId: string) {
+  return {
+    mutationFn: (input: CreateGrantInput) =>
+      apiFetch<Decision>(`/api/projects/${encodeURIComponent(projectId)}/grants`, {
+        method: 'POST',
+        ...jsonBody(input),
+      }),
+    onSettled: () => invalidateDecisions(qc, projectId),
+  };
+}
+
+export function useCreateGrant(projectId: string) {
+  return useMutation(createGrantOptions(useQueryClient(), projectId));
+}
+
+/** `POST /api/decisions/:id/revoke` (final). */
+export function revokeGrantOptions(qc: QueryClient) {
+  return {
+    mutationFn: ({ id }: { id: string; projectId: string }) =>
+      apiFetch<Decision>(`/api/decisions/${encodeURIComponent(id)}/revoke`, { method: 'POST', ...jsonBody({}) }),
+    onSettled: (_data: unknown, _err: Error | null, vars: { projectId: string }) =>
+      invalidateDecisions(qc, vars.projectId),
+  };
+}
+
+export function useRevokeGrant() {
+  return useMutation(revokeGrantOptions(useQueryClient()));
+}
+
+/** Mutation key of the grants made while answering a question; `GrantFailures` shows the failed ones. */
+export const GRANT_FROM_ANSWER_KEY = ['grant-from-answer'] as const;
+
+export type GrantFromAnswer = CreateGrantInput & { topic: string };
+
+/**
+ * Creates a grant after an answer was sent. It runs on the mutation cache, not in the answer form: the form unmounts
+ * once the question is answered, and a failure must still be shown (`gcTime: Infinity` keeps it until dismissed).
+ */
+export function grantFromAnswer(qc: QueryClient, projectId: string, input: GrantFromAnswer): Promise<void> {
+  const mutation = qc.getMutationCache().build(qc, {
+    ...createGrantOptions(qc, projectId),
+    mutationKey: GRANT_FROM_ANSWER_KEY,
+    gcTime: Number.POSITIVE_INFINITY,
+  });
+  return mutation.execute(input).then(
+    () => qc.getMutationCache().remove(mutation),
+    () => {},
+  );
 }
 
 const NO_DECISIONS: Decision[] = [];

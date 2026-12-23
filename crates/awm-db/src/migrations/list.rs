@@ -594,8 +594,14 @@ pub(super) const LIST: &[Entry] = &[
         has_run: false,
     },
     Entry {
-        id: "0098_agent_parks",
-        sql: include_str!("../../migrations/0098_agent_parks.sql"),
+        id: "0098_grants",
+        sql: include_str!("../../migrations/0098_grants.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
+    Entry {
+        id: "0099_agent_parks",
+        sql: include_str!("../../migrations/0099_agent_parks.sql"),
         foreign_keys_off: false,
         has_run: false,
     },

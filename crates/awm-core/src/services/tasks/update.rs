@@ -37,7 +37,8 @@ use awm_shared::model_a::{
     Status,
 };
 use awm_shared::model_b::{
-    Retro, SUMMARY_TEXT_MAX, SummaryInput, SummaryOverflow, TaskDetail, TaskSummary,
+    HandoffFollowUp, HandoffLists, HandoffOwnerAction, Retro, SUMMARY_TEXT_MAX, SummaryInput,
+    SummaryOverflow, TaskDetail, TaskSummary,
 };
 use awm_shared::model_c::{
     AnswerQuestionInput, BulkTasksResult, BulkUpdateTasksInput, MoveTaskInput, PostMessageInput,
@@ -75,17 +76,19 @@ const PATCHABLE: [&str; 14] = [
 
 // --- pure helpers (top of tasks.ts)
 
-/// A handoff as stored without author: trimmed texts, de-duplicated files, `retro` left out when empty.
+/// A handoff as stored without author: trimmed texts, de-duplicated files, `retro` left out when empty; an empty
+/// typed list stays (`[]` = none, absent = not stated).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormalisedSummary {
     pub changed: String,
     pub files: Vec<String>,
     pub remaining: String,
     pub retro: Option<Retro>,
+    pub lists: HandoffLists,
 }
 
 impl NormalisedSummary {
-    /// `{changed, files, remaining, retro?}` (the `task.handoff` payload).
+    /// `{changed, files, remaining, retro?, followUps?, ownerActions?, notVerified?}` (the `task.handoff` payload).
     fn payload(&self) -> Map<String, Value> {
         let mut m = Map::new();
         m.insert("changed".into(), json!(self.changed));
@@ -96,6 +99,9 @@ impl NormalisedSummary {
                 "retro".into(),
                 serde_json::to_value(r).unwrap_or(Value::Null),
             );
+        }
+        if let Ok(Value::Object(lists)) = serde_json::to_value(&self.lists) {
+            m.extend(lists);
         }
         m
     }
@@ -133,11 +139,30 @@ pub fn normalise_summary(input: &SummaryInput) -> NormalisedSummary {
         friction,
         notes: (!notes.is_empty()).then_some(notes),
     });
+    let t = |s: &String| s.trim().to_string();
+    let l = &input.lists;
+    let lists = HandoffLists {
+        follow_ups: l.follow_ups.as_ref().map(|v| {
+            v.iter()
+                .map(|f| HandoffFollowUp {
+                    title: t(&f.title),
+                    why: t(&f.why),
+                })
+                .collect()
+        }),
+        owner_actions: l.owner_actions.as_ref().map(|v| {
+            v.iter()
+                .map(|o| HandoffOwnerAction { text: t(&o.text) })
+                .collect()
+        }),
+        not_verified: l.not_verified.as_ref().map(|v| v.iter().map(t).collect()),
+    };
     NormalisedSummary {
         changed: input.changed.trim().to_string(),
         files,
         remaining: input.remaining.trim().to_string(),
         retro,
+        lists,
     }
 }
 
@@ -145,6 +170,7 @@ fn same_handoff(a: &TaskSummary, b: &NormalisedSummary) -> bool {
     a.changed == b.changed
         && a.remaining == b.remaining
         && a.files == b.files
+        && a.lists == b.lists
         && serde_json::to_value(&a.retro).ok() == serde_json::to_value(&b.retro).ok()
 }
 
@@ -692,6 +718,7 @@ impl TasksService {
                         files: next.files.clone(),
                         remaining: next.remaining.clone(),
                         retro: next.retro.clone(),
+                        lists: next.lists.clone(),
                         agent_id,
                         agent_name,
                         user_id,

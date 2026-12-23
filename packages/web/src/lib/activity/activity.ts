@@ -399,6 +399,8 @@ function describe(a: Activity): string {
       return p.created === true ? `recorded ${adr(p)} as accepted` : `accepted ${adr(p)}`;
     case 'decision.rejected':
       return `rejected ${adr(p)}`;
+    case 'decision.revoked':
+      return `revoked ${adr(p)}`;
     case 'decision.superseded':
       return `${adr(p)} superseded by ADR-${Number(p.byNumber) || '?'}`;
     case 'decision.voted':

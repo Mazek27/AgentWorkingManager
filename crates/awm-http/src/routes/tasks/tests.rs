@@ -120,6 +120,22 @@ async fn task_crud_comments_and_documents_over_rest() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(u["title"], "Renamed");
+    let lists = json!({"changed": "c", "followUps": [{"title": "t", "why": "w"}], "ownerActions": [], "notVerified": ["n"]});
+    let uri = format!("/api/tasks/{id}");
+    let (st, _, _) = call(&app, Method::PATCH, &uri, Some(json!({"summary": lists}))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, g, _) = call(&app, Method::GET, &uri, None).await;
+    for k in ["followUps", "ownerActions", "notVerified"] {
+        assert_eq!(g["summary"][k], lists[k], "{k}");
+    }
+    let (st, _, _) = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(json!({"summary": {"changed": "c", "ownerActions": [{"text": " "}]}})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
     let (st, _, _) = call(&app, Method::POST, &format!("/api/tasks/{id}/claim"), None).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 

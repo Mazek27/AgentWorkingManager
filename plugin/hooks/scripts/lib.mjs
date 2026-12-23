@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 57;
+export const PROTOCOL_VERSION = 59;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -1291,7 +1291,7 @@ export function sessionActor(input, state = {}) {
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
  * versions), versionNotifiedKey (version drift the Stop hook already reported), followUpsDue ({taskId: {title,
- * remaining}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
+ * remaining} | {title, followUps: [title]}}: finished tasks whose handoff left follow-ups to file as board tasks), followUpsNudged (task ids
  * the Stop hook already asked about), gates (the project's gate settings from register_agent / session start:
  * push-gate's fallback when it cannot fetch the project), agentSecret, credentialChanged (a hook's register call
  * replaced the stored secret: the next prompt names the new credential), updatedAt. Missing/corrupt file -> {}. Subtask timers live in their own
@@ -1518,10 +1518,10 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task that your task is still yours.',
     '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note); they clear on done or release. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).',
     '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it (startNext: true starts the next); add_subtasks as the plan grows. Stuck externally: blocked + add_note why.',
-    '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer; kind decision|info proceeds while the owner is away, approval for sign-offs), then wait_for_answer once (open: work on, a hook or get_task brings it); on proceedWith do it, no wait, no re-ask; never blocked for questions.',
+    '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer; kind decision|info proceeds while the owner is away, approval for sign-offs), then wait_for_answer once (open: work on, a hook or get_task brings it); on proceedWith do it, no wait, no re-ask; never blocked for questions. Consent: pass topic; obey limits.',
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its own commits and gh PRs.',
-    '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.',
-    '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page while nextCursor is set); agent broadcasts are informational. post_message (no toAgentId = everyone) what you change or finish when it affects others.',
+    '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} (+ followUps, ownerActions, notVerified) + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.',
+    '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page while nextCursor is set); agent broadcasts are informational. post_message what you change or finish when it affects others.',
     `More in the MCP resource awm://guide: pause/stop, leases + reserve_number, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>.`,
   ];
 }

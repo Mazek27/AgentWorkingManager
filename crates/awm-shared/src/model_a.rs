@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 57;
+pub const AWM_PROTOCOL_VERSION: i64 = 59;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -903,7 +903,7 @@ str_enum!(ReviewSeverity, REVIEW_SEVERITIES { Low = "low", Medium = "medium", Hi
 str_enum!(ReviewSeverityLevel, REVIEW_SEVERITY_LEVELS { None = "none", Low = "low", Medium = "medium", High = "high" });
 str_enum!(ReviewVerdict, REVIEW_VERDICTS { Pass = "pass", Fail = "fail" });
 str_enum!(ReviewFindingStatus, REVIEW_FINDING_STATUSES { Confirmed = "confirmed", Uncertain = "uncertain", Rejected = "rejected" });
-str_enum!(ReviewModel, REVIEW_MODELS { Haiku = "haiku", Sonnet = "sonnet", Opus = "opus" });
+str_enum!(ReviewModel, REVIEW_MODELS { Haiku = "haiku", Sonnet = "sonnet", Opus = "opus", Fable = "fable" });
 str_enum!(ReviewLevel, REVIEW_LEVELS { Low = "low", Medium = "medium", High = "high" });
 pub const REVIEW_COUNT_MAX: i64 = 10_000;
 
@@ -1803,7 +1803,7 @@ pub struct EffortTotals {
 
 str_enum!(
     /// Model that should execute a subtask.
-    SubtaskModel, SUBTASK_MODELS { Opus = "opus", Sonnet = "sonnet", Haiku = "haiku" }
+    SubtaskModel, SUBTASK_MODELS { Fable = "fable", Opus = "opus", Sonnet = "sonnet", Haiku = "haiku" }
 );
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1925,6 +1925,7 @@ pub struct SubtaskCounts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtaskModelCounts {
+    pub fable: i64,
     pub opus: i64,
     pub sonnet: i64,
     pub haiku: i64,
@@ -2720,6 +2721,7 @@ pub struct TaskOverlapRef {
 
 fn default_subtask_models() -> SubtaskModelCounts {
     SubtaskModelCounts {
+        fable: 0,
         opus: 0,
         sonnet: 0,
         haiku: 0,
@@ -2929,6 +2931,9 @@ pub struct Question {
     pub if_no_answer: Option<String>,
     #[serde(default)]
     pub provisional: Option<QuestionProvisional>,
+    /// Topic a standing grant can answer.
+    #[serde(default)]
+    pub topic: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
@@ -3181,6 +3186,7 @@ str_enum!(
         DecisionSuperseded = "decision.superseded",
         DecisionUpdated = "decision.updated",
         DecisionVoted = "decision.voted",
+        DecisionRevoked = "decision.revoked",
         LeaseAcquired = "lease.acquired",
         LeaseReleased = "lease.released",
         LeaseQueued = "lease.queued",
@@ -3275,14 +3281,14 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,topic,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":57,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":59,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);
@@ -3311,7 +3317,7 @@ mod tests {
             json!("in_review")
         );
         assert_eq!(STATUSES.len(), 5);
-        assert_eq!(ACTIVITY_TYPES.len(), 129);
+        assert_eq!(ACTIVITY_TYPES.len(), 130);
         assert_eq!(
             serde_json::to_value(ActivityType::TaskDueSoon).unwrap(),
             json!("task.due_soon")
@@ -3525,6 +3531,7 @@ mod tests {
         assert_eq!(
             t.subtask_models,
             SubtaskModelCounts {
+                fable: 0,
                 opus: 0,
                 sonnet: 0,
                 haiku: 0,

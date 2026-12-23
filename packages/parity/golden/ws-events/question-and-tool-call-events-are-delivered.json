@@ -269,6 +269,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -346,6 +347,7 @@
             "total": 0
           },
           "subtaskModels": {
+            "fable": 0,
             "haiku": 0,
             "none": 0,
             "opus": 0,
@@ -412,8 +414,8 @@
       "projectId": "<id:4>",
       "projectName": "ws-types-2",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 57. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 57,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

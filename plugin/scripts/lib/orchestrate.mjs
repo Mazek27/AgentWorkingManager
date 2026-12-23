@@ -133,11 +133,17 @@ export function agentKindOf(task, override = 'auto') {
   return kindDecision(task, override).kind;
 }
 
-/** Whether any step of the ticket is planned on opus (full `subtasks[]`, else the list item's `subtaskModels`). */
-export function hasOpusStep(task) {
-  if (Array.isArray(task.subtasks)) return task.subtasks.some((x) => x?.model === 'opus');
-  return (task.subtaskModels?.opus ?? 0) > 0;
+/** Whether any step of the ticket is planned on `model` (full `subtasks[]`, else the list item's `subtaskModels`). */
+function hasStep(task, model) {
+  if (Array.isArray(task.subtasks)) return task.subtasks.some((x) => x?.model === model);
+  return (task.subtaskModels?.[model] ?? 0) > 0;
 }
+
+/** Whether any step needs opus or above (for the opus guard). */
+export const hasOpusStep = (task) => hasStep(task, 'opus') || hasStep(task, 'fable');
+
+/** A flat ticket's one implementer does every step, so it runs on the strongest model the plan asks for. */
+export const flatModel = (task) => (hasStep(task, 'fable') ? 'fable' : hasOpusStep(task) ? 'opus' : 'sonnet');
 
 /**
  * The opus guard: opus agents = the running nested tickets (when `model` is opus) + the running flat tickets on opus
@@ -154,7 +160,7 @@ export function applyOpusGuard({
   confirm = false,
   limit = OPUS_WARN_LIMIT,
 }) {
-  const isOpus = (x) => (x.kind === 'nested' ? model : x.model) === 'opus';
+  const isOpus = (x) => ['opus', 'fable'].includes(x.kind === 'nested' ? model : x.model);
   const live = (model === 'opus' ? runningKinds.filter((k) => k === 'nested').length : 0) + runningFlatOpus;
   const fresh = launch.filter(isOpus).length;
   const total = live + fresh;
@@ -554,7 +560,7 @@ export function classifyResume(state, tasks) {
         detail: 'relaunch (claim_task takes it over)',
         kind,
         subagentType: kind === 'flat' ? 'awm:implementer' : 'awm:orchestrator',
-        model: tk.model || (kind === 'flat' && hasOpusStep(task) ? 'opus' : 'sonnet'),
+        model: tk.model || (kind === 'flat' ? flatModel(task) : 'sonnet'),
         prompt: buildPrompt({ task, briefPath: state.brief, branch: tk.branch || '', kind }),
       });
     }

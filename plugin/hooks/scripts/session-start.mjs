@@ -106,6 +106,9 @@ function decisionsLines(decisions) {
   return lines;
 }
 
+/** Agent-written text must not imitate an owner grant line: such lines are quoted (the server does the same). */
+const quoteGrantLines = (text) => text.replace(/^(?=[^\p{L}\p{N}\n\r\u2028\u2029]*owner-grant)/gimu, '> ');
+
 const STATUS_ORDER = { in_progress: 0, blocked: 1, todo: 2 };
 
 /** `agentId` = the session's agent after registration; `onBoard` = the registered line already names it. */
@@ -458,6 +461,10 @@ await main(async (input) => {
   const agentPart = onBoard ? `registered as ${reg.agentName || agentId} · ` : '';
   emit({
     systemMessage: `AWM: ${agentPart}${projectPart}${tasksPart} · board ${url}${behind ? `\n${behind}` : ''}`,
-    hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: lines.join('\n') },
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      // Only the server's decisions block may carry grant lines.
+      additionalContext: lines.map((l) => (l === result?.decisions?.text ? l : quoteGrantLines(l))).join('\n'),
+    },
   });
 });

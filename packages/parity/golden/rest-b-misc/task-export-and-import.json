@@ -259,7 +259,7 @@
       "key": "RIS-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): s1. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -290,6 +290,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -425,6 +426,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -581,6 +583,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -604,7 +607,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 57,
+        "protocolVersion": 59,
         "version": "0.1.0"
       },
       "includeArchived": true,
@@ -708,7 +711,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 57,
+        "protocolVersion": 59,
         "version": "0.1.0"
       },
       "includeArchived": true,
@@ -780,7 +783,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 57,
+        "protocolVersion": 59,
         "version": "0.1.0"
       },
       "includeArchived": true,
@@ -887,7 +890,7 @@
   },
   {
     "body": {
-      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":57},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":59},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
       "dryRun": true,
       "source": "awm-json"
     },
@@ -941,7 +944,7 @@
   },
   {
     "body": {
-      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":57},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":59},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
       "dryRun": false,
       "source": "awm-json"
     },
@@ -1005,7 +1008,7 @@
   },
   {
     "body": {
-      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":57},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":59},\"project\":{\"id\":\"<id:4>\",\"name\":\"rb-import-src\",\"key\":\"RIS\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":2,\"subtasks\":1},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:11>\",\"key\":\"RIS-1\",\"title\":\"Exported one\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"s1\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"RIS-2\",\"title\":\"Exported two\",\"description\":null,\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
       "dryRun": false,
       "options": {
         "skipDuplicateTitles": true
@@ -1262,6 +1265,7 @@
           "total": 1
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 1,
           "opus": 0,
@@ -1343,6 +1347,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1405,6 +1410,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1467,6 +1473,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,

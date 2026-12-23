@@ -1403,6 +1403,59 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
     assert_eq!(last[0].payload["changed"], json!(["ownerAction"]));
 }
 
+#[tokio::test]
+async fn waiting_lists_handoff_owner_actions_of_done_tasks() {
+    let f = fx().await;
+    let update = |id: String, v: Value| {
+        let tasks = f.tasks();
+        async move {
+            tasks
+                .update(&id, serde_json::from_value(v).unwrap(), &ui())
+                .await
+                .unwrap()
+        }
+    };
+    let task = f.create(json!({"title": "ship"})).await;
+    let task = task["id"].as_str().unwrap().to_string();
+    let actions = json!({"changed": "c", "ownerActions": [{"text": "buy"}, {"text": "sign"}]});
+    update(task.clone(), json!({"status": "done", "summary": actions})).await;
+    // A summary that is not JSON must not break the list.
+    let broken = f.create(json!({"title": "b"})).await;
+    f.sql(&format!(
+        "UPDATE tasks SET status = 'done', summary = 'nope' WHERE id = '{}'",
+        broken["id"].as_str().unwrap()
+    ))
+    .await;
+
+    let count = async || f.services.get::<ProjectsService>().list().await.unwrap()[0].waiting_count;
+    let items = f.svc.waiting(&VisibleProjects::All).await.unwrap();
+    let v = serde_json::to_value(&items).unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(v[0]["kind"], "handoff");
+    assert_eq!(v[0]["id"], json!(format!("{task}:0")));
+    assert_eq!(v[0]["taskId"], json!(task));
+    assert_eq!(v[0]["taskTitle"], "ship");
+    assert_eq!(v[0]["text"], "buy");
+    assert_eq!(v[1]["text"], "sign");
+    assert_eq!(count().await, Some(2));
+    let other = VisibleProjects::Some(["other".to_string()].into_iter().collect());
+    assert!(f.svc.waiting(&other).await.unwrap().is_empty());
+
+    // Replaced without one action, then archived.
+    let one = json!({"changed": "c", "ownerActions": [{"text": "sign"}]});
+    update(task.clone(), json!({"summary": one})).await;
+    assert_eq!(count().await, Some(1));
+    update(task, json!({"archived": true})).await;
+    assert_eq!(count().await, Some(0));
+    assert!(
+        f.svc
+            .waiting(&VisibleProjects::All)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
 // --- duplicate questions (CONTRACT "Duplicate questions")
 
 #[tokio::test]

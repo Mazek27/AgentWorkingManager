@@ -57,7 +57,16 @@ describe('buildHandoffDraft', () => {
       dod: [],
       dodRequired: false,
       unpushed: null,
-      draft: { changed: '', changedHint: '', files: [], remaining: '', friction: [] },
+      draft: {
+        changed: '',
+        changedHint: '',
+        files: [],
+        remaining: '',
+        followUps: [],
+        ownerActions: [],
+        notVerified: [],
+        friction: [],
+      },
     });
   });
 
@@ -554,6 +563,7 @@ describe('awm-handoff skill', () => {
     expect(text).toContain('release_task');
     expect(text).toContain('--yes');
     expect(text).toContain('reviewGate');
+    for (const list of ['followUps', 'ownerActions', 'notVerified']) expect(text).toContain(list);
     expect(text).toContain('/awm:awm-review');
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
   });

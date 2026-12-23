@@ -19,6 +19,7 @@ use crate::util::{SERVER_VERSION, iso};
 use awm_db::repo::project_export::{self as repo, Scope};
 use awm_db::repo::task_fields::ValueCols;
 use awm_shared::model_a::{AWM_PROTOCOL_VERSION, FieldDef, FieldOption, FieldType, FieldValue};
+use awm_shared::model_b::TaskSummary;
 use awm_shared::model_d::{EXPORT_FORMAT, EXPORT_VERSION, ExportScope, ExportTaskFormat};
 use json::{js_number_string, to_pretty, write_json};
 use serde_json::{Map, Value, json};
@@ -166,8 +167,7 @@ pub struct ExportedTask {
     pub notes: Option<String>,
     pub note_entries: Vec<SourceNoteEntry>,
     pub comments: Vec<SourceComment>,
-    /// `(changed, remaining)` of the handoff.
-    pub summary: Option<(String, String)>,
+    pub summary: Option<TaskSummary>,
     pub files: Vec<String>,
     pub commits: Vec<String>,
     pub prs: Vec<String>,
@@ -232,10 +232,15 @@ impl ExportedTask {
         m.insert("comments".into(), Value::Array(comments.collect()));
         m.insert(
             "summary".into(),
-            self.summary.as_ref().map_or(
-                Value::Null,
-                |(changed, remaining)| json!({"changed": changed, "remaining": remaining}),
-            ),
+            self.summary.as_ref().map_or(Value::Null, |s| {
+                let mut o = json!({"changed": s.changed, "remaining": s.remaining});
+                if let (Some(o), Ok(Value::Object(lists))) =
+                    (o.as_object_mut(), serde_json::to_value(&s.lists))
+                {
+                    o.extend(lists);
+                }
+                o
+            }),
         );
         m.insert(
             "links".into(),
@@ -303,7 +308,7 @@ pub fn build_export_task(src: ExportTaskSource) -> ExportedTask {
         notes: src.notes,
         note_entries: src.note_entries,
         comments: src.comments,
-        summary: handoff.map(|h| (h.changed, h.remaining)),
+        summary: handoff,
         files: src.files,
         commits: src.commits,
         prs: src.prs,
@@ -414,10 +419,9 @@ pub fn export_csv_row(t: &ExportedTask, extras: &ExportCsvExtras) -> Vec<String>
         .iter()
         .map(|(text, done)| format!("[{}] {text}", if *done { "x" } else { " " }))
         .collect();
-    let (changed, remaining) = t
-        .summary
-        .as_ref()
-        .map_or(("", ""), |(c, r)| (c.as_str(), r.as_str()));
+    let (changed, remaining) = t.summary.as_ref().map_or(("", String::new()), |s| {
+        (s.changed.as_str(), s.remaining_text())
+    });
     let mut row = vec![
         g(&t.r#ref),
         g(&t.title),
@@ -436,7 +440,7 @@ pub fn export_csv_row(t: &ExportedTask, extras: &ExportCsvExtras) -> Vec<String>
         g(&subtasks),
         opt(&t.notes),
         g(changed),
-        g(remaining),
+        g(&remaining),
         list(&t.files),
         list(&t.commits),
         list(&t.prs),

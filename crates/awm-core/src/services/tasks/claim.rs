@@ -542,6 +542,7 @@ impl TasksService {
                     .unwrap_or_default(),
                 remaining: text("remaining"),
                 retro,
+                lists: serde_json::from_value(p).unwrap_or_default(),
             });
         }
         Ok(TaskHandoffHistory { handoffs, events })

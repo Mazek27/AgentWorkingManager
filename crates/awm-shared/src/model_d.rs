@@ -159,6 +159,8 @@ pub enum WebhookEventType {
     DecisionUpdated,
     #[serde(rename = "decision.voted")]
     DecisionVoted,
+    #[serde(rename = "decision.revoked")]
+    DecisionRevoked,
     #[serde(rename = "lease.acquired")]
     LeaseAcquired,
     #[serde(rename = "lease.released")]
@@ -2647,6 +2649,8 @@ m! {
     pub struct ExportSummary {
         pub changed: String,
         pub remaining: String,
+        #[serde(flatten)]
+        pub lists: crate::model_b::HandoffLists,
         #[serde(flatten)]
         pub extra: Extra,
     }

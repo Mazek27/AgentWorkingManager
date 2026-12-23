@@ -37,6 +37,14 @@ describe('relayStep', () => {
     });
   });
 
+  it('counts follow-ups and owner actions as open items', () => {
+    const step = relayStep(
+      { changed: 'x', remaining: '', followUps: [{ title: 'Add docs', why: 'w' }], ownerActions: [{ text: 'Pay' }] },
+      { changed: 'y', remaining: '', followUps: [{ title: 'add docs', why: 'reworded' }] },
+    );
+    expect(step).toEqual({ carriedOver: ['Add docs'], lost: ['Pay'] });
+  });
+
   it('loses everything when the next handoff mentions none of it', () => {
     expect(relayStep({ changed: 'x', remaining: '- a\n- b' }, { changed: 'y', remaining: '' }).lost).toEqual([
       '- a',

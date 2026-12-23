@@ -35,7 +35,7 @@ export function graphTask(id: string, extra: Partial<TaskWithCounts> = {}): Task
     prState: null,
     prChecks: null,
     estimate: null,
-    subtaskModels: { opus: 0, sonnet: 0, haiku: 0, none: 0 },
+    subtaskModels: { fable: 0, opus: 0, sonnet: 0, haiku: 0, none: 0 },
     dueDate: null,
     actualMinutes: null,
     labels: [],

@@ -10293,6 +10293,36 @@
   },
   {
     "schema": "ListDecisionsQuery",
+    "name": "grants: bad enum",
+    "input": {
+      "grants": "bogus"
+    },
+    "issues": [
+      {
+        "code": "invalid_value",
+        "values": ["all", "live"],
+        "path": ["grants"],
+        "message": "Invalid option: expected one of \"all\"|\"live\""
+      }
+    ]
+  },
+  {
+    "schema": "ListDecisionsQuery",
+    "name": "grants: wrong type number",
+    "input": {
+      "grants": 123
+    },
+    "issues": [
+      {
+        "code": "invalid_value",
+        "values": ["all", "live"],
+        "path": ["grants"],
+        "message": "Invalid option: expected one of \"all\"|\"live\""
+      }
+    ]
+  },
+  {
+    "schema": "ListDecisionsQuery",
     "name": "status: wrong type number + taskId: wrong type number",
     "input": {
       "status": 123,
@@ -20237,17 +20267,104 @@
   },
   {
     "schema": "SummaryInput",
-    "name": "retro: wrong type string",
+    "name": "followUps: too many items",
     "input": {
       "changed": "x",
-      "retro": "x"
+      "followUps": [
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        }
+      ]
     },
     "issues": [
       {
-        "expected": "object",
-        "code": "invalid_type",
-        "path": ["retro"],
-        "message": "Invalid input: expected object, received string"
+        "origin": "array",
+        "code": "too_big",
+        "maximum": 20,
+        "inclusive": true,
+        "path": ["followUps"],
+        "message": "Too big: expected array to have <=20 items"
       }
     ]
   },
@@ -20485,17 +20602,104 @@
   },
   {
     "schema": "SummaryMcpInput",
-    "name": "retro: wrong type string",
+    "name": "followUps: too many items",
     "input": {
       "changed": "x",
-      "retro": "x"
+      "followUps": [
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        },
+        {
+          "title": "x",
+          "why": "x"
+        }
+      ]
     },
     "issues": [
       {
-        "expected": "object",
-        "code": "invalid_type",
-        "path": ["retro"],
-        "message": "Invalid input: expected object, received string"
+        "origin": "array",
+        "code": "too_big",
+        "maximum": 20,
+        "inclusive": true,
+        "path": ["followUps"],
+        "message": "Too big: expected array to have <=20 items"
       }
     ]
   },
@@ -24350,9 +24554,9 @@
     "issues": [
       {
         "code": "invalid_value",
-        "values": ["opus", "sonnet", "haiku"],
+        "values": ["fable", "opus", "sonnet", "haiku"],
         "path": ["model"],
-        "message": "Invalid option: expected one of \"opus\"|\"sonnet\"|\"haiku\""
+        "message": "Invalid option: expected one of \"fable\"|\"opus\"|\"sonnet\"|\"haiku\""
       }
     ]
   },
@@ -25631,6 +25835,7 @@
         "project.created",
         "project.created",
         "project.created",
+        "project.created",
         "project.created"
       ]
     },
@@ -25638,10 +25843,10 @@
       {
         "origin": "array",
         "code": "too_big",
-        "maximum": 125,
+        "maximum": 126,
         "inclusive": true,
         "path": ["events"],
-        "message": "Too big: expected array to have <=125 items"
+        "message": "Too big: expected array to have <=126 items"
       }
     ]
   },

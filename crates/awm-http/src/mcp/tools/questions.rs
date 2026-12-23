@@ -7,7 +7,7 @@ use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, 
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
 use awm_core::services::questions::{
-    AskResult, CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL,
+    AskOutcome, AskResult, CancelReason, QuestionsService, WAIT_FOR_ANSWER_POLL,
 };
 use awm_shared::model_a::{
     MAX_QUESTION_OPTION_LENGTH, Question, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC,
@@ -71,15 +71,19 @@ async fn ask_human(c: ToolCtx, mut a: Args) -> ToolResult {
         }
     }
     validate_ask_human_input(&i.rest)?;
+    let asked = c
+        .services
+        .get::<QuestionsService>()
+        .ask_or_grant(&i.task_id, i.rest, &actor(&c))
+        .await?;
     let AskResult {
         question: q,
         away,
         duplicate,
-    } = c
-        .services
-        .get::<QuestionsService>()
-        .ask(&i.task_id, i.rest, &actor(&c))
-        .await?;
+    } = match asked {
+        AskOutcome::Asked(r) => *r,
+        AskOutcome::Granted(d) => return Ok(json!({ "granted": true, "grant": d.grant })),
+    };
     let mut out = question_result(&q);
     if duplicate {
         out["duplicateOf"] = json!(q.id);

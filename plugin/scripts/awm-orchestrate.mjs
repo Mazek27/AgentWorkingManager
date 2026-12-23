@@ -29,6 +29,7 @@ import {
   DEPLOY_MODES,
   findMilestone,
   findProjectByRef,
+  flatModel,
   HARNESS_SUBAGENT_CAP,
   hasOpusStep,
   kindDecision,
@@ -389,8 +390,7 @@ async function run(argv) {
   const full = await Promise.all(plan.launch.map((t) => fetchTask(t.id)));
   const withKind = plan.launch.map((t, i) => {
     const { kind, reason } = decide(full[i] || t);
-    // A flat ticket's one implementer does the opus steps too, so it runs on opus.
-    const agentModel = kind === 'nested' ? model : hasOpusStep(full[i] || t) ? 'opus' : 'sonnet';
+    const agentModel = kind === 'nested' ? model : flatModel(full[i] || t);
     return { id: t.id, task: t, detail: full[i], kind, reason, model: agentModel };
   });
   const guard = applyOpusGuard({

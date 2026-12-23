@@ -47,7 +47,7 @@ export function AgentCleanupSection({ project }: { project: Project }) {
     <SectionCard
       id="agents"
       title="Agents"
-      intro="Keep the Agents list tidy. Removed agents disappear from the list but come back automatically when they take on a task again or re-register; nothing is deleted."
+      intro="Keep the Agents list tidy. Removed agents disappear from the list but come back automatically when they take on a task again or re-register; nothing is deleted. An idle agent still holding an unfinished task stays listed until the task is unassigned or finished."
     >
       <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Agent cleanup settings">
         <label className="inline-flex items-center gap-2 text-sm font-semibold">

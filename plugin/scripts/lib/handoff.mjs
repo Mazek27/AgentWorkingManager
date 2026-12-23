@@ -105,6 +105,16 @@ export function buildHandoffDraft({
     dod,
     dodRequired: dod.length > 0,
     unpushed: Array.isArray(unpushed) ? unpushed.slice(0, COMMITS_MAX) : null,
-    draft: { changed: '', changedHint, files, remaining, friction: frictionFromCalls(toolCalls, claimedAt) },
+    draft: {
+      changed: '',
+      changedHint,
+      files,
+      remaining,
+      // Nothing to derive them from: the skill fills them in.
+      followUps: [],
+      ownerActions: [],
+      notVerified: [],
+      friction: frictionFromCalls(toolCalls, claimedAt),
+    },
   };
 }

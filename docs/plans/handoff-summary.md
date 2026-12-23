@@ -5,6 +5,10 @@
 > Stored as structured fields, rendered in the UI, and returned to the next agent that claims a
 > dependent/related task.
 
+## Update: typed lists (protocol 58)
+
+The free-text `remaining` mixed follow-up work, owner actions and disclaimers. The summary now also takes `followUps: [{title, why}]`, `ownerActions: [{text}]` and `notVerified: [text]` (optional in the API, expand / contract; `[]` = none, list items not repeated in `remaining`). The protocol texts and the `awm-handoff` skill ask for them; `awm-handoff.mjs` drafts them empty; the Stop hook asks to file `followUps` only. Limits and readers: CONTRACT "Handoff summary". The sections below describe the original three-field feature.
+
 ## 1. Problem
 
 The finishing step is free text: the protocol (`cli/claude-md-block.ts` step 5, `MCP_INSTRUCTIONS` step 5 in `mcp/server.ts`, `update_task` description in `mcp/tools.ts`) asks for "a final summary in the notes", but `tasks.update()` (`services/tasks.ts`) treats `notes` as an opaque string that `update_task` *replaces*, so the summary is unstructured, easily overwritten and mixed with timestamped progress notes. Nothing checks it: `update_task {status:"done"}` with no summary succeeds silently. Nothing delivers it onward: `agents.register()` returns only open tasks (`tasksInProject(..., ['todo','in_progress','blocked'])`), so the next agent never sees what the previous one changed or left open.

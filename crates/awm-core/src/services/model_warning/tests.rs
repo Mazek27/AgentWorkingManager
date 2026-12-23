@@ -23,7 +23,7 @@ fn lists_explicit_steps_without_a_model() {
     let titles = unmodelled(Some(&specs));
     assert_eq!(titles, ["plain", "sized"]);
     let w = with_model_warning(&titles).unwrap();
-    assert!(w.contains("2 subtask(s) have no model (opus|sonnet|haiku): plain; sized."));
+    assert!(w.contains("2 subtask(s) have no model (fable|opus|sonnet|haiku): plain; sized."));
     assert!(w.ends_with("so an orchestrator knows which model executes each step."));
     let all = vec![full("a", None, Some(SubtaskModel::Opus))];
     assert_eq!(with_model_warning(&unmodelled(Some(&all))), None);

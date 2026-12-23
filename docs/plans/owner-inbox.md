@@ -44,7 +44,7 @@ The Inbox already is the decision inbox (`components/inbox/*`, rows with inline 
 
 ## Source 3: handoff owner actions (AWM-684)
 
-Not in `origin/main` when this was written, so not included. It plugs in as a third `kind: 'handoff'` in the same service function (one row per `summary.ownerActions[]`, plus a `text` field) and in the same count. AWM-684 has to decide how such an item is closed; without that the row would never leave the list.
+Third `kind: 'handoff'` in the same service function: one row per `summary.ownerActions[]` of a done, live task, plus a `text` field, and in the same count. No migration and no close mechanism of its own: the row goes when the task is archived or its summary is replaced without that action (CONTRACT "Owner inbox").
 
 ## AWM-675 (recommended option)
 

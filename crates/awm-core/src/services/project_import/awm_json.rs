@@ -14,11 +14,15 @@ use super::draft::{
 };
 use super::plan::{Wire, parse_enum};
 use crate::errors::AwmError;
+use awm_shared::check::parse_checked;
+use awm_shared::errors::PathSeg;
+use awm_shared::issues::ValidationError;
 use awm_shared::model_a::{
     ESTIMATE_MAX_MINUTES, ESTIMATE_SIZES, Estimate, FIELD_TYPES, LABEL_COLORS, LabelColor,
     PRIORITIES, Priority, STATUSES, SUBTASK_MODELS, SUBTASK_STATUSES, Status, SubtaskModel,
     SubtaskStatus, validate_due_date,
 };
+use awm_shared::model_b::validate_handoff_lists;
 use awm_shared::model_d::{EXPORT_FORMAT, EXPORT_VERSION, ImportOptions};
 use serde_json::{Map, Value};
 
@@ -99,6 +103,18 @@ fn issue(path: &[String], msg: impl AsRef<str>) -> String {
     } else {
         format!("{}: {}", path.join("."), msg.as_ref())
     }
+}
+
+/// The first issue of a nested check, its own path under `path`.
+fn nested_issue(path: &[String], e: &ValidationError) -> String {
+    let mut p = path.to_vec();
+    for s in e.issues.iter().take(1).flat_map(|i| &i.path) {
+        p.push(match s {
+            PathSeg::Key(k) => k.clone(),
+            PathSeg::Index(n) => n.to_string(),
+        });
+    }
+    issue(&p, e.to_string())
 }
 
 fn wrong(path: &[String], expected: &str, v: Option<&Value>) -> String {
@@ -341,6 +357,8 @@ fn validate_task(item: &Value) -> R<Task> {
                     .unwrap_or_default(),
                 remaining: string(o.get("remaining"), &at(&sp, "remaining"), false, false)?
                     .unwrap_or_default(),
+                lists: parse_checked(v.clone(), validate_handoff_lists)
+                    .map_err(|e| nested_issue(&sp, &e))?,
             })
         }
     };

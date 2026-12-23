@@ -82,7 +82,7 @@ pub async fn to_recall_hits(
                 summary.map(|s| {
                     json!({
                         "changed": cut(&s.changed, context_chars),
-                        "remaining": cut(&s.remaining, context_chars),
+                        "remaining": cut(&s.remaining_text(), context_chars),
                     })
                 })
             }
@@ -92,12 +92,18 @@ pub async fn to_recall_hits(
                     .get(&h.id, &Actor::default())
                     .await
                 {
-                    Ok(Some(d)) => Some(json!({
-                        "number": d.number,
-                        "title": d.title,
-                        "status": d.status,
-                        "decision": cut(&d.decision, context_chars),
-                    })),
+                    Ok(Some(d)) => {
+                        let mut out = json!({
+                            "number": d.number,
+                            "title": d.title,
+                            "status": d.status,
+                            "decision": cut(&d.decision, context_chars),
+                        });
+                        if let Some(g) = d.grant {
+                            out["grant"] = json!(g);
+                        }
+                        Some(out)
+                    }
                     _ => None,
                 }
             }

@@ -10,6 +10,7 @@ import { useEditorPrefs } from '@/hooks/useEditorPrefs';
 import { useTick } from '@/hooks/useTick';
 import { fileLink } from '@/lib/links/editor';
 import type { LinkProject } from '@/lib/links/links';
+import { handoffLists } from '@/lib/tasks/handoffMarkdown';
 
 const heading = 'mb-1 text-xs font-medium text-muted';
 
@@ -38,7 +39,7 @@ export interface HandoffView {
 
 /**
  * Read-only rendering of a task's handoff summary (what changed, files touched, what remains); changed/remaining are
- * Markdown. With `taskId` the footer gets a version switcher over the task's earlier handoffs.
+ * Markdown, as are the typed lists. With `taskId` the footer gets a version switcher over the task's earlier handoffs.
  */
 export function HandoffCard({
   summary: latest,
@@ -98,6 +99,16 @@ export function HandoffCard({
           <p className="text-muted">nothing</p>
         )}
       </div>
+      {handoffLists(summary).map(({ title, items }) => (
+        <div key={title}>
+          <h3 className={heading}>{title}</h3>
+          {items.length > 0 ? (
+            <MarkdownText source={items.map((i) => `- ${i}`).join('\n')} />
+          ) : (
+            <p className="text-muted">none</p>
+          )}
+        </div>
+      ))}
       <p className="text-xs text-muted">
         by {summary.agentName ?? summary.userName ?? 'you (UI)'} · <RelativeTime iso={summary.createdAt} now={now} />
         {earlier && ' · earlier handoff'}

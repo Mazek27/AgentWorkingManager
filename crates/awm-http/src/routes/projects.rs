@@ -7,7 +7,7 @@
 //! See docs/plans/rust-http-routes.md for the recipe.
 
 use crate::AppState;
-use crate::actor::{AGENT_HEADER, ActingAgent, names_agent};
+use crate::actor::{AGENT_HEADER, ActingAgent, is_agent_request, names_agent};
 use crate::auth::can_manage_users;
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
@@ -28,9 +28,10 @@ use awm_shared::model_a::{
     validate_set_project_notes_input,
 };
 use awm_shared::model_b::{
-    CreateDecisionInput, CreateProjectInput, Decision, HandoffBrief, ListDecisionsQuery,
-    ListHandoffsQuery, ProjectWithCounts, UpdateProjectInput, validate_create_decision_input,
-    validate_create_project_input, validate_list_handoffs_query, validate_update_project_input,
+    CreateDecisionInput, CreateGrantInput, CreateProjectInput, Decision, HandoffBrief,
+    ListDecisionsQuery, ListHandoffsQuery, ProjectWithCounts, UpdateProjectInput,
+    validate_create_decision_input, validate_create_grant_input, validate_create_project_input,
+    validate_list_handoffs_query, validate_update_project_input,
 };
 use awm_shared::model_c::{
     ListAgentsQuery, ListMessagesQuery, ListQuestionsQuery, ProjectActivityQuery,
@@ -39,7 +40,7 @@ use awm_shared::model_c::{
 use awm_shared::model_d::{ProjectAccess, SetProjectMemberInput, SetProjectVisibilityInput};
 use axum::extract::{Extension, Path, RawQuery, Request, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use std::sync::Arc;
 
@@ -265,11 +266,29 @@ async fn create_decision(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<(StatusCode, Json<Decision>), ApiError> {
+    let agent_request = is_agent_request(&req);
     let input: CreateDecisionInput = parse_body(req, validate_create_decision_input).await?;
     let d = app
         .services
         .get::<DecisionsService>()
-        .create(&id, input, &actor)
+        .create(&id, input, &actor, agent_request)
+        .await?;
+    Ok((StatusCode::CREATED, Json(d)))
+}
+
+/// `POST /api/projects/:id/grants`: 403 for an agent.
+async fn create_grant(
+    State(app): State<Arc<AppState>>,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    req: Request,
+) -> Result<(StatusCode, Json<Decision>), ApiError> {
+    let agent_request = is_agent_request(&req);
+    let input: CreateGrantInput = parse_body(req, validate_create_grant_input).await?;
+    let d = app
+        .services
+        .get::<DecisionsService>()
+        .create_grant(&id, input, &actor, agent_request)
         .await?;
     Ok((StatusCode::CREATED, Json(d)))
 }
@@ -381,6 +400,7 @@ pub fn routes() -> Router<Arc<AppState>> {
             "/api/projects/{id}/decisions",
             get(decisions).post(create_decision),
         )
+        .route("/api/projects/{id}/grants", post(create_grant))
         .route("/api/projects/{id}/questions", get(questions))
         .route("/api/projects/{id}/messages", get(messages))
         .route("/api/projects/{id}/handoffs", get(handoffs))

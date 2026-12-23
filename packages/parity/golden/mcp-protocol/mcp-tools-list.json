@@ -386,7 +386,7 @@
                   "type": "string"
                 },
                 "subtasks": {
-                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning.",
                   "items": {
                     "anyOf": [
                       {
@@ -412,6 +412,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -591,7 +592,7 @@
                         "type": "string"
                       },
                       "subtasks": {
-                        "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                        "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning.",
                         "items": {
                           "anyOf": [
                             {
@@ -617,6 +618,7 @@
                                 },
                                 "model": {
                                   "enum": [
+                                    "fable",
                                     "opus",
                                     "sonnet",
                                     "haiku"
@@ -936,6 +938,47 @@
                           },
                           "type": "array"
                         },
+                        "followUps": {
+                          "description": "Work for a later task; title max 300, why max 500 chars.",
+                          "items": {
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "why"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "notVerified": {
+                          "description": "What you did not check; max 500 chars each.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "ownerActions": {
+                          "description": "Only the owner can do; text max 500 chars.",
+                          "items": {
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "remaining": {
                           "default": "",
                           "type": "string"
@@ -965,7 +1008,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to 20000 chars each (over 2000 is cut and the full text goes to a task document), files max 50; null clears. Markdown (GFM)."
+                  "description": "Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to 20000 chars each (over 2000 is cut and the full text goes to a task document), files max 50; followUps / ownerActions / notVerified max 20 each, [] = none; null clears. Markdown (GFM)."
                 },
                 "taskId": {
                   "description": "Task id or key (AWM-12).",
@@ -1215,6 +1258,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -1239,7 +1283,7 @@
                   "type": "string"
                 },
                 "titles": {
-                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning. (Also accepted as \"subtasks\".)",
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning. (Also accepted as \"subtasks\".)",
                   "items": {
                     "anyOf": [
                       {
@@ -1265,6 +1309,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -1373,6 +1418,7 @@
                   "anyOf": [
                     {
                       "enum": [
+                        "fable",
                         "opus",
                         "sonnet",
                         "haiku"
@@ -1383,7 +1429,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Executing model: haiku mechanical, sonnet regular, opus risky."
+                  "description": "Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked."
                 },
                 "notes": {
                   "anyOf": [
@@ -1514,6 +1560,7 @@
                     "properties": {
                       "model": {
                         "enum": [
+                          "fable",
                           "opus",
                           "sonnet",
                           "haiku"
@@ -1986,7 +2033,7 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. granted: true (grant on topic): go on within its limits, nothing asked. Else returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -2031,6 +2078,10 @@
                 },
                 "toUser": {
                   "description": "User name from register_agent users; omitted = anyone.",
+                  "type": "string"
+                },
+                "topic": {
+                  "description": "Consent key, e.g. run-budget; a live grant answers it.",
                   "type": "string"
                 }
               },
@@ -2714,6 +2765,7 @@
                             "anyOf": [
                               {
                                 "enum": [
+                                  "fable",
                                   "opus",
                                   "sonnet",
                                   "haiku"

@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-ctl-agent",
       "project": "rb-agent-ctl",
-      "protocolVersion": 55
+      "protocolVersion": 59
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,8 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agent-ctl",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 57. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 57,
+      "protocolVersion": 59,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -171,7 +170,7 @@
     "body": {
       "name": "rb-ctl-other",
       "project": "rb-agent-ctl",
-      "protocolVersion": 55
+      "protocolVersion": 59
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -241,8 +240,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agent-ctl",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 57. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 57,
+      "protocolVersion": 59,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -364,6 +362,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -527,6 +526,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
