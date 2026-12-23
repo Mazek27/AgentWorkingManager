@@ -323,6 +323,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       },
       {
@@ -408,6 +409,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       }
     ],

@@ -129,7 +129,7 @@ pub fn list_item(task: &Obj) -> Obj {
 
 /// `compactListItem`: the one-line item of `list_tasks` (default): id, key, title, status, priority, `assignee` (name),
 /// isReady, `blockedBy` as task keys, `subtasks` {done, total}, `milestone` (name) and, only when set, appType,
-/// parentId, orphaned and openQuestions.
+/// parentId, ownerAction, orphaned and openQuestions.
 pub fn compact_list_item(
     task: &Obj,
     key_of: impl Fn(&str) -> String,
@@ -182,6 +182,9 @@ pub fn compact_list_item(
         .filter(|p| p.as_str().is_some_and(|s| !s.is_empty()))
     {
         item.insert("parentId".into(), p.clone());
+    }
+    if task.get("ownerAction") == Some(&Value::Bool(true)) {
+        item.insert("ownerAction".into(), Value::Bool(true));
     }
     if task.get("orphaned") == Some(&Value::Bool(true)) {
         item.insert("orphaned".into(), Value::Bool(true));

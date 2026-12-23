@@ -1037,9 +1037,7 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
     assert_eq!(v[1]["blocks"].as_array().unwrap().len(), 1);
     assert_eq!(v[1]["blocks"][0]["id"], json!(dep));
 
-    let count = async || {
-        f.services.get::<ProjectsService>().list().await.unwrap()[0].waiting_count
-    };
+    let count = async || f.services.get::<ProjectsService>().list().await.unwrap()[0].waiting_count;
     assert_eq!(count().await, Some(2));
 
     let none = VisibleProjects::Some(Default::default());

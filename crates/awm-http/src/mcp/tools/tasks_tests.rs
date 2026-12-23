@@ -462,3 +462,58 @@ async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
         o.text
     );
 }
+
+#[tokio::test]
+async fn owner_action_is_set_over_mcp_and_left_out_while_false() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"projectId": project, "title": "Sign", "ownerAction": true, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(one["ownerAction"], true);
+    ok(
+        &s,
+        "create_tasks",
+        json!({"projectId": project, "agentId": agent, "tasks": [{"title": "Pay", "ownerAction": true}]}),
+    )
+    .await;
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": true, "agentId": agent}),
+    )
+    .await;
+    let brief = |list: Value| -> Vec<(String, Value)> {
+        list["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["title"].as_str().unwrap().into(),
+                    t["ownerAction"].clone(),
+                )
+            })
+            .collect()
+    };
+    let got = brief(ok(&s, "list_tasks", json!({"projectId": project})).await);
+    for (title, flag) in &got {
+        let want = ["Sign", "Pay", "One"].contains(&title.as_str());
+        assert_eq!(
+            flag,
+            &if want { json!(true) } else { Value::Null },
+            "{title}"
+        );
+    }
+    assert_eq!(got.len(), 5);
+    let off = ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "ownerAction": false, "agentId": agent}),
+    )
+    .await;
+    assert!(off.get("ownerAction").is_none(), "{off}");
+}
