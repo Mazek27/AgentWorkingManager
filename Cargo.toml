@@ -18,6 +18,9 @@ awm-integrations = { path = "crates/awm-integrations" }
 awm-jobs = { path = "crates/awm-jobs" }
 awm-shared = { path = "crates/awm-shared" }
 
+# Network interfaces (getifaddrs / GetAdaptersAddresses) for the Host allowlist; `unsafe` is forbidden here.
+if-addrs = "0.15"
+
 # Versions as in docs/plans/rust-rewrite-adr.md (2.4).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio", "ws"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -26,6 +29,10 @@ nanoid = "0.5.0"
 rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 http = "1"
 tokio-util = "0.7"
+# Test certificates of the TLS listener, generated at test time.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+# TLS of `awm serve` (--tls-cert / --tls-key): aws-lc-rs, already built for reqwest (ring has no post-quantum key exchange).
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 bytes = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite", "postgres", "runtime-tokio", "migrate"] }
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -1658,8 +1658,9 @@ pub const DOCUMENT_VERSIONS_KEPT: usize = 20;
 pub const NOTE_ENTRIES_IN_DETAIL: usize = 100;
 pub const NOTE_ENTRIES_PAGE_DEFAULT: i64 = 50;
 pub const NOTE_ENTRIES_PAGE_MAX: i64 = 200;
-/// Max chars of document content one `get_document` call returns.
-pub const DOCUMENT_GET_MAX_CHARS: i64 = 60_000;
+/// Document content one `get_document` call returns: Claude Code saves a result over 50,000 chars to a file.
+pub const DOCUMENT_GET_DEFAULT_CHARS: i64 = 20_000;
+pub const DOCUMENT_GET_MAX_CHARS: i64 = 45_000;
 
 /// Regex (case-insensitive) of a document name: a file name ending in `.md`, no path, no control characters.
 pub const DOCUMENT_NAME_RE: &str = r#"(?i)^[^/\\:*?"<>|\x00-\x1f\x7f]+\.md$"#;
@@ -1855,7 +1856,7 @@ pub struct TaskDocument {
 }
 
 fn default_doc_max_chars() -> i64 {
-    DOCUMENT_GET_MAX_CHARS
+    DOCUMENT_GET_DEFAULT_CHARS
 }
 
 /// MCP `get_document` input.
@@ -3232,7 +3233,7 @@ pub struct ListTasksInput {
 pub fn validate_list_tasks_input(v: &ListTasksInput) -> Check {
     let mut a = Acc::new();
     a.add("projectId", chk_id(&v.project_id));
-    a.add("milestone", chk_o(&v.milestone, 1, 50, true));
+    a.add("milestone", chk_o(&v.milestone, 1, 80, true));
     a.add("label", chk_o(&v.label, 1, 40, true));
     a.add("appType", chk_o(&v.app_type, 1, 40, true));
     a.add("parentId", chk_o(&v.parent_id, 1, 50, true));
@@ -3825,7 +3826,7 @@ mod tests {
                 .starts_with("content over 20000 chars")
         );
         let g: GetDocumentMcpInput = serde_json::from_value(json!({"documentId":"d"})).unwrap();
-        assert_eq!((g.offset, g.max_chars), (0, 60_000));
+        assert_eq!((g.offset, g.max_chars), (0, 20_000));
     }
 
     #[test]

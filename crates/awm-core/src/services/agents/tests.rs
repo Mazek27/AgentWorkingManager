@@ -544,7 +544,7 @@ async fn register_protocol_current() {
     let act = f.latest(&r.project.id, "agent.registered").await;
     assert_eq!(
         Fx::payload(&act),
-        json!({"name": "alice", "clientProtocol": v, "protocolStatus": "current"})
+        json!({"name": "alice", "clientProtocol": v, "protocolStatus": "current", "parentAgentId": null})
     );
 }
 
@@ -557,7 +557,7 @@ async fn register_without_protocol_is_outdated() {
     let act = f.latest(&r.project.id, "agent.registered").await;
     assert_eq!(
         Fx::payload(&act),
-        json!({"name": "alice", "clientProtocol": null, "protocolStatus": "outdated"})
+        json!({"name": "alice", "clientProtocol": null, "protocolStatus": "outdated", "parentAgentId": null})
     );
 }
 
@@ -1203,4 +1203,13 @@ async fn task_done_does_nothing_when_off_disabled_or_unassigned() {
     assert!(!f.removed_after_done("free", pid, Some("ghost")).await);
     assert_eq!(f.get(&a.id).await.removed_at, None);
     assert!(!f.types(pid).await.contains(&"agent.removed".to_string()));
+}
+
+#[tokio::test]
+async fn registered_row_of_a_subagent_names_its_parent() {
+    let f = fx().await;
+    let parent = f.register("boss").await;
+    let child = f.register("boss/sub-12345678").await;
+    let act = f.latest(&child.project.id, "agent.registered").await;
+    assert_eq!(Fx::payload(&act)["parentAgentId"], json!(parent.agent.id));
 }

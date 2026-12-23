@@ -27,6 +27,9 @@ pub const MCP_LIST_DESCRIPTION_CHARS: usize = 300;
 pub const MCP_CLAIM_NOTE_CHARS: usize = 500;
 /// `list_tasks` and `register_agent` results are at most this many characters of JSON.
 pub const MCP_RESULT_CHARS: usize = 30_000;
+/// get_task, claim_task and `view: "full"` write results are at most about this many characters of JSON
+/// (Claude Code saves a text result over 50,000 to a file).
+pub const MCP_TASK_RESULT_CHARS: usize = 45_000;
 
 /// Fields dropped from MCP results while null (REST always includes them).
 const NULLABLE_LEAN: [&str; 13] = [
@@ -166,6 +169,20 @@ fn agent_ref(v: &Value) -> Value {
         Value::Object(a) => json!({"id": a.get("id"), "name": a.get("name")}),
         other => other.clone(),
     }
+}
+
+/// `get_task` view "status": the few fields a poller needs.
+pub fn status_task(task: &Obj) -> Obj {
+    let pick = |k: &str| task.get(k).cloned().unwrap_or(Value::Null);
+    let mut out = Obj::new();
+    for k in ["id", "key", "status"] {
+        out.insert(k.into(), pick(k));
+    }
+    out.insert("assignee".into(), agent_ref(&pick("assignedAgent")));
+    for k in ["subtaskCounts", "openQuestions", "updatedAt"] {
+        out.insert(k.into(), pick(k));
+    }
+    out
 }
 
 /// `listItem`: a task list item for agents (CONTRACT "Task list items"): `lean`, minus `dodCheck`, `externalRef` and
@@ -534,12 +551,12 @@ pub fn status_view(detail: &Obj) -> Obj {
     out
 }
 
-/// Cuts the text at `k` to MCP_CLAIM_NOTE_CHARS and sets `<k>Truncated: true` when it was longer.
-fn clip_text(row: &mut Obj, k: &str) {
+/// Cuts the text at `k` to `max` characters and sets `<k>Truncated: true` when it was longer.
+fn clip_text(row: &mut Obj, k: &str, max: usize) {
     if let Some(Value::String(s)) = row.get(k)
-        && js_len(s) > MCP_CLAIM_NOTE_CHARS
+        && js_len(s) > max
     {
-        let cut = js_cut(s, MCP_CLAIM_NOTE_CHARS).to_owned();
+        let cut = js_cut(s, max).to_owned();
         row.insert(k.into(), Value::String(cut));
         row.insert(format!("{k}Truncated"), Value::Bool(true));
     }
@@ -551,17 +568,71 @@ pub fn claim_view(trimmed: &Obj) -> Obj {
     let mut out = brief_task(trimmed);
     if let Some(Value::Array(notes)) = out.get_mut("noteEntries") {
         for n in notes.iter_mut().filter_map(Value::as_object_mut) {
-            clip_text(n, "body");
+            clip_text(n, "body", MCP_CLAIM_NOTE_CHARS);
         }
     }
     if let Some(Value::Array(subtasks)) = out.get_mut("subtasks") {
         for s in subtasks.iter_mut().filter_map(Value::as_object_mut) {
-            clip_text(s, "notes");
+            clip_text(s, "notes", MCP_CLAIM_NOTE_CHARS);
             s.shift_remove("files");
             s.shift_remove("commits");
         }
     }
     out
+}
+
+/// Clips the long free texts of a task result: note entry and comment bodies, subtask notes, the notes scratchpad.
+fn clip_task_texts(out: &mut Obj, max: usize) {
+    clip_text(out, "notes", max);
+    for (list, k) in [
+        ("noteEntries", "body"),
+        ("comments", "body"),
+        ("subtasks", "notes"),
+    ] {
+        if let Some(Value::Array(a)) = out.get_mut(list) {
+            for row in a.iter_mut().filter_map(Value::as_object_mut) {
+                clip_text(row, k, max);
+            }
+        }
+    }
+}
+
+/// Removes entries of `list` until `len` fits, from the end (`oldest_last`) or the start.
+fn drop_oldest(out: &mut Obj, list: &str, oldest_last: bool, len: &mut usize) {
+    if let Some(Value::Array(a)) = out.get_mut(list) {
+        while *len > MCP_TASK_RESULT_CHARS && !a.is_empty() {
+            let gone = a.remove(if oldest_last { a.len() - 1 } else { 0 });
+            *len = len.saturating_sub(json_len(&gone) + 1);
+        }
+    }
+}
+
+/// Cuts a task result over MCP_TASK_RESULT_CHARS, the least useful first: the oldest activity goes, then the long
+/// texts are clipped shorter and shorter, at last the oldest note entries and comments go. `truncated: true` and a
+/// `hint` say so.
+/// shortcut: descriptions, file lists and the number of subtasks are never cut (they stay far under the limit on
+/// real boards); cut them too if a result is ever over it again.
+pub fn cap_task_result(out: &mut Obj) {
+    if json_len(out) <= MCP_TASK_RESULT_CHARS {
+        return;
+    }
+    let id = out.get("id").and_then(Value::as_str).unwrap_or_default();
+    let hint = format!(
+        "Result cut to fit: texts marked <field>Truncated are shortened and the oldest activity, noteEntries and comments may be missing. Read resource awm://task/{id} for the uncut task, or list_comments for comments."
+    );
+    out.insert("truncated".into(), json!(true));
+    out.insert("hint".into(), json!(hint));
+    let mut len = json_len(out);
+    drop_oldest(out, "activity", true, &mut len);
+    for max in [2_000, 1_000, 200] {
+        if len <= MCP_TASK_RESULT_CHARS {
+            return;
+        }
+        clip_task_texts(out, max);
+        len = json_len(out);
+    }
+    drop_oldest(out, "noteEntries", false, &mut len);
+    drop_oldest(out, "comments", false, &mut len);
 }
 
 /// The brief `get_task` result: `brief_task` of `trim`, with the project's current Definition of Done.

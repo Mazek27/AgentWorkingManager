@@ -1181,8 +1181,8 @@ async fn add_links_tx_returns_overlap_warnings() {
     let (f, agent, p, t) = link_fx().await;
     let other = f.create(json!({"projectId": p.id, "title": "O"})).await;
     f.sql(&format!(
-        "UPDATE tasks SET status = 'in_progress', files = '[\"shared.ts\"]' WHERE id = '{}'",
-        other.task.id
+        "UPDATE tasks SET status = 'in_progress', assigned_agent_id = '{}', files = '[\"shared.ts\"]' WHERE id = '{}'",
+        agent.id, other.task.id
     ))
     .await;
     let overlap = f.services.get::<crate::services::overlap::OverlapService>();
@@ -1213,8 +1213,8 @@ async fn add_links_returns_overlap_warnings() {
     let (f, agent, p, t) = link_fx().await;
     let other = f.create(json!({"projectId": p.id, "title": "O"})).await;
     f.sql(&format!(
-        "UPDATE tasks SET status = 'in_progress', files = '[\"shared.ts\"]' WHERE id = '{}'",
-        other.task.id
+        "UPDATE tasks SET status = 'in_progress', assigned_agent_id = '{}', files = '[\"shared.ts\"]' WHERE id = '{}'",
+        agent.id, other.task.id
     ))
     .await;
     let r = f

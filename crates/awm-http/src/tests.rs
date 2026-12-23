@@ -134,7 +134,7 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     assert_eq!(r.headers["cache-control"], "no-store");
     assert_eq!(
         r.json(),
-        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 55,
+        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 57,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})
     );
@@ -546,6 +546,26 @@ async fn login_sets_the_cookie_and_the_cookie_authenticates() {
             .to_str()
             .unwrap()
             .ends_with("; HttpOnly; Secure; SameSite=Strict")
+    );
+    // With the server's own TLS the cookie is `Secure` without any proxy.
+    let f = fx_with(
+        &[("AWM_TLS_CERT", "unread"), ("AWM_TLS_KEY", "unread")],
+        with_token,
+    )
+    .await;
+    let r = f
+        .lan(
+            Method::POST,
+            "/api/auth",
+            &[],
+            Some(json!({"token": TOKEN})),
+        )
+        .await;
+    assert!(
+        r.headers["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("; Secure;")
     );
 }
 
@@ -1081,3 +1101,29 @@ fn generated_tokens_have_the_node_shape() {
 }
 
 mod metrics;
+
+#[tokio::test]
+async fn wildcard_bind_allows_the_machines_interface_ips() {
+    // The address of the default route's interface; `connect` on a UDP socket sends nothing.
+    let udp = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    udp.connect("192.0.2.1:9").expect("a non-loopback route");
+    let ip = udp.local_addr().unwrap().ip().to_string();
+    let own = format!("{ip}:4000");
+    for (bind, host, code) in [
+        ("0.0.0.0", own.as_str(), 200),
+        ("0.0.0.0", ip.as_str(), 200),
+        ("::", own.as_str(), 200),
+        ("0.0.0.0", "evil.example:4000", 403),
+        ("0.0.0.0", "192.0.2.1:4000", 403),
+        ("127.0.0.1", own.as_str(), 403),
+    ] {
+        let f = fx_with(&[("AWM_HOST", bind)], |_| {}).await;
+        let req = Request::builder()
+            .uri("/api/health")
+            .header("host", host)
+            .body(Body::empty())
+            .unwrap();
+        let res = f.app.oneshot(req).await.unwrap();
+        assert_eq!(res.status().as_u16(), code, "{bind} {host}");
+    }
+}

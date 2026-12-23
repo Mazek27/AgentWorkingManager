@@ -250,6 +250,16 @@ export function scopeQuestions(plan, questions) {
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 
+/** Who deploys a wave's merges: each ticket its own (default), or the orchestrating session in batches. */
+export const DEPLOY_MODES = ['ticket', 'batch'];
+
+/** The status line of the last batch deploy (`deploy` = `{sha, at, undeployed}`; undeployed null = git cannot tell). */
+function deployLine({ sha, at, undeployed }) {
+  if (!sha) return 'Deploy: none recorded yet (`state deploy --sha <sha>`).';
+  const n = undeployed === null ? 'an unknown number of' : String(undeployed);
+  return `Deploy: main \`${sha}\` at ${at}; ${n} merge(s) on the main branch undeployed.`;
+}
+
 /** The status lines of the open questions (`list` from scopeQuestions; null = they could not be read). */
 function questionLines(list, byId, now) {
   if (list === null) return ['', '## Open questions', '', 'Could not read the open questions: check the board.'];
@@ -274,9 +284,9 @@ function questionLines(list, byId, now) {
  * The Markdown status of a wave (`plan` from planWave, `scope` = a short label such as `milestone "v1"`).
  * `questions` = the scope's open questions (scopeQuestions; null = unreadable, undefined = not loaded), listed with
  * their age so the coordinator relays them to the user every cycle. `kindOf` = optional task -> agent kind (shown for
- * ready and running tickets).
+ * ready and running tickets). `deploy` = the wave's last batch deploy (deployLine; omitted: no line).
  */
-export function renderStatus(plan, scope, { questions, now = Date.now(), kindOf = null } = {}) {
+export function renderStatus(plan, scope, { questions, now = Date.now(), kindOf = null, deploy = null } = {}) {
   const byId = new Map(
     Object.values(plan.groups)
       .flat()
@@ -290,6 +300,7 @@ export function renderStatus(plan, scope, { questions, now = Date.now(), kindOf 
       plan.launch.length ? plan.launch.map((t) => `\`${t.id}\``).join(', ') : 'none'
     } (${plan.batch ? `at most ${plan.batch} per message` : 'all in one message'}).`,
   ];
+  if (deploy) lines.push(deployLine(deploy));
   for (const [key, heading] of GROUPS) {
     const list = plan.groups[key];
     if (!list.length) continue;
@@ -336,15 +347,39 @@ export function buildPrompt({ task, briefPath, branch = '', kind = 'nested', det
 /**
  * The shared-brief skeleton (Markdown, LF): what every ticket orchestrator reads first. `<...>` placeholders and
  * `TODO` lines are for the main session to fill once (repo-specific rules, the deploy command). `scope` names the
- * milestone / epic / task list, `lock` the merge + deploy lock file.
+ * milestone / epic / task list, `lock` the merge + deploy lock file. `deploy` `batch`: tickets only merge, the
+ * orchestrating session deploys (DEPLOY_MODES).
  */
-export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAULT_LOCK, project = '<project>' } = {}) {
+export function briefSkeleton({
+  scope = '<milestone or task list>',
+  lock = DEFAULT_LOCK,
+  project = '<project>',
+  deploy = 'ticket',
+} = {}) {
   const s = clean(scope) || '<milestone or task list>';
   const l = clean(lock) || DEFAULT_LOCK;
+  const batch = deploy === 'batch';
+  // Batch mode drops the deploy: what a ticket does instead of steps 3 to 5.
+  const lastSteps = batch
+    ? [
+        `3. Release the lease at once (when you held it). Then, in your worktree: \`git fetch origin && git checkout --detach origin/main\` and \`git branch -D <your branch>\` (leave \`worktree-agent-*\` branches to the harness; the worktree guard forbids git on the main checkout). Do NOT remove the worktree you are standing in: name its path in your final report, the main session removes it.`,
+        `4. One \`add_note\` with the merged SHA, then the handoff; write "merged, the orchestrator deploys in a batch" in it.`,
+        `**You do not deploy.** This overrides "merge and deploy" in your launch prompt and in \`CLAUDE.md\`: no image build, no image shipping, no deploy command, no deploy broadcast. The orchestrating session deploys the main branch in batches and posts \`Board deployed: main <sha>\`.`,
+        `- A check that needs the deployed board (a live or browser check, the protocol version on \`/api/health\`): finish everything else, merge, release, \`post_message\` one line starting \`DEPLOY NEEDED: <ticket key>\`, then wait for the \`Board deployed: main <sha>\` message whose commit contains your merge (\`read_messages\`, one look every few minutes) before that check and before closing the ticket.`,
+        `- A change that needs a planned stop / start of the board (a migration that rebuilds, drops or renames a table) or a change on the board host: do NOT merge; say so in a \`DEPLOY NEEDED: <ticket key>\` message and wait for the orchestrator's answer.`,
+        `- A write to the live database or board host happens inside the lease (a batch deploy holds it too).`,
+        `Do every check you can BEFORE \`acquire\` and hold the lease only to merge. If the merge is rejected, fix it and retry; do not leave an open PR behind.`,
+      ]
+    : [
+        `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,
+        `4. TODO: the deploy command from the repo root of your worktree (e.g. \`node scripts/deploy.mjs\`), then the health check (e.g. \`curl -s http://localhost:4000/api/health\`).`,
+        `5. One \`add_note\` for the whole merge cycle: the merged SHA and the health check result. After the health check and the lease release: your worktree is detached at origin/main and clean; delete your merged local branch with \`git branch -D <your branch>\` (leave \`worktree-agent-*\` branches to the harness). Do NOT remove the worktree you are standing in: name its path in your final report, the main session removes it.`,
+        `Keep the lease no longer than needed (no long test suites inside it beyond the related tests). If the merge is rejected or the deploy fails, fix it and retry; do not leave an open PR behind.`,
+      ];
   return [
     `## Brief (task orchestrator, ${s})`,
     '',
-    `**Goal.** Run your planned AWM ticket end to end: the plan is in the ticket's \`description\` (and attached documents, read them with \`get_document\`); every subtask has \`notes\`, \`estimate\` and \`model\`. The human answered the \`ask_human\` questions on the ticket (\`get_task\` -> \`questions[].answer\`): follow those answers. Deliver the change merged to the main branch and deployed, then the handoff. You do not need the main session's confirmation for anything.`,
+    `**Goal.** Run your planned AWM ticket end to end: the plan is in the ticket's \`description\` (and attached documents, read them with \`get_document\`); every subtask has \`notes\`, \`estimate\` and \`model\`. The human answered the \`ask_human\` questions on the ticket (\`get_task\` -> \`questions[].answer\`): follow those answers. Deliver the change merged to the main branch${batch ? ' (the orchestrating session deploys it)' : ' and deployed'}, then the handoff. You do not need the main session's confirmation for anything.`,
     '',
     `**Workflow.** \`claim_task\` the ticket (your agentId comes from the plugin hook, else \`register_agent\` on project ${quoted(project)}). For each subtask in plan order: \`update_subtask\` in_progress, delegate it to an \`awm:implementer\` with the subtask's \`model\` (header via \`node "<scripts dir>/awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer\`), or do it yourself when you have no Agent tool or the subagent cap is reached; set it done after verifying. Schema / migration / shared-contract steps first and alone; parallel implementers only on disjoint files. Every AWM call with your agentId is your heartbeat (also \`awm-lock.mjs acquire\`); make one at least every 10 minutes (e.g. \`get_task\` on your ticket while an implementer runs), or the board marks you stale and your ticket orphaned. No heartbeat or progress notes: \`add_note\` only for a blocker, a decision, or once per merge cycle (below).`,
     '',
@@ -354,21 +389,18 @@ export function briefSkeleton({ scope = '<milestone or task list>', lock = DEFAU
     `- TODO: numbers taken at merge time (migrations, protocol / plugin versions): reserve each with \`reserve_number\` (floor = the highest value on the freshly pulled main branch), never from main alone; call it again INSIDE the lease at merge time with the floor from the freshly merged main, with the agentId that holds the lease: that value is final (int counters: it must be main+1, else call again with the right floor; numbers reserved outside the lease are provisional). Use the returned value and renumber whenever it differs from the one in your files (\`superseded\` may be null). Other tickets merge in parallel; two tickets once took the same plugin version by checking while they queued.`,
     `- TODO: other rules every ticket must know (contract docs to update, generated files, ...).`,
     '',
-    `**Finishing: the board lease \`${DEFAULT_LEASE}\` serialises, across the parallel orchestrators (and machines), merges that take a reserved number (migration, protocol or plugin version) and deploys. Every other merge does not queue.** First ask, on your committed branch: \`node "<scripts dir>/awm-lock.mjs" need\`. Exit 0 (\`no lease needed\`): merge at once, without the lease (\`git fetch origin && git merge origin/main\`, related tests, the merge gate, push, \`gh pr create\`, \`gh pr merge\` as in step 2; main moved and it conflicts: merge origin/main again), then hold the lease only for steps 3 and 4. Exit 10 or 2 (\`lease needed\`, or it cannot tell): hold the lease for steps 1 to 4. Ask again when a merge of origin/main made you renumber. Hold the lease with the plugin helper; it waits on the server queue, git runs as plain Bash calls in your worktree:`,
+    `**Finishing: the board lease \`${DEFAULT_LEASE}\` serialises, across the parallel orchestrators (and machines), merges that take a reserved number (migration, protocol or plugin version) and deploys${batch ? ' (the orchestrating session runs those, not you)' : ''}. Every other merge does not queue.** First ask, on your committed branch: \`node "<scripts dir>/awm-lock.mjs" need\`. Exit 0 (\`no lease needed\`): merge at once, without the lease (\`git fetch origin && git merge origin/main\`, related tests, the merge gate, push, \`gh pr create\`, \`gh pr merge\` as in step 2; main moved and it conflicts: merge origin/main again), ${batch ? 'then go on with step 3' : 'then hold the lease only for steps 3 and 4'}. Exit 10 or 2 (\`lease needed\`, or it cannot tell): hold the lease for steps 1 ${batch ? 'and 2' : 'to 4'}. Ask again when a merge of origin/main made you renumber. Hold the lease with the plugin helper; it waits on the server queue, git runs as plain Bash calls in your worktree:`,
     '```',
     `node "<scripts dir>/awm-lock.mjs" acquire --agent <your agentId> --task <taskId> --owner "<ticket>"   # prints \`held lease ${DEFAULT_LEASE} token=<token>\`; exit 3 = still queued after ${DEFAULT_WAIT_SEC} s, run it again`,
     `node "<scripts dir>/awm-lock.mjs" renew --agent <your agentId> --token <token> --ttl <sec>   # only when the merge / deploy outlasts the ttl (e.g. a long docker build)`,
     `node "<scripts dir>/awm-lock.mjs" release --agent <your agentId> --token <token>     # always, also when a step failed`,
     '```',
-    `Run every \`acquire\` as its own Bash call with \`timeout: 600000\` (it waits up to ${DEFAULT_WAIT_SEC} s; the default 120 s tool timeout ends it early and leaves you silent). Each \`acquire\` call is your heartbeat while you wait: no notes about acquiring, queueing or releasing the lease (the board shows the holder and the queue). Exit 3 means you are still queued (the server keeps your place for 180 s): run \`acquire\` again until it prints a token. \`awm-lock.mjs status --agent <your agentId>\` shows the holder and the queue (also live on the project page). The lease frees itself when the holder goes stale or after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as the health check passed. Without the script the MCP tools \`acquire_lease {name: "${DEFAULT_LEASE}", wait: true, timeoutSec: 50}\` (repeat until acquired) / \`renew_lease\` / \`release_lease\` do the same. Fallback: with no agent, \`--local\`, or the board unreachable / without leases the script uses the flock file \`${l}\` instead and says so on stderr; that file is never removed and its existence means nothing: never delete it, never use a noclobber / mkdir scheme. Steps while you hold it:`,
+    `Run every \`acquire\` as its own Bash call with \`timeout: 600000\` (it waits up to ${DEFAULT_WAIT_SEC} s; the default 120 s tool timeout ends it early and leaves you silent). Each \`acquire\` call is your heartbeat while you wait: no notes about acquiring, queueing or releasing the lease (the board shows the holder and the queue). Exit 3 means you are still queued (the server keeps your place for 180 s): run \`acquire\` again until it prints a token. \`awm-lock.mjs status --agent <your agentId>\` shows the holder and the queue (also live on the project page). The lease frees itself when the holder goes stale or after ${DEFAULT_TTL_SEC / 60} minutes (\`--ttl <sec>\`); release it as soon as ${batch ? 'the merge is done' : 'the health check passed'}. Without the script the MCP tools \`acquire_lease {name: "${DEFAULT_LEASE}", wait: true, timeoutSec: 50}\` (repeat until acquired) / \`renew_lease\` / \`release_lease\` do the same. Fallback: with no agent, \`--local\`, or the board unreachable / without leases the script uses the flock file \`${l}\` instead and says so on stderr; that file is never removed and its existence means nothing: never delete it, never use a noclobber / mkdir scheme. Steps while you hold it:`,
     `1. \`git fetch origin && git merge origin/main\` into your branch (resolve conflicts), then re-check the numbers on that freshly merged main (\`reserve_number\` again with that floor): call it with the agentId that holds the lease and renumber whenever the returned value differs from the one in your files. Re-run the related tests, push.`,
     `2. \`gh pr create\` (if not yet), then \`gh pr merge <number or branch> --merge --delete-branch --repo <owner>/<repo>\` (with \`--repo\` gh deletes only the REMOTE branch through the API and leaves your checkout alone; plain \`--delete-branch\` would also try to delete the local branch and switch to main, which fails in a worktree).`,
-    `3. The worktree guard forbids git commands on the main checkout, so deploy from your own worktree: \`git fetch origin && git checkout --detach origin/main\` (the merged main, in your worktree).`,
-    `4. TODO: the deploy command from the repo root of your worktree (e.g. \`node scripts/deploy.mjs\`), then the health check (e.g. \`curl -s http://localhost:4000/api/health\`).`,
-    `5. One \`add_note\` for the whole merge cycle: the merged SHA and the health check result. After the health check and the lease release: your worktree is detached at origin/main and clean; delete your merged local branch with \`git branch -D <your branch>\` (leave \`worktree-agent-*\` branches to the harness). Do NOT remove the worktree you are standing in: name its path in your final report, the main session removes it.`,
-    `Keep the lease no longer than needed (no long test suites inside it beyond the related tests). If the merge is rejected or the deploy fails, fix it and retry; do not leave an open PR behind.`,
+    ...lastSteps,
     '',
-    `**Report.** \`add_links\` after each commit, \`update_task\` status \`done\` + \`summary {changed, files, remaining}\` + \`dodConfirmed\`; the result goes in that handoff and your final hand-back, not in a message. No status broadcasts ("deploying", "verifying", "merged"): \`post_message\` only an instruction other live agents must act on (e.g. "rebase on <sha> before your merge"), with \`toAgentId\` when it concerns one agent. Real follow-ups only in \`remaining\`; file them with one \`create_tasks\` (unassigned). If you get truly stuck (external blocker), set the task \`blocked\` with a note instead of silently stopping. Don't touch the other tickets of ${s}: they run in parallel and belong to other agents.`,
+    `**Report.** \`add_links\` after each commit, \`update_task\` status \`done\` + \`summary {changed, files, remaining}\` + \`dodConfirmed\`; the result goes in that handoff and your final hand-back, not in a message. No status broadcasts ("deploying", "verifying", "merged"): \`post_message\` only an instruction other live agents must act on (e.g. "rebase on <sha> before your merge"), with \`toAgentId\` when it concerns one agent. Real follow-ups only in \`remaining\`; file them with one \`create_tasks\` (\`assign: false\`). If you get truly stuck (external blocker), set the task \`blocked\` with a note instead of silently stopping. Don't touch the other tickets of ${s}: they run in parallel and belong to other agents.`,
   ].join('\n');
 }
 
@@ -455,6 +487,7 @@ function stateHeader(state) {
   if (state.brief) lines.push(`Brief: ${state.brief}`);
   if (state.orchestratorTaskId) lines.push(`Orchestrator task: ${state.orchestratorTaskId}`);
   if (state.updatedAt) lines.push(`Updated: ${state.updatedAt}`);
+  if (state.deployed) lines.push(`Deployed: ${state.deployed.sha} at ${state.deployed.at}`);
   if (state.lease) {
     const l = state.lease;
     lines.push(

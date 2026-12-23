@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 55 as const;
+export const AWM_PROTOCOL_VERSION = 57 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -68,11 +68,13 @@ export const MetaSchema = z.object({
     .optional(),
   /** Semantic-search state with model and counts; only on the authenticated `/api/meta`, not on `/api/health`. */
   embeddings: EmbeddingsHealthSchema.optional(),
+  /** Plugin version released with this server build (CONTRACT "Protocol versioning"); absent on older servers. */
+  latestPluginVersion: z.string().optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
 /** `GET /api/health`: `/api/meta` plus status (and the reduced embeddings flags on servers that have it). */
-export const HealthSchema = MetaSchema.extend({
+export const HealthSchema = MetaSchema.omit({ latestPluginVersion: true }).extend({
   status: z.enum(['ok', 'draining']),
   embeddings: EmbeddingsHealthPublicSchema.optional(),
 });
@@ -3796,15 +3798,16 @@ export type DocumentMeta = z.infer<typeof DocumentMetaSchema>;
 export const TaskDocumentSchema = DocumentMetaSchema.extend({ content: z.string() });
 export type TaskDocument = z.infer<typeof TaskDocumentSchema>;
 
-/** Max chars of document content one `get_document` call returns (Claude Code caps MCP tool output). */
-export const DOCUMENT_GET_MAX_CHARS = 60_000;
+/** Document content one `get_document` call returns: Claude Code saves a result over 50,000 chars to a file. */
+export const DOCUMENT_GET_DEFAULT_CHARS = 20_000;
+export const DOCUMENT_GET_MAX_CHARS = 45_000;
 
 /** MCP `get_document` input: a version plus an optional slice (`offset` / `maxChars`, in JS string chars). */
 export const GetDocumentMcpInput = z.object({
   documentId: Id,
   version: z.number().int().min(1).optional(),
   offset: z.number().int().min(0).default(0),
-  maxChars: z.number().int().min(1).max(DOCUMENT_GET_MAX_CHARS).default(DOCUMENT_GET_MAX_CHARS),
+  maxChars: z.number().int().min(1).max(DOCUMENT_GET_MAX_CHARS).default(DOCUMENT_GET_DEFAULT_CHARS),
 });
 export type GetDocumentMcpInput = z.infer<typeof GetDocumentMcpInput>;
 
@@ -4653,7 +4656,7 @@ export const ListTasksInput = z.object({
   includeArchived: z.boolean().optional().describe('Archived too.'),
   includeDone: z.boolean().optional().describe('Done too.'),
   deleted: z.boolean().optional().describe('Only deleted (trash).'),
-  milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
+  milestone: z.string().trim().min(1).max(80).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
   label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   appType: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
@@ -7888,9 +7891,9 @@ export const REVIEW_LIMITS = {
 
 /**
  * Kinds of finding: `stale_in_progress` (no task activity for `staleDays`), `thin_todo` (empty description or fewer
- * than `minSteps` steps), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
+ * than `minSteps` steps; owner-action tasks are skipped), `duplicate_title` (near-duplicate open task titles, reported on the newer task),
  * `orphaned` (held by a stale agent), `old_question` (open for `questionDays`), `overdue_milestone` (past its due
- * date with open tasks).
+ * date with open tasks), `unassigned_in_progress` (in progress for over a day with no assignee or a removed one).
  */
 export const REVIEW_FINDING_KINDS = [
   'stale_in_progress',
@@ -7899,6 +7902,7 @@ export const REVIEW_FINDING_KINDS = [
   'orphaned',
   'old_question',
   'overdue_milestone',
+  'unassigned_in_progress',
 ] as const;
 export const ReviewFindingKindSchema = z.enum(REVIEW_FINDING_KINDS);
 export type ReviewFindingKind = z.infer<typeof ReviewFindingKindSchema>;
@@ -7910,6 +7914,8 @@ export const DEFAULT_REVIEW_THRESHOLDS = {
   minSteps: 2,
   duplicateThreshold: 0.8,
 } as const;
+/** Days after which a todo task of a stale or removed agent is unassigned, when none was saved. */
+export const DEFAULT_UNASSIGN_DAYS = 3;
 /** Cron of the review schedule when none was saved (weekdays 08:00 in the settings' time zone). */
 export const DEFAULT_REVIEW_CRON = '0 8 * * 1-5';
 
@@ -7980,6 +7986,8 @@ export type ReviewQuery = z.output<typeof ReviewQuery>;
  * an identical PUT is a no-op). `enabled` switches the review's own schedule.
  */
 export const SetReviewSettingsInput = ReviewThresholdsSchema.extend({
+  /** A todo task whose assignee is stale or removed for more than this many days is unassigned (also when `enabled` is false). */
+  unassignDays: ReviewDays.default(DEFAULT_UNASSIGN_DAYS),
   enabled: z.boolean(),
   cron: CronExpression.default(DEFAULT_REVIEW_CRON),
   timezone: TimeZoneName.optional(),
@@ -8003,6 +8011,7 @@ export const ReviewSettingsSchema = z.object({
   questionDays: z.number().int(),
   minSteps: z.number().int(),
   duplicateThreshold: z.number(),
+  unassignDays: z.number().int(),
   allowProposals: z.boolean(),
   postMessage: z.boolean(),
   /** Last run (scheduled or "Run now"); null = never. */

@@ -3,10 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { keys } from '@/api/keys';
 import type { ProjectOutletContext } from '@/components/shell/ProjectLayout';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { resetViewPrefMemory, writeViewPref } from '@/lib/nav/viewPrefs';
 import { SprintsPage } from './SprintsPage';
 
 const project: Project = {
@@ -155,5 +156,23 @@ describe('SprintsPage', () => {
     const html = page(seeded([]), '/projects/p1/sprints?mode=planning');
     expect(html).toContain('Backlog');
     expect(html).not.toContain('No active sprint');
+  });
+});
+
+describe('SprintsPage remembered mode (scope sprints)', () => {
+  afterEach(resetViewPrefMemory);
+
+  it('opens in the remembered mode without ?mode=', () => {
+    writeViewPref('sprints', 'mode', 'planning');
+    const html = page(seeded([]));
+    expect(html).toContain('Backlog');
+    expect(html).not.toContain('No active sprint');
+  });
+
+  it('lets a param in the URL win over the remembered mode', () => {
+    writeViewPref('sprints', 'mode', 'planning');
+    const html = page(seeded([]), '/projects/p1/sprints?mode=overview');
+    expect(html).toContain('No active sprint');
+    expect(html).not.toContain('Backlog');
   });
 });

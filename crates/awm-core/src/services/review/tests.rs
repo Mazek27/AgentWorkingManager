@@ -298,7 +298,8 @@ async fn build_flags_each_rule_and_ignores_finished_tasks() {
         serde_json::to_value(&r.counts).unwrap(),
         serde_json::json!({
             "stale_in_progress": 1, "thin_todo": 1, "duplicate_title": 1,
-            "orphaned": 1, "old_question": 1, "overdue_milestone": 1
+            "orphaned": 1, "old_question": 1, "overdue_milestone": 1,
+            "unassigned_in_progress": 0
         })
     );
     assert_eq!((r.total, r.findings.total), (6, 6));
@@ -388,10 +389,13 @@ async fn settings_default_without_a_row_put_stores_identical_put_is_a_noop_delet
         (d.cron.as_str(), d.stale_days, d.post_message),
         ("0 8 * * 1-5", 3, true)
     );
+    assert_eq!(d.unassign_days, 3);
     assert_eq!((d.created_at, d.last_result), (None, None));
     f.events.lock().unwrap().clear();
-    let put = serde_json::json!({"enabled": true, "cron": "0 9 * * 1", "timezone": "Europe/Warsaw", "staleDays": 5});
+    let put = serde_json::json!({"enabled": true, "cron": "0 9 * * 1", "timezone": "Europe/Warsaw", "staleDays": 5,
+        "unassignDays": 7});
     let saved = f.settings(put.clone()).await;
+    assert_eq!(saved.unassign_days, 7);
     assert!(saved.enabled);
     assert_eq!(
         (saved.stale_days, saved.timezone.as_str()),
@@ -472,7 +476,7 @@ async fn run_now_stores_the_result_posts_one_message_as_awm_and_records_review_r
     assert_eq!(
         payload,
         format!(
-            r#"{{"total":1,"counts":{{"stale_in_progress":0,"thin_todo":1,"duplicate_title":0,"orphaned":0,"old_question":0,"overdue_milestone":0}},"scheduleRun":"manual","messageId":"{message_id}"}}"#
+            r#"{{"total":1,"counts":{{"stale_in_progress":0,"thin_todo":1,"duplicate_title":0,"orphaned":0,"old_question":0,"overdue_milestone":0,"unassigned_in_progress":0}},"scheduleRun":"manual","messageId":"{message_id}"}}"#
         )
     );
     assert!(f.event_types().contains(&Ev::ReviewChanged));
@@ -601,4 +605,79 @@ fn retry_delay_doubles_from_one_minute_up_to_one_hour() {
     assert_eq!(schedule_retry_delay_ms(6), 1_920_000);
     assert_eq!(schedule_retry_delay_ms(7), 3_600_000);
     assert_eq!(schedule_retry_delay_ms(50), 3_600_000);
+}
+
+#[tokio::test]
+async fn in_progress_without_a_live_assignee_is_unassigned_not_stale() {
+    let f = fx().await;
+    let old = "2026-09-20T09:00:00.000Z";
+    let recent = "2026-10-05T07:00:00.000Z";
+    let wip = "status = 'in_progress'";
+    // Notes (and links) after the last holder change do not reset the age.
+    f.good_todo("none", "No holder", old, wip).await;
+    f.activity("none", recent).await;
+    f.good_todo(
+        "gone",
+        "Removed holder",
+        old,
+        "status = 'in_progress', assigned_agent_id = 'a1'",
+    )
+    .await;
+    f.good_todo(
+        "just-gone",
+        "Just removed holder",
+        old,
+        "status = 'in_progress', assigned_agent_id = 'a2'",
+    )
+    .await;
+    f.good_todo("released", "Just released", old, wip).await;
+    f.good_todo("unset", "Just unassigned", old, wip).await;
+    for (task, kind, payload) in [
+        ("released", "task.released", "{}"),
+        (
+            "unset",
+            "task.updated",
+            r#"{"changed":["assignedAgentId"]}"#,
+        ),
+    ] {
+        f.sql(format!(
+            "INSERT INTO activity (id, project_id, task_id, type, payload, created_at) VALUES ('{task}-a', 'p1', '{task}', '{kind}', '{payload}', '{recent}')"
+        ))
+        .await;
+    }
+    f.sql("UPDATE agents SET removed_at = '2026-10-02T08:00:00.000Z' WHERE id = 'a1'")
+        .await;
+    f.sql(format!(
+        "UPDATE agents SET removed_at = '{recent}' WHERE id = 'a2'"
+    ))
+    .await;
+
+    let r = f.build().await;
+    assert_eq!(
+        kinds(&r, ReviewFindingKind::UnassignedInProgress),
+        ids(&["none", "gone"])
+    );
+    assert_eq!(r.counts["unassigned_in_progress"], 2);
+    let stale = kinds(&r, ReviewFindingKind::StaleInProgress);
+    assert!(!stale.iter().any(|id| ids(&["none", "gone"]).contains(id)));
+    let gone = r
+        .findings
+        .items
+        .iter()
+        .find(|x| x.task_id.as_deref() == Some("gone"))
+        .unwrap();
+    assert_eq!(gone.age_days, Some(3));
+}
+
+#[tokio::test]
+async fn thin_todo_skips_owner_action_tasks() {
+    let f = fx().await;
+    let at = "2026-10-05T07:00:00.000Z";
+    f.task("mine", "Buy a domain", "todo", at, "owner_action = 1")
+        .await;
+    f.task("thin", "Thin", "todo", at, "").await;
+
+    let r = f.build().await;
+    assert_eq!(kinds(&r, ReviewFindingKind::ThinTodo), ids(&["thin"]));
+    assert_eq!(r.counts["thin_todo"], 1);
 }

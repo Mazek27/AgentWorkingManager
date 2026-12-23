@@ -765,7 +765,7 @@
     "type": "table",
     "name": "project_reviews",
     "tbl_name": "project_reviews",
-    "sql": "CREATE TABLE project_reviews (\n  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n  enabled INTEGER NOT NULL DEFAULT 0,\n  cron TEXT NOT NULL,\n  timezone TEXT NOT NULL DEFAULT 'UTC',\n  stale_days INTEGER NOT NULL DEFAULT 3,\n  question_days INTEGER NOT NULL DEFAULT 2,\n  min_steps INTEGER NOT NULL DEFAULT 2,\n  duplicate_threshold REAL NOT NULL DEFAULT 0.8,\n  allow_proposals INTEGER NOT NULL DEFAULT 0,\n  post_message INTEGER NOT NULL DEFAULT 1,\n  last_run_at TEXT,\n  next_run_at TEXT,\n  last_result TEXT,\n  consecutive_failures INTEGER NOT NULL DEFAULT 0,\n  last_error TEXT,\n  last_failed_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n)"
+    "sql": "CREATE TABLE project_reviews (\n  project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,\n  enabled INTEGER NOT NULL DEFAULT 0,\n  cron TEXT NOT NULL,\n  timezone TEXT NOT NULL DEFAULT 'UTC',\n  stale_days INTEGER NOT NULL DEFAULT 3,\n  question_days INTEGER NOT NULL DEFAULT 2,\n  min_steps INTEGER NOT NULL DEFAULT 2,\n  duplicate_threshold REAL NOT NULL DEFAULT 0.8,\n  allow_proposals INTEGER NOT NULL DEFAULT 0,\n  post_message INTEGER NOT NULL DEFAULT 1,\n  last_run_at TEXT,\n  next_run_at TEXT,\n  last_result TEXT,\n  consecutive_failures INTEGER NOT NULL DEFAULT 0,\n  last_error TEXT,\n  last_failed_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, unassign_days INTEGER NOT NULL DEFAULT 3)"
   },
   {
     "type": "table",

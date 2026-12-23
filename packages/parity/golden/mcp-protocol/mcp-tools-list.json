@@ -214,7 +214,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only; with waitForChange it waits for a change instead of polling. May warn of open tasks linking the same files.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -224,32 +224,56 @@
                   "description": "Task id or key (AWM-12).",
                   "type": "string"
                 },
+                "taskIds": {
+                  "description": "Instead of taskId; view \"status\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "view": {
-                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
                   "enum": [
                     "brief",
-                    "full"
+                    "full",
+                    "status"
                   ],
                   "type": "string"
+                },
+                "waitForChange": {
+                  "description": "View \"status\": returns once updatedAt > since, else timedOut: true.",
+                  "properties": {
+                    "since": {
+                      "description": "updatedAt of the last status answer.",
+                      "type": "string"
+                    },
+                    "timeoutSec": {
+                      "description": "0-50, default 45.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "since"
+                  ],
+                  "type": "object"
                 }
               },
-              "required": [
-                "taskId"
-              ],
               "type": "object"
             },
             "name": "get_task"
           },
           {
-            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
+            "description": "Creates a task, assigned to you (agentId) unless assign: false, optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the task to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
                 },
                 "appType": {
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "blockedBy": {
                   "description": "Task ids that must be done first.",
@@ -441,8 +465,11 @@
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId (assigns the tasks to you).",
+                  "description": "Your agentId; assigns unless assign: false.",
                   "type": "string"
+                },
+                "assign": {
+                  "type": "boolean"
                 },
                 "projectId": {
                   "description": "Default: agent's project.",
@@ -1927,7 +1954,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
+            "description": "Returns a document's Markdown (current or older version) in chunks of 20000 chars; call again with offset: nextOffset until it is null.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1937,8 +1964,8 @@
                   "type": "string"
                 },
                 "maxChars": {
-                  "default": 60000,
-                  "description": "Max chars (default and max 60000).",
+                  "default": 20000,
+                  "description": "Max chars (default 20000, max 45000).",
                   "type": "integer"
                 },
                 "offset": {

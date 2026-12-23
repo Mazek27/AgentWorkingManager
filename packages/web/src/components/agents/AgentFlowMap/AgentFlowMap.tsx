@@ -1,5 +1,5 @@
 import { useQueries } from '@tanstack/react-query';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { agentToolCallsQuery, useProjects } from '@/api/queries';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import {
@@ -29,6 +30,7 @@ import {
 } from '@/lib/agents/agentTree';
 import { type FlowBubbleSource, newBubbleTracker, stepBubbles } from '@/lib/agents/flowBubbles';
 import type { FlowHit } from '@/lib/agents/flowCanvas';
+import { EMPTY_GHOST_TRACKER, FLOW_GHOST_MS, stepGhosts } from '@/lib/agents/flowGhosts';
 import { isolationSet } from '@/lib/agents/flowIsolation';
 import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
 import { formatDuration } from '@/lib/format/duration';
@@ -147,26 +149,55 @@ export function AgentFlowMap({
   const bubbleTracker = useRef(newBubbleTracker());
   bubbleTracker.current = stepBubbles(bubbleTracker.current, bubbleSources, Date.now());
 
+  const reduced = useReducedMotion();
+  const ghostTracker = useRef(EMPTY_GHOST_TRACKER);
+  const lastRows = useRef(new Map<string, AgentRowData>());
+  const [, setGhostExpired] = useState(0);
+
   const rowById = new Map(rows.map((r) => [r.agent.id, r]));
   const rowOf = (id: string) => rowById.get(id)!;
   const stateOf = (a: RowAgent) => rowOf(a.id).state;
 
-  const byProject = new Map<string, AgentRowData[]>();
-  for (const r of rows) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
-  const known = new Set(projects.map((p) => p.id));
-  const all = [
-    ...projects,
-    ...[...byProject.keys()]
-      .filter((id) => !known.has(id))
-      .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
-  ];
-  const branches: ProjectBranch[] = all
-    .map((p) => {
+  const treesOf = (list: readonly AgentRowData[]): ProjectBranch[] => {
+    const byProject = new Map<string, AgentRowData[]>();
+    for (const r of list) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
+    const known = new Set(projects.map((p) => p.id));
+    const all = [
+      ...projects,
+      ...[...byProject.keys()]
+        .filter((id) => !known.has(id))
+        .map((id) => ({ id, name: byProject.get(id)?.[0]?.projectName || id })),
+    ];
+    return all.map((p) => {
       const agents = (byProject.get(p.id) ?? []).map((r) => r.agent);
-      const built = buildAgentTree(agents, { costOf, now });
-      return { id: p.id, name: p.name, roots: isShown ? pruneAgentTree(built, isShown) : built };
-    })
-    .filter((b) => b.roots.length > 0);
+      return { id: p.id, name: p.name, roots: buildAgentTree(agents, { costOf, now }) };
+    });
+  };
+  const prune = (trees: ProjectBranch[], show: ((agent: RowAgent) => boolean) | undefined): ProjectBranch[] =>
+    trees.map((b) => (show ? { ...b, roots: pruneAgentTree(b.roots, show) } : b)).filter((b) => b.roots.length > 0);
+  // A finished agent that just left stays as a ghost while it fades; under reduced motion it leaves at once.
+  const current = prune(treesOf(rows), isShown);
+  ghostTracker.current = stepGhosts(
+    ghostTracker.current,
+    new Set(current.flatMap((b) => flatten(b.roots).map((n) => n.agent.id))),
+    // Finished, or no longer sent at all: the server drops a tree once every agent in it is removed.
+    (id) => rowById.get(id)?.agent.removedAt !== null,
+    Date.now(),
+  );
+  const ghosts = reduced ? new Map<string, number>() : ghostTracker.current.ghosts;
+  // The last row of an agent that is no longer sent, for as long as its ghost needs it.
+  const gone = [...ghosts.keys()].filter((id) => !rowById.has(id)).map((id) => lastRows.current.get(id)!);
+  lastRows.current = new Map([...gone, ...rows].map((r) => [r.agent.id, r]));
+  for (const r of gone) rowById.set(r.agent.id, r);
+  const branches =
+    ghosts.size === 0 ? current : prune(treesOf([...rows, ...gone]), (a) => ghosts.has(a.id) || (isShown?.(a) ?? true));
+  const stayingProjects = new Set(current.map((b) => b.id));
+  const nextExpiry = ghosts.size === 0 ? null : Math.min(...ghosts.values()) + FLOW_GHOST_MS;
+  useEffect(() => {
+    if (nextExpiry === null) return;
+    const timer = setTimeout(() => setGhostExpired((n) => n + 1), Math.max(0, nextExpiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextExpiry]);
 
   if (branches.length === 0) return <p className="text-sm text-muted">No agents right now.</p>;
 
@@ -222,6 +253,7 @@ export function AgentFlowMap({
         foldedCount: b.roots.length,
         dimmed: !lit(pid),
         failing: false,
+        leaving: !stayingProjects.has(b.id),
       });
     }
     for (const n of flatten(b.roots)) {
@@ -250,6 +282,7 @@ export function AgentFlowMap({
         foldedCount: hasChildren ? n.rollup.agents - 1 : undefined,
         dimmed: row.state === 'stale' || n.agent.removedAt !== null || !lit(n.agent.id),
         failing: failing.has(n.agent.id),
+        leaving: ghosts.has(n.agent.id),
       });
     }
   }
@@ -265,7 +298,8 @@ export function AgentFlowMap({
   };
 
   // Only an agent on the map opens: not an unknown id, a project tile or a node hidden in a folded branch.
-  const openId = openParam !== '' && nodes.some((n) => n.id === openParam && n.kind === 'agent') ? openParam : null;
+  const openId =
+    openParam !== '' && nodes.some((n) => n.id === openParam && n.kind === 'agent' && !n.leaving) ? openParam : null;
   const openNode = openId === null ? undefined : nodeById.get(openId);
 
   /** A closing panel takes the focus inside it along: hand it to the agent's control in the list. */
@@ -311,49 +345,56 @@ export function AgentFlowMap({
       )}
 
       <ul ref={list} aria-label="Agents on the map" className="sr-only">
-        {nodes.map((n) => (
-          <li key={n.id} data-node={n.kind} data-state={n.state} data-stale={n.state === 'stale' ? 'true' : undefined}>
-            {n.kind === 'project' ? (
-              <Link
-                to={`/projects/${n.id.slice(PROJECT_PREFIX.length)}`}
-                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
-                onBlur={() => setFocusId(null)}
-              >
-                {n.name}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                data-open-control={n.id}
-                aria-label={`Preview ${n.name}`}
-                aria-expanded={n.id === openId}
-                aria-controls={PANEL_ID}
-                onClick={() => openAndIsolate(n.id === openId ? '' : n.id)}
-                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
-                onBlur={() => setFocusId(null)}
-              >
-                {n.name}
-              </button>
-            )}{' '}
-            {n.stateLabel} {n.role} {n.text} {n.liveLabel} {n.chips.map((c) => c.label).join(', ')}
-            {bubbleSources.get(n.id)?.running.map((r) => (
-              <span key={r.toolUseId} data-running-tool={r.tool}>
-                {' '}
-                Running: {r.tool} {r.summary}
-              </span>
-            ))}
-            {n.foldable && (
-              <button
-                type="button"
-                aria-label={`${n.folded ? 'Expand' : 'Fold'} the branch of ${n.name}`}
-                aria-expanded={!n.folded}
-                onClick={() => onToggle(n.id)}
-                onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
-                onBlur={() => setFocusId(null)}
-              />
-            )}
-          </li>
-        ))}
+        {nodes
+          .filter((n) => !n.leaving)
+          .map((n) => (
+            <li
+              key={n.id}
+              data-node={n.kind}
+              data-state={n.state}
+              data-stale={n.state === 'stale' ? 'true' : undefined}
+            >
+              {n.kind === 'project' ? (
+                <Link
+                  to={`/projects/${n.id.slice(PROJECT_PREFIX.length)}`}
+                  onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                  onBlur={() => setFocusId(null)}
+                >
+                  {n.name}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  data-open-control={n.id}
+                  aria-label={`Preview ${n.name}`}
+                  aria-expanded={n.id === openId}
+                  aria-controls={PANEL_ID}
+                  onClick={() => openAndIsolate(n.id === openId ? '' : n.id)}
+                  onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                  onBlur={() => setFocusId(null)}
+                >
+                  {n.name}
+                </button>
+              )}{' '}
+              {n.stateLabel} {n.role} {n.text} {n.liveLabel} {n.chips.map((c) => c.label).join(', ')}
+              {bubbleSources.get(n.id)?.running.map((r) => (
+                <span key={r.toolUseId} data-running-tool={r.tool}>
+                  {' '}
+                  Running: {r.tool} {r.summary}
+                </span>
+              ))}
+              {n.foldable && (
+                <button
+                  type="button"
+                  aria-label={`${n.folded ? 'Expand' : 'Fold'} the branch of ${n.name}`}
+                  aria-expanded={!n.folded}
+                  onClick={() => onToggle(n.id)}
+                  onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
+                  onBlur={() => setFocusId(null)}
+                />
+              )}
+            </li>
+          ))}
       </ul>
 
       <aside
