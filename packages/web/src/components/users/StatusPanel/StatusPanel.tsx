@@ -16,15 +16,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function embeddingsText(e: HealthDetails['embeddings']): string {
-  if (!e) return 'Not available';
-  if (!e.enabled) return 'Off: search is keyword only';
-  const counts = `${e.embedded} embedded, ${e.pending} pending`;
-  return e.ready
-    ? `Ready, model ${e.model}, ${counts}`
-    : `Not ready, model ${e.model}, ${counts}: vector recall is not working yet`;
-}
-
 function BackupRows({ b, now }: { b: BackupStatus; now: number }) {
   const last = b.last;
   return (
@@ -92,7 +83,7 @@ function ErrorItem({ e, now }: { e: UnhandledError; now: number }) {
   );
 }
 
-/** Admin-only server status: version, DB, outboxes, embeddings, email and the unhandled-error counter with the recent errors. */
+/** Admin-only server status: version, DB, outboxes, email and the unhandled-error counter with the recent errors. */
 export function StatusPanel({ now }: { now: number }) {
   const q = useHealthDetails();
   const h = q.data;
@@ -127,7 +118,6 @@ export function StatusPanel({ now }: { now: number }) {
               Mail {h.outbox.mail.pending} pending, {h.outbox.mail.failed} failed; webhooks {h.outbox.webhooks.pending}{' '}
               pending, {h.outbox.webhooks.failed} failed
             </Row>
-            <Row label="Embeddings">{embeddingsText(h.embeddings)}</Row>
             <Row label="Email">{h.email.enabled ? 'On' : 'Off'}</Row>
             {h.backup && <BackupRows b={h.backup} now={now} />}
             <Row label="Errors">
