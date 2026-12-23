@@ -45,7 +45,9 @@ use awm_core::services::users::UsersService;
 use awm_core::services::webhooks::{WebhooksConfig, WebhooksService, WebhooksSettings};
 use awm_core::webhooks::ssrf::WebhookPolicy;
 use awm_db::Db;
-use awm_http::client_ip::{load_proxy_config, proxy_log_lines, read_route_table};
+use awm_http::client_ip::{
+    guard_default_gateway, load_proxy_config, proxy_log_lines, read_route_table,
+};
 use awm_http::limits::limits_log_line;
 use awm_http::runtimes::GithubRuntime;
 use awm_http::static_files::default_static_dir;
@@ -162,7 +164,9 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         home_dir: std::env::var_os("HOME").map(std::path::PathBuf::from),
     })
     .map_err(|e| e.to_string())?;
-    let proxy = load_proxy_config(env, read_route_table().as_deref()).map_err(|e| e.to_string())?;
+    let mut proxy =
+        load_proxy_config(env, read_route_table().as_deref()).map_err(|e| e.to_string())?;
+    guard_default_gateway(&mut proxy, env);
     let devices = load_device_config(&env).map_err(|e| e.to_string())?;
     let mail = parse_mail_config(&env)?
         .map(mail_boot::MailBoot::new)

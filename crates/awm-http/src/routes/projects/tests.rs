@@ -157,6 +157,48 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
     );
     let (_, l) = f.call(Method::GET, &base, None, None).await;
     assert_eq!(l["leases"].as_array().unwrap().len(), 1);
+    // a renewal by a host process is no heartbeat of the agent; a plain one is
+    let seen = async || {
+        let (_, l) = f.call(Method::GET, "/api/agents", None, None).await;
+        l[0]["lastSeenAt"].clone()
+    };
+    let before = seen().await;
+    for (body, touches) in [
+        (json!({"ttlSeconds": 180, "processBound": true}), false),
+        (json!({"ttlSeconds": 180}), true),
+    ] {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let (s, r) = f
+            .call(
+                Method::POST,
+                &format!("{base}/merge-deploy/renew"),
+                Some(&agent),
+                Some(body),
+            )
+            .await;
+        assert_eq!(
+            (s, r["state"]["holder"]["ttlSeconds"].clone()),
+            (200, json!(180))
+        );
+        assert_eq!(seen().await != before, touches);
+    }
+    // another acquisition is a 409 on both; a bad `acquiredAt` never releases
+    for (action, at, status) in [
+        ("renew", json!("2020-01-01T00:00:00.000Z"), 409),
+        ("release", json!("2020-01-01T00:00:00.000Z"), 409),
+        ("release", json!(1), 400),
+        ("renew", acq["state"]["holder"]["acquiredAt"].clone(), 200),
+    ] {
+        let (s, r) = f
+            .call(
+                Method::POST,
+                &format!("{base}/merge-deploy/{action}"),
+                Some(&agent),
+                Some(json!({"acquiredAt": at})),
+            )
+            .await;
+        assert_eq!(s, status, "{action} {r}");
+    }
     let (_, rel) = f
         .call(
             Method::POST,
