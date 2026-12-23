@@ -258,7 +258,7 @@ async fn typed_handoff_lists_come_back_from_get_task() {
         json!({"taskId": ids[0], "summary": {"changed": "c", "followUps": [{"title": "no why"}]}, "agentId": agent}),
     )
     .await;
-    assert!(r.error && r.text.contains("followUps"), "{}", r.text);
+    assert!(r.error && r.text.contains("why"), "{}", r.text);
 }
 
 #[tokio::test]

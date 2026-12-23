@@ -859,6 +859,7 @@ fn to_brief(
     (id, title, status, _): (String, String, String, String),
     s: TaskSummary,
 ) -> Result<HandoffBrief, AwmError> {
+    let remaining = clip_utf16(&s.remaining_text(), HANDOFF_BRIEF_TEXT_MAX);
     Ok(HandoffBrief {
         task_id: id,
         title,
@@ -867,7 +868,7 @@ fn to_brief(
         user_name: s.user_name,
         created_at: s.created_at,
         changed: clip_utf16(&s.changed, HANDOFF_BRIEF_TEXT_MAX),
-        remaining: clip_utf16(&s.remaining_text(), HANDOFF_BRIEF_TEXT_MAX),
+        remaining,
     })
 }
 

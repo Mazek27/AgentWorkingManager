@@ -86,6 +86,18 @@ pub async fn open_subtask_files(
     }
 }
 
+/// `(task_id, files)` of the given live tasks and of their live subtasks (`ids` = a JSON array).
+pub async fn files_of_tasks(conn: &mut SqliteConnection, ids: &str) -> R<Vec<(String, String)>> {
+    sqlx::query_as(
+        "SELECT id, files FROM tasks WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL \
+         UNION ALL SELECT task_id, files FROM subtasks \
+         WHERE task_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await
+}
+
 /// The project's key; `None` without a project or a key.
 pub async fn project_key(conn: &mut SqliteConnection, project_id: &str) -> R<Option<String>> {
     let key: Option<Option<String>> = sqlx::query_scalar("SELECT key FROM projects WHERE id = ?")

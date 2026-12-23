@@ -279,7 +279,9 @@ fn awm_json_rejects_unreadable_files() {
 
 #[test]
 fn awm_json_keeps_the_typed_handoff_lists() {
-    let task = |lists: Value| envelope(json!([{"title": "a", "status": "done", "summary": lists}]));
+    let task = |lists: Value| {
+        envelope(json!([{"ref": "a", "title": "a", "status": "done", "summary": lists}]))
+    };
     let read = |c: String| parse(&req("awm-json", c, true));
     let lists = json!({"followUps": [], "ownerActions": [{"text": "pay"}]});
     let mut summary = lists.clone();
@@ -288,10 +290,13 @@ fn awm_json_keeps_the_typed_handoff_lists() {
     let (d, _) = read(task(summary.clone())).unwrap();
     assert_eq!(json!(d.tasks[0].summary.as_ref().unwrap().lists), lists);
     summary["ownerActions"] = json!([{"text": 5}]);
-    match read(task(summary)) {
-        Err(_) => {}
-        Ok((d, _)) => assert!(!d.errors.is_empty()),
-    }
+    let (d, _) = read(task(summary)).unwrap();
+    assert!(d.tasks.is_empty());
+    assert!(
+        d.errors[0].message.contains("summary.ownerActions.0.text"),
+        "{:?}",
+        d.errors
+    );
 }
 
 #[tokio::test]
