@@ -943,3 +943,23 @@ fn js_stringify_matches_json_stringify() {
     assert_eq!(clip("abcd", 3), "ab…");
     assert_eq!(prefix16("a😀", 2), "a");
 }
+
+#[test]
+fn check_reported_summary_and_ntfy_tag() {
+    for (status, failures, text, tag) in [
+        ("passed", 0, "test passed", "white_check_mark"),
+        ("failed", 1, "test failed (1 failure)", "no_entry"),
+        ("failed", 2, "test failed (2 failures)", "no_entry"),
+    ] {
+        let e = env(json!({
+            "event": "task.check_reported",
+            "data": {"kind": "test", "status": status, "failures": failures},
+        }));
+        let n = render(WebhookFormat::Ntfy, &e);
+        assert_eq!(
+            n.body,
+            format!("awm: claude-code {text} on task \"Fix login\"")
+        );
+        assert_eq!(header(&n, "Tags"), Some(tag));
+    }
+}

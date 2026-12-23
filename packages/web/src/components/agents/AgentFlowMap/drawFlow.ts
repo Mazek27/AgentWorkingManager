@@ -6,6 +6,8 @@ import {
   runningBubbles,
 } from '@/lib/agents/flowBubbles';
 import { ellipsize, FLOW_ZOOM_DETAIL, type FlowLevel, flowLevel, knobRadius, wrapLines } from '@/lib/agents/flowCanvas';
+import { FLOW_FADE_MS } from '@/lib/agents/flowGhosts';
+import { toolDisplayName } from '@/lib/agents/toolCalls';
 
 export type FlowNodeState = 'live' | 'waiting' | 'idle' | 'stale';
 
@@ -32,7 +34,7 @@ export interface FlowSceneNode {
   textIsFallback?: boolean;
   /** Projects: `2 live`. */
   liveLabel?: string;
-  chips: readonly { kind: 'waiting' | 'stale'; label: string }[];
+  chips: readonly { kind: 'waiting' | 'stale' | 'finished'; label: string }[];
   foldable: boolean;
   folded: boolean;
   /** Shown on the knob of a folded node. */
@@ -41,6 +43,8 @@ export interface FlowSceneNode {
   dimmed: boolean;
   /** A tool call just failed: a red border for the flash. */
   failing: boolean;
+  /** Finished and about to drop out: fades out, takes no clicks. */
+  leaving?: boolean;
 }
 
 export interface FlowSceneLink {
@@ -141,6 +145,8 @@ export interface FlowNodePosition {
   y: number;
   /** Clock time it first appeared; 0 = was there from the start. */
   bornAt: number;
+  /** Clock time it started leaving. */
+  leftAt?: number;
 }
 
 export interface DrawInput {
@@ -158,6 +164,12 @@ export interface DrawInput {
   hoverId: string | null;
   openId: string | null;
   focusId: string | null;
+}
+
+/** 1, or less while the node is leaving. */
+function fade(input: DrawInput, id: string): number {
+  const leftAt = input.positions.get(id)?.leftAt;
+  return leftAt === undefined ? 1 : Math.max(0, 1 - (input.now - leftAt) / FLOW_FADE_MS);
 }
 
 function dotColor(p: FlowPalette, s: FlowNodeState | undefined): string {
@@ -229,6 +241,7 @@ function drawLink(
   const grey = link.dashed || child.dimmed;
   const color = grey ? input.palette.flowStale : dotColor(input.palette, child.state);
   c.save();
+  c.globalAlpha *= fade(input, link.childId);
   c.strokeStyle = color;
   c.lineWidth = 2 / Math.max(input.view.k, 0.6);
   c.setLineDash(grey ? [5, 4] : []);
@@ -297,7 +310,8 @@ function pill(
   return w;
 }
 
-function drawChips(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, right: number, y: number) {
+/** Right-aligned chips; returns their left edge. */
+function drawChips(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNode, right: number, y: number): number {
   const { palette: p } = input;
   let x = right;
   for (const chip of [...n.chips].reverse()) {
@@ -309,11 +323,12 @@ function drawChips(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNo
       chip.label,
       x,
       y,
-      chip.kind === 'waiting' ? p.purpleChip : p.redBg,
-      chip.kind === 'waiting' ? p.purpleText : p.redText,
+      chip.kind === 'waiting' ? p.purpleChip : chip.kind === 'stale' ? p.redBg : p.chip,
+      chip.kind === 'waiting' ? p.purpleText : chip.kind === 'stale' ? p.redText : p.muted,
     );
     x -= 4;
   }
+  return x;
 }
 
 /** The icon tile on the left of a node: a tinted square with a stroked glyph. */
@@ -450,11 +465,11 @@ function drawAgentDetail(c: CanvasRenderingContext2D, input: DrawInput, n: FlowS
   let px = left;
   px += pill(c, p, n.stateLabel ?? '', px, y + 36, p.chip, stateTextColor(p, n.state), color) + 4;
   if (n.role) pill(c, p, n.role, px, y + 36, p.chip, p.body);
+  const chipsLeft = drawChips(c, input, n, x + n.width - rightPad, y + 88);
   if (n.meta) {
     drawClock(c, left + 5, y + 98, p.muted);
-    fitText(c, n.meta, left + 15, y + 102, `400 11px ${p.sans}`, p.muted, n.width - 88 - rightPad - 4);
+    fitText(c, n.meta, left + 15, y + 102, `400 11px ${p.sans}`, p.muted, chipsLeft - left - 15 - 2);
   }
-  drawChips(c, input, n, x + n.width - rightPad, y + 88);
   if (!n.text) return;
   // The description fades in over the first steps of the level, so crossing it does not pop.
   c.save();
@@ -534,7 +549,10 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
   const { x, y } = pos;
   const grow = reduced || pos.bornAt === 0 ? 1 : Math.min(1, (now - pos.bornAt) / NODE_IN_MS);
   c.save();
-  c.globalAlpha = (n.dimmed ? STALE_ALPHA : 1) * (1 - (1 - grow) ** 3);
+  // Around the whole node: the knob and the selection ring are drawn after the inner restore.
+  c.globalAlpha *= fade(input, n.id);
+  c.save();
+  c.globalAlpha *= (n.dimmed ? STALE_ALPHA : 1) * (1 - (1 - grow) ** 3);
   const hovered = input.hoverId === n.id;
   const selected = input.openId === n.id || input.focusId === n.id;
   const lit = n.kind === 'agent' && !n.dimmed && (n.state === 'live' || n.state === 'waiting');
@@ -579,12 +597,13 @@ function drawNode(c: CanvasRenderingContext2D, input: DrawInput, n: FlowSceneNod
     c.save();
     c.strokeStyle = p.accent;
     c.lineWidth = 1.5 / view.k;
-    c.globalAlpha = 0.55;
+    c.globalAlpha *= 0.55;
     glow(c, input, p.accent, 14);
     box(c, x - gap, y - gap, n.width + gap * 2, n.height + gap * 2, RADIUS + gap);
     c.stroke();
     c.restore();
   }
+  c.restore();
 }
 
 /** Longest summary on a bubble, in characters. */
@@ -654,7 +673,7 @@ function drawBubbles(
   };
   const parts = (b: FlowBubble) => {
     c.font = bold;
-    const tool = c.measureText(b.tool).width;
+    const tool = c.measureText(toolDisplayName(b.tool)).width;
     c.font = regular;
     const summary = summaryOf(b) ? c.measureText(` ${summaryOf(b)}`).width : 0;
     const slot = c.measureText(DOTS_SLOT).width;
@@ -715,11 +734,20 @@ function drawBubbles(
       drawResultMark(c, look.phase, cx + 5 * unit, top + h / 2, unit, p);
       cx += MARK_SLOT * unit;
     }
-    fillText(c, b.tool, cx, base, bold, failed ? p.redText : p.fg);
-    cx += w.tool;
-    if (w.summary > 0) {
-      fillText(c, ` ${summaryOf(b)}`, cx, base, regular, look.phase === 'unknown' ? p.muted : p.body);
-      cx += w.summary;
+    // The bubble may be narrower than its text: the tool gives way first, then the summary takes what is left.
+    const tail = (running ? w.slot + w.time : 0) + pad;
+    const room = x + width - cx - tail;
+    c.font = bold;
+    const tool = ellipsize(toolDisplayName(b.tool), room, (s) => c.measureText(s).width);
+    fillText(c, tool, cx, base, bold, failed ? p.redText : p.fg);
+    cx += c.measureText(tool).width;
+    const left = x + width - cx - tail;
+    if (w.summary > 0 && left > size * 2) {
+      const color = look.phase === 'unknown' ? p.muted : p.body;
+      c.font = regular;
+      const summary = ellipsize(` ${summaryOf(b)}`, left, (s) => c.measureText(s).width);
+      fillText(c, summary, cx, base, regular, color);
+      cx += c.measureText(summary).width;
     }
     if (running) {
       fillText(c, ` ${look.dots}`, cx, base, bold, p.accent);
@@ -796,7 +824,7 @@ export function drawFlow(c: CanvasRenderingContext2D, input: DrawInput): void {
   // After every node: a bubble stands in the gap above its node and must not be covered by the one above.
   for (const n of scene.nodes) {
     const bubbles = scene.bubbles.get(n.id);
-    if (!bubbles || !inView(n)) continue;
+    if (!bubbles || n.leaving || !inView(n)) continue;
     if (level === 'overview') drawBubbleCount(c, input, n, runningBubbles(bubbles));
     else drawBubbles(c, input, n, bubbles, level);
   }

@@ -542,3 +542,145 @@ async fn drop_search_vec_without_the_vec0_module() {
         "ok"
     );
 }
+
+#[tokio::test]
+async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
+    let pool = memory().await;
+    run_list(&pool, before("0092_dod_phase")).await.unwrap();
+    let defaults = r#"[{"id":"a","text":"Merged to the default branch via PR"},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"c","text":"No commits left on an unpushed branch"}]"#;
+    let mixed = r#"[{"id":"z","text":"Docs \"updated\""},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"y","text":"merged to the default branch via PR"}]"#;
+    let custom = r#"[{"id":"x", "text":"Merged to the default branch via PR, reviewed"}]"#;
+    for (id, dod) in [
+        ("defaults", defaults),
+        ("mixed", mixed),
+        ("custom", custom),
+        ("empty", "[]"),
+    ] {
+        sqlx::query("INSERT INTO projects (id, name, definition_of_done, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+            .bind(id).bind(id).bind(dod).bind(TS).bind(TS)
+            .execute(&pool).await.unwrap();
+    }
+    let schema = master(&pool).await;
+    assert_eq!(
+        run_list(&pool, upto("0092_dod_phase")).await.unwrap(),
+        ["0092_dod_phase"]
+    );
+    assert_eq!(master(&pool).await, schema); // data only: an older server keeps running on it
+    let dod = async |id: &str| -> String {
+        sqlx::query_scalar("SELECT definition_of_done FROM projects WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        dod("defaults").await,
+        r#"[{"id":"a","text":"Merged to the default branch via PR","phase":"after-merge"},{"id":"b","text":"Typecheck and tests green on the merged main","phase":"after-merge"},{"id":"c","text":"No commits left on an unpushed branch"}]"#
+    );
+    assert_eq!(
+        dod("mixed").await,
+        r#"[{"id":"z","text":"Docs \"updated\""},{"id":"b","text":"Typecheck and tests green on the merged main","phase":"after-merge"},{"id":"y","text":"merged to the default branch via PR"}]"#
+    );
+    assert_eq!(dod("custom").await, custom); // byte for byte
+    assert_eq!(dod("empty").await, "[]");
+}
+
+/// 0094: the retro of a handoff is searchable, for the rows that were there and for new ones; the rest is untouched.
+#[tokio::test]
+async fn handoff_retro_is_backfilled_and_indexed() {
+    let pool = memory().await;
+    run_list(&pool, before("0094_search_handoff_retro"))
+        .await
+        .unwrap();
+    seed_project(&pool).await;
+    let retro = r#"{"changed":"did","remaining":"todo","retro":{"friction":["flaky","slow"],"notes":"wombat"}}"#;
+    let only_retro = r#"{"changed":"","remaining":"","retro":{"friction":["quokka"]}}"#;
+    // (id, summary, body before the migration, body after it)
+    let cases = [
+        (
+            "full",
+            retro,
+            Some("did\ntodo"),
+            Some("did\ntodo\nflaky\nslow\nwombat"),
+        ),
+        ("only", only_retro, None, Some("quokka")),
+        (
+            "plain",
+            r#"{"changed":"did","remaining":""}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "empty",
+            r#"{"changed":"","remaining":"","retro":{"friction":[],"notes":" "}}"#,
+            None,
+            None,
+        ),
+        (
+            "text",
+            r#"{"changed":"did","remaining":"","retro":"x"}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "list",
+            r#"{"changed":"did","remaining":"","retro":["x"]}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        (
+            "odd",
+            r#"{"changed":"did","remaining":"","retro":{"friction":"x","notes":{"a":"b"}}}"#,
+            Some("did"),
+            Some("did"),
+        ),
+        ("bad", "{not json", None, None),
+    ];
+    let insert = |prefix: &str| {
+        cases
+            .iter()
+            .enumerate()
+            .map(|(i, (id, summary, ..))| {
+                format!(
+                    "INSERT INTO tasks (id, project_id, title, position, number, summary, created_at, updated_at) \
+                     VALUES ('{prefix}{id}', 'p', 't', {i}, {}, '{summary}', '{TS}', '{TS}');",
+                    i + 1 + prefix.len() * 100
+                )
+            })
+            .collect::<String>()
+    };
+    let body = async |id: String| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT body FROM search_docs WHERE kind = 'handoff' AND ref_id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+    };
+    sql(&pool, &insert("")).await;
+    for (id, _, want, _) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id} before");
+    }
+
+    run_list(&pool, upto("0094_search_handoff_retro"))
+        .await
+        .unwrap();
+    sql(&pool, &insert("new-")).await;
+    for (id, _, _, want) in cases {
+        assert_eq!(body(id.into()).await.as_deref(), want, "{id}");
+        assert_eq!(body(format!("new-{id}")).await.as_deref(), want, "new {id}");
+    }
+    let hits = "SELECT count(*) FROM search_index WHERE search_index MATCH 'wombat'";
+    assert_eq!(scalar::<i64>(&pool, hits).await, 2);
+
+    // Clearing the summary takes the row away again; the FTS index still matches its content table.
+    sql(&pool, "UPDATE tasks SET summary = NULL WHERE id = 'full'").await;
+    assert_eq!(body("full".into()).await, None);
+    assert_eq!(scalar::<i64>(&pool, hits).await, 1);
+    sql(
+        &pool,
+        "INSERT INTO search_index (search_index, rank) VALUES ('integrity-check', 1)",
+    )
+    .await;
+}

@@ -1469,6 +1469,8 @@ async fn default_spawn_sigkill_ends_a_child_that_ignores_sigterm() {
     assert_eq!(e.code, None);
 }
 
+// Skipped on Windows: needs `sh`, which a stock Windows does not have.
+#[cfg(unix)]
 #[tokio::test]
 async fn default_spawn_reports_lines_stderr_exit_code_and_a_missing_binary() {
     let mut child = default_spawn()(SpawnRequest {
@@ -1498,6 +1500,7 @@ async fn default_spawn_reports_lines_stderr_exit_code_and_a_missing_binary() {
 }
 
 /// The runner on a real `claude` stand-in (`fixtures/fake-claude.mjs` behind a sh wrapper, as worker.it.test.ts).
+/// The `fake_claude_*` tests are skipped on Windows: it cannot spawn an extensionless `#!/bin/sh` script (ENOENT).
 #[cfg(unix)]
 fn fake_claude_harness(mode: &str) -> Option<H> {
     if !has("node", "--version") {

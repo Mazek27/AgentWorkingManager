@@ -926,6 +926,21 @@ async fn list_hides_removed_agents_unless_included() {
     assert_eq!(all, want);
     assert_eq!(f.svc.list(None, true).await.unwrap().len(), 2);
 
+    // Relatives only: alice is removed and nobody in her tree is left, until bob becomes her child.
+    assert_eq!(
+        ids(f.svc.list_with_removed_relatives(None).await.unwrap()),
+        vec![b.id.clone()]
+    );
+    sqlx::query("UPDATE agents SET parent_agent_id = ? WHERE id = ?")
+        .bind(&a.id)
+        .bind(&b.id)
+        .execute(f.svc.ctx.db.pool())
+        .await
+        .unwrap();
+    let mut tree = ids(f.svc.list_with_removed_relatives(None).await.unwrap());
+    tree.sort();
+    assert_eq!(tree, want);
+
     // bob's register result lists live agents; removed alice is not among them (no restore: bob called, not alice).
     assert!(f.register("bob").await.live_agents.is_empty());
     assert!(f.get(&a.id).await.removed_at.is_some());

@@ -1986,6 +1986,38 @@ async fn effort_of_live_subtasks_measured_in_the_window() {
     );
 }
 
+// The fallback is SQL (`task_rows`), so it needs the database.
+#[tokio::test]
+async fn effort_cost_budget_is_the_tasks_own_else_the_projects() {
+    let f = fx().await;
+    f.sql(&format!("INSERT INTO projects (id, name, budget_usd, created_at, updated_at) VALUES ('p1', 'demo', 20, '{0}', '{0}')", at(0))).await;
+    f.sql(&format!("INSERT INTO tasks (id, project_id, title, budget_usd, created_at, updated_at) VALUES ('own', 'p1', 'Own', 5, '{0}', '{0}'), ('default', 'p1', 'Default', NULL, '{0}', '{0}')", at(0))).await;
+    let effort = json!({"seconds": 40, "inputTokens": 400, "model": "claude-sonnet-4-5", "measuredAt": at(10)});
+    f.sql(&format!("INSERT INTO subtasks (id, task_id, title, effort, created_at, updated_at) VALUES ('s1', 'own', 'A', '{effort}', '{0}', '{0}'), ('s2', 'default', 'B', '{effort}', '{0}', '{0}')", at(0))).await;
+    let m = f
+        .svc
+        .for_project_at("p1", &window(0, 60), t0() + 60 * MIN)
+        .await
+        .unwrap();
+    let budgets: std::collections::BTreeMap<_, _> = m
+        .effort
+        .cost
+        .unwrap()
+        .tasks
+        .into_iter()
+        .map(|t| (t.task_id, t.budget_usd))
+        .collect();
+    assert_eq!(
+        budgets,
+        [
+            ("default".to_string(), Some(Some(20.0))),
+            ("own".to_string(), Some(Some(5.0))),
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
 // Ported from metrics.test.ts "metrics: read does not write activity or emit events"
 #[tokio::test]
 async fn read_does_not_write_activity_or_emit_events() {

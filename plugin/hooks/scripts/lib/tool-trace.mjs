@@ -14,6 +14,8 @@ export const SUMMARY_MAX = 120;
 /** Max calls per POST (server limit); a buffer that grew past it (send failures) keeps only the newest. */
 export const BATCH_MAX = 50;
 export const START_TIMEOUT_MS = 1000;
+/** How often a session with the trace off asks whether the project has switched it on. */
+export const RECHECK_MS = 50_000;
 
 const SUBCOMMAND_TOOLS = new Set(['git', 'gh', 'pnpm', 'npm', 'npx', 'yarn', 'docker', 'kubectl', 'cargo', 'go', 'uv']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
@@ -89,8 +91,12 @@ export function statusOf(input) {
   return 'ok';
 }
 
-/** The trace record of one hook input (never the input's arguments or the response). */
+// Its PostToolUse fires after SubagentStop removed the subagent's mapping, so the end lands on the parent.
+const UNTRACED_TOOLS = new Set(['SubagentHandback']);
+
+/** The trace record of one hook input (never the input's arguments or the response); null for an untraced tool. */
 export function traceRecord(input, now = Date.now()) {
+  if (UNTRACED_TOOLS.has(input.tool_name)) return null;
   return {
     tool: clip(input.tool_name, 200) || 'unknown',
     summary: summarize(input.tool_name, input.tool_input),
@@ -107,16 +113,41 @@ export function toolUseIdOf(input) {
   return typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : null;
 }
 
-/** What a PreToolUse hook sends for one call; null without a call id, as its end could never be paired. */
+/** What a PreToolUse hook sends for one call; null for an untraced tool or a call whose end could never be paired. */
 export function startRecord(input, now = Date.now()) {
   const toolUseId = toolUseIdOf(input);
-  if (!toolUseId) return null;
+  // `notes_names_*` (memory_list / memory_read at subagent start) never gets a PostToolUse.
+  if (!toolUseId || toolUseId.startsWith('notes_names_') || UNTRACED_TOOLS.has(input.tool_name)) return null;
   return {
     toolUseId,
     tool: clip(input.tool_name, 200) || 'unknown',
     summary: summarize(input.tool_name, input.tool_input),
     at: new Date(now).toISOString(),
   };
+}
+
+/**
+ * Whether the session's project has the trace on now, so a switch in Settings reaches a running session: with the
+ * flag off, `GET /api/projects/:id` at most every RECHECK_MS. Switching off needs no poll (`enabled: false`).
+ * Never throws.
+ */
+export async function traceEnabled(sessionId, state, now = Date.now()) {
+  if (state.toolTrace === true) return true;
+  if (!state.projectId || now - (Date.parse(state.toolTraceCheckedAt || '') || 0) < RECHECK_MS) return false;
+  // Stamped before the request: an unreachable board costs one timeout per interval, not one per call.
+  saveState(sessionId, { toolTraceCheckedAt: new Date(now).toISOString() });
+  try {
+    const project = await api(`/api/projects/${encodeURIComponent(state.projectId)}`, {
+      headers: agentHeaders(state.agentId, sessionId),
+      timeoutMs: START_TIMEOUT_MS,
+    });
+    if (project?.toolTrace !== true) return false;
+    saveState(sessionId, { toolTrace: true });
+    return true;
+  } catch (err) {
+    debug(`tool-trace: flag check failed: ${err && err.message ? err.message : String(err)}`);
+    return false;
+  }
 }
 
 /** Tells the server a call has started. An answer `enabled: false` clears `toolTrace`, as `flushBuffer` does. Never throws. */

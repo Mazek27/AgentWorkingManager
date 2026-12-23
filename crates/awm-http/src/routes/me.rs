@@ -15,6 +15,7 @@ use awm_shared::helpers::notify::{
     MARK_NOTIFICATIONS_READ_MAX, MarkNotificationsReadInput, MyNotificationSettings,
     NotificationFeed, NotificationFeedQuery, NotificationSettings, NotifyKind,
     ProjectNotificationOverride, UnreadCount, kind_allows_channel, notify_kind_meta,
+    validate_notification_feed_query,
 };
 use awm_shared::model_d::{SetMyEmailInput, User, normalize_email, validate_set_my_email};
 use axum::extract::{Path, Request, State};

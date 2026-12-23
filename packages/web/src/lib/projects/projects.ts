@@ -1,7 +1,7 @@
 /**
  * Pure helpers of the Projects page (`/`): the header subline and the project card's counts row.
  */
-import type { Status } from '@awm/shared';
+import type { Project, Status } from '@awm/shared';
 import { STATUS_ORDER } from '@/lib/tasks/status';
 
 /** `1 project` / `3 projects`. */
@@ -9,12 +9,12 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Header subline: `3 projects · 2 agents live · 3 questions waiting` (singulars at 1). */
-export function projectsSubline(counts: { projects: number; agentsLive: number; questionsWaiting: number }): string {
+/** Header subline: `3 projects · 2 agents live · 3 waiting` (singulars at 1). */
+export function projectsSubline(counts: { projects: number; agentsLive: number; waiting: number }): string {
   return [
     plural(counts.projects, 'project'),
     `${plural(counts.agentsLive, 'agent')} live`,
-    `${plural(counts.questionsWaiting, 'question')} waiting`,
+    `${counts.waiting} waiting`,
   ].join(' · ');
 }
 
@@ -42,4 +42,10 @@ export function orphanedByProject(
     out.set(t.projectId, (out.get(t.projectId) ?? 0) + 1);
   }
   return out;
+}
+
+/** Owner-away mode (CONTRACT "Owner away"): set and not expired; computed on read, nothing fires at expiry. */
+export function ownerAwayActive(project: Pick<Project, 'ownerAway'>, now: number): boolean {
+  const away = project.ownerAway;
+  return !!away && (away.until === null || Date.parse(away.until) > now);
 }

@@ -58,8 +58,9 @@ function Body({
   const taskId = row.task?.id ?? '';
   const detail = useTask(taskId, taskId !== '').data;
   const trace = useAgentToolCalls(agent.id, traceOn);
-  const calls = traceOn && trace.data?.enabled ? trace.data.calls : [];
+  const recorded = traceOn && trace.data?.enabled ? trace.data : null;
   const steps = detail?.subtasks ?? [];
+  const status = detail?.status ?? row.task?.status;
   const task = row.task
     ? {
         key: detail?.key ?? row.task.key,
@@ -67,6 +68,7 @@ function Body({
         steps: steps.map((s) => s.title),
         current: currentStep(steps.map((s) => s.status)),
         orphaned: detail?.orphaned ?? row.task.orphaned,
+        unfinished: status !== 'done' && status !== 'in_review',
       }
     : null;
   return (
@@ -79,8 +81,8 @@ function Body({
       answerBusy={answer?.busy}
       answerHref={question ? inboxQuestionHref(question.id) : undefined}
       traceOn={traceOn}
-      toolCalls={calls}
-      toolCount={calls.length}
+      toolCalls={recorded?.calls}
+      running={recorded?.running}
       handoff={detail?.summary?.changed ?? null}
       branch={previewBranch(node, stateOf)}
       ownCostUsd={node.ownCostUsd}
