@@ -79,17 +79,27 @@ export function findAgent(agent) {
 const PATTERN_MAX = 20000;
 const START = '(?<![\\w-])';
 const NAMED = '(?=[\\w-]*(?:token|password|secret|key|auth))';
-// a quoted part may hold spaces; whatever is glued to it belongs to the value too
-const VALUE = `(?=\\S)(?:"[^"\\r\\n]*"|'[^'\\r\\n]*')?\\S*`;
+// quoted parts may span lines; an unterminated one runs to the end of the text
+const DOUBLE = String.raw`"(?:\\[\s\S]|[^"\\])*`;
+const SINGLE = String.raw`'(?:\\[\s\S]|[^'\\])*`;
+const VALUE = `(?:${DOUBLE}"?|${SINGLE}'?|[^\\s"'])+`;
+// further `name:` / `name=` before the value (`auth: password: x`) are masked with it; a quoted name must close,
+// so the chain never eats the quote that opens a value
+const CHAIN = `(?:[{\\[(]*(?:"[\\w-]+"|'[\\w-]+'|[\\w-]+)\\s*[:=]\\s+)*`;
 const PATTERNS = [
-  // the whole header value, whatever the scheme
-  [/\b(authorization["']?\s*[:=]\s*["']?)[^\r\n"']+/gi, '$1***'],
+  // first: `key: -----BEGIN` would otherwise lose only the marker
+  [/-----BEGIN [\s\S]*?(?:-----END [^-]*-----|$)/g, '***'],
+  // the whole header value, whatever the scheme: up to its closing quote, else up to the end of the line
+  [
+    new RegExp(`\\b(authorization["']?\\s*[:=]\\s*)(?:(")${DOUBLE.slice(1)}|(')${SINGLE.slice(1)}|[^\\r\\n]+)`, 'gi'),
+    '$1$2$3***',
+  ],
   [/\b(bearer\s+)[^\s'"]+/gi, '$1***'],
   [/(:\/\/)[^\s/'"]+@/g, '$1***@'],
+  // --name value; before name: value, which would take `--name` for its value in `key: --token x`
+  [new RegExp(`${START}(?=--)${NAMED}([\\w-]+\\s+)${CHAIN}(?!--)${VALUE}`, 'gi'), '$1***'],
   // name=value, name: value, "name": "value"
-  [new RegExp(`${START}${NAMED}([\\w-]+["']?\\s*[:=]\\s*)${VALUE}`, 'gi'), '$1***'],
-  // --name value
-  [new RegExp(`${START}(?=--)${NAMED}([\\w-]+\\s+)(?!--)${VALUE}`, 'gi'), '$1***'],
+  [new RegExp(`${START}${NAMED}([\\w-]+["']?\\s*[:=]\\s*)${CHAIN}${VALUE}`, 'gi'), '$1***'],
 ];
 
 /** A function that blanks the known secrets of this agent, the API token and secret-looking values in a text. */

@@ -277,7 +277,7 @@ With `--agent` it is the agent's one wait (a second one is refused while the fir
 
 Pass `--agent` the plain agentId (the part before the dot): the secret comes from the plugin state, and a compound id on the command line would show in `ps`.
 
-The park record is visible on the shared board, so it never holds the arguments: its target is `--label <text>`, else the program's name (`--`), the status file's name without the directory, or the task / question waited for. In the label, the resume text and the script's own output, the agent's secret, the API token and common secret forms (`Authorization:` / `Bearer` values, `user:pass@` in a URL, `--token x`, `NAME_SECRET=x`, `"api_key": "x"`) are blanked. That is a safety net, not a guarantee: put no secrets in `--label` or `--resume`. The command's own output is not filtered.
+The park record is visible on the shared board, so it never holds the arguments: its target is `--label <text>`, else the program's name (`--`; only one made of letters, digits, `_.+-`, cut to 40 characters, else the word `command`), the status file's name without the directory, or the task / question waited for. In the label, the resume text and the script's own output, the agent's secret, the API token and common secret forms (`Authorization:` / `Bearer` values, PEM blocks, `user:pass@` in a URL, `--token x`, `NAME_SECRET=x`, `"api_key": "x"`) are blanked. That is a safety net, not a guarantee: put no secrets in `--label` or `--resume`. The command's own output is not filtered.
 
 ## Monitor pane
 
