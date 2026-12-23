@@ -585,11 +585,11 @@ async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
     assert_eq!(dod("empty").await, "[]");
 }
 
-/// 0093: the retro of a handoff is searchable, for the rows that were there and for new ones; the rest is untouched.
+/// 0094: the retro of a handoff is searchable, for the rows that were there and for new ones; the rest is untouched.
 #[tokio::test]
 async fn handoff_retro_is_backfilled_and_indexed() {
     let pool = memory().await;
-    run_list(&pool, before("0093_search_handoff_retro"))
+    run_list(&pool, before("0094_search_handoff_retro"))
         .await
         .unwrap();
     seed_project(&pool).await;
@@ -663,7 +663,7 @@ async fn handoff_retro_is_backfilled_and_indexed() {
         assert_eq!(body(id.into()).await.as_deref(), want, "{id} before");
     }
 
-    run_list(&pool, upto("0093_search_handoff_retro"))
+    run_list(&pool, upto("0094_search_handoff_retro"))
         .await
         .unwrap();
     sql(&pool, &insert("new-")).await;
