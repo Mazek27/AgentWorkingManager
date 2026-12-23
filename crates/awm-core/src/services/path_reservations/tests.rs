@@ -72,6 +72,22 @@ impl Fx {
         (t.task.id.clone(), t.task.key.clone().unwrap())
     }
 
+    async fn claim(&self, task: &str, a: &Agent) {
+        self.services
+            .get::<TasksService>()
+            .claim(task, &a.id)
+            .await
+            .unwrap();
+    }
+
+    async fn sql(&self, q: &'static str, id: &str) {
+        awm_db::sqlx::query(q)
+            .bind(id)
+            .execute(self.ctx.db.pool())
+            .await
+            .unwrap();
+    }
+
     async fn reserve(&self, task: &str, p: &[&str], a: &Agent) -> ReservePathsResult {
         self.svc
             .reserve(task, paths(p), &Actor::agent(&a.id))
@@ -142,6 +158,7 @@ async fn overlap_warns_adds_notes_on_both_tasks_and_activity_never_fails() {
     let a = f.agent("alice", "demo").await;
     let (t1, k1) = f.task(&a.project_id, "one").await;
     let (t2, k2) = f.task(&a.project_id, "two").await;
+    f.claim(&t1, &a).await;
     let before = f.status(&t2).await;
     f.reserve(&t1, &["src/a"], &a).await;
     let r = f.reserve(&t2, &["src/a/b.ts", "other/y.ts"], &a).await;
@@ -153,7 +170,7 @@ async fn overlap_warns_adds_notes_on_both_tasks_and_activity_never_fails() {
     assert_eq!(w.other_pattern, "src/a");
     assert_eq!(
         w.message,
-        format!("path src/a/b.ts reserved by {k1} (src/a)")
+        format!("path src/a/b.ts reserved by {k1} (src/a) [1 path, 0m old]")
     );
     assert!(
         f.notes(&t2)
@@ -189,6 +206,7 @@ async fn ignores_reservations_of_done_tasks_and_of_other_projects() {
     let (t1, _) = f.task(&a.project_id, "T").await;
     let (t2, _) = f.task(&a.project_id, "T").await;
     let (t3, _) = f.task(&b.project_id, "T").await;
+    f.claim(&t1, &a).await;
     f.reserve(&t1, &["src"], &a).await;
     assert!(f.reserve(&t3, &["src"], &b).await.warnings.is_empty());
     f.services
@@ -201,6 +219,63 @@ async fn ignores_reservations_of_done_tasks_and_of_other_projects() {
         .await
         .unwrap();
     assert!(f.reserve(&t2, &["src"], &a).await.warnings.is_empty());
+}
+
+#[tokio::test]
+async fn warns_only_for_tasks_with_a_live_assignee_or_in_review() {
+    let f = fx().await;
+    let a = f.agent("alice", "demo").await;
+    let b = f.agent("bob", "demo").await;
+    let (other, key) = f.task(&a.project_id, "other").await;
+    let (mine, _) = f.task(&a.project_id, "mine").await;
+    f.reserve(&other, &["src/**", "docs"], &a).await;
+    // Nobody assigned: listed, but no warning, no note.
+    let r = f.reserve(&mine, &["src/x.ts"], &b).await;
+    assert!(r.warnings.is_empty());
+    assert!(f.notes(&other).await.is_empty());
+    assert_eq!(
+        f.svc
+            .list_for_project(&a.project_id, Some(&mine))
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+
+    f.claim(&other, &a).await;
+    f.sql(
+        "UPDATE task_path_reservations SET created_at = '2020-01-01T00:00:00.000Z' WHERE task_id = ?",
+        &other,
+    )
+    .await;
+    let r = f.reserve(&mine, &["src/x.ts"], &b).await;
+    let head = format!("path src/x.ts reserved by {key} (src/**) [2 paths, ");
+    assert!(r.warnings[0].message.starts_with(&head));
+    assert!(r.warnings[0].message.ends_with("d old]"));
+
+    f.sql(
+        "UPDATE agents SET stale_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
+        &a.id,
+    )
+    .await;
+    assert!(
+        f.reserve(&mine, &["src/x.ts"], &b)
+            .await
+            .warnings
+            .is_empty()
+    );
+    f.sql("UPDATE tasks SET status = 'in_review' WHERE id = ?", &other)
+        .await;
+    assert_eq!(f.reserve(&mine, &["src/x.ts"], &b).await.warnings.len(), 1);
+}
+
+#[test]
+fn ages_read_in_minutes_hours_and_days() {
+    let at = |s: &str| age(s, "2026-01-03T00:00:00.000Z");
+    assert_eq!(at("2026-01-02T23:00:01.000Z"), "59m");
+    assert_eq!(at("2026-01-02T23:00:00.000Z"), "1h");
+    assert_eq!(at("2026-01-01T00:00:00.000Z"), "2d");
+    assert_eq!(at("2026-01-03T00:00:05.000Z"), "0m");
 }
 
 #[tokio::test]
