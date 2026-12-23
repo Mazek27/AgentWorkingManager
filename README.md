@@ -808,7 +808,7 @@ docker compose -p agentworkingmanager logs --no-log-prefix awm-blue | jq -c 'sel
 pnpm test        # shared, web and plugin tests (vitest)
 node scripts/cargo.mjs test -p <crate>   # server tests of one Rust crate (awm-core, awm-db, awm-http, ...)
 pnpm parity      # black-box API suite (packages/parity) against target/release/awm, else target/debug/awm
-pnpm check       # consistency checks + the Rust workspace tests (the merge gate, with pnpm lint)
+pnpm check       # consistency checks, no tests (the merge gate, with pnpm lint and the tests of the changed files)
 pnpm typecheck   # tsc in all packages
 pnpm lint        # Biome check, then cargo fmt --check and clippy; read-only, exits non-zero on any finding (the merge gate, no CI)
 pnpm format      # Biome: formatting, safe fixes and import order (writes files)
@@ -826,10 +826,12 @@ The web unit tests render components to static markup in Node, so nothing there 
 - `kanban-dnd`: dragging a card to another column by its handle; the new status is checked over REST.
 - `task-page`: adding a note on the task page.
 - `ws-reconnect`: the server stops and starts again; the client reconnects, resyncs and shows a change made while it was offline.
+- `tips`: `/tips` shows the empty state, then a stored Features tips report (its own server).
+- `playbook`: a parameterised template in the "New task" dialog ("Run playbook" fields, required value, substitution).
 
 `pnpm e2e` (repo root) builds the shared types and the UI and runs the specs; build the server first (`node scripts/cargo.mjs build --release -p awm-cli`). Each run starts the built server (`target/release/awm serve`; `AWM_E2E_BIN` names another binary) on 127.0.0.1 with a random port, a random `--token`, `AWM_TOKEN_LOOPBACK=1` (so the login form is used) and a database in a temp dir, and deletes the temp dir afterwards; your `~/.awm` is never touched. `pnpm --filter @awm/web e2e` reruns the specs without building (rebuild the web package after changing `src`). Extra arguments go to `playwright test`, e.g. `pnpm e2e -- e2e/login.spec.ts` or `--repeat-each=3`.
 
-Playwright follows `@playwright/test` in `packages/web/package.json` (`^1.55.1`); each release needs its own Chromium build. If the browser is missing (`Executable doesn't exist`, e.g. after a dependency update), run `pnpm --filter @awm/web exec playwright install chromium` once. On a failure the trace and screenshot are kept in `packages/web/test-results` (`pnpm --filter @awm/web exec playwright show-trace <trace.zip>`). There is no CI: run `pnpm e2e` locally as an optional check before merging web changes.
+Playwright follows `@playwright/test` in `packages/web/package.json` (`^1.55.1`); each release needs its own Chromium build. If the browser is missing (`Executable doesn't exist`, e.g. after a dependency update), run `pnpm --filter @awm/web exec playwright install chromium` once. On a failure the trace and screenshot are kept in `packages/web/test-results` (`pnpm --filter @awm/web exec playwright show-trace <trace.zip>`). There is no CI: run the specs of the changed area (`pnpm e2e -- e2e/<area>.spec.ts`) locally as an optional check before merging web changes.
 
 ```
 packages/
