@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 55 as const;
+export const AWM_PROTOCOL_VERSION = 56 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -4654,7 +4654,7 @@ export const ListTasksInput = z.object({
   includeArchived: z.boolean().optional().describe('Archived too.'),
   includeDone: z.boolean().optional().describe('Done too.'),
   deleted: z.boolean().optional().describe('Only deleted (trash).'),
-  milestone: z.string().trim().min(1).max(50).optional().describe('Name or "none".'),
+  milestone: z.string().trim().min(1).max(80).optional().describe('Name or "none".'),
   priority: PrioritySchema.optional(),
   label: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),
   appType: z.string().trim().min(1).max(40).optional().describe('Name or "none".'),

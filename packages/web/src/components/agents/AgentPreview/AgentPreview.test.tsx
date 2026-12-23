@@ -144,6 +144,19 @@ describe('AgentPreview', () => {
     expect(html).toContain('Last calls');
   });
 
+  it('running calls come first, newest first, and count as used', () => {
+    const run = (toolUseId: string, summary: string) => ({ toolUseId, tool: 'Bash', summary, at: at(1_000) });
+    const html = render({
+      row: rowOf('live'),
+      toolCalls: calls,
+      running: [run('r1', 'older run'), run('r2', 'newer run')],
+    });
+    expect(html.indexOf('newer run')).toBeLessThan(html.indexOf('older run'));
+    expect(html.indexOf('older run')).toBeLessThan(html.indexOf('data-status="ok"'));
+    expect(html).toContain('data-status="running"');
+    expect(html).toContain(`Used ${calls.length + 2} tools`);
+  });
+
   it('trace off: a hint with a link to the project settings', () => {
     const html = render({ row: rowOf('live'), task, traceOn: false, toolCalls: calls });
     expect(html).toContain('does not record tool calls');
