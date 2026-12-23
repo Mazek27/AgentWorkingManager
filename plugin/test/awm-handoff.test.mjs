@@ -57,7 +57,7 @@ describe('buildHandoffDraft', () => {
       dod: [],
       dodRequired: false,
       unpushed: null,
-      draft: { changed: '', changedHint: '', files: [], remaining: '' },
+      draft: { changed: '', changedHint: '', files: [], remaining: '', friction: [] },
     });
   });
 
@@ -296,10 +296,47 @@ describe('awm-handoff.mjs', () => {
       changedHint: 'feat: second ł',
       files: ['a.txt', 'new ł.txt'],
       remaining: '- Open step (todo): note line',
+      friction: [],
     });
     // read-only: GETs only
-    expect(requests.map((q) => q.method)).toEqual(['GET', 'GET', 'GET']);
+    expect(requests.map((q) => q.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
     expect(requests.map((q) => q.url)).toContain('/api/projects/p1');
+  });
+
+  it.skipIf(!HAS_GIT)('draft.friction: failed tool calls since the claim from the tool trace, top 3', async () => {
+    const { repo, commit } = makeRepo();
+    writeFileSync(join(repo, 'a.txt'), 'one\n');
+    commit('2026-01-01T10:00:00Z', 'first');
+    const call = (tool, summary, status, at = '2026-01-03T00:00:00.000Z') => ({ tool, summary, status, at });
+    routes['GET /api/tasks/t1?activityLimit=0'] = () => [200, task({ assignedAgentId: 'a1' })];
+    routes['GET /api/tasks/t1/activity?limit=200'] = () => [
+      200,
+      [{ id: 'x1', type: 'task.claimed', agentId: 'a1', createdAt: '2026-01-02T00:00:00.000Z' }],
+    ];
+    routes['GET /api/agents/a1/tool-calls'] = () => [
+      200,
+      {
+        agentId: 'a1',
+        enabled: true,
+        running: [],
+        calls: [
+          call('Read', 'a.txt', 'error'),
+          call('Bash', 'git push', 'error'),
+          call('Bash', 'git push', 'error'),
+          call('Bash', 'ls', 'ok'),
+          call('Edit', '', 'error'),
+          call('Grep', '', 'error'),
+          call('Old', '', 'error', '2026-01-01T00:00:00.000Z'),
+        ],
+      },
+    ];
+    const r = await runHandoff(['--task', 't1', '--cwd', repo]);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).draft.friction).toEqual([
+      'Bash (git push) failed 2x',
+      'Read (a.txt) failed 1x',
+      'Edit failed 1x',
+    ]);
   });
 
   it.skipIf(!HAS_GIT)(

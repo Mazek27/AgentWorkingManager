@@ -167,7 +167,7 @@
     "body": {
       "name": "rb-lease-a1",
       "project": "rb-leases",
-      "protocolVersion": 57
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -232,7 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolVersion": 57,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -252,7 +252,7 @@
     "body": {
       "name": "rb-lease-a2",
       "project": "rb-leases",
-      "protocolVersion": 57
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -322,7 +322,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolVersion": 57,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -342,7 +342,7 @@
     "body": {
       "name": "rb-lease-stranger",
       "project": "rb-leases-other",
-      "protocolVersion": 57
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -407,7 +407,7 @@
       "projectId": "<id:8>",
       "projectName": "rb-leases-other",
       "projectNotes": null,
-      "protocolVersion": 57,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

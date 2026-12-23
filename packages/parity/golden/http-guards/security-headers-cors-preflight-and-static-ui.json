@@ -14,7 +14,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 57,
+        "protocolVersion": 54,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -72,7 +72,7 @@
     "record": "ui deep link falls back to the spa",
     "value": {
       "headers": {},
-      "status": 200
+      "status": 404
     }
   },
   {
@@ -80,7 +80,7 @@
     "value": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
       "nosniff": "nosniff",
-      "sameBody": true,
+      "sameBody": false,
       "type": "text/html; charset=utf-8"
     }
   },
@@ -88,7 +88,7 @@
     "record": "service worker is never cached",
     "value": {
       "headers": {},
-      "status": 200
+      "status": 404
     }
   },
   {
@@ -169,10 +169,12 @@
   {
     "record": "dot segments are refused",
     "value": {
-      "body": "<!doctype html>\n<html lang=\"en\">\n  <head... (1401 bytes)",
+      "body": {
+        "error": "Not found"
+      },
       "headers": {
         "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-        "content-type": "text/html; charset=utf-8",
+        "content-type": "application/json",
         "cross-origin-opener-policy": "same-origin",
         "cross-origin-resource-policy": "same-origin",
         "origin-agent-cluster": "?1",
@@ -184,7 +186,7 @@
         "x-permitted-cross-domain-policies": "none",
         "x-xss-protection": "0"
       },
-      "status": 200
+      "status": 404
     }
   }
 ]

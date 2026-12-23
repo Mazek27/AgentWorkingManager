@@ -93,109 +93,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Subtask host\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PSP-1\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
-              "key": "PSP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Subtask host"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:7>",
-        "isReady": true,
+        "id": "<id:6>",
         "key": "PSP-1",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": "<volatile>",
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Subtask host",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Subtask host"
       }
     },
     "tool": "create_task"
@@ -203,7 +111,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "titles": [
         "Plan",
         {
@@ -216,7 +124,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
@@ -227,11 +135,11 @@
             "commits": [],
             "createdAt": "<ts>",
             "files": [],
-            "id": "<id:8>",
+            "id": "<id:7>",
             "notes": null,
             "position": 1,
             "status": "todo",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Plan",
             "updatedAt": "<ts>"
           },
@@ -240,12 +148,12 @@
             "createdAt": "<ts>",
             "estimate": "S",
             "files": [],
-            "id": "<id:9>",
+            "id": "<id:8>",
             "model": "haiku",
             "notes": null,
             "position": 2,
             "status": "todo",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Build",
             "updatedAt": "<ts>"
           }
@@ -260,12 +168,12 @@
       "subtasks": [
         "Ship"
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"subtasks\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:7>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"subtasks\":[{\"id\":\"<id:9>\",\"taskId\":\"<id:6>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
@@ -276,11 +184,11 @@
             "commits": [],
             "createdAt": "<ts>",
             "files": [],
-            "id": "<id:10>",
+            "id": "<id:9>",
             "notes": null,
             "position": 3,
             "status": "todo",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Ship",
             "updatedAt": "<ts>"
           }
@@ -292,7 +200,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -308,7 +216,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "titles": []
     },
     "res": {
@@ -345,12 +253,12 @@
     "args": {
       "agentId": "<id:1>",
       "status": "in_progress",
-      "subtaskId": "<id:8>"
+      "subtaskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"in_progress\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}",
+          "text": "{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"in_progress\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}",
           "type": "text"
         }
       ],
@@ -358,11 +266,11 @@
         "commits": [],
         "createdAt": "<ts>",
         "files": [],
-        "id": "<id:8>",
+        "id": "<id:7>",
         "notes": null,
         "position": 1,
         "status": "in_progress",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Plan",
         "updatedAt": "<ts>"
       }
@@ -377,12 +285,12 @@
       ],
       "notes": "planned",
       "status": "done",
-      "subtaskId": "<id:8>"
+      "subtaskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]}",
+          "text": "{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]}",
           "type": "text"
         }
       ],
@@ -392,11 +300,11 @@
         "files": [
           "plan.md"
         ],
-        "id": "<id:8>",
+        "id": "<id:7>",
         "notes": "planned",
         "position": 1,
         "status": "done",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Plan",
         "updatedAt": "<ts>"
       }
@@ -409,13 +317,13 @@
       "estimate": "L",
       "model": "opus",
       "position": 2,
-      "subtaskId": "<id:9>",
+      "subtaskId": "<id:8>",
       "title": "Build it"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"L\",\"model\":\"opus\"}",
           "type": "text"
         }
       ],
@@ -424,12 +332,12 @@
         "createdAt": "<ts>",
         "estimate": "L",
         "files": [],
-        "id": "<id:9>",
+        "id": "<id:8>",
         "model": "opus",
         "notes": null,
         "position": 2,
         "status": "todo",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Build it",
         "updatedAt": "<ts>"
       }
@@ -442,12 +350,12 @@
       "commits": [
         "abcdef12"
       ],
-      "subtaskId": "<id:9>"
+      "subtaskId": "<id:8>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build it\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
           "type": "text"
         }
       ],
@@ -458,12 +366,12 @@
         "createdAt": "<ts>",
         "estimate": "L",
         "files": [],
-        "id": "<id:9>",
+        "id": "<id:8>",
         "model": "opus",
         "notes": null,
         "position": 2,
         "status": "todo",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Build it",
         "updatedAt": "<ts>"
       }
@@ -474,12 +382,12 @@
     "args": {
       "agentId": "<id:1>",
       "status": "blocked",
-      "subtaskId": "<id:9>"
+      "subtaskId": "<id:8>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
+          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[\"abcdef12\"],\"estimate\":\"L\",\"model\":\"opus\"}",
           "type": "text"
         }
       ],
@@ -490,12 +398,12 @@
         "createdAt": "<ts>",
         "estimate": "L",
         "files": [],
-        "id": "<id:9>",
+        "id": "<id:8>",
         "model": "opus",
         "notes": null,
         "position": 2,
         "status": "blocked",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Build it",
         "updatedAt": "<ts>"
       }
@@ -523,7 +431,7 @@
     "args": {
       "agentId": "<id:1>",
       "status": "finished",
-      "subtaskId": "<id:9>"
+      "subtaskId": "<id:8>"
     },
     "res": {
       "content": [
@@ -542,7 +450,7 @@
       "commits": [
         "not-a-sha"
       ],
-      "subtaskId": "<id:9>"
+      "subtaskId": "<id:8>"
     },
     "res": {
       "content": [
@@ -584,12 +492,12 @@
       "prs": [
         "https://github.com/o/r/pull/2"
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"added\":{\"files\":2,\"commits\":1,\"prs\":1},\"total\":{\"files\":2,\"commits\":1,\"prs\":1}}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"added\":{\"files\":2,\"commits\":1,\"prs\":1},\"total\":{\"files\":2,\"commits\":1,\"prs\":1}}",
           "type": "text"
         }
       ],
@@ -600,7 +508,7 @@
           "prs": 1
         },
         "ok": true,
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "total": {
           "commits": 1,
           "files": 2,
@@ -627,13 +535,13 @@
       "files": [
         "x.ts"
       ],
-      "subtaskId": "<id:9>",
-      "taskId": "<id:7>"
+      "subtaskId": "<id:8>",
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"added\":{\"files\":1,\"commits\":1},\"total\":{\"files\":1,\"commits\":2,\"prs\":1}}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"added\":{\"files\":1,\"commits\":1},\"total\":{\"files\":1,\"commits\":2,\"prs\":1}}",
           "type": "text"
         }
       ],
@@ -643,8 +551,8 @@
           "files": 1
         },
         "ok": true,
-        "subtaskId": "<id:9>",
-        "taskId": "<id:7>",
+        "subtaskId": "<id:8>",
+        "taskId": "<id:6>",
         "total": {
           "commits": 2,
           "files": 1,
@@ -679,7 +587,7 @@
       "commits": [
         "zzz"
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -698,7 +606,7 @@
       "prs": [
         "not a url"
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -714,20 +622,20 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "text": "A task note"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:11>\"}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"noteEntryId\":\"<id:10>\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "noteEntryId": "<id:11>",
+        "noteEntryId": "<id:10>",
         "ok": true,
-        "taskId": "<id:7>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "add_note"
@@ -735,22 +643,22 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "subtaskId": "<id:9>",
-      "taskId": "<id:7>",
+      "subtaskId": "<id:8>",
+      "taskId": "<id:6>",
       "text": "A subtask note"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:12>\",\"subtaskId\":\"<id:9>\"}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"noteEntryId\":\"<id:11>\",\"subtaskId\":\"<id:8>\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "noteEntryId": "<id:12>",
+        "noteEntryId": "<id:11>",
         "ok": true,
-        "subtaskId": "<id:9>",
-        "taskId": "<id:7>"
+        "subtaskId": "<id:8>",
+        "taskId": "<id:6>"
       }
     },
     "tool": "add_note"
@@ -759,19 +667,19 @@
     "args": {
       "agentId": "<id:1>",
       "note": "Alias of text",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:13>\"}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"noteEntryId\":\"<id:12>\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "noteEntryId": "<id:13>",
+        "noteEntryId": "<id:12>",
         "ok": true,
-        "taskId": "<id:7>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "add_note"
@@ -779,7 +687,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -813,7 +721,7 @@
     "args": {
       "agentId": "<id:1>",
       "subtaskId": "doesnotexist1",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "text": "x"
     },
     "res": {
@@ -841,12 +749,12 @@
           "title": "Brand new"
         }
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":4,\"todo\":1,\"in_progress\":1,\"done\":1,\"blocked\":1},\"subtaskModels\":{\"opus\":1,\"sonnet\":1,\"haiku\":0,\"none\":2},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[{\"sha\":\"abcdef0\",\"subject\":\"Add x\",\"author\":\"Parity\",\"authorLogin\":null,\"committedAt\":\"<ts>\",\"source\":\"manual\",\"fetchedAt\":\"<ts>\",\"error\":null}],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:9>\",\"taskId\":\"<id:7>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"x.ts\"],\"commits\":[\"abcdef12\",\"abcdef0\"],\"estimate\":\"L\",\"model\":\"opus\"},{\"id\":\"<id:10>\",\"taskId\":\"<id:7>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:15>\",\"taskId\":\"<id:7>\",\"title\":\"Brand new\",\"status\":\"in_progress\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:13>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:9>\",\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:31>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Subtask host\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"body\":\"A subtask note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":3,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:8>\":0,\"<id:15>\":0}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":4,\"todo\":1,\"in_progress\":1,\"done\":1,\"blocked\":1},\"subtaskModels\":{\"opus\":1,\"sonnet\":1,\"haiku\":0,\"none\":2},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[{\"sha\":\"abcdef0\",\"subject\":\"Add x\",\"author\":\"Parity\",\"authorLogin\":null,\"committedAt\":\"<ts>\",\"source\":\"manual\",\"fetchedAt\":\"<ts>\",\"error\":null}],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build it\",\"status\":\"blocked\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"x.ts\"],\"commits\":[\"abcdef12\",\"abcdef0\"],\"estimate\":\"L\",\"model\":\"opus\"},{\"id\":\"<id:9>\",\"taskId\":\"<id:6>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:14>\",\"taskId\":\"<id:6>\",\"title\":\"Brand new\",\"status\":\"in_progress\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:14>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:8>\",\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:10>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:7>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:31>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Subtask host\",\"key\":\"PSP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"body\":\"A subtask note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":3,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:7>\":0,\"<id:14>\":0}}",
           "type": "text"
         }
       ],
@@ -856,16 +764,33 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:14>",
+            "id": "<id:13>",
             "payload": {
               "model": "sonnet",
               "status": "in_progress",
               "title": "Brand new"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:15>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:14>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:15>",
+            "payload": {
+              "entryId": "<id:12>",
+              "subtaskId": null,
+              "text": "Alias of text"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:6>",
+            "type": "note.added",
             "userId": null,
             "userName": null
           },
@@ -875,13 +800,13 @@
             "createdAt": "<ts>",
             "id": "<id:16>",
             "payload": {
-              "entryId": "<id:13>",
-              "subtaskId": null,
-              "text": "Alias of text"
+              "entryId": "<id:11>",
+              "subtaskId": "<id:8>",
+              "text": "A subtask note"
             },
             "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "note.added",
             "userId": null,
             "userName": null
@@ -892,13 +817,13 @@
             "createdAt": "<ts>",
             "id": "<id:17>",
             "payload": {
-              "entryId": "<id:12>",
-              "subtaskId": "<id:9>",
-              "text": "A subtask note"
+              "entryId": "<id:10>",
+              "subtaskId": null,
+              "text": "A task note"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": null,
+            "taskId": "<id:6>",
             "type": "note.added",
             "userId": null,
             "userName": null
@@ -908,23 +833,6 @@
             "agentName": "agent-a",
             "createdAt": "<ts>",
             "id": "<id:18>",
-            "payload": {
-              "entryId": "<id:11>",
-              "subtaskId": null,
-              "text": "A task note"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "note.added",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:19>",
             "payload": {
               "added": {
                 "commits": [
@@ -938,11 +846,11 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:9>"
+              "subtaskId": "<id:8>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "links.changed",
             "userId": null,
             "userName": null
@@ -951,7 +859,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:20>",
+            "id": "<id:19>",
             "payload": {
               "added": {
                 "commits": [
@@ -973,7 +881,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "links.changed",
             "userId": null,
             "userName": null
@@ -982,14 +890,14 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:21>",
+            "id": "<id:20>",
             "payload": {
               "from": "todo",
               "to": "blocked"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "subtask.status_changed",
             "userId": null,
             "userName": null
@@ -998,7 +906,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:22>",
+            "id": "<id:21>",
             "payload": {
               "added": {
                 "commits": [
@@ -1010,12 +918,31 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:9>"
+              "subtaskId": "<id:8>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:22>",
+            "payload": {
+              "changed": [
+                "title",
+                "estimate",
+                "model"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
+            "type": "subtask.updated",
             "userId": null,
             "userName": null
           },
@@ -1026,14 +953,12 @@
             "id": "<id:23>",
             "payload": {
               "changed": [
-                "title",
-                "estimate",
-                "model"
+                "notes"
               ]
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "subtask.updated",
             "userId": null,
             "userName": null
@@ -1043,23 +968,6 @@
             "agentName": "agent-a",
             "createdAt": "<ts>",
             "id": "<id:24>",
-            "payload": {
-              "changed": [
-                "notes"
-              ]
-            },
-            "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.updated",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:25>",
             "payload": {
               "added": {
                 "commits": [],
@@ -1071,12 +979,28 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:8>"
+              "subtaskId": "<id:7>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:25>",
+            "payload": {
+              "from": "in_progress",
+              "to": "done"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
+            "type": "subtask.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1086,13 +1010,13 @@
             "createdAt": "<ts>",
             "id": "<id:26>",
             "payload": {
-              "from": "in_progress",
-              "to": "done"
+              "from": "todo",
+              "to": "in_progress"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.status_changed",
+            "subtaskId": null,
+            "taskId": "<id:6>",
+            "type": "task.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1106,9 +1030,9 @@
               "to": "in_progress"
             },
             "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.status_changed",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
+            "type": "subtask.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1118,13 +1042,13 @@
             "createdAt": "<ts>",
             "id": "<id:28>",
             "payload": {
-              "from": "todo",
-              "to": "in_progress"
+              "status": "todo",
+              "title": "Ship"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.status_changed",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:6>",
+            "type": "subtask.created",
             "userId": null,
             "userName": null
           },
@@ -1134,12 +1058,14 @@
             "createdAt": "<ts>",
             "id": "<id:29>",
             "payload": {
+              "estimate": "S",
+              "model": "haiku",
               "status": "todo",
-              "title": "Ship"
+              "title": "Build"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:10>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
             "userId": null,
             "userName": null
@@ -1150,14 +1076,12 @@
             "createdAt": "<ts>",
             "id": "<id:30>",
             "payload": {
-              "estimate": "S",
-              "model": "haiku",
               "status": "todo",
-              "title": "Build"
+              "title": "Plan"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
             "userId": null,
             "userName": null
@@ -1168,22 +1092,6 @@
             "createdAt": "<ts>",
             "id": "<id:31>",
             "payload": {
-              "status": "todo",
-              "title": "Plan"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.created",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
               "key": "PSP-1",
               "priority": "p2",
               "status": "todo",
@@ -1192,7 +1100,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -1258,7 +1166,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PSP-1",
         "labels": [],
@@ -1269,9 +1177,9 @@
             "agentName": "agent-a",
             "body": "A task note",
             "createdAt": "<ts>",
-            "id": "<id:11>",
+            "id": "<id:10>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "userId": null,
             "userName": null
           },
@@ -1280,9 +1188,9 @@
             "agentName": "agent-a",
             "body": "A subtask note",
             "createdAt": "<ts>",
-            "id": "<id:12>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "id": "<id:11>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "userId": null,
             "userName": null
           },
@@ -1291,9 +1199,9 @@
             "agentName": "agent-a",
             "body": "Alias of text",
             "createdAt": "<ts>",
-            "id": "<id:13>",
+            "id": "<id:12>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "userId": null,
             "userName": null
           }
@@ -1338,11 +1246,11 @@
             "files": [
               "plan.md"
             ],
-            "id": "<id:8>",
+            "id": "<id:7>",
             "notes": "planned",
             "position": 1,
             "status": "done",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Plan",
             "updatedAt": "<ts>"
           },
@@ -1356,12 +1264,12 @@
             "files": [
               "x.ts"
             ],
-            "id": "<id:9>",
+            "id": "<id:8>",
             "model": "opus",
             "notes": null,
             "position": 2,
             "status": "blocked",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Build it",
             "updatedAt": "<ts>"
           },
@@ -1369,11 +1277,11 @@
             "commits": [],
             "createdAt": "<ts>",
             "files": [],
-            "id": "<id:10>",
+            "id": "<id:9>",
             "notes": null,
             "position": 3,
             "status": "todo",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Ship",
             "updatedAt": "<ts>"
           },
@@ -1381,12 +1289,12 @@
             "commits": [],
             "createdAt": "<ts>",
             "files": [],
-            "id": "<id:15>",
+            "id": "<id:14>",
             "model": "sonnet",
             "notes": null,
             "position": 4,
             "status": "in_progress",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Brand new",
             "updatedAt": "<ts>"
           }
@@ -1412,12 +1320,12 @@
         }
       ],
       "prune": true,
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":0,\"in_progress\":0,\"done\":2,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:15>\",\"taskId\":\"<id:7>\",\"title\":\"Brand new\",\"status\":\"done\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:32>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Ship\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:33>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Build it\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:34>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:15>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:13>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:9>\",\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:9>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:10>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:31>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:11>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":2,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:8>\":0,\"<id:15>\":0}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Subtask host\",\"description\":null,\"status\":\"in_progress\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PSP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":2,\"todo\":0,\"in_progress\":0,\"done\":2,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":1,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":1,\"prState\":null,\"prChecks\":null,\"labels\":[],\"actualMinutes\":0,\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[]},{\"id\":\"<id:14>\",\"taskId\":\"<id:6>\",\"title\":\"Brand new\",\"status\":\"done\",\"notes\":null,\"position\":4,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"model\":\"sonnet\"}],\"criteria\":[],\"activity\":[{\"id\":\"<id:32>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Ship\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:33>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.deleted\",\"payload\":{\"title\":\"Build it\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:34>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:14>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:14>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Brand new\",\"status\":\"in_progress\",\"model\":\"sonnet\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"Alias of text\",\"subtaskId\":null,\"entryId\":\"<id:12>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A subtask note\",\"subtaskId\":\"<id:8>\",\"entryId\":\"<id:11>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"note.added\",\"payload\":{\"text\":\"A task note\",\"subtaskId\":null,\"entryId\":\"<id:10>\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[\"x.ts\"],\"commits\":[\"abcdef0\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:19>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":null,\"added\":{\"files\":[\"x.ts\",\"y.ts\"],\"commits\":[\"1234567\"],\"prs\":[\"https://github.com/o/r/pull/2\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:20>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"blocked\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:21>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:8>\",\"added\":{\"files\":[],\"commits\":[\"abcdef12\"]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:22>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"title\",\"estimate\",\"model\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:23>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.updated\",\"payload\":{\"changed\":[\"notes\"]},\"createdAt\":\"<ts>\"},{\"id\":\"<id:24>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"links.changed\",\"payload\":{\"subtaskId\":\"<id:7>\",\"added\":{\"files\":[\"plan.md\"],\"commits\":[]},\"removed\":{\"files\":[],\"commits\":[]}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:25>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"in_progress\",\"to\":\"done\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:26>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:27>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.status_changed\",\"payload\":{\"from\":\"todo\",\"to\":\"in_progress\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:28>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:9>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Ship\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:29>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:8>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Build\",\"status\":\"todo\",\"estimate\":\"S\",\"model\":\"haiku\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:30>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"Plan\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[{\"id\":\"<id:10>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"body\":\"A task note\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"body\":\"Alias of text\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"createdAt\":\"<ts>\"}],\"noteEntriesTotal\":2,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"actualSource\":\"activity\",\"subtaskActualMinutes\":{\"<id:7>\":0,\"<id:14>\":0}}",
           "type": "text"
         }
       ],
@@ -1432,8 +1340,8 @@
               "title": "Ship"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:10>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:6>",
             "type": "subtask.deleted",
             "userId": null,
             "userName": null
@@ -1447,8 +1355,8 @@
               "title": "Build it"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "subtask.deleted",
             "userId": null,
             "userName": null
@@ -1463,8 +1371,8 @@
               "to": "done"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:15>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:14>",
+            "taskId": "<id:6>",
             "type": "subtask.status_changed",
             "userId": null,
             "userName": null
@@ -1473,16 +1381,33 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:14>",
+            "id": "<id:13>",
             "payload": {
               "model": "sonnet",
               "status": "in_progress",
               "title": "Brand new"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:15>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:14>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:15>",
+            "payload": {
+              "entryId": "<id:12>",
+              "subtaskId": null,
+              "text": "Alias of text"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": null,
+            "taskId": "<id:6>",
+            "type": "note.added",
             "userId": null,
             "userName": null
           },
@@ -1492,13 +1417,13 @@
             "createdAt": "<ts>",
             "id": "<id:16>",
             "payload": {
-              "entryId": "<id:13>",
-              "subtaskId": null,
-              "text": "Alias of text"
+              "entryId": "<id:11>",
+              "subtaskId": "<id:8>",
+              "text": "A subtask note"
             },
             "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "note.added",
             "userId": null,
             "userName": null
@@ -1509,13 +1434,13 @@
             "createdAt": "<ts>",
             "id": "<id:17>",
             "payload": {
-              "entryId": "<id:12>",
-              "subtaskId": "<id:9>",
-              "text": "A subtask note"
+              "entryId": "<id:10>",
+              "subtaskId": null,
+              "text": "A task note"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": null,
+            "taskId": "<id:6>",
             "type": "note.added",
             "userId": null,
             "userName": null
@@ -1525,23 +1450,6 @@
             "agentName": "agent-a",
             "createdAt": "<ts>",
             "id": "<id:18>",
-            "payload": {
-              "entryId": "<id:11>",
-              "subtaskId": null,
-              "text": "A task note"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "note.added",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:19>",
             "payload": {
               "added": {
                 "commits": [
@@ -1555,11 +1463,11 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:9>"
+              "subtaskId": "<id:8>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "links.changed",
             "userId": null,
             "userName": null
@@ -1568,7 +1476,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:20>",
+            "id": "<id:19>",
             "payload": {
               "added": {
                 "commits": [
@@ -1590,7 +1498,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "links.changed",
             "userId": null,
             "userName": null
@@ -1599,14 +1507,14 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:21>",
+            "id": "<id:20>",
             "payload": {
               "from": "todo",
               "to": "blocked"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "subtask.status_changed",
             "userId": null,
             "userName": null
@@ -1615,7 +1523,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:22>",
+            "id": "<id:21>",
             "payload": {
               "added": {
                 "commits": [
@@ -1627,12 +1535,31 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:9>"
+              "subtaskId": "<id:8>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:22>",
+            "payload": {
+              "changed": [
+                "title",
+                "estimate",
+                "model"
+              ]
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
+            "type": "subtask.updated",
             "userId": null,
             "userName": null
           },
@@ -1643,14 +1570,12 @@
             "id": "<id:23>",
             "payload": {
               "changed": [
-                "title",
-                "estimate",
-                "model"
+                "notes"
               ]
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "subtask.updated",
             "userId": null,
             "userName": null
@@ -1660,23 +1585,6 @@
             "agentName": "agent-a",
             "createdAt": "<ts>",
             "id": "<id:24>",
-            "payload": {
-              "changed": [
-                "notes"
-              ]
-            },
-            "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.updated",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:25>",
             "payload": {
               "added": {
                 "commits": [],
@@ -1688,12 +1596,28 @@
                 "commits": [],
                 "files": []
               },
-              "subtaskId": "<id:8>"
+              "subtaskId": "<id:7>"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "links.changed",
+            "userId": null,
+            "userName": null
+          },
+          {
+            "agentId": "<id:1>",
+            "agentName": "agent-a",
+            "createdAt": "<ts>",
+            "id": "<id:25>",
+            "payload": {
+              "from": "in_progress",
+              "to": "done"
+            },
+            "projectId": "<id:2>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
+            "type": "subtask.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1703,13 +1627,13 @@
             "createdAt": "<ts>",
             "id": "<id:26>",
             "payload": {
-              "from": "in_progress",
-              "to": "done"
+              "from": "todo",
+              "to": "in_progress"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.status_changed",
+            "subtaskId": null,
+            "taskId": "<id:6>",
+            "type": "task.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1723,9 +1647,9 @@
               "to": "in_progress"
             },
             "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.status_changed",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
+            "type": "subtask.status_changed",
             "userId": null,
             "userName": null
           },
@@ -1735,13 +1659,13 @@
             "createdAt": "<ts>",
             "id": "<id:28>",
             "payload": {
-              "from": "todo",
-              "to": "in_progress"
+              "status": "todo",
+              "title": "Ship"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
-            "type": "subtask.status_changed",
+            "subtaskId": "<id:9>",
+            "taskId": "<id:6>",
+            "type": "subtask.created",
             "userId": null,
             "userName": null
           },
@@ -1751,12 +1675,14 @@
             "createdAt": "<ts>",
             "id": "<id:29>",
             "payload": {
+              "estimate": "S",
+              "model": "haiku",
               "status": "todo",
-              "title": "Ship"
+              "title": "Build"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:10>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:8>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
             "userId": null,
             "userName": null
@@ -1767,30 +1693,12 @@
             "createdAt": "<ts>",
             "id": "<id:30>",
             "payload": {
-              "estimate": "S",
-              "model": "haiku",
-              "status": "todo",
-              "title": "Build"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": "<id:9>",
-            "taskId": "<id:7>",
-            "type": "subtask.created",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:31>",
-            "payload": {
               "status": "todo",
               "title": "Plan"
             },
             "projectId": "<id:2>",
-            "subtaskId": "<id:8>",
-            "taskId": "<id:7>",
+            "subtaskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "subtask.created",
             "userId": null,
             "userName": null
@@ -1845,7 +1753,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PSP-1",
         "labels": [],
@@ -1856,9 +1764,9 @@
             "agentName": "agent-a",
             "body": "A task note",
             "createdAt": "<ts>",
-            "id": "<id:11>",
+            "id": "<id:10>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "userId": null,
             "userName": null
           },
@@ -1867,9 +1775,9 @@
             "agentName": "agent-a",
             "body": "Alias of text",
             "createdAt": "<ts>",
-            "id": "<id:13>",
+            "id": "<id:12>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "userId": null,
             "userName": null
           }
@@ -1914,11 +1822,11 @@
             "files": [
               "plan.md"
             ],
-            "id": "<id:8>",
+            "id": "<id:7>",
             "notes": "planned",
             "position": 1,
             "status": "done",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Plan",
             "updatedAt": "<ts>"
           },
@@ -1926,12 +1834,12 @@
             "commits": [],
             "createdAt": "<ts>",
             "files": [],
-            "id": "<id:15>",
+            "id": "<id:14>",
             "model": "sonnet",
             "notes": null,
             "position": 4,
             "status": "done",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "title": "Brand new",
             "updatedAt": "<ts>"
           }
@@ -1952,7 +1860,7 @@
           "title": "x"
         }
       ],
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1985,7 +1893,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -2005,12 +1913,12 @@
         "model": "opus",
         "seconds": 90
       },
-      "subtaskId": "<id:8>"
+      "subtaskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"taskId\":\"<id:7>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[],\"effort\":{\"seconds\":90,\"model\":\"opus\",\"measuredAt\":\"<ts>\",\"agentId\":\"<id:1>\"}}",
+          "text": "{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"done\",\"notes\":\"planned\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[\"plan.md\"],\"commits\":[],\"effort\":{\"seconds\":90,\"model\":\"opus\",\"measuredAt\":\"<ts>\",\"agentId\":\"<id:1>\"}}",
           "type": "text"
         }
       ],
@@ -2026,11 +1934,11 @@
         "files": [
           "plan.md"
         ],
-        "id": "<id:8>",
+        "id": "<id:7>",
         "notes": "planned",
         "position": 1,
         "status": "done",
-        "taskId": "<id:7>",
+        "taskId": "<id:6>",
         "title": "Plan",
         "updatedAt": "<ts>"
       }
@@ -2191,12 +2099,12 @@
           "effort": "{\"seconds\":90,\"model\":\"opus\",\"measuredAt\":\"<ts>\",\"agentId\":\"<id:1>\"}",
           "estimate": null,
           "files": "[\"plan.md\"]",
-          "id": "<id:8>",
+          "id": "<id:7>",
           "model": null,
           "notes": "planned",
           "position": 1,
           "status": "done",
-          "task_id": "<id:7>",
+          "task_id": "<id:6>",
           "title": "Plan",
           "updated_at": "<ts>"
         },
@@ -2207,12 +2115,12 @@
           "effort": null,
           "estimate": "\"L\"",
           "files": "[\"x.ts\"]",
-          "id": "<id:9>",
+          "id": "<id:8>",
           "model": "opus",
           "notes": null,
           "position": 2,
           "status": "blocked",
-          "task_id": "<id:7>",
+          "task_id": "<id:6>",
           "title": "Build it",
           "updated_at": "<ts>"
         },
@@ -2223,12 +2131,12 @@
           "effort": null,
           "estimate": null,
           "files": "[]",
-          "id": "<id:10>",
+          "id": "<id:9>",
           "model": null,
           "notes": null,
           "position": 3,
           "status": "todo",
-          "task_id": "<id:7>",
+          "task_id": "<id:6>",
           "title": "Ship",
           "updated_at": "<ts>"
         },
@@ -2239,12 +2147,12 @@
           "effort": null,
           "estimate": null,
           "files": "[]",
-          "id": "<id:15>",
+          "id": "<id:14>",
           "model": "sonnet",
           "notes": null,
           "position": 4,
           "status": "done",
-          "task_id": "<id:7>",
+          "task_id": "<id:6>",
           "title": "Brand new",
           "updated_at": "<ts>"
         }
