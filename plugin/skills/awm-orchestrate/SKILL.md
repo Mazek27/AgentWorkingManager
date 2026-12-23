@@ -13,14 +13,14 @@ Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model
 
 ## When an agent hands back unfinished
 
-Check the board (`get_task`: status, subtasks, open questions), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completed notification is no proof: it can notify again). Stale on the board alone is not gone. On a second hand-back read the board, not the message.
+Check the board (`get_task`: status, subtasks, open questions), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completion notice is no proof). Stale alone is not gone. On a second hand-back read the board, not the message.
 
 ## Limits
 
 - A subagent's task is the `AWM-Delegate:` first line of its prompt.
 - **Harness cap: 64 concurrent subagents (32 with 4 GB of memory or less), nested implementers included.** `--max` above 64 is refused; orchestrators at the cap work their subtasks alone.
 - **Opus guard:** `next` holds opus launches beyond 5 opus agents (`opusWarning`, `heldForOpus`): ask the user, then rerun with `--confirm-opus`; never add it unasked.
-- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again. Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease, by the lease holder's own agentId, with the floor from the freshly pulled main: that value is final (int: main+1); renumber if your files differ.
+- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease, by the lease holder's own agentId, with the floor from the freshly pulled main: that value is final (int: main+1); renumber if your files differ.
 - **Worktree guard:** no git on the main checkout; agents deploy from their worktree at `origin/main` (`git checkout --detach origin/main`).
 - **Checks on the board:** implementers and you run related tests, typecheck and lint before a commit/merge through `node "<dir>/awm-test.mjs" <test|typecheck|lint|check> --task <taskId> [--subtask <id>] -- <command>`.
 - **Heartbeats:** every 10 minutes.
