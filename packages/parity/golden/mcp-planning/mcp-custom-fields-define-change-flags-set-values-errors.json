@@ -489,115 +489,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\"}}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PFP-1\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
-              "fields": {
-                "Severity": "high"
-              },
-              "key": "PFP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Field host"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "fields": {
-          "Severity": "high"
-        },
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:7>",
-        "isReady": true,
+        "id": "<id:6>",
         "key": "PFP-1",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Field host",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Field host"
       }
     },
     "tool": "create_task"
@@ -606,13 +508,13 @@
     "args": {
       "agentId": "<id:1>",
       "name": "Effort",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": 5
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5}}",
           "type": "text"
         }
       ],
@@ -622,7 +524,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -636,7 +538,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -645,7 +547,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -658,7 +560,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -710,7 +612,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -752,13 +654,13 @@
   {
     "args": {
       "name": "Notes",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": "hello"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\"}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\"}}",
           "type": "text"
         }
       ],
@@ -782,7 +684,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -791,7 +693,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -805,7 +707,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -814,7 +716,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -827,7 +729,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -880,7 +782,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -922,13 +824,13 @@
   {
     "args": {
       "name": "Flag",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": true
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true}}",
           "type": "text"
         }
       ],
@@ -952,7 +854,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -975,7 +877,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -984,7 +886,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -998,7 +900,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -1007,7 +909,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -1020,7 +922,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -1074,7 +976,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -1116,7 +1018,7 @@
   {
     "args": {
       "name": "Tags",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": [
         "a",
         "b"
@@ -1125,7 +1027,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"]}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"]}}",
           "type": "text"
         }
       ],
@@ -1152,7 +1054,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1175,7 +1077,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1198,7 +1100,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1207,7 +1109,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -1221,7 +1123,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -1230,7 +1132,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -1243,7 +1145,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -1301,7 +1203,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -1343,13 +1245,13 @@
   {
     "args": {
       "name": "Due",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": "2030-05-06"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Effort\":5,\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
           "type": "text"
         }
       ],
@@ -1373,7 +1275,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1399,7 +1301,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1422,7 +1324,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1445,7 +1347,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1454,7 +1356,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -1468,7 +1370,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -1477,7 +1379,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -1490,7 +1392,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -1549,7 +1451,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -1591,13 +1493,13 @@
   {
     "args": {
       "name": "Effort",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": null
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":5,\"to\":null}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":5,\"to\":null}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Due\":{\"from\":null,\"to\":\"2030-05-06\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Tags\":{\"from\":null,\"to\":[\"a\",\"b\"]}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Flag\":{\"from\":null,\"to\":true}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":null,\"agentName\":null,\"userId\":\"<id:10>\",\"userName\":\"admin\",\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Notes\":{\"from\":null,\"to\":\"hello\"}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.updated\",\"payload\":{\"changed\":[\"fields\"],\"fields\":{\"Effort\":{\"from\":null,\"to\":5}}},\"createdAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:6>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Field host\",\"key\":\"PFP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\",\"fields\":{\"Severity\":\"high\"}},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"}}",
           "type": "text"
         }
       ],
@@ -1621,7 +1523,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1644,7 +1546,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1670,7 +1572,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1693,7 +1595,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1716,7 +1618,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": "<id:10>",
             "userName": "admin"
@@ -1725,7 +1627,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:8>",
+            "id": "<id:7>",
             "payload": {
               "changed": [
                 "fields"
@@ -1739,7 +1641,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.updated",
             "userId": null,
             "userName": null
@@ -1748,7 +1650,7 @@
             "agentId": "<id:1>",
             "agentName": "agent-a",
             "createdAt": "<ts>",
-            "id": "<id:6>",
+            "id": "<id:8>",
             "payload": {
               "fields": {
                 "Severity": "high"
@@ -1761,7 +1663,7 @@
             },
             "projectId": "<id:2>",
             "subtaskId": null,
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "type": "task.created",
             "userId": null,
             "userName": null
@@ -1819,7 +1721,7 @@
         "handoffFeedback": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -1862,7 +1764,7 @@
     "args": {
       "agentId": "<id:1>",
       "name": "Severity",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": "nonsense"
     },
     "res": {
@@ -1880,7 +1782,7 @@
     "args": {
       "agentId": "<id:1>",
       "name": "Effort",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": "not a number"
     },
     "res": {
@@ -1898,7 +1800,7 @@
     "args": {
       "agentId": "<id:1>",
       "name": "NoSuchField",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "value": 1
     },
     "res": {
@@ -1934,7 +1836,7 @@
     "args": {
       "agentId": "<id:1>",
       "name": "Effort",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1949,12 +1851,12 @@
   },
   {
     "args": {
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Field host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PFP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"fields\":{\"Severity\":\"high\",\"Notes\":\"hello\",\"Flag\":true,\"Tags\":[\"a\",\"b\"],\"Due\":\"2030-05-06\"},\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -2006,7 +1908,7 @@
         },
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:7>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PFP-1",
         "labels": [],
@@ -2050,7 +1952,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"tasks\":[{\"id\":\"<id:7>\",\"title\":\"Field host\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PFP-1\",\"assignee\":\"agent-a\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
+          "text": "{\"tasks\":[{\"id\":\"<id:6>\",\"title\":\"Field host\",\"status\":\"todo\",\"priority\":\"p2\",\"isReady\":true,\"key\":\"PFP-1\",\"assignee\":\"agent-a\"}],\"total\":1,\"nextCursor\":null,\"truncated\":false}",
           "type": "text"
         }
       ],
@@ -2059,7 +1961,7 @@
         "tasks": [
           {
             "assignee": "agent-a",
-            "id": "<id:7>",
+            "id": "<id:6>",
             "isReady": true,
             "key": "PFP-1",
             "priority": "p2",

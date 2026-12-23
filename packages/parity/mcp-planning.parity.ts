@@ -251,6 +251,7 @@ parity(
         title: 'Release 1.2',
         template: 'release',
         templateParams: { version: '1.2.0' },
+        view: 'full', // teaches the normaliser the label id the db dump shows
       }),
     );
     await bad(s.tool('create_task', { agentId, title: 'Release without params', template: 'release' }));
