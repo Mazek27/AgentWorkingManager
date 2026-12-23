@@ -542,3 +542,45 @@ async fn drop_search_vec_without_the_vec0_module() {
         "ok"
     );
 }
+
+#[tokio::test]
+async fn dod_phase_marks_the_default_items_and_leaves_custom_texts() {
+    let pool = memory().await;
+    run_list(&pool, before("0092_dod_phase")).await.unwrap();
+    let defaults = r#"[{"id":"a","text":"Merged to the default branch via PR"},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"c","text":"No commits left on an unpushed branch"}]"#;
+    let mixed = r#"[{"id":"z","text":"Docs \"updated\""},{"id":"b","text":"Typecheck and tests green on the merged main"},{"id":"y","text":"merged to the default branch via PR"}]"#;
+    let custom = r#"[{"id":"x", "text":"Merged to the default branch via PR, reviewed"}]"#;
+    for (id, dod) in [
+        ("defaults", defaults),
+        ("mixed", mixed),
+        ("custom", custom),
+        ("empty", "[]"),
+    ] {
+        sqlx::query("INSERT INTO projects (id, name, definition_of_done, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+            .bind(id).bind(id).bind(dod).bind(TS).bind(TS)
+            .execute(&pool).await.unwrap();
+    }
+    let schema = master(&pool).await;
+    assert_eq!(
+        run_list(&pool, upto("0092_dod_phase")).await.unwrap(),
+        ["0092_dod_phase"]
+    );
+    assert_eq!(master(&pool).await, schema); // data only: an older server keeps running on it
+    let dod = async |id: &str| -> String {
+        sqlx::query_scalar("SELECT definition_of_done FROM projects WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        dod("defaults").await,
+        r#"[{"id":"a","text":"Merged to the default branch via PR","phase":"after-merge"},{"id":"b","text":"Typecheck and tests green on the merged main","phase":"after-merge"},{"id":"c","text":"No commits left on an unpushed branch"}]"#
+    );
+    assert_eq!(
+        dod("mixed").await,
+        r#"[{"id":"z","text":"Docs \"updated\""},{"id":"b","text":"Typecheck and tests green on the merged main","phase":"after-merge"},{"id":"y","text":"merged to the default branch via PR"}]"#
+    );
+    assert_eq!(dod("custom").await, custom); // byte for byte
+    assert_eq!(dod("empty").await, "[]");
+}

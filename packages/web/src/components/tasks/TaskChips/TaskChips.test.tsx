@@ -243,6 +243,11 @@ describe('TaskChips', () => {
     expect(render(task({ milestoneId: 'm9' }))).toBe('');
   });
 
+  it('shows the auto-resume count for a task that is not done', () => {
+    expect(render(task({ status: 'in_progress', autoResumeAttempts: 2 }))).toContain('auto-resumed 2');
+    expect(render(task({ status: 'done', autoResumeAttempts: 2 }))).not.toContain('auto-resumed');
+  });
+
   it('shows an Overlap chip for an open task with overlaps, not for a done one', () => {
     const overlaps = [{ otherTaskId: 't2', otherKey: 'AWM-2', otherStatus: 'in_progress' as const }];
     const html = render(task({ status: 'in_progress', overlaps }));

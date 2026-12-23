@@ -231,6 +231,23 @@ Keyboard/UX: checkbox list is plain `<input type="checkbox">` with labels (tab/s
 
 Rollout: `pnpm build`, restart server (migration runs on start), `/mcp` reconnect, `/reload-plugins` for skills, `awm init <repo>` again for `awm init` projects.
 
+## 11a. Item phase (AWM-686)
+
+An item has an optional `phase`: `before-merge` (default, key absent) or `after-merge`, because some items ("merged via PR", "green on the merged main") cannot be true before the merge.
+
+- Stored inside the `projects.definition_of_done` JSON (no column); only `after-merge` is written. The `dodCheck` snapshot has no phase.
+- `PATCH /api/projects/:id` takes `definitionOfDone: (string | {text, phase})[]`: a string keeps the phase of the item with that text, so older clients and the text editor do not lose it.
+- Defaults: the two "merged" items are `after-merge`, "No commits left on an unpushed branch" is `before-merge`. Migration `0092_dod_phase` applies that to existing projects by exact text.
+- UI: a select next to each item in Settings "Definition of Done", saved at once.
+- Plugin `push-gate`: `gh pr merge` reports only unconfirmed `before-merge` items.
+- Rules: CONTRACT "Definition of done", **Phase**.
+
+## 11b. Not applicable and the merge gate (AWM-686)
+
+- `dodNotApplicable: [{id, reason}]` on `update_task` / `PATCH /api/tasks/:id` marks items that do not apply to a task. The reason is stored in `tasks.dod_check` (`notApplicable` on the item, no migration); such items raise no `dodWarning`, are not counted, and show as `n/a: <reason>` on the task page and in the review panel.
+- Plugin `push-gate`: `gh pr merge` skips `after-merge` and n/a items, asks for a handoff summary only under the review gate, and prints an identical warning once.
+- Rules: CONTRACT "Definition of done", **Not applicable**.
+
 ## 12. Open questions
 
 | # | Question | Proposed default |

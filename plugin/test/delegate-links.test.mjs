@@ -50,6 +50,7 @@ function runHook(name, payload) {
         ...process.env,
         AWM_URL: fakeUrl,
         AWM_HOME: awmHome,
+        AWM_GH_BIN: join(awmHome, 'no-such-gh'),
         AWM_TOKEN: '',
         AWM_DEBUG: '',
         AWM_DEDUPE_MS: '0',
