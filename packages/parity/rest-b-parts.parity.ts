@@ -13,7 +13,7 @@ const task = async (s: Scenario, projectId: string, title: string, extra: Record
   id(await s.rest('POST', '/api/tasks', { projectId, title, ...extra }, { schema: TaskDetailSchema }));
 const agent = async (s: Scenario, name: string, projectName: string) =>
   (
-    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 59 })).body as {
+    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 60 })).body as {
       agentId: string;
     }
   ).agentId;
@@ -432,6 +432,8 @@ parity(
     const t2 = await task(s, p, 'Holder two');
     await s.rest('POST', `/api/tasks/${t1}/paths`, { paths: ['src/a/**', 'README.md'] });
     await s.rest('POST', `/api/tasks/${t1}/paths`, { paths: ['src/a/**'] }); // idempotent
+    // Only a holder with a live assignee warns.
+    await s.tool('claim_task', { agentId: await agent(s, 'rb-paths-agent', 'rb-paths'), taskId: t1 });
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: ['src/a/x.ts'] }); // overlap warning
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: [] }); // 400
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: ['/abs/path'] }); // 400?

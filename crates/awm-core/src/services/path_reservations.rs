@@ -21,6 +21,7 @@ use awm_shared::model_d::{
     PathConflictWarning, PathReservation, ReleasePathsInput, ReservePathsInput, ReservePathsResult,
     ServerEvent,
 };
+use chrono::DateTime;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
@@ -73,6 +74,20 @@ async fn must_get_live_task(
             Some(DELETED_TASK_HINT),
         )),
         Some((project_id, None, status)) => Ok((project_id, status)),
+    }
+}
+
+/// Whole minutes, hours or days from `created_at` to `now` ("0m" for an unreadable stamp or clock skew).
+fn age(created_at: &str, now: &str) -> String {
+    let parse = |s: &str| DateTime::parse_from_rfc3339(s).ok();
+    let min = match (parse(created_at), parse(now)) {
+        (Some(a), Some(b)) => (b - a).num_minutes().max(0),
+        _ => 0,
+    };
+    match min {
+        0..=59 => format!("{min}m"),
+        60..=1439 => format!("{}h", min / 60),
+        _ => format!("{}d", min / 1440),
     }
 }
 
@@ -156,7 +171,7 @@ impl PathReservationsService {
     }
 
     /// Adds the patterns (normalised, idempotent per task+pattern) and checks them against the reservations of the
-    /// project's other open tasks. Overlaps never fail: each yields a warning, a note on both tasks and
+    /// project's other open tasks that have a live assignee or are `in_review`. Overlaps never fail: each yields a warning, a note on both tasks and
     /// `task.path_conflict`. A done task -> Conflict.
     pub async fn reserve(
         &self,
@@ -228,7 +243,8 @@ impl PathReservationsService {
         let others = repo::open_rows(tx.conn(), &project_id, Some(task_id)).await?;
         let mut warnings: Vec<PathConflictWarning> = Vec::new();
         for pattern in &patterns {
-            for o in &others {
+            // Abandoned tasks stay listed but do not warn.
+            for o in others.iter().filter(|o| o.live) {
                 let other_pattern = &o.row.pattern;
                 if !path_patterns_overlap(pattern, other_pattern) {
                     continue;
@@ -240,7 +256,15 @@ impl PathReservationsService {
                 } else {
                     format!(" ({other_pattern})")
                 };
-                let message = format!("path {pattern} reserved by {other_label}{suffix}");
+                let held = others
+                    .iter()
+                    .filter(|x| x.row.task_id == *other_task_id)
+                    .count();
+                let s = if held == 1 { "" } else { "s" };
+                let message = format!(
+                    "path {pattern} reserved by {other_label}{suffix} [{held} path{s}, {} old]",
+                    age(&o.row.created_at, &ts)
+                );
                 warnings.push(PathConflictWarning {
                     pattern: pattern.clone(),
                     other_task_id: other_task_id.clone(),

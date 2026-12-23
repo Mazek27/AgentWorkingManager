@@ -47,7 +47,7 @@ Arguments: `[--timeout <minutes>] [--options "a|b|c"] [--recommended <option>] [
    No answer yet to <questionId>: <question> (options: <options>). Answer here or on the board; I continue once it is answered.
    ```
 
-   Resume when the answer arrives: the human's next chat message, or a hook that reports the answer. A subagent gets no hook report: it reads the answer with `get_task` `questions`, and when it cannot go on it ends its run; its final message carries the question and the questionId, so the agent that launched it can relay it.
+   Resume when the answer arrives: the human's next chat message, or a hook that reports the answer. A subagent gets no hook report: it reads the answer with `get_task` `questions`; when it cannot go on it parks (`awm-wait.mjs --question <questionId> --task <taskId> --agent <agentId before the dot> --timeout <sec>` with `run_in_background`, final message's first line `AWM-Result: parked`) and ends its run; the message still carries the question and the questionId, so the agent that launched it can relay it. The wait's end resumes it.
 
 7. **Cancel only with a reason.** When the question is no longer needed (decided elsewhere, e.g. in chat, or overtaken by events), call `cancel_question { questionId, reason, agentId }` with `reason` = "<the decision or why it is moot>; decided by <who>, in <where>" (e.g. "decided by the user in the main chat"). It is the board's record of the decision: never cancel without it, never "owner decision" without the decision itself.
 
