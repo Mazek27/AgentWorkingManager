@@ -954,6 +954,7 @@ impl AgentsService {
         if let Some(role) = role_str(agent.role) {
             pl.insert("role".into(), json!(role));
         }
+        pl.insert("parentAgentId".into(), json!(agent.parent_agent_id));
         self.record_with(
             tx,
             &project.id,
