@@ -680,6 +680,7 @@
       "createdAt": "<ts>",
       "decidedAt": null,
       "decision": "because",
+      "grant": null,
       "id": "<id:19>",
       "number": 1,
       "projectId": "<id:4>",

@@ -197,6 +197,7 @@ fn to_question(v: QuestionView) -> Result<Question, AwmError> {
             .map(|p| serde_json::from_value(Value::String(p)))
             .transpose()
             .map_err(bad)?,
+        topic: r.topic.clone(),
         created_at: r.created_at.clone(),
         updated_at: r.updated_at.clone(),
     })
@@ -499,6 +500,7 @@ impl QuestionsService {
             recommended: input.recommended.clone(),
             if_no_answer: input.if_no_answer.as_deref().map(|s| s.trim().to_string()),
             provisional: proceeds.then(|| str_of!(QuestionProvisional::Pending)),
+            topic: input.topic.as_deref().map(|s| s.trim().to_string()),
         };
         repo::insert(tx.conn(), &row).await?;
         awm_db::repo::tasks::set_updated_at(tx.conn(), task_id, &ts).await?;
@@ -519,6 +521,9 @@ impl QuestionsService {
         }
         if let Some(t) = &row.if_no_answer {
             payload.insert("ifNoAnswer".into(), json!(t));
+        }
+        if let Some(t) = &row.topic {
+            payload.insert("topic".into(), json!(t));
         }
         if proceeds {
             payload.insert("provisional".into(), json!(true));

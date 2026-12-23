@@ -2359,6 +2359,7 @@ export const ACTIVITY_TYPES = [
   'decision.superseded',
   'decision.updated',
   'decision.voted',
+  'decision.revoked',
   'lease.acquired',
   'lease.released',
   'lease.queued',
@@ -2557,6 +2558,8 @@ export const QuestionSchema = z.object({
    * then `confirmed` or `overturned`. null = an ordinary question.
    */
   provisional: QuestionProvisionalSchema.nullable().default(null),
+  /** The topic a standing grant can answer (CONTRACT "Standing grants"); null = not given. */
+  topic: z.string().nullable().default(null),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -3370,6 +3373,23 @@ export const DecisionVoteCountsSchema = z.object({
 });
 export type DecisionVoteCounts = z.infer<typeof DecisionVoteCountsSchema>;
 
+/** Limits of a standing grant's texts. */
+export const GRANT_TOPIC_MAX = 80;
+export const GRANT_LIMITS_MAX = 1000;
+const GrantTopic = z.string().trim().min(1).max(GRANT_TOPIC_MAX);
+
+/** `Decision.grant`: the owner's standing consent on `topic` (CONTRACT "Standing grants"). */
+export const DecisionGrantSchema = z.object({
+  topic: z.string(),
+  /** What the consent is limited to, as text; null = no limits given. */
+  limits: z.string().nullable(),
+  validUntil: Timestamp,
+  revokedAt: Timestamp.nullable(),
+  /** Accepted, not revoked and not expired when the server read it. */
+  live: z.boolean(),
+});
+export type DecisionGrant = z.infer<typeof DecisionGrantSchema>;
+
 export const DecisionSchema = z.object({
   id: Id,
   projectId: Id,
@@ -3404,6 +3424,8 @@ export const DecisionSchema = z.object({
   decidedAt: Timestamp.nullable(),
   /** Vote tally (for / against) and the caller's own vote; always filled by the server. */
   votes: DecisionVoteCountsSchema,
+  /** Set on a standing grant; null = an ordinary decision. */
+  grant: DecisionGrantSchema.nullable().default(null),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
 
@@ -3461,6 +3483,18 @@ export const CreateDecisionInput = z.object({
 });
 export type CreateDecisionInput = z.infer<typeof CreateDecisionInput>;
 
+/** `POST /api/projects/:id/grants` (humans only). */
+export const CreateGrantInput = z.object({
+  /** Default: the topic of `questionId`. */
+  topic: GrantTopic.optional(),
+  limits: z.string().trim().max(GRANT_LIMITS_MAX).optional(),
+  /** UTC, in the future. */
+  validUntil: z.string().datetime(),
+  /** The question the grant comes from. */
+  questionId: Id.optional(),
+});
+export type CreateGrantInput = z.infer<typeof CreateGrantInput>;
+
 /**
  * `PATCH /api/decisions/:id`: text edits (not on an accepted decision, which is locked: 409; `''` / `null` clears `context` / `consequences`, `taskId: null`
  * unlinks the task) and the human's verdict on a proposed decision (`status: accepted | rejected`).
@@ -3477,10 +3511,12 @@ export type UpdateDecisionInput = z.infer<typeof UpdateDecisionInput>;
 
 const emptyAsUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
 
-/** `GET /api/projects/:id/decisions?status=&taskId=` (and MCP `list_decisions` `status`). */
+/** `GET /api/projects/:id/decisions?status=&taskId=&grants=` (and MCP `list_decisions` `status`). */
 export const ListDecisionsQuery = z.object({
   status: z.preprocess(emptyAsUndefined, DecisionStatusSchema.optional()),
   taskId: z.preprocess(emptyAsUndefined, Id.optional()),
+  /** Only standing grants: all of them, or the live ones. */
+  grants: z.preprocess(emptyAsUndefined, z.enum(['all', 'live']).optional()),
 });
 export type ListDecisionsQuery = z.infer<typeof ListDecisionsQuery>;
 
@@ -5865,6 +5901,8 @@ export const AskHumanInput = z
     recommended: z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH).optional(),
     /** What the agent does meanwhile. */
     ifNoAnswer: z.string().trim().min(1).max(QUESTION_IF_NO_ANSWER_MAX).optional(),
+    /** The topic a standing grant can answer. */
+    topic: GrantTopic.optional(),
   })
   .superRefine((v, ctx) => {
     if (v.recommended !== undefined && !v.options?.includes(v.recommended))

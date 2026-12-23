@@ -59,6 +59,7 @@ async fn list_decisions(c: ToolCtx, a: Args) -> ToolResult {
     let query = ListDecisionsQuery {
         status: i.status,
         task_id: None,
+        grants: None,
     };
     let list = c
         .services
@@ -68,7 +69,7 @@ async fn list_decisions(c: ToolCtx, a: Args) -> ToolResult {
     let decisions: Vec<_> = list
         .into_iter()
         .map(|d| {
-            json!({
+            let mut out = json!({
                 "number": d.number,
                 "title": d.title,
                 "status": d.status,
@@ -83,7 +84,12 @@ async fn list_decisions(c: ToolCtx, a: Args) -> ToolResult {
                 "createdAt": d.created_at,
                 "decidedAt": d.decided_at,
                 "votes": d.votes,
-            })
+            });
+            // An expired or revoked grant is still `accepted`: `live` says whether it counts.
+            if let Some(g) = d.grant {
+                out["grant"] = json!(g);
+            }
+            out
         })
         .collect();
     Ok(json!({ "decisions": decisions }))

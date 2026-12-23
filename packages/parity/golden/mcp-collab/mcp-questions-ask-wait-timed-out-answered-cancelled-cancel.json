@@ -461,6 +461,7 @@
       "taskId": "<id:6>",
       "toUserId": null,
       "toUserName": null,
+      "topic": null,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -664,6 +665,7 @@
           "subtask_id": null,
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         },
         {
@@ -686,6 +688,7 @@
           "subtask_id": "<id:7>",
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         },
         {
@@ -708,6 +711,7 @@
           "subtask_id": null,
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         }
       ]

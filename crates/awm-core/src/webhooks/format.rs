@@ -219,6 +219,7 @@ pub fn summary_line(env: &Envelope) -> String {
         "decision.accepted" => format!("accepted {}", adr()),
         "decision.rejected" => format!("rejected {}", adr()),
         "decision.updated" => format!("updated {}", adr()),
+        "decision.revoked" => format!("revoked {}", adr()),
         "decision.voted" => match str_of(d, "vote") {
             Some(v @ ("for" | "against")) => format!("voted {v} {}", adr()),
             _ => format!("withdrew the vote on {}", adr()),

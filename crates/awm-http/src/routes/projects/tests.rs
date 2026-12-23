@@ -429,6 +429,65 @@ async fn owner_away_and_its_decisions_are_for_humans() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Standing grants over REST: a human creates, lists and revokes; any agent header, even an unknown id, gets 403.
+#[tokio::test]
+async fn grants_are_for_humans() {
+    let f = fx().await;
+    let body = json!({"name": "a1", "project": "P1"});
+    let (_, r) = f
+        .call(Method::POST, "/api/agents/register", None, Some(body))
+        .await;
+    let project = r["projectId"].as_str().unwrap();
+    let agents = [r["agentId"].as_str().unwrap(), "unknown-agent"];
+    let uri = format!("/api/projects/{project}/grants");
+    let decisions = format!("/api/projects/{project}/decisions");
+    let live = format!("{decisions}?grants=live");
+    let body =
+        json!({"topic": " run-budget ", "limits": "5 USD", "validUntil": "2999-01-01T00:00:00Z"});
+    let (s, g) = f.call(Method::POST, &uri, None, Some(body.clone())).await;
+    assert_eq!(s, 201, "{g}");
+    assert_eq!(
+        g["grant"],
+        json!({"topic": "run-budget", "limits": "5 USD", "validUntil": "2999-01-01T00:00:00Z", "revokedAt": null, "live": true})
+    );
+    let revoke = format!("/api/decisions/{}/revoke", g["id"].as_str().unwrap());
+    let one = format!("/api/decisions/{}", g["id"].as_str().unwrap());
+    // `grant` fields on the ordinary decision routes make no grant.
+    let plain = json!({"title": "T", "decision": "D", "status": "accepted", "topic": "x", "validUntil": "2999-01-01T00:00:00Z", "grant": g["grant"]});
+    let replace =
+        json!({"title": "T", "decision": "D", "status": "accepted", "supersedesId": g["id"]});
+    for a in agents {
+        for (method, uri, body) in [
+            (Method::POST, &uri, Some(body.clone())),
+            (Method::POST, &revoke, None),
+            (Method::PATCH, &one, Some(json!({"decision": "No limits"}))),
+            (Method::POST, &decisions, Some(replace.clone())),
+        ] {
+            let (s, r) = f.call(method, uri, Some(a), body).await;
+            assert_eq!(s, 403, "{uri} {r}");
+        }
+        let r = f.call(Method::POST, &decisions, Some(a), Some(plain.clone()));
+        let (s, d) = r.await;
+        assert_eq!((s, &d["grant"]), (201, &json!(null)), "{d}");
+    }
+    let (_, l) = f.call(Method::GET, &live, None, None).await;
+    assert_eq!(l.as_array().unwrap().len(), 1, "{l}");
+    for bad in [
+        json!({"topic": "x", "validUntil": "2020-01-01T00:00:00Z"}),
+        json!({"topic": "x", "validUntil": "tomorrow"}),
+        json!({"topic": "x"}),
+        json!({"validUntil": "2999-01-01T00:00:00Z"}),
+    ] {
+        let (s, r) = f.call(Method::POST, &uri, None, Some(bad)).await;
+        assert_eq!(s, 400, "{r}");
+    }
+    let (s, r) = f.call(Method::POST, &revoke, None, None).await;
+    assert_eq!((s, &r["grant"]["live"]), (200, &json!(false)), "{r}");
+    assert_eq!(f.call(Method::POST, &revoke, None, None).await.0, 409);
+    let (_, l) = f.call(Method::GET, &live, None, None).await;
+    assert_eq!(l, json!([]));
+}
+
 #[tokio::test]
 async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
     let f = fx().await;

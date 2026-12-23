@@ -121,8 +121,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
          answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, \
-         recommended, if_no_answer, provisional) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         recommended, if_no_answer, provisional, topic) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -144,6 +144,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
     .bind(&r.recommended)
     .bind(&r.if_no_answer)
     .bind(&r.provisional)
+    .bind(&r.topic)
     .execute(conn)
     .await?;
     Ok(())

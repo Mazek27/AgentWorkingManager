@@ -70,6 +70,7 @@ const question: Question = {
   recommended: null,
   ifNoAnswer: null,
   provisional: null,
+  topic: null,
   createdAt: iso(60_000),
   updatedAt: iso(60_000),
 };

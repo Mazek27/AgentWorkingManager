@@ -1093,6 +1093,9 @@ structs! {
         /// What the agent does meanwhile.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub if_no_answer: Option<String>,
+        /// Topic a standing grant can answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub topic: Option<String>,
     }
     pub struct AnswerQuestionInput {
         pub answer: String,
@@ -1572,6 +1575,12 @@ pub fn validate_ask_human_input(v: &AskHumanInput) -> Check {
         "ifNoAnswer",
         opt(&v.if_no_answer, |s| {
             s_len(trimmed(s), 1, QUESTION_IF_NO_ANSWER_MAX)
+        }),
+    );
+    acc.add(
+        "topic",
+        opt(&v.topic, |s| {
+            s_len(trimmed(s), 1, crate::model_b::GRANT_TOPIC_MAX)
         }),
     );
     if acc.is_empty()

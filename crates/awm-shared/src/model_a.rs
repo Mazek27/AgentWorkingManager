@@ -2816,6 +2816,9 @@ pub struct Question {
     pub if_no_answer: Option<String>,
     #[serde(default)]
     pub provisional: Option<QuestionProvisional>,
+    /// Topic a standing grant can answer.
+    #[serde(default)]
+    pub topic: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
@@ -3068,6 +3071,7 @@ str_enum!(
         DecisionSuperseded = "decision.superseded",
         DecisionUpdated = "decision.updated",
         DecisionVoted = "decision.voted",
+        DecisionRevoked = "decision.revoked",
         LeaseAcquired = "lease.acquired",
         LeaseReleased = "lease.released",
         LeaseQueued = "lease.queued",
@@ -3160,7 +3164,7 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,topic,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 
@@ -3196,7 +3200,7 @@ mod tests {
             json!("in_review")
         );
         assert_eq!(STATUSES.len(), 5);
-        assert_eq!(ACTIVITY_TYPES.len(), 127);
+        assert_eq!(ACTIVITY_TYPES.len(), 128);
         assert_eq!(
             serde_json::to_value(ActivityType::TaskDueSoon).unwrap(),
             json!("task.due_soon")

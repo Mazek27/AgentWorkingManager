@@ -3,7 +3,7 @@
 
 use super::projects::no_check;
 use crate::AppState;
-use crate::actor::ActingAgent;
+use crate::actor::{ActingAgent, is_agent_request};
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::services::decisions::DecisionsService;
@@ -11,7 +11,7 @@ use awm_shared::model_b::{
     Decision, DecisionVoteInput, DecisionVoter, UpdateDecisionInput, validate_update_decision_input,
 };
 use axum::extract::{Path, Request, State};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use std::sync::Arc;
 
@@ -38,11 +38,27 @@ async fn update(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Decision>, ApiError> {
+    let agent_request = is_agent_request(&req);
     let input: UpdateDecisionInput = parse_body(req, validate_update_decision_input).await?;
     Ok(Json(
         app.services
             .get::<DecisionsService>()
-            .update(&id, input, &actor)
+            .update(&id, input, &actor, agent_request)
+            .await?,
+    ))
+}
+
+/// `POST /api/decisions/:id/revoke`: ends a standing grant; 403 for an agent.
+async fn revoke(
+    State(app): App,
+    ActingAgent(actor): ActingAgent,
+    Path(id): Path<String>,
+    req: Request,
+) -> Result<Json<Decision>, ApiError> {
+    Ok(Json(
+        app.services
+            .get::<DecisionsService>()
+            .revoke_grant(&id, &actor, is_agent_request(&req))
             .await?,
     ))
 }
@@ -92,6 +108,7 @@ async fn votes(
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/decisions/{id}", get(get_one).patch(update))
+        .route("/api/decisions/{id}/revoke", post(revoke))
         .route("/api/decisions/{id}/vote", put(vote).delete(clear_vote))
         .route("/api/decisions/{id}/votes", get(votes))
 }
