@@ -766,6 +766,7 @@ describe('awm-orchestrate.mjs', () => {
     execFileSync('git', ['init', '-q', dir]);
     mkdirSync(join(dir, '.claude'));
     writeFileSync(join(dir, '.claude', 'awm-brief.md'), 'Use port 4100.\n');
+    execFileSync('git', ['-C', dir, 'add', '-f', '--', '.claude/awm-brief.md']);
     const noted = await runOrchestrate(['brief', '--milestone', 'v1', '--lock', '/tmp/x.lock']);
     expect(noted.stdout).toBe(`${r.stdout}\n## Repository notes (.claude/awm-brief.md)\n\nUse port 4100.\n`);
   });

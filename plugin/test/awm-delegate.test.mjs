@@ -314,12 +314,14 @@ describe('awm-delegate.mjs brief', () => {
     mkdirSync(join(repo, '.claude'), { recursive: true });
     mkdirSync(join(repo, 'sub'));
     execFileSync('git', ['init', '-q', repo]);
+    const add = (file) => execFileSync('git', ['-C', repo, 'add', '-f', '--', file]);
     const run = (...extra) =>
       runDelegate(['brief', '--task', 't1', '--role', 'implementer', ...extra], { cwd: join(repo, 'sub') });
     const plain = (await run()).stdout;
     const bare = (await run('--bare')).stdout;
 
     writeFileSync(join(repo, '.claude', 'awm-brief.md'), '  \n');
+    add('.claude/awm-brief.md');
     expect((await run()).stdout).toBe(plain);
 
     writeFileSync(join(repo, '.claude', 'awm-brief.md'), 'Use port 4100.\n');
@@ -328,6 +330,7 @@ describe('awm-delegate.mjs brief', () => {
     expect((await run('--bare')).stdout).toBe(bare + section);
 
     writeFileSync(join(repo, 'env.md'), `${'a'.repeat(REPO_BRIEF_MAX_CHARS)}TAIL`);
+    add('env.md');
     writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile: 'env.md' }));
     const long = (await run()).stdout;
     expect(long).toContain('## Repository notes (env.md)');
@@ -336,7 +339,12 @@ describe('awm-delegate.mjs brief', () => {
 
     writeFileSync(join(dir, 'secret'), 'SECRET');
     symlinkSync(join(dir, 'secret'), join(repo, 'link.md'));
-    for (const briefFile of ['../secret', join(dir, 'secret'), 'link.md', 'sub']) {
+    // Tracked or not, each of these stays out of the prompt: `.git/`, a non-.md file, an untracked file.
+    writeFileSync(join(repo, '.git', 'notes.md'), 'SECRET');
+    writeFileSync(join(repo, '.env'), 'SECRET');
+    add('.env');
+    writeFileSync(join(repo, 'local.md'), 'SECRET');
+    for (const briefFile of ['../secret', join(dir, 'secret'), 'link.md', 'sub', '.git/notes.md', '.env', 'local.md']) {
       writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ briefFile }));
       const r = await run();
       expect(r.code, briefFile).toBe(0);

@@ -3,15 +3,16 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { readRepoSettings } from '../../hooks/scripts/lib.mjs';
-import { repoRoot } from './git.mjs';
+import { git, repoRoot } from './git.mjs';
 
 export const REPO_BRIEF_FILE = '.claude/awm-brief.md';
 export const REPO_BRIEF_MAX_CHARS = 3000;
 
 /**
  * The `## Repository notes (<file>)` section of the repository around `cwd`, or '' (no repository, no file, empty
- * file). Never throws: a file that is unreadable, not a regular file or (after symlinks) outside the repository is
- * skipped with a stderr warning, so a checked-in awm.json or link cannot pull e.g. a key file into prompts.
+ * file). Never throws. Only a tracked `.md` file of the repository, outside `.git/`, is read (all checked after
+ * symlinks); anything else is skipped with a stderr warning, so a checked-in awm.json or link cannot pull e.g. `.env`
+ * or a key file into prompts.
  */
 export function repoBrief(cwd = process.cwd()) {
   const root = repoRoot(cwd);
@@ -25,8 +26,15 @@ export function repoBrief(cwd = process.cwd()) {
     const inside = relative(realpathSync(root), real);
     if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside))
       throw new Error('it is outside the repository');
+    if (inside.split(sep).some((part) => part.toLowerCase() === '.git')) throw new Error('it is under .git/');
+    if (!/\.md$/i.test(inside)) throw new Error('it is not a .md file');
     // A FIFO or device would block the read.
     if (!statSync(real).isFile()) throw new Error('it is not a regular file');
+    try {
+      git(['ls-files', '--error-unmatch', '--', `:(literal)${inside.split(sep).join('/')}`], { cwd: root });
+    } catch {
+      throw new Error('it is not tracked by git');
+    }
     text = readFileSync(real, 'utf8');
   } catch (err) {
     if (err.code !== 'ENOENT') process.stderr.write(`awm: repository notes ${name} skipped: ${err.message}\n`);
