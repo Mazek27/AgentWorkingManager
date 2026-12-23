@@ -1925,6 +1925,9 @@ pub struct SubtaskCounts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtaskModelCounts {
+    // boards older than AWM-841 omit it and a newer CLI must still read them; still required in the contract
+    #[serde(default)]
+    #[schemars(required)]
     pub fable: i64,
     pub opus: i64,
     pub sonnet: i64,
