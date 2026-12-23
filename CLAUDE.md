@@ -46,6 +46,8 @@ The server is Rust (Cargo workspace at the root, `crates/*`); the web UI and the
 
 ## Tests
 
+Writing tests: new non-trivial logic ships with a test in the same PR, written before or after the code, whichever is quicker. A test runs before the code change in two cases only, where that run tells you something: a bug fix, a security hole included (the test is red on the old code: it reproduces the bug), and a refactor (a characterization test, green on the old code before you touch it; an existing test that covers the behaviour is enough). A new feature needs no red run before its code exists: "not implemented yet" proves nothing and costs a run. A new test you have never seen fail gets one negative control: break the code, run that test file alone, see it go red, then restore the code and rerun it green (the plugin's push gate refuses a PR step after a red last run). In a plan or a brief for a subagent, ask for a test before the code only in those two cases; this holds over a plan template or a skill that says "failing test first" (superpowers `writing-plans`, `test-driven-development`).
+
 Never run a full suite, not before a merge either: no `pnpm test`, `pnpm -r test`, bare `vitest run` in a package, `cargo test` without `-p`, `cargo.mjs @test`, whole `pnpm parity` or whole `pnpm e2e`. Before every commit run only the tests linked by the dependency graph to the files you changed, per package, with paths relative to the package:
 
 - `node scripts/cargo.mjs test -p awm-core` (Rust: the crates you changed, see below)

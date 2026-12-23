@@ -3,17 +3,17 @@
 
 use super::projects::query;
 use crate::AppState;
-use crate::actor::ActingAgent;
+use crate::actor::{ActingAgent, names_agent};
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
 use awm_core::services::access::{AccessService, VisibleProjects};
 use awm_core::services::questions::{CancelReason, QuestionsService};
-use awm_shared::model_a::{Question, QuestionStatus};
+use awm_core::services::tasks::TasksService;
+use awm_shared::model_a::Question;
 use awm_shared::model_c::{
-    AllQuestionsQuery, AllQuestionsStatus, AnswerQuestionInput, CancelQuestionInput,
-    QuestionWithProject, WaitingItem, validate_all_questions_query, validate_answer_question_input,
-    validate_cancel_question_input,
+    AllQuestionsQuery, AnswerQuestionInput, CancelQuestionInput, QuestionWithProject, WaitingItem,
+    validate_all_questions_query, validate_answer_question_input, validate_cancel_question_input,
 };
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::header;
@@ -29,14 +29,10 @@ async fn list(
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<QuestionWithProject>>, ApiError> {
     let q: AllQuestionsQuery = query(q.as_deref(), &["limit"], &[], validate_all_questions_query)?;
-    let status = match q.status {
-        AllQuestionsStatus::Open => QuestionStatus::Open,
-        AllQuestionsStatus::Answered => QuestionStatus::Answered,
-    };
     Ok(Json(
         app.services
             .get::<QuestionsService>()
-            .list_across(status, q.limit, &visible(&app).await?)
+            .list_across(q.status, q.limit, &visible(&app).await?)
             .await?,
     ))
 }
@@ -67,18 +63,20 @@ async fn waiting(State(app): App) -> Result<Json<Vec<WaitingItem>>, ApiError> {
     ))
 }
 
-/// `POST /api/questions/:id/answer`.
+/// `POST /api/questions/:id/answer`. Any agent header (even an unknown id) counts as an agent for a provisional
+/// decision, which only a human settles.
 async fn answer(
     State(app): App,
     ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Question>, ApiError> {
+    let agent_request = names_agent(req.headers());
     let input: AnswerQuestionInput = parse_body(req, validate_answer_question_input).await?;
     Ok(Json(
         app.services
-            .get::<QuestionsService>()
-            .answer(&id, input, &actor)
+            .get::<TasksService>()
+            .answer_question(&id, input, &actor, agent_request)
             .await?,
     ))
 }

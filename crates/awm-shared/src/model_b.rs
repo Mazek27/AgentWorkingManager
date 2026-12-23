@@ -13,10 +13,11 @@ use std::collections::BTreeMap;
 // ---------------------------------------------------------------------------
 use crate::model_a::{
     Activity, ActualSource, AgentCleanupPatchInput, AgentRef, AgentRole, CommitMeta, Criterion,
-    DodItem, DodItemInput, EffortTotals, Estimate, FieldType, PrMergeAction, PrStatus, Priority,
-    Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question, ReactionSummary,
-    Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef, TaskRelationKind,
-    TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput, validate_dod_items,
+    DodItem, DodItemInput, EffortTotals, Estimate, FieldType, OwnerAway, PrMergeAction, PrStatus,
+    Priority, Project, ProjectGates, ProjectGatesPatchInput, ProjectNotesShort, Question,
+    ReactionSummary, Status, Subtask, SubtaskModel, TaskBudget, TaskCounts, TaskRef,
+    TaskRelationKind, TaskRelationRef, TaskRelationSide, TaskWithCounts, UpdateAutoResumeInput,
+    validate_dod_items,
 };
 type Id = String;
 type Timestamp = String;
@@ -2732,6 +2733,13 @@ pub struct UpdateProjectInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub budget_usd: Patch<f64>,
+    /// Replaces the owner-away setting; null = the owner is back.
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub owner_away: Patch<OwnerAway>,
 }
 pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
     let mut a = Acc::new();
@@ -2774,6 +2782,12 @@ pub fn validate_update_project_input(v: &UpdateProjectInput) -> Check {
         "budgetUsd",
         v.budget_usd.flatten().map_or(Ok(()), chk_budget),
     );
+    if let Some(Some(OwnerAway { until: Some(u) })) = &v.owner_away {
+        a.add(
+            "ownerAway",
+            crate::model_c::iso_datetime(u, false).at("until"),
+        );
+    }
     a.finish()
 }
 
