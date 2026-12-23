@@ -1072,6 +1072,13 @@ fn decision() -> Value {
         "ifNoAnswer": " start with sqlite "})
 }
 
+/// The same decision about something else (a repeat of one text is a duplicate).
+fn decision_about(question: &str) -> Value {
+    let mut v = decision();
+    v["question"] = json!(question);
+    v
+}
+
 #[tokio::test]
 async fn away_answers_with_the_recommended_option() {
     let f = fx().await;
@@ -1090,7 +1097,7 @@ async fn away_answers_with_the_recommended_option() {
 
     f.away(json!({"until": null})).await;
     f.clear();
-    let r = f.ask_away(decision()).await;
+    let r = f.ask_away(decision_about("Which cache?")).await;
     let q = r.question;
     assert!(r.away);
     assert_eq!(q.status, QuestionStatus::Answered);
@@ -1163,6 +1170,8 @@ async fn away_does_not_proceed_without_an_explicit_kind_and_advice() {
         with_kind("approval"),
         with_kind("blocker"),
     ] {
+        let mut v = v;
+        v["question"] = json!(format!("q{n}"));
         let r = f.ask_away(v.clone()).await;
         assert!(r.away);
         assert_eq!(r.question.status, QuestionStatus::Open, "{v}");
@@ -1170,13 +1179,14 @@ async fn away_does_not_proceed_without_an_explicit_kind_and_advice() {
     }
     assert_eq!(n, 4);
     f.ask_away(without("kind")).await;
+    let mut sixth = without("kind");
+    sixth["question"] = json!("One more?");
     // Five open: the limit holds for open questions, not for ones that proceed.
-    let r = f
-        .svc
-        .ask(&f.task_id, ask_input(without("kind")), &f.actor)
-        .await;
+    let r = f.svc.ask(&f.task_id, ask_input(sixth), &f.actor).await;
     assert!(matches!(r, Err(AwmError::Conflict(_))));
-    let r = f.ask_away(with_kind("info")).await;
+    let mut info = with_kind("info");
+    info["question"] = json!("Which region?");
+    let r = f.ask_away(info).await;
     assert_eq!(r.question.provisional, Some(QuestionProvisional::Pending));
 
     // An expired setting means nothing.
@@ -1191,7 +1201,7 @@ async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
     let f = fx().await;
     f.away(json!({"until": null})).await;
     let q1 = f.ask_away(decision()).await.question;
-    let q2 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision_about("Which queue?")).await.question;
     let r = f
         .svc
         .cancel(&q1.id, &ui(), CancelReason::Cancelled, None)
@@ -1270,7 +1280,7 @@ async fn overturning_puts_the_work_back_on_the_task() {
     let f = fx().await;
     f.away(json!({"until": null})).await;
     let q1 = f.ask_away(decision()).await.question;
-    let q2 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision_about("Which queue?")).await.question;
     f.clear();
     // "sqlite3" is another answer, not the recommended option with a note.
     let a = f.answer(&q1.id, "sqlite3").await;
@@ -1383,4 +1393,113 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
         .await
         .unwrap();
     assert_eq!(last[0].payload["changed"], json!(["ownerAction"]));
+}
+
+// --- duplicate questions (CONTRACT "Duplicate questions")
+
+#[tokio::test]
+async fn a_repeated_question_returns_the_open_one_and_writes_nothing() {
+    let f = fx().await;
+    let first = f
+        .ask(json!({"question": "Delete the `users` table?", "options": ["yes", "no"]}))
+        .await;
+    let rows = f.activity().await.len();
+    f.clear();
+    // A child asking again, with the step named and other case, spacing and punctuation.
+    let input = json!({"question": "delete  the users table", "subtaskId": f.subtask_id});
+    let r = f
+        .svc
+        .ask(&f.task_id, ask_input(input), &f.actor)
+        .await
+        .unwrap();
+    assert!(r.duplicate);
+    assert_eq!(r.question.id, first.id);
+    assert_eq!(f.activity().await.len(), rows);
+    assert!(!f.events.lock().unwrap().iter().any(|e| {
+        matches!(
+            e.r#type,
+            ServerEventType::QuestionChanged | ServerEventType::ActivityAdded
+        )
+    }));
+    // At the limit a repeat still finds its question.
+    for i in 0..MAX_OPEN_QUESTIONS_PER_TASK - 1 {
+        f.ask(json!({"question": format!("q{i}")})).await;
+    }
+    assert_eq!(
+        f.ask(json!({"question": "Delete the users table?"}))
+            .await
+            .id,
+        first.id
+    );
+}
+
+#[tokio::test]
+async fn different_questions_are_not_duplicates() {
+    let f = fx().await;
+    for (a, b) in [
+        ("delete table users?", "delete table orders?"),
+        ("Merge PR #12?", "Merge PR #13?"),
+        ("Use port 4000?", "Use port 4001?"),
+        ("Should I deploy now?", "Should I not deploy now?"),
+        ("Move it from staging?", "Move it to staging?"),
+        ("Set x > 5?", "Set x < 5?"),
+    ] {
+        let q = f.ask(json!({"question": a})).await;
+        let p = f.ask(json!({"question": b})).await;
+        assert_ne!(q.id, p.id, "{a} / {b}");
+        for id in [q.id, p.id] {
+            f.svc
+                .cancel(&id, &f.actor, CancelReason::Cancelled, None)
+                .await
+                .unwrap();
+        }
+    }
+    let q = f
+        .ask(json!({"question": "Which?", "options": ["a", "b"]}))
+        .await;
+    let p = f
+        .ask(json!({"question": "Which?", "options": ["c", "d"]}))
+        .await;
+    assert_ne!(q.id, p.id);
+    // A cancelled question is not repeated: asking again opens a new one.
+    f.svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, None)
+        .await
+        .unwrap();
+    let again = f
+        .ask(json!({"question": "Which?", "options": ["a", "b"]}))
+        .await;
+    assert_ne!(again.id, q.id);
+}
+
+#[tokio::test]
+async fn concurrent_asks_create_one_question() {
+    let f = fx().await;
+    let ask = || {
+        f.svc
+            .ask(&f.task_id, ask_input(json!({"question": "Go?"})), &f.actor)
+    };
+    let (a, b) = tokio::join!(ask(), ask());
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert_eq!(a.question.id, b.question.id);
+    assert!(a.duplicate != b.duplicate);
+}
+
+#[tokio::test]
+async fn a_repeated_provisional_decision_is_returned_while_it_would_proceed_again() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let first = f.ask_away(decision()).await.question;
+    let r = f.ask_away(decision()).await;
+    assert!(r.duplicate);
+    assert_eq!(r.question.id, first.id);
+    // Other advice is another decision.
+    let mut other = decision();
+    other["recommended"] = other["options"][1].clone();
+    assert!(!f.ask_away(other).await.duplicate);
+    // With the owner back the same ask waits for an answer of its own.
+    f.away(Value::Null).await;
+    let open = f.ask_away(decision()).await;
+    assert!(!open.duplicate);
+    assert_eq!(open.question.status, QuestionStatus::Open);
 }

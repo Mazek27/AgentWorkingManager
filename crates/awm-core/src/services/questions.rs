@@ -31,7 +31,7 @@ use awm_shared::model_c::{
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -112,6 +112,38 @@ pub struct AskResult {
     pub question: Question,
     /// The project's owner was away when it was asked.
     pub away: bool,
+    /// Nothing was created: `question` is the one already asked on the task (CONTRACT "Duplicate questions").
+    pub duplicate: bool,
+}
+
+/// The words of a question as compared for duplicates: lowercase, without the punctuation around each word. Not
+/// `title_similarity`: it scores "delete table users?" against "... orders?" (or a negation) as near-identical, and a
+/// false duplicate swallows a real question.
+fn words(text: &str) -> Vec<String> {
+    const OPEN: &[char] = &['"', '\'', '`', '(', '[', '{'];
+    const CLOSE: &[char] = &['?', '!', '.', ',', ';', ':', '"', '\'', '`', ')', ']', '}'];
+    text.to_lowercase()
+        .split_whitespace()
+        .map(|w| {
+            w.trim_start_matches(OPEN)
+                .trim_end_matches(CLOSE)
+                .to_string()
+        })
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// `input` repeats `q`: same words, and no subtask, addressee or option list that tells them apart (one that only
+/// one side names does not).
+fn repeats(q: &Question, input: &AskHumanInput, to_user_id: Option<&str>) -> bool {
+    fn differ<T: PartialEq>(a: Option<T>, b: Option<T>) -> bool {
+        matches!((a, b), (Some(a), Some(b)) if a != b)
+    }
+    let set = |o: &Vec<String>| o.iter().map(|s| words(s)).collect::<BTreeSet<_>>();
+    words(&q.question) == words(&input.question)
+        && !differ(q.subtask_id.as_deref(), input.subtask_id.as_deref())
+        && !differ(q.to_user_id.as_deref(), to_user_id)
+        && !differ(q.options.as_ref().map(set), input.options.as_ref().map(set))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -393,7 +425,8 @@ impl QuestionsService {
     /// most MAX_OPEN_QUESTIONS_PER_TASK open questions per task; `to_user` must name an active user (NotFound listing
     /// the names). The task status is not changed. While the project's owner is away, a question of kind `decision` or
     /// `info` with a `recommended` option is answered with it at once, provisionally (CONTRACT "Owner away"); it is
-    /// never open, so the limit does not apply.
+    /// never open, so the limit does not apply. A repeat of an open question of the task creates nothing and returns it
+    /// (`duplicate`); so does a repeat, with the same advice, of a pending provisional one when it would proceed again.
     pub async fn ask(
         &self,
         task_id: &str,
@@ -401,7 +434,7 @@ impl QuestionsService {
         actor: &Actor,
     ) -> Result<AskResult, AwmError> {
         let (this, task_id, actor_c) = (self.clone(), task_id.to_string(), actor.clone());
-        let (id, away) = self
+        let (id, away, duplicate) = self
             .ctx
             .mutate(|tx| Box::pin(async move { this.ask_in(tx, &task_id, input, &actor_c).await }))
             .await?;
@@ -409,6 +442,7 @@ impl QuestionsService {
         Ok(AskResult {
             question: self.must_get(&id).await?,
             away,
+            duplicate,
         })
     }
 
@@ -418,7 +452,7 @@ impl QuestionsService {
         task_id: &str,
         input: AskHumanInput,
         actor: &Actor,
-    ) -> Result<(String, bool), AwmError> {
+    ) -> Result<(String, bool, bool), AwmError> {
         let task = awm_db::repo::tasks::get(tx.conn(), task_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Task", task_id, None))?;
@@ -455,6 +489,29 @@ impl QuestionsService {
                 input.kind,
                 Some(QuestionKind::Decision | QuestionKind::Info)
             );
+        let to_user = match &input.to_user {
+            Some(name) => Some(resolve_active_in(tx.conn(), name).await?),
+            None => None,
+        };
+        // Checked in this write transaction, so of two concurrent asks only one creates a row.
+        let to_user_id = to_user.as_ref().map(|u| u.0.as_str());
+        let mut earlier = self.open_of(tx.conn(), task_id).await?;
+        if proceeds {
+            let f = Filter {
+                task_id: Some(task_id),
+                provisional: Some("pending"),
+                ..Filter::default()
+            };
+            let pending = query(tx.conn(), &f).await?;
+            earlier.extend(
+                pending
+                    .into_iter()
+                    .filter(|q| q.recommended == input.recommended),
+            );
+        }
+        if let Some(q) = earlier.iter().find(|q| repeats(q, &input, to_user_id)) {
+            return Ok((q.id.clone(), away, true));
+        }
         if !proceeds
             && repo::count_open(tx.conn(), task_id).await? >= MAX_OPEN_QUESTIONS_PER_TASK as i64
         {
@@ -462,10 +519,6 @@ impl QuestionsService {
                 "Task already has {MAX_OPEN_QUESTIONS_PER_TASK} open questions; wait for answers or cancel one"
             )));
         }
-        let to_user = match &input.to_user {
-            Some(name) => Some(resolve_active_in(tx.conn(), name).await?),
-            None => None,
-        };
         let asked_by = match &actor.agent_id {
             Some(id) if awm_db::repo::agents::get(tx.conn(), id).await?.is_some() => {
                 Some(id.clone())
@@ -536,7 +589,7 @@ impl QuestionsService {
         self.activity.record(tx, rec, Default::default()).await?;
         tx.emit(changed_event(&row.project_id, task_id, &row.id));
         emit_task_changed(tx, &row.project_id, task_id, None, None).await?;
-        Ok((row.id, away))
+        Ok((row.id, away, false))
     }
 
     /// Answers an open question, or confirms / overturns a pending provisional one, inside the caller's transaction

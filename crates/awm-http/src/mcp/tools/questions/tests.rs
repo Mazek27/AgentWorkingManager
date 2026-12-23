@@ -179,11 +179,18 @@ async fn away_a_subagent_gets_the_same_result_as_its_parent() {
     };
     let bare = |mut v: Value| {
         v.as_object_mut().unwrap().remove("questionId").unwrap();
+        v.as_object_mut().unwrap().remove("duplicateOf");
         v
     };
     let (e1, parent) = ask(&f.agent, json!({"kind": "decision"})).await;
     let (e2, kid) = ask(&child, json!({"kind": "decision", "subtaskId": step})).await;
     assert!(!e1 && !e2, "{parent} {kid}");
+    // The child repeats its parent's question: it gets that one back.
+    assert_eq!(
+        (&kid["questionId"], &kid["duplicateOf"]),
+        (&parent["questionId"], &parent["questionId"])
+    );
+    assert_eq!(parent.get("duplicateOf"), None);
     let (_, w) = f
         .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
         .await;
