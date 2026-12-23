@@ -40,6 +40,11 @@ describe('NumberTicker', () => {
     expect(html).toContain('data-digit="4"');
   });
 
+  it('puts digit columns and static parts on one baseline', () => {
+    const html = renderToStaticMarkup(<NumberTicker value={1} locale="en-US" />);
+    expect(html).toContain('aria-hidden="true" class="inline-flex items-baseline"');
+  });
+
   it('formats through Intl options', () => {
     const html = renderToStaticMarkup(
       <NumberTicker value={4.1} locale="en-US" format={{ style: 'currency', currency: 'USD' }} />,

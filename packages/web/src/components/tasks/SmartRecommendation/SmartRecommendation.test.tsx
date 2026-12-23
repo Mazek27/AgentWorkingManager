@@ -3,12 +3,10 @@ import type { Recommendation } from '@/lib/recommend/recommend';
 import { renderStatic } from '@/test/renderStatic';
 import { SmartRecommendation } from './SmartRecommendation';
 
-const rec = (taskId: string, signal: 1 | 2 | 3): Recommendation => ({
+const rec = (taskId: string): Recommendation => ({
   taskId,
   key: `AWM-${taskId}`,
   label: `Task ${taskId}`,
-  reason: 'Very close match (cosine 0.71)',
-  signal,
   status: 'todo',
   milestoneId: 'm1',
   labelIds: [],
@@ -17,7 +15,7 @@ const noop = () => {};
 const render = (props: Partial<Parameters<typeof SmartRecommendation>[0]> = {}) =>
   renderStatic(
     <SmartRecommendation
-      recommendations={{ top: rec('a', 3), alternatives: [rec('b', 1)] }}
+      recommendations={{ top: rec('a'), alternatives: [rec('b')] }}
       relation={null}
       onRelation={noop}
       prefilled={false}
@@ -31,11 +29,11 @@ describe('SmartRecommendation', () => {
   it('renders nothing without hits', () => {
     expect(render({ recommendations: null })).toBe('');
   });
-  it('shows the top task, confidence, actions and an alternatives menu trigger', () => {
+  it('shows the top task, actions and an alternatives menu trigger', () => {
     const html = render();
     expect(html).toContain('Task a');
     expect(html).toContain('AWM-a');
-    expect(html).toContain('aria-label="Confidence 3 of 3"');
+    expect(html).toContain('Some words in common, todo');
     expect(html).toContain('This is a duplicate');
     expect(html).toContain('Relate');
     expect(html).toContain('milestone / labels');

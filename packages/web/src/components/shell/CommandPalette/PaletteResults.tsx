@@ -158,18 +158,11 @@ function Row({
             </div>
           </div>
           {/* Right edge: the one Alert chip, Meta `archived` (task rows), then the State chip; stacked at phone width so the title keeps room. */}
-          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask || typeof hit!.score === 'number' ? (
+          {(hit!.kind === 'task' && hit!.archived) || hit!.taskStatus || alertTask ? (
             <div className="mt-0.5 flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
               {alertTask && <RowAlert task={alertTask} now={now} />}
               {hit!.kind === 'task' && hit!.archived && <Badge tone="neutral">archived</Badge>}
               {hit!.taskStatus && <StatusBadge status={hit!.taskStatus} />}
-              {typeof hit!.score === 'number' && (
-                <Tip content="Relevance (hybrid ranking)">
-                  <Badge mono ring tone="neutral" data-score>
-                    {hit!.score.toFixed(3)}
-                  </Badge>
-                </Tip>
-              )}
             </div>
           ) : null}
         </>
