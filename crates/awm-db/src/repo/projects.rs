@@ -55,8 +55,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO projects (id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, \
          github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, \
-         pr_merge_action, pr_key_match, gates, require_criteria, auto_resume, budget_usd, tool_trace) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         pr_merge_action, pr_key_match, gates, require_criteria, auto_resume, budget_usd, tool_trace, owner_away) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.name)
@@ -81,6 +81,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     .bind(&r.auto_resume)
     .bind(r.budget_usd)
     .bind(r.tool_trace)
+    .bind(&r.owner_away)
     .execute(conn)
     .await
     .map(|_| ())
@@ -91,7 +92,7 @@ pub async fn update(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     sqlx::query(
         "UPDATE projects SET name = ?, key = ?, root_path = ?, root_paths = ?, repo_url = ?, github_repo = ?, \
          description = ?, definition_of_done = ?, agent_cleanup = ?, auto_resume = ?, wip_limit = ?, \
-         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, \
+         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, owner_away = ?, \
          pr_merge_action = ?, gates = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
@@ -110,6 +111,7 @@ pub async fn update(conn: &mut SqliteConnection, r: &ProjectsRow) -> R<()> {
     .bind(r.pr_key_match)
     .bind(r.tool_trace)
     .bind(r.budget_usd)
+    .bind(&r.owner_away)
     .bind(&r.pr_merge_action)
     .bind(&r.gates)
     .bind(&r.updated_at)

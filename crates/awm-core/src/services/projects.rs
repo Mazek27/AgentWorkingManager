@@ -33,6 +33,8 @@ use std::sync::Arc;
 pub const PR_MERGE_IN_REVIEW_OFF_MESSAGE: &str = "This project has no review gate: the in_review merge action needs it (turn the gate on in the project Settings, or use done)";
 /// Message of the 403 for a gate command change by an agent or a non-admin user (CONTRACT "Gates").
 pub const GATE_COMMANDS_FORBIDDEN: &str = "Forbidden: only an admin can change gate commands";
+/// Message of the 403 for an `ownerAway` change by an agent (CONTRACT "Owner away").
+pub const OWNER_AWAY_FORBIDDEN: &str = "Only a human can change ownerAway";
 /// Length of the appended text kept as `excerpt` in the `project.notes_updated` payload.
 pub const NOTES_EXCERPT_MAX: usize = 120;
 /// The Definition of Done a new project starts with (and an existing project with an empty one is seeded with once).
@@ -204,6 +206,10 @@ fn to_project(r: ProjectsRow) -> Result<Project, AwmError> {
         pr_merge_action: enum_of!("pr_merge_action", &r.pr_merge_action),
         pr_key_match: r.pr_key_match,
         tool_trace: Some(r.tool_trace),
+        owner_away: match &r.owner_away {
+            Some(o) => Some(from_json!("owner_away", o)),
+            None => None,
+        },
         budget_usd: r.budget_usd,
         created_at: r.created_at,
         updated_at: r.updated_at,
@@ -228,12 +234,25 @@ fn fill_row(row: &mut ProjectsRow, p: &Project) -> Result<(), AwmError> {
     row.pr_key_match = p.pr_key_match;
     row.tool_trace = p.tool_trace.unwrap_or(false);
     row.budget_usd = p.budget_usd;
+    row.owner_away = match &p.owner_away {
+        Some(o) => Some(to_json!(o)),
+        None => None,
+    };
     row.pr_merge_action = serde_json::to_value(p.pr_merge_action)
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default();
     row.gates = to_json!(&p.gates);
     Ok(())
+}
+
+/// Whether the project's owner is away at `now` (an ISO timestamp); a past `until` means nothing any more.
+pub fn owner_away_active(p: &Project, now: &str) -> bool {
+    // Both are UTC (`Z`, checked on input): without the suffix the text order is the time order at any precision.
+    let bare = |t: &str| t.trim_end_matches('Z').to_string();
+    p.owner_away
+        .as_ref()
+        .is_some_and(|a| a.until.as_deref().is_none_or(|u| bare(u) > bare(now)))
 }
 
 fn payload(v: Value) -> Map<String, Value> {
@@ -334,7 +353,10 @@ impl ProjectsService {
         repo::get(tx.conn(), id).await?.map(to_project).transpose()
     }
 
-    async fn must_get_in(tx: &mut Tx<ServerEvent>, id: &str) -> Result<Project, AwmError> {
+    pub(crate) async fn must_get_in(
+        tx: &mut Tx<ServerEvent>,
+        id: &str,
+    ) -> Result<Project, AwmError> {
         Self::get_in(tx, id)
             .await?
             .ok_or_else(|| AwmError::not_found("Project", id, None))
@@ -522,6 +544,7 @@ impl ProjectsService {
             auto_resume: to_json!(&DEFAULT_AUTO_RESUME),
             budget_usd: None,
             tool_trace: false,
+            owner_away: None,
         };
         repo::insert(tx.conn(), &row).await?;
         let project = to_project(row)?;
@@ -702,6 +725,16 @@ impl ProjectsService {
         {
             next.budget_usd = *b;
             changed.push("budgetUsd");
+        }
+        if let Some(o) = &input.owner_away {
+            // An agent must not switch its own questions to "answered with my recommendation".
+            if actor.is_agent() || opts.agent_request {
+                return Err(AwmError::Forbidden(OWNER_AWAY_FORBIDDEN.into()));
+            }
+            if *o != cur.owner_away {
+                next.owner_away = o.clone();
+                changed.push("ownerAway");
+            }
         }
         if let Some(a) = input.pr_merge_action
             && a != cur.pr_merge_action

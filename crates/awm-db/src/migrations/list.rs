@@ -556,4 +556,10 @@ pub(super) const LIST: &[Entry] = &[
         foreign_keys_off: false,
         has_run: false,
     },
+    Entry {
+        id: "0097_owner_away",
+        sql: include_str!("../../migrations/0097_owner_away.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
 ];

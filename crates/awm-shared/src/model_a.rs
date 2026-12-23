@@ -1399,11 +1399,22 @@ pub struct Project {
     pub pr_key_match: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_trace: Option<bool>,
+    /// Absent while the owner is present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_away: Option<OwnerAway>,
     #[serde(default)]
     #[serde(serialize_with = "crate::js_num::opt")]
     pub budget_usd: Option<f64>,
     pub created_at: String,
     pub updated_at: String,
+}
+/// The project's owner is away until `until`; null = until turned off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerAway {
+    // `deserialize_with` makes a missing key an error, like the zod schema.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub until: Option<String>,
 }
 fn pr_merge_action_none() -> PrMergeAction {
     PrMergeAction::None
@@ -2722,6 +2733,12 @@ str_enum!(
     QuestionKind, QUESTION_KINDS { Decision = "decision", Approval = "approval", Info = "info", Blocker = "blocker" }
 );
 
+str_enum!(
+    /// Where a provisional answer (taken while the owner was away) stands.
+    QuestionProvisional, QUESTION_PROVISIONAL { Pending = "pending", Confirmed = "confirmed", Overturned = "overturned" }
+);
+pub const QUESTION_IF_NO_ANSWER_MAX: usize = 500;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Question {
@@ -2742,6 +2759,14 @@ pub struct Question {
     pub answered_at: Option<String>,
     #[serde(default)]
     pub cancel_reason: Option<String>,
+    /// The option the agent advises (one of `options`).
+    #[serde(default)]
+    pub recommended: Option<String>,
+    /// What the agent does meanwhile.
+    #[serde(default)]
+    pub if_no_answer: Option<String>,
+    #[serde(default)]
+    pub provisional: Option<QuestionProvisional>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.

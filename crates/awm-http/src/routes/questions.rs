@@ -9,11 +9,11 @@ use crate::validate::parse_body;
 use awm_core::errors::AwmError;
 use awm_core::services::access::AccessService;
 use awm_core::services::questions::{CancelReason, QuestionsService};
-use awm_shared::model_a::{Question, QuestionStatus};
+use awm_core::services::tasks::TasksService;
+use awm_shared::model_a::Question;
 use awm_shared::model_c::{
-    AllQuestionsQuery, AllQuestionsStatus, AnswerQuestionInput, CancelQuestionInput,
-    QuestionWithProject, validate_all_questions_query, validate_answer_question_input,
-    validate_cancel_question_input,
+    AllQuestionsQuery, AnswerQuestionInput, CancelQuestionInput, QuestionWithProject,
+    validate_all_questions_query, validate_answer_question_input, validate_cancel_question_input,
 };
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::header;
@@ -29,10 +29,6 @@ async fn list(
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<QuestionWithProject>>, ApiError> {
     let q: AllQuestionsQuery = query(q.as_deref(), &["limit"], &[], validate_all_questions_query)?;
-    let status = match q.status {
-        AllQuestionsStatus::Open => QuestionStatus::Open,
-        AllQuestionsStatus::Answered => QuestionStatus::Answered,
-    };
     let visible = {
         let mut c = app
             .services
@@ -50,7 +46,7 @@ async fn list(
     Ok(Json(
         app.services
             .get::<QuestionsService>()
-            .list_across(status, q.limit, &visible)
+            .list_across(q.status, q.limit, &visible)
             .await?,
     ))
 }
@@ -65,8 +61,8 @@ async fn answer(
     let input: AnswerQuestionInput = parse_body(req, validate_answer_question_input).await?;
     Ok(Json(
         app.services
-            .get::<QuestionsService>()
-            .answer(&id, input, &actor)
+            .get::<TasksService>()
+            .answer_question(&id, input, &actor)
             .await?,
     ))
 }

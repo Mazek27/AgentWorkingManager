@@ -7,6 +7,7 @@ use crate::mcp::wrapper::call_tool;
 use awm_core::services::Services;
 use awm_core::services::agents::{AgentsService, RegisterOptions};
 use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::projects::ProjectsService;
 use awm_core::services::tasks::{CreateOpts, TasksService};
 use awm_db::Db;
 use awm_shared::model_b::RegisterAgentInput;
@@ -132,6 +133,74 @@ async fn question_ask_wait_cancel() {
         (w["status"].as_str(), w["timedOut"].as_bool()),
         (Some("cancelled"), Some(false))
     );
+}
+
+/// Owner away: the project setting is the only input, so a subagent gets the same result as its parent.
+#[tokio::test]
+async fn away_a_subagent_gets_the_same_result_as_its_parent() {
+    let f = fx().await;
+    let (err, sub) = f
+        .call(
+            "register_agent",
+            json!({"name": "a/sub-1", "project": "p", "role": "implementer", "parentAgentId": f.agent}),
+        )
+        .await;
+    assert!(!err, "{sub}");
+    let child = sub["agentId"].as_str().unwrap().to_owned();
+    assert_ne!(child, f.agent);
+    let (_, t) = f
+        .call(
+            "add_subtasks",
+            json!({"taskId": f.task, "titles": ["step"]}),
+        )
+        .await;
+    let step = t["subtasks"][0]["id"].as_str().expect("subtask id");
+    f.s.get::<ProjectsService>()
+        .update(
+            &f.project,
+            serde_json::from_value(json!({"ownerAway": {"until": null}})).unwrap(),
+            &Actor::default(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let ask = |agent: &str, extra: Value| {
+        let mut a = json!({"taskId": f.task, "agentId": agent, "question": "which?", "options": ["A", "B"],
+            "recommended": "A", "ifNoAnswer": "go on with A"});
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        call_with(&f.s, "ask_human", a, CancellationToken::new())
+    };
+    let bare = |mut v: Value| {
+        v.as_object_mut().unwrap().remove("questionId").unwrap();
+        v
+    };
+    let (e1, parent) = ask(&f.agent, json!({"kind": "decision"})).await;
+    let (e2, kid) = ask(&child, json!({"kind": "decision", "subtaskId": step})).await;
+    assert!(!e1 && !e2, "{parent} {kid}");
+    let (_, w) = f
+        .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
+        .await;
+    assert_eq!(
+        (&w["answer"], &w["timedOut"], &w["provisional"]),
+        (&json!("A"), &json!(false), &json!("pending"))
+    );
+    assert_eq!(bare(parent.clone()), bare(kid));
+    assert_eq!(
+        bare(parent),
+        json!({"taskId": f.task, "status": "answered", "away": true, "proceedWith": "A"})
+    );
+    // Not one that proceeds: both get the same open question and hint.
+    let (_, parent) = ask(&f.agent, json!({"kind": "approval"})).await;
+    let (_, kid) = ask(&child, json!({"kind": "approval", "subtaskId": step})).await;
+    assert_eq!(bare(parent.clone()), bare(kid));
+    assert_eq!(
+        bare(parent),
+        json!({"taskId": f.task, "status": "open", "away": true, "hint": super::AWAY_HINT})
+    );
+    let (err, r) = ask(&child, json!({"recommended": "C"})).await;
+    assert!(err, "{r}");
 }
 
 #[tokio::test]

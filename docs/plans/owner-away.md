@@ -6,7 +6,7 @@ Status: spec. While the owner is away, `ask_human` does not stall an agent: it a
 
 1. Owner: a question without `recommended` in away mode stays a normal open question; the result carries a `hint`.
 2. Owner: `kind: approval` and `kind: blocker` are never auto-proceeded.
-3. Not ruled yet (asked on the board): a question with no `kind`. Until then the cautious behaviour: **only an explicit `kind: decision` or `kind: info` proceeds**.
+3. Owner: a question with no `kind` does not proceed: **only an explicit `kind: decision` or `kind: info` proceeds**.
 
 ## 1. Data (one expand-only migration, number from `reserve_number`)
 

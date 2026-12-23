@@ -1259,3 +1259,40 @@ async fn records_updated_by_name_from_the_actor_and_null_for_ui_writes() {
     );
     assert_eq!(f.svc.get_notes(&p.id).await.unwrap().updated_by_name, None);
 }
+
+#[tokio::test]
+async fn owner_away_is_replaced_cleared_and_human_only() {
+    let f = fx().await;
+    let p = f.create("demo").await;
+    assert_eq!(p.owner_away, None);
+    let call = |v: Value, actor: Actor, agent_request: bool| {
+        let (svc, id) = (f.svc.clone(), p.id.clone());
+        async move {
+            let input = serde_json::from_value(json!({ "ownerAway": v })).unwrap();
+            let opts = UpdateOpts {
+                agent_request,
+                local: None,
+            };
+            svc.update(&id, input, &actor, opts).await
+        }
+    };
+    let until = json!({"until": "2030-01-01T10:00:00.000Z"});
+    let set = call(until.clone(), Actor::default(), false).await.unwrap();
+    assert_eq!(serde_json::to_value(&set.owner_away).unwrap(), until);
+    assert!(owner_away_active(&set, "2030-01-01T09:59:59.999Z"));
+    assert!(!owner_away_active(&set, "2030-01-01T10:00:00.000Z"));
+    let forever = call(json!({"until": null}), Actor::default(), false)
+        .await
+        .unwrap();
+    assert!(owner_away_active(&forever, "2999-01-01T00:00:00.000Z"));
+    let forbidden = Err(AwmError::Forbidden(OWNER_AWAY_FORBIDDEN.into()));
+    assert_eq!(
+        call(json!(null), Actor::agent("nope"), false).await,
+        forbidden
+    );
+    assert_eq!(call(json!(null), Actor::default(), true).await, forbidden);
+    let back = call(json!(null), Actor::default(), false).await.unwrap();
+    assert!(!owner_away_active(&back, "2020-01-01T00:00:00.000Z"));
+    // Absent on the wire while the owner is present.
+    assert_eq!(serde_json::to_value(&back).unwrap().get("ownerAway"), None);
+}
