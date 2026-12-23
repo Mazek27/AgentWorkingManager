@@ -170,9 +170,8 @@ async function recordReview({ args, top, gate, valid, filed, post }) {
         level = 'medium';
       }
     }
-    // the gate's model if set, else the model the level used (--model), else the level's default: never null
-    const gateModel = gate?.enabled ? gate.model : null;
-    const model = gateModel ?? args.model ?? LEVELS[level].model;
+    // the model that ran (--model), else the level's default: never null
+    const model = args.model ?? LEVELS[level].model;
     const focus = args.focus ?? (gate?.enabled ? gate.focus : 'any');
     await post('/review-record', { sha, dirty, verdict, focus, model, level, counts, maxSeverity });
     return { ...out, recorded: true };
@@ -214,6 +213,11 @@ async function apply(argv) {
   // Read the gate before the first write: an unknown gate model fails the run with nothing filed.
   const top = repoRoot(args.cwd || process.cwd());
   const gate = top ? reviewGateOf(await projectOf(task)) : null;
+  // --model is what actually ran; never fill it in from the gate, or the push gate compares the gate with itself
+  if (gate?.enabled && gate.model && args.model !== gate.model)
+    throw new UsageError(
+      `the project's review gate forces model ${gate.model}: run the reviewer on it and pass --model ${gate.model}`,
+    );
 
   const created = [];
   const notesPosted = []; // subtask ids that got a scenario note, plus 'task' for the aggregated note

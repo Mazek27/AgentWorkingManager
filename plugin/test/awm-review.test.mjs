@@ -792,7 +792,7 @@ describe('awm-review.mjs apply: review record', () => {
       review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'high', steps: ['pr-merge'] },
     });
     routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: 'n1' }];
-    const r = await apply(repo, ['--level', 'low', '--model', 'haiku']);
+    const r = await apply(repo, ['--level', 'low', '--model', 'opus']);
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out).toMatchObject({
@@ -808,13 +808,27 @@ describe('awm-review.mjs apply: review record', () => {
       dirty: false,
       verdict: 'pass',
       focus: 'security',
-      model: 'opus', // the gate model wins over --model
+      model: 'opus',
       level: 'low',
       counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 },
       maxSeverity: 'high',
     });
     // the severity is the first line of the scenario note
     expect(requests.find((q) => q.url === '/api/tasks/t1/notes').body.text).toBe('Severity: high\n\ns');
+  });
+
+  it.skipIf(!HAS_GIT)('a gate that forces a model rejects a missing or different --model, nothing written', async () => {
+    const { repo } = repoWithCommit();
+    setup({
+      enabled: true,
+      review: { enabled: true, focus: 'any', model: 'fable', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
+    });
+    for (const extra of [['--model', 'haiku'], []]) {
+      const r = await apply(repo, ['--level', 'low', ...extra]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain('--model fable');
+    }
+    expect(requests.filter((q) => q.method === 'POST')).toEqual([]);
   });
 
   it.skipIf(!HAS_GIT)(
