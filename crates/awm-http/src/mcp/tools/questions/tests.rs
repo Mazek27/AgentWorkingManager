@@ -7,6 +7,7 @@ use crate::mcp::wrapper::call_tool;
 use awm_core::services::Services;
 use awm_core::services::agents::{AgentsService, RegisterOptions};
 use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::documents::DocumentsService;
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::tasks::{CreateOpts, TasksService};
 use awm_db::Db;
@@ -445,4 +446,54 @@ async fn comments_decisions_documents() {
         .call("get_document", json!({"documentId": did, "offset": 12}))
         .await;
     assert!(err);
+}
+
+#[tokio::test]
+async fn get_document_chunks_stay_under_claude_codes_result_limit() {
+    let f = fx().await;
+    // over the MCP attach limit, so stored through the service (as the upload script does over REST)
+    let content = "line \"x\"\n".repeat(7_000);
+    let doc =
+        f.s.get::<DocumentsService>()
+            .attach(
+                &f.task,
+                serde_json::from_value(json!({"name": "big.md", "content": content})).unwrap(),
+                &Actor::default(),
+            )
+            .await
+            .unwrap();
+    let id = json!(doc)["id"].clone();
+    let (err, g) = f.call("get_document", json!({"documentId": id})).await;
+    assert!(!err, "{g}");
+    assert_eq!(g["totalChars"], 63_000);
+    assert_eq!(g["nextOffset"], 20_000);
+    assert!(g.to_string().len() < 50_000, "{}", g.to_string().len());
+    let (err, _) = f
+        .call(
+            "get_document",
+            json!({"documentId": id, "maxChars": 45_001}),
+        )
+        .await;
+    assert!(err);
+}
+
+#[tokio::test]
+async fn an_option_over_the_cap_names_its_length() {
+    let f = fx().await;
+    let r = call_tool(
+        f.s.clone(),
+        McpCaller::default(),
+        registry().get("ask_human").cloned(),
+        "ask_human",
+        json!({"taskId": f.task, "question": "which?", "options": ["a", "o".repeat(93)]})
+            .as_object()
+            .cloned(),
+        CancellationToken::new(),
+    )
+    .await;
+    let text = r.content[0].as_text().map(|t| t.text.as_str()).unwrap();
+    assert!(
+        text.ends_with("options[1] has 93 characters, the cap is 80"),
+        "{text}"
+    );
 }

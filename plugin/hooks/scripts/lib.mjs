@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 55;
+export const PROTOCOL_VERSION = 56;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -542,11 +542,15 @@ const clipText = (t, max) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
+/** The `answersDelivered` list with `ids` added (answers the model has already seen). */
+export const deliveredAnswers = (state, ids) =>
+  [...new Set([...(Array.isArray(state.answersDelivered) ? state.answersDelivered : []), ...ids])].slice(-ANSWERS_KEEP);
+
 /**
  * Answers of the human to the questions of this session's agent and its subagents that were not delivered yet (CONTRACT
  * "Questions", answer delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
- * never replayed). The cursor and the delivered ids (`answersDelivered`) live in the session state and advance only
- * when a line is returned, so the same answer is not shown twice by UserPromptSubmit and Stop. Returns the line
+ * never replayed). The cursor and the delivered ids (`answersDelivered`, also written by capture-state for answers
+ * `wait_for_answer` returned) live in the session state, so no answer is shown twice. Returns the line
  * (`AWM: ...`) or ''; silent on any error (unreachable server, old server without the route).
  */
 export async function undeliveredAnswers(sessionId, state) {
@@ -567,13 +571,18 @@ export async function undeliveredAnswers(sessionId, state) {
     return '';
   }
   const done = new Set(Array.isArray(state.answersDelivered) ? state.answersDelivered : []);
-  const fresh = (Array.isArray(rows) ? rows : []).filter((q) => q && q.id && !done.has(q.id));
-  if (fresh.length === 0) return '';
-  const newest = fresh.reduce((m, q) => (q.answeredAt && q.answeredAt > m ? q.answeredAt : m), seeded);
+  const all = (Array.isArray(rows) ? rows : []).filter((q) => q && q.id);
+  if (all.length === 0) return '';
+  const fresh = all.filter((q) => !done.has(q.id));
+  // Past every row, delivered ones too: the server answers at most 20, so seen rows must not fill the window.
   saveState(sessionId, {
-    answersSeenAt: newest,
-    answersDelivered: [...done, ...fresh.map((q) => q.id)].slice(-ANSWERS_KEEP),
+    answersSeenAt: all.reduce((m, q) => (q.answeredAt && q.answeredAt > m ? q.answeredAt : m), seeded),
+    answersDelivered: deliveredAnswers(
+      state,
+      fresh.map((q) => q.id),
+    ),
   });
+  if (fresh.length === 0) return '';
   const own = plainAgentId(state.agentId);
   const bySubagent = (q) => Boolean(q.askedByAgentId) && q.askedByAgentId !== own;
   const items = fresh.map((q) => {
