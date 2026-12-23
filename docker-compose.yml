@@ -62,6 +62,12 @@ x-awm: &awm
     # Inbox: backlog window for a newly registered agent (minutes, default 60, 0 = none) and the message retention sweep (days, default 14, `off` or 0 disables).
     AWM_INBOX_BACKLOG_MINUTES: ${AWM_INBOX_BACKLOG_MINUTES:-}
     AWM_MESSAGE_RETENTION_DAYS: ${AWM_MESSAGE_RETENTION_DAYS:-}
+    # GitHub (PR status, commit metadata, prMergeAction): token from the host `.env`; AWM_GITHUB_REMOTE=1 enables it although the bind is not loopback.
+    AWM_GITHUB_TOKEN: ${AWM_GITHUB_TOKEN:-}
+    AWM_GITHUB_REMOTE: ${AWM_GITHUB_REMOTE:-}
+    # Base URL for links in webhooks and mails (else http://0.0.0.0:4000); AWM_WEBHOOK_ALLOW_PRIVATE=1 lets webhooks reach LAN targets.
+    AWM_PUBLIC_URL: ${AWM_PUBLIC_URL:-}
+    AWM_WEBHOOK_ALLOW_PRIVATE: ${AWM_WEBHOOK_ALLOW_PRIVATE:-}
     # AWM_LOG: "1"                # access log of every request at info (else at debug)
   volumes:
     - awm-data:/data
