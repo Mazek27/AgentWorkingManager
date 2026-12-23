@@ -68,11 +68,13 @@ export const MetaSchema = z.object({
     .optional(),
   /** Semantic-search state with model and counts; only on the authenticated `/api/meta`, not on `/api/health`. */
   embeddings: EmbeddingsHealthSchema.optional(),
+  /** Plugin version released with this server build (CONTRACT "Protocol versioning"); absent on older servers. */
+  latestPluginVersion: z.string().optional(),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
 /** `GET /api/health`: `/api/meta` plus status (and the reduced embeddings flags on servers that have it). */
-export const HealthSchema = MetaSchema.extend({
+export const HealthSchema = MetaSchema.omit({ latestPluginVersion: true }).extend({
   status: z.enum(['ok', 'draining']),
   embeddings: EmbeddingsHealthPublicSchema.optional(),
 });

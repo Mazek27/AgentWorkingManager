@@ -53,6 +53,7 @@
         "ws": true,
         "wsReads": true
       },
+      "latestPluginVersion": "<volatile>",
       "name": "awm",
       "protocolVersion": 57,
       "serverVersion": "<volatile>"
@@ -131,6 +132,7 @@
         "ws": true,
         "wsReads": true
       },
+      "latestPluginVersion": "<volatile>",
       "name": "awm",
       "protocolVersion": 57,
       "serverVersion": "<volatile>"
