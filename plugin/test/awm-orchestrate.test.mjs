@@ -256,7 +256,7 @@ describe('helpers', () => {
     expect(text).toContain('board lease `merge-deploy`');
     expect(text).toContain('acquire_lease');
     expect(text).toContain('reserve_number');
-    expect(text).toContain('`superseded` = renumber');
+    expect(text).toContain('renumber whenever it differs');
     expect(text).toContain('the flock file `/tmp/l.lock`');
     expect(text).toContain('never delete it');
     expect(text).toContain('never use a noclobber');

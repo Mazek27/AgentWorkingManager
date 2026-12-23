@@ -83,7 +83,7 @@
     "body": {
       "name": "rb-claim-a1",
       "project": "rb-claim",
-      "protocolVersion": 52
+      "protocolVersion": 53
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -146,7 +146,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 53,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -166,7 +166,7 @@
     "body": {
       "name": "rb-claim-a2",
       "project": "rb-claim",
-      "protocolVersion": 52
+      "protocolVersion": 53
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -234,7 +234,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 53,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
