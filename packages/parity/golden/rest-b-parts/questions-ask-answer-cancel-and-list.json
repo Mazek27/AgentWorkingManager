@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-question-agent",
       "project": "rb-questions",
-      "protocolVersion": 61
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,7 +150,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-questions",
       "projectNotes": null,
-      "protocolVersion": 61,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 56. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 56,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -377,7 +378,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -403,7 +403,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -432,7 +431,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -464,7 +462,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -490,7 +487,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -519,7 +515,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -582,7 +577,6 @@
         "taskTitle": "Questioned",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -611,7 +605,6 @@
         "taskTitle": "Questioned",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -643,7 +636,6 @@
         "taskTitle": "Questioned",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -678,7 +670,6 @@
         "taskTitle": "Questioned",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -736,7 +727,6 @@
       "taskId": "<id:7>",
       "toUserId": null,
       "toUserName": null,
-      "topic": null,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -808,7 +798,6 @@
       "taskId": "<id:7>",
       "toUserId": null,
       "toUserName": null,
-      "topic": null,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -848,7 +837,6 @@
       "taskId": "<id:7>",
       "toUserId": null,
       "toUserName": null,
-      "topic": null,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -886,7 +874,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -912,7 +899,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -941,7 +927,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -976,7 +961,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -1011,7 +995,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -1329,7 +1312,6 @@
           "taskId": "<id:7>",
           "toUserId": null,
           "toUserName": null,
-          "topic": null,
           "updatedAt": "<ts>"
         },
         {
@@ -1355,7 +1337,6 @@
           "taskId": "<id:7>",
           "toUserId": null,
           "toUserName": null,
-          "topic": null,
           "updatedAt": "<ts>"
         },
         {
@@ -1381,7 +1362,6 @@
           "taskId": "<id:7>",
           "toUserId": null,
           "toUserName": null,
-          "topic": null,
           "updatedAt": "<ts>"
         },
         {
@@ -1410,7 +1390,6 @@
           "taskId": "<id:7>",
           "toUserId": null,
           "toUserName": null,
-          "topic": null,
           "updatedAt": "<ts>"
         }
       ],
@@ -1464,7 +1443,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -1490,7 +1468,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -1516,7 +1493,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       },
       {
@@ -1545,7 +1521,6 @@
         "taskId": "<id:7>",
         "toUserId": null,
         "toUserName": null,
-        "topic": null,
         "updatedAt": "<ts>"
       }
     ],

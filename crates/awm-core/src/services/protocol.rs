@@ -114,7 +114,7 @@ mod tests {
         );
         assert_eq!(
             protocol_notice_for(ProtocolStatus::Outdated, None, 61).unwrap(),
-            "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 61. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin."
+            "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 57. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin."
         );
         assert!(
             protocol_notice_for(ProtocolStatus::Outdated, Some(40), 61)
@@ -123,7 +123,7 @@ mod tests {
         );
         assert_eq!(
             protocol_notice_for(ProtocolStatus::Newer, Some(70), 61).unwrap(),
-            "Your AWM instructions are protocol 70; this AWM server is older (protocol 61). Some steps may not work. Tell the user once: rebuild and restart AWM."
+            "Your AWM instructions are protocol 70; this AWM server is older (protocol 57). Some steps may not work. Tell the user once: rebuild and restart AWM."
         );
     }
 }

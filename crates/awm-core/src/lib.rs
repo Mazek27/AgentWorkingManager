@@ -16,4 +16,4 @@ pub mod util;
 pub mod webhooks;
 
 /// Agent protocol version the server speaks (`AWM_PROTOCOL_VERSION` of `@awm/shared`; `crates/awm-shared` takes over).
-pub const PROTOCOL_VERSION: u32 = 61;
+pub const PROTOCOL_VERSION: u32 = 57;

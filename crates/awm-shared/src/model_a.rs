@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 61;
+pub const AWM_PROTOCOL_VERSION: i64 = 57;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -225,6 +225,8 @@ pub struct Meta {
     pub features: Option<MetaFeatures>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embeddings: Option<EmbeddingsHealth>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_plugin_version: Option<String>,
 }
 
 str_enum!(HealthState, HEALTH_STATES { Ok = "ok", Draining = "draining" });
@@ -2370,6 +2372,7 @@ pub struct SetFieldValueInput {
     pub task_id: String,
     pub name: String,
     /// Required (an absent key is rejected), `null` clears.
+    #[schemars(extend("x-missing" = "value is required (null clears it)"))]
     pub value: Value,
 }
 pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Check {
@@ -3171,7 +3174,7 @@ mod tests {
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":61,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":57,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);

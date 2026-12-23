@@ -1314,6 +1314,11 @@ fn validate_create_tasks_items(items: &[CreateTasksItem]) -> Check {
     }
     acc.finish()
 }
+pub fn validate_agent_answers_query(v: &AgentAnswersQuery) -> Check {
+    let mut acc = Acc::new();
+    acc.add("since", opt(&v.since, |s| iso_datetime(s, false)));
+    acc.finish()
+}
 const DOD_NA_REASON_MAX: usize = 500;
 fn validate_dod_na(v: &DodNotApplicable) -> Check {
     let mut acc = Acc::new();
