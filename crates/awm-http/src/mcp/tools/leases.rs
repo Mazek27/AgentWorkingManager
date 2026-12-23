@@ -26,6 +26,7 @@ fn agent(c: &ToolCtx) -> Result<&str, ToolError> {
 
 fn strip(mut a: Args) -> Args {
     a.remove("agentId");
+    a.remove("acquiredAt"); // REST only, like processBound
     a
 }
 
@@ -48,7 +49,8 @@ async fn acquire_lease(c: ToolCtx, a: Args) -> ToolResult {
 }
 
 async fn renew_lease(c: ToolCtx, a: Args) -> ToolResult {
-    let i: RenewLeaseInput = input(&strip(a))?;
+    let mut i: RenewLeaseInput = input(&strip(a))?;
+    i.process_bound = None; // REST only: an MCP call is the agent itself
     validate_renew_lease(&i)?;
     let r = c
         .services

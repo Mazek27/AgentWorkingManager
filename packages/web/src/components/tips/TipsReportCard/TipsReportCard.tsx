@@ -12,7 +12,7 @@ const TOTALS: ReadonlyArray<{ key: keyof TipsReport['data']['totals']; label: st
   { key: 'warnings', label: 'warnings' },
 ];
 
-function TipsItemRow({
+export function TipsItemRow({
   item,
   fallbackProjectId,
   projectNames,

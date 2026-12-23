@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 58 as const;
+export const AWM_PROTOCOL_VERSION = 54 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -7195,12 +7195,23 @@ export const AcquireLeaseResultSchema = z.object({
 });
 export type AcquireLeaseResult = z.infer<typeof AcquireLeaseResultSchema>;
 
-export const RenewLeaseInputSchema = z.object({ name: LeaseNameSchema, ttlSeconds: LeaseTtlSchema.optional() });
+export const RenewLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  ttlSeconds: LeaseTtlSchema.optional(),
+  /** REST only: a host process renews for the holder, so the lease outlives a removed or stale agent. */
+  processBound: z.boolean().optional(),
+  /** REST only: the holder's `acquiredAt` this call is meant for; another acquisition is a 409 and stays untouched. */
+  acquiredAt: z.string().optional(),
+});
 export type RenewLeaseInput = z.infer<typeof RenewLeaseInputSchema>;
 export const RenewLeaseResultSchema = z.object({ state: LeaseStateSchema });
 export type RenewLeaseResult = z.infer<typeof RenewLeaseResultSchema>;
 
-export const ReleaseLeaseInputSchema = z.object({ name: LeaseNameSchema });
+export const ReleaseLeaseInputSchema = z.object({
+  name: LeaseNameSchema,
+  /** REST only, as in RenewLeaseInput. */
+  acquiredAt: z.string().optional(),
+});
 export type ReleaseLeaseInput = z.infer<typeof ReleaseLeaseInputSchema>;
 export const LEASE_RELEASE_REASONS = ['released', 'expired', 'stale', 'forced'] as const;
 export type LeaseReleaseReason = (typeof LEASE_RELEASE_REASONS)[number];

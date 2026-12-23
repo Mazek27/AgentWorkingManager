@@ -6,7 +6,7 @@
       "result": {
         "tools": [
           {
-            "description": "Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (see awm://guide). When credential is \"issued\", pass agentCredential as agentId from then on; never share it.",
+            "description": "Call once at session start (the plugin usually does it): registers or refreshes this agent. Returns agentId (pass it to every call), projectId, claimableTasks, unreadMessages, projectNotes, decisions, definitionOfDone, reviewRequired and more (see awm://guide). Capped at 30000 chars: truncated: true = lists cut, use list_tasks. When credential is \"issued\", pass agentCredential as agentId from then on; never share it.",
             "inputSchema": {
               "properties": {
                 "name": {
@@ -58,6 +58,9 @@
             "name": "register_agent"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists accessible projects with task counts per status.",
             "inputSchema": {
               "properties": {},
@@ -66,7 +69,10 @@
             "name": "list_projects"
           },
           {
-            "description": "Lists open tasks (done hidden unless status \"done\" or includeDone), max limit per answer: total, truncated, nextCursor (pass as cursor). compact: false = lean items (description cut to 300 chars, hasNotes). \"none\" in a filter = without that value.",
+            "annotations": {
+              "readOnlyHint": true
+            },
+            "description": "Lists open tasks (done hidden unless status \"done\" or includeDone), max limit and 30000 chars per answer: total, truncated, nextCursor (pass as cursor). compact: false = lean items (description cut to 300 chars, hasNotes). \"none\" in a filter = without that value.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -205,7 +211,10 @@
             "name": "list_tasks"
           },
           {
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only; with waitForChange it waits for a change instead of polling. May warn of open tasks linking the same files.",
+            "annotations": {
+              "readOnlyHint": true
+            },
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -253,7 +262,7 @@
             "name": "get_task"
           },
           {
-            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns the task with subtask ids. May return related: similar earlier items.",
+            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -428,6 +437,13 @@
                 "title": {
                   "description": "Max 300 chars.",
                   "type": "string"
+                },
+                "view": {
+                  "enum": [
+                    "brief",
+                    "full"
+                  ],
+                  "type": "string"
                 }
               },
               "required": [
@@ -438,7 +454,7 @@
             "name": "create_task"
           },
           {
-            "description": "Creates up to 200 tasks in one transaction; use it instead of repeated create_task. Items take the create_task fields plus a batch-local key; blockedBy and parentId may name keys of other items. Returns { tasks } in input order. May return related: similar earlier items.",
+            "description": "Creates up to 200 tasks in one transaction; use it instead of repeated create_task. Items take the create_task fields plus a batch-local key; blockedBy and parentId may name keys of other items. Returns { tasks } (ids, keys, subtaskIds) in input order; view \"full\" adds related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -628,6 +644,13 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "view": {
+                  "enum": [
+                    "brief",
+                    "full"
+                  ],
+                  "type": "string"
                 }
               },
               "required": [
@@ -638,7 +661,7 @@
             "name": "create_tasks"
           },
           {
-            "description": "Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. Finish: status \"done\" (\"in_review\" only if reviewRequired) with summary {changed, files, remaining} and dodConfirmed. Claim with claim_task, never assignedAgentId. archived: false restores. Returns {ok, task} plus maybe *Warning fields; with taskIds {ok, results}.",
+            "description": "Updates task fields. notes, files, commits, prs, labels and blockedBy REPLACE (add_note / add_links append); fields MERGES. Finish: status \"done\" (\"in_review\" only if reviewRequired) with summary {changed, files, remaining} and dodConfirmed. Claim with claim_task, never assignedAgentId. archived: false restores. Returns {ok, task: status and counts} plus maybe *Warning fields; with taskIds {ok, results}.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -939,6 +962,14 @@
                 "unassign": {
                   "description": "true removes the assignee (same as assignedAgentId: null).",
                   "type": "boolean"
+                },
+                "view": {
+                  "description": "\"brief\" (default) or \"full\" (whole task).",
+                  "enum": [
+                    "brief",
+                    "full"
+                  ],
+                  "type": "string"
                 }
               },
               "type": "object"
@@ -946,7 +977,7 @@
             "name": "update_task"
           },
           {
-            "description": "Atomically takes a task (assigns you, in_progress; takes over orphaned ones). Fails if a live agent holds it, it is done/blocked/in review/not ready, or you are paused. Returns the brief task, dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational); \"full\" adds related.",
+            "description": "Atomically takes a task (assigns you, in_progress; takes over orphaned ones). Fails if a live agent holds it, it is done/blocked/in review/not ready, or you are paused. Returns the brief task (long notes cut), dependencyHandoffs, wipWarning, maybe warnings (other open tasks linking the same files; informational); \"full\" adds related, uncut notes.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1751,6 +1782,9 @@
             "name": "react"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists a task's comments, newest first; page back with beforeId.",
             "inputSchema": {
               "properties": {
@@ -1855,6 +1889,9 @@
             "name": "attach_document"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists a task's documents (metadata), or one subtask's.",
             "inputSchema": {
               "properties": {
@@ -1878,6 +1915,9 @@
             "name": "list_documents"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Returns a document's Markdown (current or older version) in chunks of up to 60000 chars; call again with offset: nextOffset until it is null.",
             "inputSchema": {
               "properties": {
@@ -2190,6 +2230,9 @@
             "name": "release_paths"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists the project's counters and active reservations.",
             "inputSchema": {
               "properties": {
@@ -2232,6 +2275,9 @@
             "name": "release_reservation"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Returns the full project notes and their version.",
             "inputSchema": {
               "properties": {
@@ -2248,6 +2294,9 @@
             "name": "get_project_notes"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Read-only heuristic board review (stale tasks, thin todos, duplicates, orphans, old questions, overdue milestones) for the awm:board-review agent.",
             "inputSchema": {
               "properties": {
@@ -2358,6 +2407,9 @@
             "name": "propose_decision"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists the decision log (ADRs), optionally one status. Accepted decisions are binding.",
             "inputSchema": {
               "properties": {
@@ -2415,6 +2467,9 @@
             "name": "vote_decision"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Searches the whole board (tasks, handoffs, notes, decisions, documents, messages) for earlier work on a topic, keyword (all words, else any). Returns { mode, hits }.",
             "inputSchema": {
               "properties": {
@@ -2460,6 +2515,9 @@
             "name": "recall"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists task templates (create_task template + templateParams).",
             "inputSchema": {
               "properties": {
@@ -2684,6 +2742,9 @@
             "name": "delete_template"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists milestones (named task groups) with task counts and a forecast (etaDate, risk). Pass a name as milestone to list_tasks / create_task / update_task.",
             "inputSchema": {
               "properties": {
@@ -2776,6 +2837,9 @@
             "name": "delete_milestone"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists sprints (planned / active / completed) with progress and velocity. Pass a name as sprint to list_tasks / create_task / update_task.",
             "inputSchema": {
               "properties": {
@@ -2886,6 +2950,9 @@
             "name": "complete_sprint"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists recurring-task schedules: each creates a task \"<title> <date>\" on its cron.",
             "inputSchema": {
               "properties": {
@@ -3024,6 +3091,9 @@
             "name": "delete_schedule"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists labels with task counts. Pass names as labels to create_task / update_task, or one to list_tasks label.",
             "inputSchema": {
               "properties": {
@@ -3101,6 +3171,9 @@
             "name": "delete_label"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists app types with counts; pass a name as appType (create_task, update_task, set_milestone, list_tasks).",
             "inputSchema": {
               "properties": {
@@ -3178,6 +3251,9 @@
             "name": "delete_app_type"
           },
           {
+            "annotations": {
+              "readOnlyHint": true
+            },
             "description": "Lists the project's custom fields. Set values with the fields parameter of create_task / update_task, or set_field.",
             "inputSchema": {
               "properties": {
