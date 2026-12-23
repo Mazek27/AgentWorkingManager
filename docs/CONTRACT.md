@@ -1267,7 +1267,7 @@ Old done tasks are hidden (flag, not delete), so lists and agent context stay sm
 
 `GET /api/search` (web: the command palette behind the sidebar search icon) finds text across every project in one request. Pure read: no activity, no events. The MCP tool `recall` is its agent-facing form (see "Recall" below).
 
-The palette sends `mode` from a Keyword (`fts`) / Semantic (`hybrid`) toggle remembered per browser (`localStorage` `awm.searchMode`, default `fts`) and `kinds` from a kinds filter (palette state, empty = all; query key `['search', q, mode, kinds sorted and comma-joined]`). Hits show `date` (relative) and, when present, `score` (3 decimals); a `hybrid` request is always answered with `mode: "fts"` (there is no semantic search, see below), so the palette shows its hint that semantic search is unavailable (an absent `mode` shows none).
+The palette sends no `mode` (the server default `fts`) and `kinds` from a kinds filter (palette state, empty = all; query key `['search', q, kinds sorted and comma-joined]`). Hits show `date` (relative) and, when present, `score` (3 decimals). A `hybrid` request is always answered with `mode: "fts"` (there is no semantic search, see below).
 
 - **Indexed** (`SEARCH_KINDS`), one document each:
   - `task`: title, plus description and notes;

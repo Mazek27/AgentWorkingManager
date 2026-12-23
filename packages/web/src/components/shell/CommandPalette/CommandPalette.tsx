@@ -11,7 +11,6 @@ import { Keycap } from '@/components/ui/Keycap';
 import { Tip } from '@/components/ui/Tooltip';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useSearchModePref } from '@/hooks/useSearchModePref';
 import {
   itemHref,
   itemTask,
@@ -20,7 +19,6 @@ import {
   moveCursor,
   type PaletteItem,
   paletteGroups,
-  semanticFallback,
 } from '@/lib/nav/search';
 import { optionId, PaletteResults } from './PaletteResults';
 import { SearchOptions } from './SearchOptions';
@@ -54,7 +52,6 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [cursor, setCursor] = useState(0);
-  const [mode, saveMode] = useSearchModePref();
   const [kinds, setKinds] = useState<SearchKind[]>([]);
   // The actions step for one task: its own filter text and cursor; the search text is kept for the way back.
   const [target, setTarget] = useState<PaletteTask | null>(null);
@@ -67,7 +64,7 @@ function PaletteBody({ onClose }: { onClose(): void }) {
   const listRef = useRef<HTMLDivElement>(null);
 
   const debounced = useDebouncedValue(q, SEARCH_DEBOUNCE_MS);
-  const search = useSearch(debounced, { mode, kinds });
+  const search = useSearch(debounced, kinds);
   const projects = useProjects();
   const agents = useAgents();
   const hits = q.trim() ? (search.data?.results ?? []) : [];
@@ -199,11 +196,6 @@ function PaletteBody({ onClose }: { onClose(): void }) {
       </PaletteInputRow>
       {!target && (
         <SearchOptions
-          mode={mode}
-          onMode={(m) => {
-            saveMode(m);
-            setCursor(0);
-          }}
           kinds={kinds}
           onKinds={(k) => {
             setKinds(k);
@@ -230,12 +222,6 @@ function PaletteBody({ onClose }: { onClose(): void }) {
           />
         ) : (
           <>
-            {/* Not on placeholder data: right after a mode switch the previous (keyword) result is still shown. */}
-            {q.trim() && !search.isPlaceholderData && semanticFallback(mode, search.data) && (
-              <p className="px-2.5 pb-1 text-xs text-muted">
-                Semantic search is unavailable (embeddings off or the model is down); showing keyword results.
-              </p>
-            )}
             <PaletteResults
               groups={groups}
               activeKey={active?.key ?? null}
