@@ -3193,6 +3193,36 @@ describe('follow-up tasks', () => {
     });
   });
 
+  it.each([
+    'Brak',
+    'brak.',
+    'Nic',
+    'Nic.',
+    'Nic do zrobienia.',
+    'Nie dotyczy',
+    'Brak - wszystko wdrożone.',
+    'None — merged and deployed',
+    'Nothing left',
+    'Nichts zu tun.',
+    'Nada pendiente',
+    'Rien à faire',
+    'Néant.',
+  ])('capture-state treats remaining %j as nothing left', async (remaining) => {
+    await finish('f9', { remaining });
+    expect(readState('f9').followUpsDue).toBeUndefined();
+  });
+
+  it.each([
+    'Brak testów e2e',
+    'Nic nie działa na Windows',
+    'None of the migrations were run',
+    'Brak\n- dokumentacja',
+    'None.\n - rotate the key',
+  ])('capture-state still records remaining %j as follow-ups', async (remaining) => {
+    await finish('f10', { remaining });
+    expect(readState('f10').followUpsDue?.t1.remaining).toBe(remaining.trim());
+  });
+
   it('capture-state ignores empty / none-like remaining, other tools, not-done results and nudged tasks', async () => {
     for (const remaining of ['', '   ', 'none', 'None.', 'n/a', '-', '—']) {
       writeState('f2', { agentId: 'a1' });
