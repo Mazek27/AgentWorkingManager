@@ -14,7 +14,7 @@ import {
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AGENT_STALE_AFTER_MS,
@@ -7366,6 +7366,39 @@ describe('subtask effort', () => {
     ]);
     expect(requests.filter((r) => r.url === '/api/subtasks/p1')).toHaveLength(1);
     expect(Object.keys(readTimers('ef11')).sort()).toEqual(['legacy', 'p2', 'p3', 'p4', 'p5', 'p6']);
+  });
+
+  it('a rename or timer create that Windows refuses for a moment (EPERM/EBUSY) is retried', async () => {
+    // Preload for the hook process: the first 3 renames and timer writes fail as they do under contention on Windows.
+    const preload = join(awmHome, 'busy.mjs');
+    writeFileSync(
+      preload,
+      `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+for (const [name, code, hit] of [['renameSync', 'EPERM', () => true], ['writeFileSync', 'EBUSY', (f) => String(f).includes('.timers')]]) {
+  const real = fs[name];
+  let left = 3;
+  fs[name] = (path, ...rest) => {
+    if (hit(path) && left-- > 0) throw Object.assign(new Error(code), { code });
+    return real(path, ...rest);
+  };
+}
+syncBuiltinESMExports();
+`,
+    );
+    writeState('ef13', { agentId: 'a1', taskId: 't1', subtaskTimers: { legacy: { startedAt: minutesAgo(3) } } });
+    await runHook(
+      'capture-state.mjs',
+      {
+        session_id: 'ef13',
+        hook_event_name: 'PostToolUse',
+        tool_name: 'mcp__plugin_awm_awm__update_subtask',
+        tool_input: { subtaskId: 's1', status: 'in_progress', agentId: 'a1' },
+        tool_response: mcpResult({ id: 's1', taskId: 't1', title: 'step', status: 'in_progress' }),
+      },
+      { env: { NODE_OPTIONS: `--import ${pathToFileURL(preload).href}` } },
+    );
+    expect(Object.keys(readTimers('ef13')).sort()).toEqual(['legacy', 's1']);
   });
 
   it('no agentId: no effort PATCH (session without one, subagent without one and no session agent)', async () => {
