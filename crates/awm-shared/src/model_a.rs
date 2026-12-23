@@ -2604,6 +2604,9 @@ macro_rules! task_item {
             /// Serialised here: Node spreads it right after the row columns (text order).
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub overlaps: Option<Vec<TaskOverlapRef>>,
+            /// List items: only while not done and above zero. `TaskDetail` sends its own field instead.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            pub auto_resume_attempts: Option<i64>,
             pub subtask_counts: SubtaskCounts,
             #[serde(default = "default_subtask_models")]
             pub subtask_models: SubtaskModelCounts,
