@@ -94,6 +94,162 @@ async fn board(s: &Arc<Services>) -> (String, String, Vec<String>) {
 }
 
 #[tokio::test]
+async fn get_task_status_view_and_task_ids() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let id = &ids[2];
+    let titles: Vec<String> = (0..10).map(|i| format!("Step number {i}")).collect();
+    let added = ok(
+        &s,
+        "add_subtasks",
+        json!({"taskId": id, "titles": titles, "agentId": agent}),
+    )
+    .await;
+    for i in 0..20 {
+        let text = format!("note {i} {}", "x".repeat(200));
+        ok(
+            &s,
+            "add_note",
+            json!({"taskId": id, "text": text, "agentId": agent}),
+        )
+        .await;
+    }
+    let before = call(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(before.text.len() < 1000, "{}", before.text.len());
+    let before = before.data;
+    let keys: Vec<&String> = before.as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "id",
+            "key",
+            "status",
+            "assignee",
+            "subtaskCounts",
+            "openQuestions",
+            "updatedAt"
+        ]
+    );
+    assert_eq!(before["subtaskCounts"]["total"], 10);
+
+    // A subtask write that leaves the task row alone still moves updatedAt.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let sub = added["subtasks"][0]["id"]
+        .as_str()
+        .or(added["subtaskIds"][0].as_str())
+        .unwrap()
+        .to_owned();
+    ok(
+        &s,
+        "update_subtask",
+        json!({"subtaskId": sub, "model": "haiku", "agentId": agent}),
+    )
+    .await;
+    let after = ok(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(after["updatedAt"].as_str() > before["updatedAt"].as_str());
+
+    let many = ok(
+        &s,
+        "get_task",
+        json!({"taskIds": [ids[0], before["key"]], "view": "status"}),
+    )
+    .await;
+    assert_eq!(many["tasks"][0]["id"], ids[0]);
+    assert_eq!(many["tasks"][1], after);
+
+    for (args, want) in [
+        (json!({"view": "status"}), "missing required argument"),
+        (json!({"taskIds": [id]}), "needs view"),
+        (
+            json!({"taskIds": [id], "taskId": id, "view": "status"}),
+            "not both",
+        ),
+        (json!({"taskIds": vec![id; 21], "view": "status"}), "1..=20"),
+        (
+            json!({"taskIds": [id, "nope"], "view": "status"}),
+            "not found",
+        ),
+    ] {
+        let o = call(&s, "get_task", args).await;
+        assert!(o.error && o.text.contains(want), "{want}: {}", o.text);
+    }
+}
+
+#[tokio::test]
+async fn get_task_wait_for_change() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let id = &ids[2];
+    let before = ok(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(before.get("timedOut").is_none());
+    let since = &before["updatedAt"];
+
+    // No change: the current status with timedOut (view omitted = status).
+    let r = ok(
+        &s,
+        "get_task",
+        json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": 0}, "agentId": agent}),
+    )
+    .await;
+    let mut want = before.clone();
+    want["timedOut"] = json!(true);
+    assert_eq!(r, want);
+
+    // taskIds: one of them changes while the call waits.
+    let (s2, id2) = (s.clone(), id.clone());
+    let all = ok(&s, "get_task", json!({"taskIds": ids, "view": "status"})).await;
+    let newest = all["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["updatedAt"].as_str().unwrap().to_owned())
+        .max();
+    let args = json!({"taskIds": ids, "view": "status", "waitForChange": {"since": newest}});
+    let wait = tokio::spawn(async move { ok(&s2, "get_task", args).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!wait.is_finished());
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": id2, "status": "in_progress", "agentId": agent}),
+    )
+    .await;
+    let r = tokio::time::timeout(std::time::Duration::from_secs(1), wait)
+        .await
+        .expect("woke within a second")
+        .unwrap();
+    assert_eq!(r["timedOut"], false);
+    assert_eq!(r["tasks"].as_array().unwrap().len(), 3);
+    assert_eq!(r["tasks"][2]["status"], "in_progress");
+
+    for (args, want) in [
+        (
+            json!({"taskId": id, "view": "brief", "waitForChange": {"since": since}}),
+            "omit view",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": "soon"}}),
+            "ISO timestamp",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {}}),
+            "missing field `since`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeout": 1}}),
+            "unknown field `timeout`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": "x"}}),
+            "expected int, received string at waitForChange.timeoutSec",
+        ),
+    ] {
+        let o = call(&s, "get_task", args).await;
+        assert!(o.error && o.text.contains(want), "{want}: {}", o.text);
+    }
+}
+
+#[tokio::test]
 async fn relations_clone_and_subtask_restore() {
     let s = services().await;
     let (agent, _, ids) = board(&s).await;
