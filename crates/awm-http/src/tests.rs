@@ -285,6 +285,7 @@ async fn security_headers_on_every_answer() {
             "{uri}: {csp}"
         );
         assert_eq!(r.headers["x-content-type-options"], "nosniff", "{uri}");
+        assert_eq!(r.headers["x-frame-options"], "DENY", "{uri}");
         assert!(
             !r.headers.contains_key("strict-transport-security"),
             "{uri}"
