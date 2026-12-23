@@ -6,9 +6,9 @@
 //! (`canSeeProject`, `addCreator`) and the pure path / repo-URL helpers of `links.ts` are stubbed below, minimal and
 //! marked with the Node source; swap them for the real ones when those services land.
 
+use super::access::AccessService;
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
-use super::access::AccessService;
 use super::context::{Actor, ServiceContext};
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
@@ -1112,7 +1112,8 @@ impl ProjectsService {
                         return Err(AwmError::Forbidden("Agents cannot delete projects".into()));
                     }
                     let project = Self::must_get_in(tx, &id).await?;
-                    let (tasks, archived, decisions) = repo::delete_blockers(tx.conn(), &id).await?;
+                    let (tasks, archived, decisions) =
+                        repo::delete_blockers(tx.conn(), &id).await?;
                     let notes = Self::notes_of(&id, repo::notes(tx.conn(), &id).await?).notes;
                     let mut left = Vec::new();
                     if tasks > 0 {

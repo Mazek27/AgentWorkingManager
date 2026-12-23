@@ -1488,7 +1488,8 @@ async fn delete_is_forbidden_to_an_agent_and_to_a_user_who_cannot_manage_the_pro
     ))
     .await;
     f.clear();
-    let forbidden = |r: Result<(), AwmError>| assert!(matches!(r, Err(AwmError::Forbidden(_))), "{r:?}");
+    let forbidden =
+        |r: Result<(), AwmError>| assert!(matches!(r, Err(AwmError::Forbidden(_))), "{r:?}");
     forbidden(f.svc.delete(&open.id, &Actor::agent("a1")).await);
     for p in [&open, &restricted] {
         forbidden(
