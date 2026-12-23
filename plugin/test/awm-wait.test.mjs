@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { redactor } from '../scripts/lib/park.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-wait.mjs');
 const posix = process.platform !== 'win32';
@@ -423,5 +424,35 @@ describe('awm-wait park record and heartbeats', () => {
     expect((await w.done).code).toBe(143);
     expect(methods()).toEqual(['PUT', 'DELETE']);
     expect((await run(['--agent', 'AG7', '--timeout', '30', ...node('')])).code).toBe(0);
+  });
+});
+
+describe('redactor', () => {
+  const redact = redactor('');
+
+  it.each([
+    'Authorization: ApiKey PLACEHOLDER1 PLACEHOLDER2',
+    '-H "authorization: Digest a=PLACEHOLDER1, b=PLACEHOLDER2"',
+    '{"Authorization": "Custom PLACEHOLDER1"}',
+    'password=PLACEHOLDER1&PLACEHOLDER2',
+    'token="PLACEHOLDER1 PLACEHOLDER2"',
+    'NAME_SECRET=a"PLACEHOLDER1',
+    'secret: PLACEHOLDER1',
+    '{"api_key": "PLACEHOLDER1"}',
+    'note: token=PLACEHOLDER1',
+    '--token -PLACEHOLDER1',
+    '--auth-token PLACEHOLDER1',
+    'https://user:PLACEHOLDER1@host/x',
+  ])('leaves nothing of the value in %s', (text) => {
+    expect(redact(text)).not.toContain('PLACEHOLDER');
+  });
+
+  it('stays fast on very long input', () => {
+    const start = Date.now();
+    for (const unit of ['a', 'key', '-', 'a.', ' ', '://']) {
+      redact(unit.repeat(200000));
+      redact(`authorization --key ${unit.repeat(200000)}`);
+    }
+    expect(Date.now() - start).toBeLessThan(2000);
   });
 });

@@ -74,15 +74,22 @@ export function findAgent(agent) {
   return { ...best, secrets: [...secrets] };
 }
 
-// Text that only looks like a secret, in a --label, --resume or answer: the header, URL userinfo, `name=value`, `--name value`.
-const SECRET_NAME = '[\\w-]*(?:token|password|secret|key|auth)[\\w-]*';
-const VALUE = `(?:"[^"]*"|'[^']*'|[^\\s&'"]+)`;
+// Text that only looks like a secret, in a --label, --resume or answer. Every pattern must stay linear on long input:
+// a secret-like name is only tried at the start of a word.
+const PATTERN_MAX = 20000;
+const START = '(?<![\\w-])';
+const NAMED = '(?=[\\w-]*(?:token|password|secret|key|auth))';
+// a quoted part may hold spaces; whatever is glued to it belongs to the value too
+const VALUE = `(?=\\S)(?:"[^"\\r\\n]*"|'[^'\\r\\n]*')?\\S*`;
 const PATTERNS = [
-  [/\b(authorization\s*:\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+/gi, '$1***'],
+  // the whole header value, whatever the scheme
+  [/\b(authorization["']?\s*[:=]\s*["']?)[^\r\n"']+/gi, '$1***'],
   [/\b(bearer\s+)[^\s'"]+/gi, '$1***'],
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/'"]+@/gi, '$1***@'],
-  [new RegExp(`(${SECRET_NAME}=)${VALUE}`, 'gi'), '$1***'],
-  [new RegExp(`(--${SECRET_NAME}\\s+)(?!-)${VALUE}`, 'gi'), '$1***'],
+  [/(:\/\/)[^\s/'"]+@/g, '$1***@'],
+  // name=value, name: value, "name": "value"
+  [new RegExp(`${START}${NAMED}([\\w-]+["']?\\s*[:=]\\s*)${VALUE}`, 'gi'), '$1***'],
+  // --name value
+  [new RegExp(`${START}(?=--)${NAMED}([\\w-]+\\s+)(?!--)${VALUE}`, 'gi'), '$1***'],
 ];
 
 /** A function that blanks the known secrets of this agent, the API token and secret-looking values in a text. */
@@ -98,6 +105,7 @@ export function redactor(agent, mapping = {}) {
   return (text) => {
     let out = String(text);
     for (const s of secrets) out = out.replaceAll(s, '***');
+    out = out.slice(0, PATTERN_MAX);
     for (const [pattern, to] of PATTERNS) out = out.replace(pattern, to);
     return out;
   };
