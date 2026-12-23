@@ -94,109 +94,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Zanzibar migration plan\",\"description\":\"Move the zanzibar data\",\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PRP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Zanzibar migration plan\",\"key\":\"PRP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PRP-1\",\"projectId\":\"<id:2>\",\"title\":\"Zanzibar migration plan\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
-              "key": "PRP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Zanzibar migration plan"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": "Move the zanzibar data",
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:7>",
-        "isReady": true,
+        "id": "<id:6>",
         "key": "PRP-1",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Zanzibar migration plan",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Zanzibar migration plan"
       }
     },
     "tool": "create_task"
@@ -204,20 +112,20 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>",
+      "taskId": "<id:6>",
       "text": "zanzibar is tricky"
     },
     "res": {
       "content": [
         {
-          "text": "{\"ok\":true,\"taskId\":\"<id:7>\",\"noteEntryId\":\"<id:8>\"}",
+          "text": "{\"ok\":true,\"taskId\":\"<id:6>\",\"noteEntryId\":\"<id:7>\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "noteEntryId": "<id:8>",
+        "noteEntryId": "<id:7>",
         "ok": true,
-        "taskId": "<id:7>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "add_note"
@@ -230,109 +138,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PRP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:10>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Todo\",\"key\":\"PRP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "text": "{\"id\":\"<id:8>\",\"key\":\"PRP-2\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:9>",
-            "payload": {
-              "key": "PRP-2",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Todo"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:10>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:10>",
-        "isReady": true,
+        "id": "<id:8>",
         "key": "PRP-2",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 2,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 2,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Todo",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Todo"
       }
     },
     "tool": "create_task"
@@ -345,122 +161,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":3,\"key\":\"PRP-3\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:12>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Todo\",\"key\":\"PRP-3\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PRP-2\",\"taskId\":\"<id:10>\",\"taskTitle\":\"Todo\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"**Todo**\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "text": "{\"id\":\"<id:9>\",\"key\":\"PRP-3\",\"projectId\":\"<id:2>\",\"title\":\"Todo\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:11>",
-            "payload": {
-              "key": "PRP-3",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Todo"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:12>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:12>",
-        "isReady": true,
+        "id": "<id:9>",
         "key": "PRP-3",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 3,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 3,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "related": [
-          {
-            "date": "<ts>",
-            "kind": "task",
-            "projectName": "Parity Recall Project",
-            "snippet": "",
-            "taskId": "<id:10>",
-            "taskKey": "PRP-2",
-            "taskStatus": "todo",
-            "taskTitle": "Todo",
-            "title": "**Todo**"
-          }
-        ],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Todo",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Todo"
       }
     },
     "tool": "create_task"
@@ -473,7 +184,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"mode\":\"fts\",\"hits\":[{\"kind\":\"task\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:7>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"**Zanzibar** migration plan\",\"snippet\":\"Move the **zanzibar** data\",\"date\":\"<ts>\"},{\"kind\":\"note\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:7>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"\",\"snippet\":\"**zanzibar** is tricky\",\"date\":\"<ts>\"}]}",
+          "text": "{\"mode\":\"fts\",\"hits\":[{\"kind\":\"task\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:6>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"**Zanzibar** migration plan\",\"snippet\":\"Move the **zanzibar** data\",\"date\":\"<ts>\"},{\"kind\":\"note\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:6>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"\",\"snippet\":\"**zanzibar** is tricky\",\"date\":\"<ts>\"}]}",
           "type": "text"
         }
       ],
@@ -484,7 +195,7 @@
             "kind": "task",
             "projectName": "Parity Recall Project",
             "snippet": "Move the **zanzibar** data",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "taskKey": "PRP-1",
             "taskStatus": "todo",
             "taskTitle": "Zanzibar migration plan",
@@ -495,7 +206,7 @@
             "kind": "note",
             "projectName": "Parity Recall Project",
             "snippet": "**zanzibar** is tricky",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "taskKey": "PRP-1",
             "taskStatus": "todo",
             "taskTitle": "Zanzibar migration plan",
@@ -519,7 +230,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"mode\":\"fts\",\"hits\":[{\"kind\":\"task\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:7>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"**Zanzibar** migration plan\",\"snippet\":\"Move the **zanzibar** data\",\"date\":\"<ts>\"}]}",
+          "text": "{\"mode\":\"fts\",\"hits\":[{\"kind\":\"task\",\"taskKey\":\"PRP-1\",\"taskId\":\"<id:6>\",\"taskTitle\":\"Zanzibar migration plan\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Recall Project\",\"title\":\"**Zanzibar** migration plan\",\"snippet\":\"Move the **zanzibar** data\",\"date\":\"<ts>\"}]}",
           "type": "text"
         }
       ],
@@ -530,7 +241,7 @@
             "kind": "task",
             "projectName": "Parity Recall Project",
             "snippet": "Move the **zanzibar** data",
-            "taskId": "<id:7>",
+            "taskId": "<id:6>",
             "taskKey": "PRP-1",
             "taskStatus": "todo",
             "taskTitle": "Zanzibar migration plan",
@@ -652,7 +363,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:7>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:10>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:12>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:12>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:10>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
+          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
           "type": "text"
         }
       ],
@@ -672,7 +383,7 @@
                 "ageDays": 0,
                 "detail": "0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:7>",
+                "taskId": "<id:6>",
                 "taskKey": "PRP-1",
                 "title": "Zanzibar migration plan"
               },
@@ -680,7 +391,7 @@
                 "ageDays": 0,
                 "detail": "no description, 0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:10>",
+                "taskId": "<id:8>",
                 "taskKey": "PRP-2",
                 "title": "Todo"
               },
@@ -688,17 +399,17 @@
                 "ageDays": 0,
                 "detail": "no description, 0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:12>",
+                "taskId": "<id:9>",
                 "taskKey": "PRP-3",
                 "title": "Todo"
               },
               {
                 "detail": "Similar to \"Todo\" (1.00)",
                 "kind": "duplicate_title",
-                "otherTaskId": "<id:10>",
+                "otherTaskId": "<id:8>",
                 "otherTitle": "Todo",
                 "score": 1,
-                "taskId": "<id:12>",
+                "taskId": "<id:9>",
                 "taskKey": "PRP-3",
                 "title": "Todo"
               }
@@ -736,7 +447,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:7>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:10>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:12>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:12>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:10>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
+          "text": "{\"report\":{\"project\":{\"id\":\"<id:2>\",\"name\":\"Parity Recall Project\"},\"generatedAt\":\"<ts>\",\"settings\":{\"staleDays\":3,\"questionDays\":2,\"minSteps\":2,\"duplicateThreshold\":0.8},\"counts\":{\"stale_in_progress\":0,\"thin_todo\":3,\"duplicate_title\":1,\"orphaned\":0,\"old_question\":0,\"overdue_milestone\":0},\"total\":4,\"findings\":{\"total\":4,\"items\":[{\"taskId\":\"<id:6>\",\"taskKey\":\"PRP-1\",\"kind\":\"thin_todo\",\"title\":\"Zanzibar migration plan\",\"detail\":\"0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:8>\",\"taskKey\":\"PRP-2\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"thin_todo\",\"title\":\"Todo\",\"detail\":\"no description, 0 steps (min 2)\",\"ageDays\":0},{\"taskId\":\"<id:9>\",\"taskKey\":\"PRP-3\",\"kind\":\"duplicate_title\",\"title\":\"Todo\",\"detail\":\"Similar to \\\"Todo\\\" (1.00)\",\"otherTaskId\":\"<id:8>\",\"otherTitle\":\"Todo\",\"score\":1}]}},\"settings\":{\"allowProposals\":false}}",
           "type": "text"
         }
       ],
@@ -756,7 +467,7 @@
                 "ageDays": 0,
                 "detail": "0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:7>",
+                "taskId": "<id:6>",
                 "taskKey": "PRP-1",
                 "title": "Zanzibar migration plan"
               },
@@ -764,7 +475,7 @@
                 "ageDays": 0,
                 "detail": "no description, 0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:10>",
+                "taskId": "<id:8>",
                 "taskKey": "PRP-2",
                 "title": "Todo"
               },
@@ -772,17 +483,17 @@
                 "ageDays": 0,
                 "detail": "no description, 0 steps (min 2)",
                 "kind": "thin_todo",
-                "taskId": "<id:12>",
+                "taskId": "<id:9>",
                 "taskKey": "PRP-3",
                 "title": "Todo"
               },
               {
                 "detail": "Similar to \"Todo\" (1.00)",
                 "kind": "duplicate_title",
-                "otherTaskId": "<id:10>",
+                "otherTaskId": "<id:8>",
                 "otherTitle": "Todo",
                 "score": 1,
-                "taskId": "<id:12>",
+                "taskId": "<id:9>",
                 "taskKey": "PRP-3",
                 "title": "Todo"
               }
