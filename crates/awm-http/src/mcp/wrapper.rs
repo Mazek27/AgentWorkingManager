@@ -403,22 +403,29 @@ async fn guard_args(services: &Services, args: &Args) -> Result<(), AwmError> {
             access.assert_resource(&mut c, kind, value, None).await?;
         }
     }
-    for value in subtask_ids(args) {
+    for (kind, value) in bulk_ids(args) {
         let mut c = services.ctx().db.pool().acquire().await?;
-        access
-            .assert_resource(&mut c, AccessKind::Subtask, value, None)
-            .await?;
+        access.assert_resource(&mut c, kind, value, None).await?;
     }
     Ok(())
 }
 
-/// The ids of a bulk `subtaskIds` (update_subtask): guarded like a single `subtaskId`.
-fn subtask_ids(args: &Args) -> impl Iterator<Item = &str> {
-    args.get("subtaskIds")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
+/// Arg name -> the access kind of the ids in its list: guarded like the single-id argument.
+const BULK_ARG_KINDS: [(&str, AccessKind); 3] = [
+    ("subtaskIds", AccessKind::Subtask),
+    ("criterionIds", AccessKind::Criterion),
+    ("criteriaDone", AccessKind::Criterion),
+];
+
+fn bulk_ids(args: &Args) -> impl Iterator<Item = (AccessKind, &str)> {
+    BULK_ARG_KINDS.iter().flat_map(|(key, kind)| {
+        args.get(*key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| (*kind, id))
+    })
 }
 
 /// `guardAgentProject`: a write with an agentId and a task-scoped id of another project is refused with the same
@@ -441,7 +448,7 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
         .iter()
         .filter_map(|key| Some((kind_of(key)?, str_arg(args, key)?.to_owned())))
         .collect();
-    targets.extend(subtask_ids(args).map(|id| (AccessKind::Subtask, id.to_owned())));
+    targets.extend(bulk_ids(args).map(|(kind, id)| (kind, id.to_owned())));
     // Bulk `taskIds` (update_task / release_task) get the same check per id; refs may be keys.
     if let Some(refs) = args.get("taskIds").and_then(Value::as_array) {
         let tasks = services.get::<TasksService>();

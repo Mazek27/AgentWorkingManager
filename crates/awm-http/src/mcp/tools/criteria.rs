@@ -1,8 +1,10 @@
 //! MCP tools of the `criteria` group (AWM-750): add_criteria, update_criterion, remove_criterion.
 
-use super::tasks::{actor, at, str_arg};
-use crate::mcp::registry::{Args, ToolCtx, ToolFn, ToolResult, input, tool};
+use super::tasks::{actor, at, invalid, str_arg, unique_ids};
+use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::results::{criterion_ack, lean_criterion};
+use crate::mcp::wrapper::{invalid_params, missing_arg_message};
+use awm_core::errors::AwmError;
 use awm_core::services::criteria::CriteriaService;
 use awm_shared::model_a::{
     AddCriteriaInput, Criterion, MoveCriterionInput, UpdateCriterionInput,
@@ -35,7 +37,45 @@ fn open_of(list: &[Criterion]) -> i64 {
     list.iter().filter(|x| !x.done).count() as i64
 }
 
-async fn update_criterion(c: ToolCtx, a: Args) -> ToolResult {
+/// `criterionIds`: one tick state on several criteria of one task.
+async fn update_criteria(c: ToolCtx, mut a: Args, ids: Value) -> ToolResult {
+    let bad = |m: &str| AwmError::InvalidInput(format!("update_criterion: {m}"));
+    if a.contains_key("criterionId") {
+        return Err(bad("pass criterionId or criterionIds, not both").into());
+    }
+    let ids = unique_ids(ids, "criterionIds")?;
+    if ids.is_empty() {
+        return Err(invalid(
+            "criterionIds must not be empty at criterionIds".into(),
+        ));
+    }
+    if let Some(k) = a.keys().find(|k| !matches!(k.as_str(), "done" | "agentId")) {
+        return Err(bad(&format!("\"{k}\" needs a single criterionId")).into());
+    }
+    let Some(done) = a.remove("done").and_then(|v| v.as_bool()) else {
+        return Err(bad("criterionIds needs done").into());
+    };
+    let svc = c.services.get::<CriteriaService>();
+    let updated = svc.set_done_many(&ids, done, None, &actor(&c)).await?;
+    let task_id = &updated[0].task_id;
+    let rows: Vec<Value> = updated
+        .iter()
+        .map(|x| json!({"id": x.id, "done": x.done}))
+        .collect();
+    let open = open_of(&svc.list_of(task_id).await?);
+    Ok(json!({"ok": true, "taskId": task_id, "criteria": rows, "criteriaOpen": open}))
+}
+
+async fn update_criterion(c: ToolCtx, mut a: Args) -> ToolResult {
+    if let Some(ids) = a.remove("criterionIds") {
+        return update_criteria(c, a, ids).await;
+    }
+    // Not `required` in the schema (criterionIds replaces it), so worded here like the wrapper does.
+    if !a.contains_key("criterionId") {
+        let m = missing_arg_message("update_criterion", "criterionId");
+        let r = invalid_params(&format!("Input validation error: {m}"));
+        return Err(ToolError::Result(Box::new(r)));
+    }
     let id = str_arg(&a, "criterionId")?;
     let position = a.get("position").and_then(Value::as_i64);
     let i: UpdateCriterionInput = input(&a)?;

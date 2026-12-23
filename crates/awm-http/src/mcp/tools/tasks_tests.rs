@@ -857,3 +857,110 @@ async fn dod_not_applicable_items_raise_no_dod_warning() {
         "research only"
     );
 }
+
+#[tokio::test]
+async fn criterion_ids_and_criteria_done() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let t = &ids[2];
+    let add =
+        |task: String, texts: Value| json!({"taskId": task, "agentId": agent, "texts": texts});
+    let made = ok(&s, "add_criteria", add(t.clone(), json!(["A", "B", "C"]))).await;
+    let c: Vec<Value> = made["criteria"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].clone())
+        .collect();
+    let other = ok(&s, "add_criteria", add(ids[0].clone(), json!(["X"]))).await;
+    let x = other["criteria"][0]["id"].clone();
+
+    let r = ok(
+        &s,
+        "update_criterion",
+        json!({"criterionIds": [c[0], c[1], c[0]], "done": true, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r["taskId"], t.as_str());
+    assert_eq!(
+        r["criteria"],
+        json!([{"id": c[0], "done": true}, {"id": c[1], "done": true}])
+    );
+    assert_eq!(r["criteriaOpen"], 1);
+
+    for bad in [
+        json!({"criterionId": c[0], "criterionIds": [c[1]], "done": false}),
+        json!({"criterionIds": [c[0]]}),
+        json!({"criterionIds": [], "done": false}),
+        json!({"criterionIds": [c[0]], "done": false, "text": "y"}),
+        json!({"criterionIds": [c[0], x], "done": false}),
+        json!({"criterionIds": [c[0], "doesnotexist1"], "done": false}),
+    ] {
+        let mut args = bad.clone();
+        args["agentId"] = json!(agent);
+        assert!(call(&s, "update_criterion", args).await.error, "{bad}");
+    }
+    let missing = call(&s, "update_criterion", json!({"done": true})).await;
+    assert!(
+        missing.text.contains(
+            "Input validation error: update_criterion: missing required argument \"criterionId\""
+        ),
+        "{}",
+        missing.text
+    );
+
+    for bad in [
+        json!({"taskId": t, "status": "done", "criteriaDone": [c[2], x]}),
+        json!({"taskIds": [t], "status": "done", "criteriaDone": [c[2]]}),
+    ] {
+        let mut args = bad.clone();
+        args["agentId"] = json!(agent);
+        assert!(call(&s, "update_task", args).await.error, "{bad}");
+    }
+    // The failed calls wrote nothing.
+    let task = ok(&s, "get_task", json!({"taskId": t, "view": "full"})).await;
+    let done: Vec<bool> = task["criteria"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["done"] == true)
+        .collect();
+    assert_eq!(done, [true, true, false], "{task}");
+    assert_eq!(task["status"], "todo");
+
+    let r = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "status": "done", "criteriaDone": [c[2]], "agentId": agent}),
+    )
+    .await;
+    assert!(r.get("criteriaWarning").is_none(), "{r}");
+    assert_eq!(
+        r["task"]["criteriaCounts"],
+        json!({"total": 3, "done": 3}),
+        "{r}"
+    );
+
+    let foreign = ok(
+        &s,
+        "register_agent",
+        json!({"name": "b", "project": "Other Project"}),
+    )
+    .await;
+    let foreign = foreign["agentCredential"]
+        .as_str()
+        .or(foreign["agentId"].as_str())
+        .unwrap();
+    for (tool, args) in [
+        (
+            "update_criterion",
+            json!({"criterionIds": [c[0]], "done": false, "agentId": foreign}),
+        ),
+        (
+            "update_task",
+            json!({"taskId": t, "criteriaDone": [c[0]], "agentId": foreign}),
+        ),
+    ] {
+        assert!(call(&s, tool, args).await.error, "{tool}");
+    }
+}
