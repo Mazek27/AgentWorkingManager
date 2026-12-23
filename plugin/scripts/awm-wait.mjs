@@ -17,7 +17,8 @@ const USAGE = `usage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <t
   <what>: -- <command> [args...]
         | --status-file <path> [--pid <pid>]
         | --until-task <id> --status <s,...>
-        | --question <id> --task <taskId>`;
+        | --question <id> --task <taskId>
+  --label and --resume are shown on the shared board: put no secrets in them.`;
 
 const STATUSES = ['todo', 'in_progress', 'blocked', 'in_review', 'done'];
 const WIN = process.platform === 'win32';
@@ -115,10 +116,18 @@ async function finish(code, outcome, { kill = false } = {}) {
 
 const after = () => `after ${Math.round((Date.now() - startedAt) / 1000)} s`;
 
+/** The program's name as far as it is safe to show: argv[0] may be `NAME_SECRET=x` (no shell). */
+function programName(cmd) {
+  const name = basename(cmd);
+  // the whole argv[0]: the basename of `NAME_SECRET=a/b` looks like a program
+  return !cmd.includes('=') && /^[\w.+-]+$/.test(name) ? name.slice(0, 40) : 'command';
+}
+
 function runCommand([cmd, ...args]) {
   // its own process group (posix), so that the whole tree can be killed
   child = spawn(cmd, args, { stdio: 'inherit', detached: !WIN });
-  child.on('error', (err) => finish(127, `exit 127: ${err.message}`));
+  // not err.message: it quotes argv[0]
+  child.on('error', (err) => finish(127, `exit 127: ${programName(cmd)} ${err.code}`));
   child.on('exit', (code, signal) => {
     const exit = code ?? 128 + constants.signals[signal];
     finish(exit, `exit ${exit}${signal ? ` (${signal})` : ''} ${after()}`);
@@ -128,7 +137,7 @@ function runCommand([cmd, ...args]) {
 /** The park record's `kind` and `target`. It is shown on the shared board: never the arguments or a directory. */
 function waited(o) {
   const as = (kind, target) => ({ kind, target: o.label || target });
-  if (o.command) return as('command', basename(o.command[0]));
+  if (o.command) return as('command', programName(o.command[0]));
   if (o['status-file']) return as('file', basename(o['status-file']));
   if (o['until-task']) return as('task', `task ${o['until-task']} is ${o.status.join(' or ')}`);
   return as('question', `question ${o.question}`);
