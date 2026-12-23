@@ -162,7 +162,7 @@ async fn rejects_bad_input_and_unknown_projects_find_nothing() {
 }
 
 #[tokio::test]
-async fn finds_a_handoff_by_words_only_in_its_retro() {
+async fn finds_a_handoff_by_words_only_in_its_retro_or_typed_items() {
     let s = services().await;
     let input: RegisterAgentInput =
         serde_json::from_value(json!({"name": "rc2", "project": "recall-b"})).unwrap();
@@ -185,11 +185,21 @@ async fn finds_a_handoff_by_words_only_in_its_retro() {
         "update_task",
         json!({"taskId": tid, "agentId": a.id, "status": "done",
             "summary": {"changed": "Rebuilt the importer",
-                "retro": {"friction": ["wombatlatch blocked the build"], "notes": "numbatgate next time"}}}),
+                "retro": {"friction": ["wombatlatch blocked the build"], "notes": "numbatgate next time"},
+                "followUps": [{"title": "dingofix the parser", "why": "bilbyload"}],
+                "ownerActions": [{"text": "quollkey rotation"}],
+                "notVerified": ["galahview on Safari"]}}),
     )
     .await;
 
-    for word in ["wombatlatch", "numbatgate"] {
+    for word in [
+        "wombatlatch",
+        "numbatgate",
+        "dingofix",
+        "bilbyload",
+        "quollkey",
+        "galahview",
+    ] {
         // REST / palette search.
         let query = serde_json::from_value(json!({"q": word, "kinds": ["handoff"]})).unwrap();
         let found = s
