@@ -3,7 +3,7 @@ import { renderStatic } from '@/test/renderStatic';
 import { SubtaskModelChip } from './SubtaskModelChip';
 
 describe('SubtaskModelChip', () => {
-  for (const m of ['opus', 'sonnet', 'haiku'] as const) {
+  for (const m of ['fable', 'opus', 'sonnet', 'haiku'] as const) {
     it(`${m}: tone classes, meter, tip and aria-label`, () => {
       const html = renderStatic(<SubtaskModelChip model={m} />);
       expect(html).toContain(`bg-${m}-chip`);

@@ -7,7 +7,7 @@ const OPTIONS = [
   ...SUBTASK_MODELS.map((m) => ({ value: m as string, label: m as string })),
 ];
 
-/** The model select of a subtask: None, `opus`, `sonnet`, `haiku` (None clears the model). */
+/** The model select of a subtask: None or one of `SUBTASK_MODELS` (None clears the model). */
 export function SubtaskModelSelect({
   value,
   onValueChange,

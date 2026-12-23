@@ -35,7 +35,7 @@ const task = (extra: Partial<CardTask> = {}): CardTask => ({
   prState: null,
   prChecks: null,
   estimate: null,
-  subtaskModels: { opus: 0, sonnet: 0, haiku: 0, none: 0 },
+  subtaskModels: { fable: 0, opus: 0, sonnet: 0, haiku: 0, none: 0 },
   dueDate: null,
   actualMinutes: null,
   hasNotes: false,
@@ -190,7 +190,7 @@ describe('TaskCard narrow variant', () => {
         { id: 'l1', name: 'web', color: 'blue' },
         { id: 'l2', name: 'ux', color: 'green' },
       ],
-      subtaskModels: { opus: 1, sonnet: 2, haiku: 0, none: 0 },
+      subtaskModels: { fable: 0, opus: 1, sonnet: 2, haiku: 0, none: 0 },
     });
   const narrow = (extra: Partial<CardTask> = {}) =>
     renderStatic(
