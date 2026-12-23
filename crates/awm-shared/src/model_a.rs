@@ -2372,6 +2372,7 @@ pub struct SetFieldValueInput {
     pub task_id: String,
     pub name: String,
     /// Required (an absent key is rejected), `null` clears.
+    #[schemars(extend("x-missing" = "value is required (null clears it)"))]
     pub value: Value,
 }
 pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Check {
