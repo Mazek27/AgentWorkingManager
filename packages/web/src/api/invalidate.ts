@@ -75,6 +75,16 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projectCounts(ev.projectId));
       inv(keys.memberships());
       break;
+    case 'project.deleted':
+      // Not keys.project(id): refetching it would 404 under the page that is being left.
+      inv(keys.projects());
+      inv(keys.overview());
+      inv(keys.memberships());
+      inv(keys.agents());
+      inv(keys.agentsWithRemoved());
+      // Its inbox rows vanish without a notification.changed.
+      inv(keys.notifications());
+      break;
     case 'task.changed': {
       inv(keys.projects());
       // Every list shape: rows, index (status / counts / orphaned), relations (link / unlink emit task.changed),
@@ -111,6 +121,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       // Not the question lists: they carry no task fields, and closing / trashing / restoring a task with open
       // questions emits question.changed for each of them (cancelOpenForTask / emitOpenForTask on the server).
       inv(keys.overview());
+      inv(keys.waiting());
       // Completions, summaries and links feed an open Export preview.
       inv(keys.changelog(ev.projectId));
       // Delete / restore (and purge) move tasks in and out of the trash.
@@ -126,6 +137,7 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       if (ev.taskId) inv(keys.task(ev.taskId));
       inv(keys.questions(ev.projectId));
       inv(keys.questionsAcross());
+      inv(keys.waiting());
       inv(keys.overview());
       break;
     case 'subtask.changed':

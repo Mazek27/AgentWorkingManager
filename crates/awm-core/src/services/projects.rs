@@ -6,12 +6,14 @@
 //! (`canSeeProject`, `addCreator`) and the pure path / repo-URL helpers of `links.ts` are stubbed below, minimal and
 //! marked with the Node source; swap them for the real ones when those services land.
 
+use super::access::AccessService;
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
 use crate::errors::AwmError;
+use crate::log::logger;
 use crate::util::{new_id, now};
 use awm_db::Tx;
 use awm_db::repo::projects as repo;
@@ -72,6 +74,7 @@ pub struct UpdateOpts {
 pub struct ProjectsService {
     ctx: ServiceContext,
     activity: Arc<ActivityService>,
+    access: Arc<AccessService>,
 }
 
 impl Service for ProjectsService {
@@ -79,6 +82,7 @@ impl Service for ProjectsService {
         Self {
             ctx: svc.ctx().clone(),
             activity: svc.get::<ActivityService>(),
+            access: svc.get::<AccessService>(),
         }
     }
 }
@@ -349,6 +353,10 @@ impl ProjectsService {
             .await?
             .into_iter()
             .collect();
+        let owner: HashMap<_, _> = repo::owner_action_counts(&mut c)
+            .await?
+            .into_iter()
+            .collect();
         let orphaned: HashMap<_, _> = repo::orphaned_counts(&mut c).await?.into_iter().collect();
         let members: HashMap<_, _> = repo::member_counts(&mut c).await?.into_iter().collect();
         rows.into_iter()
@@ -359,6 +367,9 @@ impl ProjectsService {
                     task_counts: counts.get(&id).copied().unwrap_or_else(empty_counts),
                     archived_count: archived.get(&id).copied().unwrap_or(0),
                     open_questions: open.get(&id).copied().unwrap_or(0),
+                    waiting_count: Some(
+                        open.get(&id).copied().unwrap_or(0) + owner.get(&id).copied().unwrap_or(0),
+                    ),
                     member_count: Some(members.get(&id).copied().unwrap_or(0)),
                     orphaned_count: Some(orphaned.get(&id).copied().unwrap_or(0)),
                 })
@@ -1121,6 +1132,59 @@ impl ProjectsService {
             updated_at: Some(row.updated_at),
             updated_by_name: row.updated_by_name,
         })
+    }
+
+    // --- delete
+
+    /// Deletes an empty project with every row that names it, and emits `project.deleted {projectId}`. NotFound when
+    /// unknown or hidden from the request's user; Forbidden for an agent or a user who may not manage it (`access`
+    /// `assert_manage`: admin, owner or the anonymous local owner); Conflict naming what is left when it has a task that is not in the
+    /// trash (archived ones count), project notes or a decision of any status. Trashed tasks go with it. No activity
+    /// row (the log goes too), only a server log line. Irreversible.
+    pub async fn delete(&self, project_id: &str, actor: &Actor) -> Result<(), AwmError> {
+        let (id, is_agent) = (project_id.to_string(), actor.is_agent());
+        let access = self.access.clone();
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    access.assert_manage(tx.conn(), &id, None).await?;
+                    if is_agent {
+                        return Err(AwmError::Forbidden("Agents cannot delete projects".into()));
+                    }
+                    let project = Self::must_get_in(tx, &id).await?;
+                    let (tasks, archived, decisions) =
+                        repo::delete_blockers(tx.conn(), &id).await?;
+                    let notes = Self::notes_of(&id, repo::notes(tx.conn(), &id).await?).notes;
+                    let mut left = Vec::new();
+                    if tasks > 0 {
+                        left.push(format!("tasks ({tasks}, {archived} of them archived)"));
+                    }
+                    if notes.is_some() {
+                        left.push("project notes".to_string());
+                    }
+                    if decisions > 0 {
+                        left.push(format!("decisions ({decisions})"));
+                    }
+                    if !left.is_empty() {
+                        return Err(AwmError::Conflict(format!(
+                            "Project \"{}\" is not empty, it still has: {}",
+                            project.name,
+                            left.join(", ")
+                        )));
+                    }
+                    repo::delete(tx.conn(), &id).await?;
+                    tx.emit(ServerEvent::new(ServerEventType::ProjectDeleted, &id));
+                    let user = current_user().map(|u| u.name);
+                    tx.after_commit(move || {
+                        logger("server").info(
+                            "project deleted",
+                            json!({"projectId": id, "name": project.name, "user": user}),
+                        );
+                    });
+                    Ok(())
+                })
+            })
+            .await
     }
 }
 

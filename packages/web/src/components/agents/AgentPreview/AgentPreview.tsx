@@ -366,7 +366,7 @@ export function AgentPreview({
       </Section>
 
       {task && (
-        <Section label={finished ? 'Handoff' : stale ? undefined : 'Now'}>
+        <Section label={finished ? (handoff ? 'Handoff' : 'Task') : stale ? undefined : 'Now'}>
           {stale && task.orphaned && (
             <Badge tone="red" className="self-start">
               orphaned

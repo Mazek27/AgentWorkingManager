@@ -9,6 +9,7 @@ import {
   usePendingDecisions,
   useProjects,
   useQuestionsAcross,
+  useWaiting,
 } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -70,9 +71,18 @@ export function InboxPage() {
   );
   const unreadNotifications = useUnreadNotificationCount();
   const requested = params.get('question');
-  const across = useQuestionsAcross(tab === 'answered' ? 'answered' : 'open');
+  // Open questions come from the waiting list (with owner-action tasks); the answered ones have their own list.
+  const waiting = useWaiting();
+  const answered = useQuestionsAcross('answered', tab === 'answered');
+  const openQuestions = useMemo(() => waiting.data.flatMap((i) => (i.question ? [i.question] : [])), [waiting.data]);
+  const blocksOf = useMemo(() => new Map(waiting.data.map((i) => [i.taskId, i.blocks])), [waiting.data]);
   const provisional = useQuestionsAcross('provisional');
-  const questions = tab === 'provisional' ? provisional : across;
+  const open = { ...waiting, data: openQuestions };
+  const questions = tab === 'answered' ? answered : tab === 'provisional' ? provisional : open;
+  const ownerTasks =
+    tab === 'open'
+      ? waiting.data.filter((i) => i.kind === 'task' && (!projectFilter || i.projectId === projectFilter))
+      : [];
   const inView = (q: QuestionWithProject) =>
     (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId));
   const projects = useProjects();
@@ -105,7 +115,8 @@ export function InboxPage() {
     const extra = Object.values(held)
       .map((h) => h.question)
       .filter((q) => !ids.has(q.id) && (!projectFilter || q.projectId === projectFilter));
-    return extra.length === 0 ? list : sortQuestions([...list, ...extra]);
+    // Oldest first, like the server's waiting list.
+    return extra.length === 0 ? list : sortQuestions([...list, ...extra]).reverse();
   }, [list, held, tab, projectFilter]);
   const selected = shown.find((q) => q.id === requested) ?? shown[0];
 
@@ -192,6 +203,7 @@ export function InboxPage() {
         openCount={openCount}
         provisionalCount={provisional.data.filter(inView).length}
         questions={shown}
+        tasks={ownerTasks}
         needCount={openCount + decisionCount}
         decisions={{
           count: decisionCount,
@@ -243,6 +255,7 @@ export function InboxPage() {
               task={q.taskTitle ? { key: q.taskKey, title: q.taskTitle } : null}
               askerState={tab === 'open' && asker ? agentState(asker, now) : null}
               now={now}
+              blocks={tab === 'open' ? blocksOf.get(q.taskId) : undefined}
               answeredLabel={held[q.id]?.label ?? null}
               onAnswered={(question, label) => setHeld((h) => ({ ...h, [question.id]: { question, label } }))}
               onFold={() => {
@@ -376,11 +389,13 @@ export function InboxPage() {
             <div className="w-full max-w-[640px]">
               <EmptyState
                 title={
-                  tab === 'open'
-                    ? 'Nothing waiting on you'
-                    : tab === 'provisional'
-                      ? 'No provisional decisions'
-                      : 'No answered questions yet'
+                  tab === 'provisional'
+                    ? 'No provisional decisions'
+                    : tab !== 'open'
+                      ? 'No answered questions yet'
+                      : ownerTasks.length > 0
+                        ? 'No open questions'
+                        : 'Nothing waiting on you'
                 }
                 illustration={tab === 'open' ? <GhostedChat className="h-auto w-full" /> : undefined}
                 description={

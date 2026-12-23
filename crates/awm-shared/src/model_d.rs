@@ -815,6 +815,7 @@ en! {
     /// `ServerEvent.type`.
     pub enum ServerEventType {
         #[serde(rename = "project.changed")] ProjectChanged,
+        #[serde(rename = "project.deleted")] ProjectDeleted,
         #[serde(rename = "task.changed")] TaskChanged,
         #[serde(rename = "subtask.changed")] SubtaskChanged,
         #[serde(rename = "activity.added")] ActivityAdded,

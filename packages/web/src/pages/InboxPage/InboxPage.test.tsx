@@ -1,4 +1,4 @@
-import type { Agent, OverviewSummary, ProjectWithCounts, Question } from '@awm/shared';
+import type { Agent, OverviewSummary, ProjectWithCounts, Question, WaitingItem } from '@awm/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
@@ -93,7 +93,25 @@ function seeded(questions: Question[], answered: Question[] = []) {
       taskKey: 'AWM-7',
       taskTitle: 'GitHub import: map labels to templates',
     }));
-  qc.setQueryData(keys.questionsAcross('open'), withProject(questions));
+  qc.setQueryData(
+    keys.waiting(),
+    sortQuestions(withProject(questions))
+      .reverse()
+      .map(
+        (q): WaitingItem => ({
+          kind: 'question',
+          id: q.id,
+          projectId: q.projectId,
+          projectName: q.projectName,
+          taskId: q.taskId,
+          taskKey: q.taskKey,
+          taskTitle: q.taskTitle,
+          since: q.createdAt,
+          blocks: [],
+          question: q,
+        }),
+      ),
+  );
   qc.setQueryData(keys.questionsAcross('answered'), withProject(answered));
   qc.setQueryData(
     keys.questionsAcross('provisional'),
@@ -150,16 +168,16 @@ describe('InboxPage', () => {
     expect(header.slice(0, header.indexOf('</div>'))).toContain('Approval');
   });
 
-  it('lists the open questions newest first, selects the ?question= row and renders its detail', () => {
+  it('lists the open questions oldest first, selects the ?question= row and renders its detail', () => {
     const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
     const html = render(qc, '/inbox?question=old');
     expect(html).toContain('Open · 2');
-    expect(html.indexOf('Question new?')).toBeLessThan(html.indexOf('Question old?'));
+    expect(html.indexOf('Question old?')).toBeLessThan(html.indexOf('Question new?'));
     // The requested row is current; the detail shows its breadcrumb, options, actions and the task cards.
     const rows = [...html.matchAll(/<a [^>]*href="\/inbox\?question=(\w+)"[^>]*>/g)];
-    expect(rows.map((m) => m[1])).toEqual(['new', 'old']);
-    expect(rows[1]![0]).toContain('aria-current="true"');
-    expect(rows[0]![0]).not.toContain('aria-current');
+    expect(rows.map((m) => m[1])).toEqual(['old', 'new']);
+    expect(rows[0]![0]).toContain('aria-current="true"');
+    expect(rows[1]![0]).not.toContain('aria-current');
     expect(html).toContain('GitHub import: map labels to templates');
     expect(html).toContain('In progress');
     expect(html).toContain('Open task');
@@ -181,12 +199,12 @@ describe('InboxPage', () => {
     const qc = seeded([question('old', iso(60 * 60_000)), question('new', iso(4 * 60_000))]);
     const html = render(qc, '/inbox?question=new');
     expect(html).toMatch(/bg-purple-chip[^"]*font-semibold[^>]*><svg[\s\S]*?<\/svg>2</);
-    expect(html).toContain('2 questions');
+    expect(html).toContain('2 waiting');
     expect(html).not.toContain('notifications');
     expect(html).toMatch(/<svg[\s\S]*?<\/svg>question<\/span>/);
     expect(html).toContain('waiting <time');
     signIn(qc);
-    expect(render(qc, '/inbox?question=new')).toContain('2 questions · 0 notifications');
+    expect(render(qc, '/inbox?question=new')).toContain('2 waiting · 0 notifications');
   });
 
   it('an answered question flips to the green "answered" chip with who and when; cancelled is a Meta chip', () => {
@@ -262,6 +280,31 @@ describe('InboxPage', () => {
     expect(tab).toContain('and tag them');
     expect(tab).not.toContain('>Send<');
     expect(tab).not.toContain('and is waiting');
+  });
+
+  it('lists owner-action tasks by age with the questions; For me keeps them, ?project= filters them', () => {
+    const qc = seeded([question('k', iso(60_000), { toUserId: 'u2' })]);
+    const owner: WaitingItem = {
+      kind: 'task',
+      id: 't5',
+      projectId: 'p1',
+      projectName: project.name,
+      taskId: 't5',
+      taskKey: 'AWM-5',
+      taskTitle: 'Buy the domain',
+      since: iso(60 * 60_000),
+      blocks: [],
+      question: null,
+    };
+    qc.setQueryData(keys.waiting(), [owner, ...(qc.getQueryData(keys.waiting()) as WaitingItem[])]);
+    const html = render(qc, '/inbox');
+    expect(html.indexOf('Buy the domain')).toBeLessThan(html.indexOf('Question k?'));
+    signIn(qc);
+    const mine = render(qc, '/inbox?for=me');
+    expect(mine).toContain('Buy the domain');
+    expect(mine).not.toContain('Question k?');
+    expect(mine).toContain('No open questions');
+    expect(render(qc, '/inbox?project=other')).not.toContain('Buy the domain');
   });
 
   it('adds the "To review" tab for tasks in review and shows the review pane', () => {

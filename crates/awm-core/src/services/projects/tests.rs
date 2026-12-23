@@ -1329,3 +1329,314 @@ async fn owner_away_is_replaced_cleared_and_human_only() {
     // Absent on the wire while the owner is present.
     assert_eq!(serde_json::to_value(&back).unwrap().get("ownerAway"), None);
 }
+
+// --- delete
+
+impl Fx {
+    async fn strings(&self, q: &str) -> Vec<String> {
+        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
+            .fetch_all(self.ctx.db.pool())
+            .await
+            .unwrap()
+    }
+
+    /// Every table with a `project_id` column, except the event outbox (its rows expire after minutes).
+    async fn project_tables(&self) -> Vec<String> {
+        self.strings(
+            "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
+             WHERE m.type = 'table' AND c.name = 'project_id' AND m.name <> 'server_events' ORDER BY m.name",
+        )
+        .await
+    }
+
+    /// The full content of every row of project `pid`, as `(table, rows)`.
+    async fn dump(&self, pid: &str) -> Vec<(String, Vec<String>)> {
+        let mut out = Vec::new();
+        for t in self.project_tables().await {
+            let cols = self
+                .strings(&format!(
+                    "SELECT 'quote(\"' || name || '\")' FROM pragma_table_info('{t}')"
+                ))
+                .await
+                .join(" || '|' || ");
+            let rows = self
+                .strings(&format!(
+                    "SELECT {cols} FROM {t} WHERE project_id = '{pid}' ORDER BY 1"
+                ))
+                .await;
+            out.push((t, rows));
+        }
+        out
+    }
+
+    /// One made-up row of project `pid` in every table that has a `project_id` (no matter its foreign keys and
+    /// checks), so a table added later is covered too. `skip`: tables left out.
+    async fn seed_all(&self, pid: &str, skip: &[&str]) {
+        self.sql("PRAGMA foreign_keys = OFF").await;
+        self.sql("PRAGMA ignore_check_constraints = ON").await;
+        for t in self.project_tables().await {
+            if skip.contains(&t.as_str()) {
+                continue;
+            }
+            let cols = self
+                .strings(&format!(
+                    "SELECT name FROM pragma_table_info('{t}') WHERE name = 'project_id' \
+                     OR ((\"notnull\" = 1 OR pk > 0) AND dflt_value IS NULL AND type <> 'INTEGER')"
+                ))
+                .await;
+            let vals: Vec<String> = cols
+                .iter()
+                .map(|c| match c.as_str() {
+                    "project_id" => format!("'{pid}'"),
+                    _ => format!("'{t}-{c}-{pid}'"),
+                })
+                .collect();
+            let ints = self
+                .strings(&format!(
+                    "SELECT name FROM pragma_table_info('{t}') \
+                     WHERE \"notnull\" = 1 AND dflt_value IS NULL AND type = 'INTEGER'"
+                ))
+                .await;
+            let cols = [cols, ints.clone()].concat().join(", ");
+            let vals = [vals, ints.iter().map(|_| "77".into()).collect()]
+                .concat()
+                .join(", ");
+            self.sql(&format!(
+                "INSERT OR REPLACE INTO {t} ({cols}) VALUES ({vals})"
+            ))
+            .await;
+        }
+        self.sql(&format!(
+            "UPDATE project_notes SET text = '' WHERE project_id = '{pid}'"
+        ))
+        .await;
+        self.sql("PRAGMA ignore_check_constraints = OFF").await;
+        self.sql("PRAGMA foreign_keys = ON").await;
+    }
+
+    async fn task(&self, pid: &str, id: &str, archived: bool, deleted: bool) {
+        let ts = |on: bool| if on { "'t'" } else { "NULL" };
+        self.sql(&format!(
+            "INSERT INTO tasks (id, project_id, title, created_at, updated_at, archived_at, deleted_at) \
+             VALUES ('{id}', '{pid}', 'T', 't', 't', {}, {})",
+            ts(archived),
+            ts(deleted)
+        ))
+        .await;
+    }
+
+    async fn delete(&self, pid: &str) -> Result<(), AwmError> {
+        self.svc.delete(pid, &Actor::default()).await
+    }
+
+    /// The deletion is refused with `left` and neither a row nor an event comes out of it.
+    async fn refused(&self, p: &Project, left: &str) {
+        let before = self.dump(&p.id).await;
+        self.clear();
+        assert_eq!(
+            self.delete(&p.id).await,
+            Err(AwmError::Conflict(format!(
+                "Project \"{}\" is not empty, it still has: {left}",
+                p.name
+            )))
+        );
+        assert_eq!(self.dump(&p.id).await, before);
+        assert_eq!(self.get(&p.id).await, *p);
+        assert!(self.no_events());
+    }
+}
+
+const DECISION: &str = "INSERT INTO decisions (id, project_id, number, title, decision, status, created_at, updated_at)";
+
+#[tokio::test]
+async fn delete_refuses_a_project_with_tasks_notes_or_decisions() {
+    let f = fx().await;
+    let live = f.create("live").await;
+    f.task(&live.id, "t1", false, false).await;
+    f.task(&live.id, "t2", false, true).await;
+    f.refused(&live, "tasks (1, 0 of them archived)").await;
+
+    let archived = f.create("archived").await;
+    f.task(&archived.id, "t3", true, false).await;
+    f.refused(&archived, "tasks (1, 1 of them archived)").await;
+
+    let notes = f.create("notes").await;
+    f.notes(&notes.id, "VPS: 10.0.0.1", None, None)
+        .await
+        .unwrap();
+    f.refused(&notes, "project notes").await;
+
+    let decided = f.create("decided").await;
+    f.sql(&format!(
+        "{DECISION} VALUES ('d1', '{}', 1, 'A', 'B', 'rejected', 't', 't')",
+        decided.id
+    ))
+    .await;
+    f.refused(&decided, "decisions (1)").await;
+
+    f.sql(&format!(
+        "{DECISION} VALUES ('d2', '{}', 1, 'A', 'B', 'accepted', 't', 't')",
+        live.id
+    ))
+    .await;
+    f.notes(&live.id, "keep", None, None).await.unwrap();
+    f.refused(
+        &live,
+        "tasks (1, 0 of them archived), project notes, decisions (1)",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn delete_answers_not_found_for_an_unknown_or_hidden_project() {
+    let f = fx().await;
+    assert!(matches!(
+        f.delete("nope").await,
+        Err(AwmError::NotFound { .. })
+    ));
+    let p = f.create("hidden").await;
+    // Not empty: a hidden project must not answer with the 409.
+    f.task(&p.id, "t1", false, false).await;
+    f.sql("UPDATE projects SET visibility = 'restricted'").await;
+    mk_user(&f, "outsider", "member").await;
+    let r = run_as_user(
+        Some(user("outsider", UserRole::Member)),
+        f.svc.delete(&p.id, &Actor::default()),
+    )
+    .await;
+    assert!(matches!(r, Err(AwmError::NotFound { .. })));
+    assert!(f.svc.get(&p.id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn delete_is_forbidden_to_an_agent_and_to_a_user_who_cannot_manage_the_project() {
+    let f = fx().await;
+    let open = f.create("open").await;
+    let restricted = f.create("restricted").await;
+    mk_user(&f, "u", "member").await;
+    f.sql(&format!(
+        "UPDATE projects SET visibility = 'restricted' WHERE id = '{}'",
+        restricted.id
+    ))
+    .await;
+    f.sql(&format!(
+        "INSERT INTO project_members (project_id, user_id, role, created_at, updated_at) VALUES ('{}', 'u', 'member', 't', 't')",
+        restricted.id
+    ))
+    .await;
+    f.clear();
+    let forbidden =
+        |r: Result<(), AwmError>| assert!(matches!(r, Err(AwmError::Forbidden(_))), "{r:?}");
+    forbidden(f.svc.delete(&open.id, &Actor::agent("a1")).await);
+    for p in [&open, &restricted] {
+        forbidden(
+            run_as_user(
+                Some(user("u", UserRole::Member)),
+                f.svc.delete(&p.id, &Actor::default()),
+            )
+            .await,
+        );
+        assert!(f.svc.get(&p.id).await.unwrap().is_some());
+    }
+    assert!(f.no_events());
+}
+
+#[tokio::test]
+async fn delete_leaves_no_row_of_the_project_in_any_table_and_no_other_project_changes() {
+    let f = fx().await;
+    let (gone, kept) = (f.create("gone").await, f.create("kept").await);
+    f.seed_all(&gone.id, &["decisions"]).await;
+    f.sql(&format!(
+        "UPDATE tasks SET deleted_at = 't' WHERE project_id = '{}'",
+        gone.id
+    ))
+    .await;
+    f.seed_all(&kept.id, &[]).await;
+    mk_user(&f, "u", "member").await;
+    for (id, ids) in [
+        ("only", json!([gone.id])),
+        ("both", json!([gone.id, kept.id])),
+        ("other", json!([kept.id])),
+        ("unscoped", json!([])),
+    ] {
+        f.sql(&format!(
+            "INSERT INTO invites (id, token_hash, role, project_ids, created_at, expires_at) \
+             VALUES ('{id}', '{id}', 'member', '{ids}', 't', 't')"
+        ))
+        .await;
+    }
+    for scope in ["*", &gone.id, &kept.id] {
+        f.sql(&format!(
+            "INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES ('u', '{scope}', '{{}}', 't')"
+        ))
+        .await;
+    }
+    for (t, rows) in f.dump(&gone.id).await {
+        assert!(t == "decisions" || !rows.is_empty(), "{t} is not seeded");
+    }
+    let before = f.dump(&kept.id).await;
+    f.clear();
+
+    f.delete(&gone.id).await.unwrap();
+
+    for (t, rows) in f.dump(&gone.id).await {
+        assert_eq!(rows, Vec::<String>::new(), "{t} still has rows");
+    }
+    assert_eq!(f.svc.get(&gone.id).await.unwrap(), None);
+    assert_eq!(f.dump(&kept.id).await, before);
+    assert_eq!(f.get(&kept.id).await, kept);
+    assert_eq!(
+        f.strings("SELECT id || project_ids FROM invites ORDER BY id")
+            .await,
+        [
+            format!("both{}", json!([kept.id])),
+            format!("other{}", json!([kept.id])),
+            "unscoped[]".to_string()
+        ]
+    );
+    assert_eq!(
+        f.strings("SELECT scope FROM user_notification_settings ORDER BY scope")
+            .await,
+        ["*".to_string(), kept.id.clone()]
+    );
+    assert_eq!(
+        *f.events.lock().unwrap(),
+        [ServerEvent::new(ServerEventType::ProjectDeleted, &gone.id)]
+    );
+}
+
+#[tokio::test]
+async fn delete_takes_trashed_tasks_with_their_linked_rows() {
+    let f = fx().await;
+    let p = f.create("trashed").await;
+    let pid = &p.id;
+    f.task(pid, "t1", false, true).await;
+    for q in [
+        format!("INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES ('a1', 'a', '{pid}', 't', 't')"),
+        "UPDATE tasks SET assigned_agent_id = 'a1'".into(),
+        "INSERT INTO subtasks (id, task_id, title, position, created_at, updated_at) VALUES ('s1', 't1', 'S', 0, 't', 't')".into(),
+        format!("INSERT INTO messages (id, project_id, from_agent_id, to_agent_id, text, created_at) VALUES ('m1', '{pid}', 'a1', 'a1', 'hi', 't')"),
+        format!("INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, created_at, updated_at) VALUES ('q1', '{pid}', 't1', 's1', 'a1', '?', 't', 't')"),
+    ] {
+        f.sql(&q).await;
+    }
+    f.delete(pid).await.unwrap();
+    for t in [
+        "projects",
+        "tasks",
+        "subtasks",
+        "agents",
+        "messages",
+        "questions",
+        "activity",
+        "search_docs",
+    ] {
+        let n = f.strings(&format!("SELECT 'x' FROM {t}")).await.len();
+        assert_eq!(n, 0, "{t}");
+    }
+    assert!(
+        f.strings("SELECT \"table\" FROM pragma_foreign_key_check")
+            .await
+            .is_empty()
+    );
+}

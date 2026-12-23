@@ -113,6 +113,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Under the `agentsWithRemoved` prefix, so whatever refreshes that list refreshes this one. */
+  agentsWithRelatives: () => ['agents-with-removed', 'relatives'] as const,
   /** Measured effort cost per agent (`GET /api/agents/effort`); polled, a heartbeat does not refetch it. */
   agentsEffort: () => ['agents-effort'] as const,
   /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */
@@ -143,6 +145,8 @@ export const keys = {
   /** Questions of every visible project (`GET /api/questions?status=`); invalidated by question.changed / task.changed. */
   questionsAcross: (status?: 'open' | 'answered' | 'provisional') =>
     status ? (['questions-across', status] as const) : (['questions-across'] as const),
+  /** `GET /api/waiting` (owner inbox); invalidated by question.changed / task.changed. */
+  waiting: () => ['waiting'] as const,
   messages: (projectId: string) => ['messages', projectId] as const,
   templates: (projectId: string) => ['templates', projectId] as const,
   /** Recurring-task schedules of a project (`GET /api/projects/:id/schedules`). */

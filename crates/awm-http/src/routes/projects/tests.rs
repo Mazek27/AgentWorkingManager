@@ -2,13 +2,15 @@
 //! decisions) through the real router over an in-memory database: status codes and the Node JSON shapes.
 
 use crate::{AppOptions, AppState, router};
+use awm_core::auth::config::{AuthConfig, AuthSource};
 use awm_core::config::Config;
 use awm_core::events::EventBus;
 use awm_core::services::Services;
 use awm_core::services::context::{Actor, ServiceContext};
 use awm_core::services::questions::QuestionsService;
+use awm_core::services::users::UsersService;
 use awm_db::Db;
-use awm_shared::model_d::ServerEvent;
+use awm_shared::model_d::{CreateUserInput, ServerEvent, UserRole};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
@@ -425,4 +427,126 @@ async fn owner_away_and_its_decisions_are_for_humans() {
         .await;
     assert_eq!((s, &r["provisional"]), (200, &json!("overturned")), "{r}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
+    let f = fx().await;
+    let (s, reg) = f
+        .call(
+            Method::POST,
+            "/api/agents/register",
+            None,
+            Some(json!({"name": "a1", "project": "P1"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{reg}");
+    let agent = reg["agentId"].as_str().unwrap();
+    let project = reg["projectId"].as_str().unwrap();
+    let uri = format!("/api/projects/{project}");
+
+    let (s, e) = f.call(Method::DELETE, &uri, Some(agent), None).await;
+    assert_eq!(
+        (s, e["error"].clone()),
+        (403, json!("Only an admin can delete a project"))
+    );
+    assert_eq!(f.call(Method::GET, &uri, None, None).await.0, 200);
+    assert_eq!(
+        f.call(Method::DELETE, "/api/projects/nope", None, None)
+            .await
+            .0,
+        404
+    );
+
+    let (s, _) = f
+        .call(
+            Method::PUT,
+            &format!("{uri}/notes"),
+            None,
+            Some(json!({"text": "keep"})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let (s, e) = f.call(Method::DELETE, &uri, None, None).await;
+    assert_eq!(
+        (s, e["error"].clone()),
+        (
+            409,
+            json!("Project \"P1\" is not empty, it still has: project notes")
+        )
+    );
+    assert_eq!(f.call(Method::GET, &uri, None, None).await.0, 200);
+
+    let (s, _) = f
+        .call(
+            Method::PUT,
+            &format!("{uri}/notes"),
+            None,
+            Some(json!({"text": ""})),
+        )
+        .await;
+    assert_eq!(s, 200);
+    assert_eq!(f.call(Method::DELETE, &uri, None, None).await.0, 204);
+    let (s, list) = f.call(Method::GET, "/api/projects", None, None).await;
+    assert_eq!((s, list), (200, json!([])));
+}
+
+#[tokio::test]
+async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
+    let cfg = Config::from_env(|_: &str| None, None).unwrap();
+    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
+    let o = AppOptions {
+        auth: AuthConfig {
+            token: Some("0123456789abcdef0123456789abcdef".into()),
+            source: AuthSource::Flag,
+            require_loopback: false,
+            file_path: None,
+        },
+        ..Default::default()
+    };
+    let state = Arc::new(AppState::new(services, &cfg, o));
+    let member = state
+        .services
+        .get::<UsersService>()
+        .create(CreateUserInput {
+            name: "Ann".into(),
+            role: UserRole::Member,
+            email: None,
+        })
+        .await
+        .unwrap()
+        .token;
+    let project = state
+        .services
+        .get::<awm_core::services::projects::ProjectsService>()
+        .create(
+            serde_json::from_value(json!({"name": "P"})).unwrap(),
+            &Default::default(),
+        )
+        .await
+        .unwrap()
+        .id;
+    let app = router(state.clone());
+    let mut req = Request::builder()
+        .method(Method::DELETE)
+        .uri(format!("/api/projects/{project}"))
+        .header("host", "localhost:4000")
+        .header("authorization", format!("Bearer {member}"))
+        .body(Body::empty())
+        .unwrap();
+    let addr: SocketAddr = "192.168.1.50:50000".parse().unwrap();
+    req.extensions_mut().insert(ConnectInfo(addr));
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status().as_u16(), 403);
+    let body: Value =
+        serde_json::from_slice(&to_bytes(res.into_body(), 1 << 20).await.unwrap()).unwrap();
+    assert_eq!(body["error"], "Only an admin can delete a project");
+    state
+        .services
+        .get::<awm_core::services::projects::ProjectsService>()
+        .must_get(&project)
+        .await
+        .unwrap();
 }

@@ -1,17 +1,24 @@
 import type { Agent, AgentCost, UpdateAgentInput } from '@awm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { agentListPrefixes, keys } from '@/api/keys';
 
 /**
  * Every registered agent across projects (`GET /api/agents`); refreshed on `agent.changed`. Agents removed by the
- * project's cleanup are hidden unless `includeRemoved`.
+ * project's cleanup are hidden unless `includeRemoved`; `removedRelatives` (the agent tree) adds only those in the
+ * parent tree of an agent still on the board. The previous list stays on screen while the other one loads.
  */
-export function useAgents(opts: { includeRemoved?: boolean } = {}) {
-  const includeRemoved = opts.includeRemoved === true;
+export function useAgents(opts: { includeRemoved?: boolean; removedRelatives?: boolean } = {}) {
+  const param = opts.includeRemoved ? 'includeRemoved' : opts.removedRelatives ? 'removedRelatives' : null;
   return useQuery({
-    queryKey: includeRemoved ? keys.agentsWithRemoved() : keys.agents(),
-    queryFn: () => apiFetch<Agent[]>(includeRemoved ? '/api/agents?includeRemoved=true' : '/api/agents'),
+    queryKey:
+      param === 'includeRemoved'
+        ? keys.agentsWithRemoved()
+        : param === 'removedRelatives'
+          ? keys.agentsWithRelatives()
+          : keys.agents(),
+    queryFn: () => apiFetch<Agent[]>(param ? `/api/agents?${param}=true` : '/api/agents'),
+    placeholderData: keepPreviousData,
   });
 }
 
