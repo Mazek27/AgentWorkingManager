@@ -1,8 +1,8 @@
 import type { SearchHit, TaskIndexEntry } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
-import { applyPrefill, recommend, shouldRecommend, signalOf, wordCount } from './recommend';
+import { applyPrefill, recommend, recommendUrl, shouldRecommend, wordCount } from './recommend';
 
-const hit = (id: string, cosine: number | null, extra: Partial<SearchHit> = {}): SearchHit => ({
+const hit = (id: string, extra: Partial<SearchHit> = {}): SearchHit => ({
   kind: 'task',
   id,
   projectId: 'p1',
@@ -14,7 +14,6 @@ const hit = (id: string, cosine: number | null, extra: Partial<SearchHit> = {}):
   title: `\u0002T\u0003itle ${id}`,
   snippet: '',
   fromName: null,
-  ...(cosine === null ? {} : { cosine }),
   ...extra,
 });
 const entry = (id: string, extra: Partial<TaskIndexEntry> = {}): TaskIndexEntry => ({
@@ -31,13 +30,6 @@ const entry = (id: string, extra: Partial<TaskIndexEntry> = {}): TaskIndexEntry 
   ...extra,
 });
 
-describe('signalOf', () => {
-  it('maps cosine to 0..3 bars at the documented thresholds', () => {
-    expect([0.3, 0.45, 0.55, 0.65, 0.9].map(signalOf)).toEqual([0, 1, 2, 3, 3]);
-    expect(signalOf(null)).toBe(1);
-  });
-});
-
 describe('words', () => {
   it('needs three words', () => {
     expect(wordCount('  a  b ')).toBe(2);
@@ -47,22 +39,22 @@ describe('words', () => {
 });
 
 describe('recommend', () => {
-  it('picks the best open task and keeps the rest as alternatives', () => {
-    const r = recommend([hit('a', 0.7), hit('b', 0.5), hit('c', 0.2)], 'p1', [entry('a'), entry('b'), entry('c')]);
-    expect(r?.top).toMatchObject({ taskId: 'a', key: 'AWM-a', signal: 3, label: 'Title a', milestoneId: 'm1' });
+  it('picks the first open task and keeps the rest as alternatives', () => {
+    const r = recommend([hit('a'), hit('b')], 'p1', [entry('a'), entry('b')]);
+    expect(r?.top).toMatchObject({ taskId: 'a', key: 'AWM-a', label: 'Title a', milestoneId: 'm1' });
     expect(r?.alternatives.map((x) => x.taskId)).toEqual(['b']);
   });
   it('skips done, archived, other-project, non-task and unknown hits; null without hits', () => {
     const idx = [entry('a', { status: 'done' }), entry('b', { archivedAt: '2026-01-01T00:00:00Z' }), entry('d')];
-    const hits = [
-      hit('a', 0.9),
-      hit('b', 0.9),
-      hit('c', 0.9),
-      hit('d', 0.9, { projectId: 'p2' }),
-      hit('d', 0.9, { kind: 'note' }),
-    ];
+    const hits = [hit('a'), hit('b'), hit('c'), hit('d', { projectId: 'p2' }), hit('d', { kind: 'note' })];
     expect(recommend(hits, 'p1', idx)).toBeNull();
     expect(recommend([], 'p1', idx)).toBeNull();
+  });
+});
+
+describe('recommendUrl', () => {
+  it('searches the tasks of the project with the default mode', () => {
+    expect(recommendUrl(' a b ', 'p 1')).toBe('/api/search?q=a%20b&kinds=task&limit=10&projectId=p%201');
   });
 });
 
