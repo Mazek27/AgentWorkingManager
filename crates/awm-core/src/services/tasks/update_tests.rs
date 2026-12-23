@@ -2986,3 +2986,53 @@ fn return_message_text_is_capped() {
     assert_eq!(t.encode_utf16().count(), MESSAGE_TEXT_MAX);
     assert!(t.ends_with('…'));
 }
+
+#[tokio::test]
+async fn dod_not_applicable_stores_the_reason_and_is_not_counted() {
+    let f = fx().await;
+    let p = with_dod(&f, &["Tests pass", "Docs updated"]).await;
+    let d = &p.definition_of_done;
+    let t = f
+        .create(json!({"projectId": p.id, "title": "x"}), &ui())
+        .await;
+    let id = t.task.id.as_str();
+    let done = f
+        .up(
+            id,
+            json!({"status": "done", "dodConfirmed": [d[0].id],
+                   "dodNotApplicable": [{"id": d[1].id, "reason": " no docs "}]}),
+            &ui(),
+        )
+        .await;
+    let na = |t: &TaskDetail| t.task.dod_check.as_ref().unwrap().items[1].clone();
+    assert_eq!(na(&done).not_applicable.as_deref(), Some("no docs"));
+    assert_eq!(confirmed(&done), [true, false]);
+    assert_eq!(
+        dod_activity(&f, id).await[0].1["dod"],
+        json!({"confirmed": 1, "total": 1})
+    );
+    // Replacing the confirmations keeps the n/a mark; ticking the item removes it.
+    let kept = f.up(id, json!({"dodConfirmed": []}), &ui()).await;
+    assert_eq!(na(&kept).not_applicable.as_deref(), Some("no docs"));
+    let ticked = f.up(id, json!({"dodConfirmed": [d[1].id]}), &ui()).await;
+    assert_eq!(na(&ticked).not_applicable, None);
+    // n/a alone replaces a confirmation.
+    let again = f
+        .up(
+            id,
+            json!({"dodNotApplicable": [{"id": d[1].id, "reason": "r"}]}),
+            &ui(),
+        )
+        .await;
+    assert_eq!(confirmed(&again), [false, false]);
+    for bad in [
+        json!({"dodNotApplicable": [{"id": "nope", "reason": "r"}]}),
+        json!({"dodConfirmed": [d[0].id], "dodNotApplicable": [{"id": d[0].id, "reason": "r"}]}),
+    ] {
+        conflict(f.try_up(id, bad, &ui()).await);
+    }
+    for reason in ["", "  "] {
+        let input = upd(json!({"dodNotApplicable": [{"id": d[0].id, "reason": reason}]}));
+        assert!(awm_shared::model_c::validate_update_task_input(&input).is_err());
+    }
+}
