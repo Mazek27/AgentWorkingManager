@@ -355,7 +355,7 @@ describe('subagent credentials survive a resumed background subagent (AWM-534)',
     // once only: the next prompt (agent live again) has no such line
     routes['POST /api/agents/aRot/heartbeat'] = () => [200, { paused: false, stopRequested: false }];
     const next = await runHook('prompt-context.mjs', { session_id: 'sRot', cwd: awmHome, prompt: 'go on' });
-    expect(next.hookSpecificOutput.additionalContext).not.toContain('credential changed');
+    expect(next?.hookSpecificOutput.additionalContext ?? '').not.toContain('credential changed');
   });
 
   it('a kept registration never flags a changed credential', async () => {

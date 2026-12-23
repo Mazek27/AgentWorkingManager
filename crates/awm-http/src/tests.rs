@@ -547,6 +547,26 @@ async fn login_sets_the_cookie_and_the_cookie_authenticates() {
             .unwrap()
             .ends_with("; HttpOnly; Secure; SameSite=Strict")
     );
+    // With the server's own TLS the cookie is `Secure` without any proxy.
+    let f = fx_with(
+        &[("AWM_TLS_CERT", "unread"), ("AWM_TLS_KEY", "unread")],
+        with_token,
+    )
+    .await;
+    let r = f
+        .lan(
+            Method::POST,
+            "/api/auth",
+            &[],
+            Some(json!({"token": TOKEN})),
+        )
+        .await;
+    assert!(
+        r.headers["set-cookie"]
+            .to_str()
+            .unwrap()
+            .contains("; Secure;")
+    );
 }
 
 // Ported from auth.test.ts "POST /api/auth without authentication".

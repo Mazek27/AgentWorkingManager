@@ -46,6 +46,8 @@ RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
     cargo build --release --locked -p awm-cli
 # ---------- rust-build: the real sources (touched: the copy keeps their older mtimes, cargo would keep the stubs) ----------
 COPY crates ./crates
+# compiled into `GET /api/meta` `latestPluginVersion`
+COPY plugin/.claude-plugin/plugin.json plugin/.claude-plugin/
 RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
     find crates -name '*.rs' -exec touch {} + \
     && cargo build --release --locked -p awm-cli \

@@ -1529,7 +1529,7 @@
           "agent_name": "db-agent",
           "created_at": "<ts>",
           "id": "<id:23>",
-          "payload": "{\"name\":\"db-agent\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"role\":\"implementer\"}",
+          "payload": "{\"name\":\"db-agent\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"role\":\"implementer\",\"parentAgentId\":null}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,

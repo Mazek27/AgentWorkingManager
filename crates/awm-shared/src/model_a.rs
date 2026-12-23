@@ -225,6 +225,8 @@ pub struct Meta {
     pub features: Option<MetaFeatures>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embeddings: Option<EmbeddingsHealth>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_plugin_version: Option<String>,
 }
 
 str_enum!(HealthState, HEALTH_STATES { Ok = "ok", Draining = "draining" });
@@ -2370,6 +2372,7 @@ pub struct SetFieldValueInput {
     pub task_id: String,
     pub name: String,
     /// Required (an absent key is rejected), `null` clears.
+    #[schemars(extend("x-missing" = "value is required (null clears it)"))]
     pub value: Value,
 }
 pub fn validate_set_field_value_input(v: &SetFieldValueInput) -> Check {
