@@ -313,7 +313,7 @@ test('env file: none anywhere logs that compose defaults apply and passes no --e
 // guardLocalPeers: `peers` is the AWM_LOCAL_PEERS that compose sees (null = unset, compose default applies).
 const DESKTOP = { FAKE_OS: 'Docker Desktop|["name=seccomp,profile=unconfined"]' };
 const LAN = { AWM_BIND: '0.0.0.0' };
-const WARNING = /WARNING: AWM_BIND=\S+ and Docker is not known to keep client addresses/;
+const WARNING = /WARNING: AWM_BIND=.+ and Docker is not known to keep client addresses/;
 
 function guard(env, cwd) {
   rmSync(`${logFile}.peers`, { force: true });
@@ -341,13 +341,34 @@ test('local peers: a native Linux daemon keeps the gateway', { skip: skip || pro
   assert.deepEqual(guard(LAN), { warned: false, peers: 'gateway' });
 });
 
+test('local peers: a VM kernel this machine shares with the daemon gets no local peers', { skip }, () => {
+  const preload = join(tmp, 'vm-kernel.cjs');
+  writeFileSync(
+    preload,
+    "require('node:os').release = () => process.env.VM_KERNEL;\nrequire('node:module').syncBuiltinESMExports();\n",
+  );
+  for (const VM_KERNEL of ['5.15.167.4-microsoft-standard-WSL2', '6.10.14-linuxkit', '6.12.0-orbstack-00001'])
+    assert.deepEqual(guard({ ...LAN, VM_KERNEL, NODE_OPTIONS: `--require ${preload}` }), CLOSED, VM_KERNEL);
+});
+
+test('local peers: an IPv6 address, configured or still published, gets no local peers', { skip }, () => {
+  const proxy = (...ips) => ({
+    FAKE_PROXY_ID: 'abc',
+    FAKE_BINDINGS: JSON.stringify({ '4000/tcp': ips.map((HostIp) => ({ HostIp, HostPort: '4000' })) }),
+  });
+  assert.deepEqual(guard({ AWM_BIND: '[::]', ...proxy('0.0.0.0') }), CLOSED);
+  assert.deepEqual(guard({ ...LAN, ...proxy('::') }), CLOSED);
+  assert.deepEqual(guard({ ...LAN, ...proxy('0.0.0.0', '::') }), CLOSED);
+  assert.deepEqual(guard({ ...LAN, ...proxy('') }), CLOSED);
+});
+
 test('local peers: a proxy still published on the LAN counts, whatever AWM_BIND says now', { skip }, () => {
   const proxy = (HostIp) => ({
     ...DESKTOP,
     FAKE_PROXY_ID: 'abc',
     FAKE_BINDINGS: JSON.stringify({ '4000/tcp': [{ HostIp, HostPort: '4000' }] }),
   });
-  for (const ip of ['0.0.0.0', '', '192.168.1.5']) assert.deepEqual(guard(proxy(ip)), CLOSED, ip);
+  for (const ip of ['0.0.0.0', '192.168.1.5']) assert.deepEqual(guard(proxy(ip)), CLOSED, ip);
   assert.deepEqual(guard(proxy('127.0.0.1')), UNTOUCHED);
 });
 

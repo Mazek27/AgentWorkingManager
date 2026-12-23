@@ -460,28 +460,30 @@ function afterDeploy() {
 const isLoopback = (address) => /^(127\.|::1$|\[::1\]$|localhost$)/.test(address);
 
 /**
- * The address the existing proxy publishes beyond loopback, else ''. A plain deploy does not recreate the proxy, so it
- * can still be on the LAN after AWM_BIND went back to loopback. A container that cannot be inspected counts as published.
+ * The addresses the existing proxy publishes on. A plain deploy does not recreate the proxy, so it can still be on the
+ * LAN after AWM_BIND changed. Unknown (no HostIp, a failing inspect) counts as every address, IPv6 included.
  */
-function publishedBeyondLoopback() {
+function publishedAddresses() {
   const id = compose(['ps', '-a', '-q', 'proxy'], { mutating: false }).stdout.trim().split('\n')[0];
-  if (!id) return '';
+  if (!id) return [];
   const r = docker(['inspect', '-f', '{{json .HostConfig.PortBindings}}', id], { mutating: false, allowFail: true });
-  if (r.status !== 0) return '0.0.0.0';
+  if (r.status !== 0) return ['::'];
   const bindings = Object.values(JSON.parse(r.stdout || '{}') ?? {}).flat();
-  return bindings.map((b) => b?.HostIp || '0.0.0.0').find((ip) => !isLoopback(ip)) ?? '';
+  return bindings.map((b) => b?.HostIp || '::');
 }
 
 /**
  * AWM_LOCAL_PEERS=gateway makes the network gateway a token-free admin. With the port published beyond loopback that is
  * safe only when Docker keeps client addresses, so it is chosen only for a positively native daemon: it runs this
- * machine's own kernel (a VM does not), is not Docker Desktop or rootless, and the bind is IPv4 (IPv6 goes through the
- * userland proxy). Anything else, a failing `docker info` too, gets no local peers. An explicit AWM_LOCAL_PEERS, also
+ * machine's own Linux kernel (a VM does not), that is not a VM kernel, it is not Docker Desktop or rootless, and every
+ * address beyond loopback, configured or published now, is IPv4 (IPv6 goes through the userland proxy). Anything else,
+ * a failing `docker info` too, gets no local peers. An explicit AWM_LOCAL_PEERS, also
  * empty, always wins. Non-mutating.
  */
 function guardLocalPeers() {
-  const bind = publishedBeyondLoopback() || setting('AWM_BIND') || '127.0.0.1';
-  if (isLoopback(bind) || setting('AWM_LOCAL_PEERS') !== undefined) return;
+  const binds = [setting('AWM_BIND') || '127.0.0.1', ...publishedAddresses()].filter((a) => !isLoopback(a));
+  if (!binds.length || setting('AWM_LOCAL_PEERS') !== undefined) return;
+  const bind = [...new Set(binds)].join(', ');
   const r = docker(['info', '--format', '{{.KernelVersion}}|{{.OperatingSystem}}|{{json .SecurityOptions}}'], {
     mutating: false,
     allowFail: true,
@@ -489,8 +491,9 @@ function guardLocalPeers() {
   const native =
     r.status === 0 &&
     process.platform === 'linux' &&
-    !bind.includes(':') &&
+    !binds.some((a) => a.includes(':')) &&
     r.stdout.split('|')[0] === release() &&
+    !/microsoft|linuxkit|orbstack/i.test(release()) &&
     !/Docker Desktop|rootless/i.test(r.stdout);
   process.env.AWM_LOCAL_PEERS = native ? 'gateway' : '';
   log(
