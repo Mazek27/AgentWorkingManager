@@ -39,6 +39,8 @@ describe('NoteEntriesList', () => {
     expect(html).toContain('from the UI');
     expect(html).toContain('You');
     expect(html).toContain('on &quot;Write tests&quot;');
+    // A title without spaces must not widen the page at 390 px.
+    expect(html).toContain('<p class="mb-1 wrap-anywhere text-xs text-muted">');
     expect(html).not.toContain('older entr');
   });
 

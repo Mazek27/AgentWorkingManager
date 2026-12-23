@@ -181,6 +181,15 @@ describe('SubtaskRow', () => {
     expect(same).not.toContain('ran on');
   });
 
+  it('wraps the chips below the title on a narrow page instead of squeezing it', () => {
+    const html = row(subtask({ status: 'in_progress', model: 'sonnet' }));
+    expect(html).toContain('<div class="flex flex-wrap items-center gap-2.5 px-4 py-2.5">');
+    expect(html).toContain('<div class="min-w-0 flex-1 basis-40">');
+    expect(html).toMatch(
+      /<div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2.5"><span[^>]*>.*In progress/,
+    );
+  });
+
   it('disables the checkbox when read-only', () => {
     expect(row(subtask(), true)).toMatch(/<input type="checkbox"[^>]*disabled=""/);
   });
