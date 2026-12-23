@@ -388,7 +388,7 @@
     "body": {
       "name": "rb-paths-agent",
       "project": "rb-paths",
-      "protocolVersion": 59
+      "protocolVersion": 60
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -580,7 +580,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-paths",
       "projectNotes": null,
-      "protocolVersion": 59,
+      "protocolVersion": 60,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

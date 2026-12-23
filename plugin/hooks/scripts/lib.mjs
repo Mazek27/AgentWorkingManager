@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 59;
+export const PROTOCOL_VERSION = 60;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -1522,7 +1522,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its commits and gh PRs.',
     '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} (+ followUps, ownerActions, notVerified) + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.',
     '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page while nextCursor is set); agent broadcasts are informational. post_message changes or finishes that affect others.',
-    `More in the MCP resource awm://guide: pause/stop, leases + reserve_number, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>.`,
+    `More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node "${docScript}" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>.`,
   ];
 }
 
