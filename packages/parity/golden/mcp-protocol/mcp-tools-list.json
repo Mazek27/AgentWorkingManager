@@ -386,7 +386,7 @@
                   "type": "string"
                 },
                 "subtasks": {
-                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning.",
                   "items": {
                     "anyOf": [
                       {
@@ -412,6 +412,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -591,7 +592,7 @@
                         "type": "string"
                       },
                       "subtasks": {
-                        "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning.",
+                        "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning.",
                         "items": {
                           "anyOf": [
                             {
@@ -617,6 +618,7 @@
                                 },
                                 "model": {
                                   "enum": [
+                                    "fable",
                                     "opus",
                                     "sonnet",
                                     "haiku"
@@ -1215,6 +1217,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -1239,7 +1242,7 @@
                   "type": "string"
                 },
                 "titles": {
-                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet regular, opus risky. Missing model gives a modelWarning. (Also accepted as \"subtasks\".)",
+                  "description": "Steps in order: titles or {title, estimate, model}. Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked. Missing model gives a modelWarning. (Also accepted as \"subtasks\".)",
                   "items": {
                     "anyOf": [
                       {
@@ -1265,6 +1268,7 @@
                           },
                           "model": {
                             "enum": [
+                              "fable",
                               "opus",
                               "sonnet",
                               "haiku"
@@ -1373,6 +1377,7 @@
                   "anyOf": [
                     {
                       "enum": [
+                        "fable",
                         "opus",
                         "sonnet",
                         "haiku"
@@ -1383,7 +1388,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Executing model: haiku mechanical, sonnet regular, opus risky."
+                  "description": "Executing model: haiku mechanical, sonnet default, opus if a costly mistake would pass tests, fable only if asked."
                 },
                 "notes": {
                   "anyOf": [
@@ -1514,6 +1519,7 @@
                     "properties": {
                       "model": {
                         "enum": [
+                          "fable",
                           "opus",
                           "sonnet",
                           "haiku"
@@ -2718,6 +2724,7 @@
                             "anyOf": [
                               {
                                 "enum": [
+                                  "fable",
                                   "opus",
                                   "sonnet",
                                   "haiku"

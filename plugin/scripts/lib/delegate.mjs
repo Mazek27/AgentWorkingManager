@@ -20,7 +20,7 @@ export const ROLE_DUTY = {
 };
 
 /** The subtask models the board knows (SUBTASK_MODELS in @awm/shared). */
-export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'];
+export const SUBTASK_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 
 /** Fixed rules of every brief, the short implementer header included: paid in every subagent, keep it under 600 chars. */
 export const AGENT_RULES = [

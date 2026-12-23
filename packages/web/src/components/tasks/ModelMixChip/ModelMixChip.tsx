@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 export type ModelMixCounts = Record<SubtaskModel, number> & { none: number };
 
 const SEGMENT_CLASSES: Record<SubtaskModel, string> = {
+  fable: 'bg-fable-chip text-fable-text',
   opus: 'bg-opus-chip text-opus-text',
   sonnet: 'bg-sonnet-chip text-sonnet-text',
   haiku: 'bg-haiku-chip text-haiku-text',
@@ -21,8 +22,8 @@ export function modelMixTip(models: ModelMixCounts): string {
 }
 
 /**
- * Model mix of a task's subtasks: one pill, a tinted segment (meter + count) per model with subtasks (opus, sonnet,
- * haiku) and a muted `+N` for subtasks without a model. One model and no unmodelled subtask falls back to
+ * Model mix of a task's subtasks: one pill, a tinted segment (meter + count) per model with subtasks (`SUBTASK_MODELS`
+ * order) and a muted `+N` for subtasks without a model. One model and no unmodelled subtask falls back to
  * `<ModelChip>` (`sonnet ×4`). Nothing for done tasks, missing counts or no subtask with a model.
  */
 export function ModelMixChip({ models, status }: { models: ModelMixCounts | undefined; status: Status }) {

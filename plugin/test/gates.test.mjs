@@ -344,6 +344,16 @@ describe('reviewGateFindings', () => {
     expect(run(task(record(), [{ title: 'review: z', status: 'done' }]))).toEqual([]);
   });
 
+  it('a forced gate model must match the model of the record', () => {
+    const forced = { review: { ...on.review, model: 'fable' } };
+    const mismatch = [
+      'gate review: the gate requires model fable but the review ran on opus (run /awm:awm-review again)',
+    ];
+    expect(run(task(record()), {}, forced)).toEqual(mismatch);
+    expect(run(task(record()), { ahead: 0 }, forced)).toEqual(mismatch);
+    expect(run(task(record({ model: 'fable' })), {}, forced)).toEqual([]);
+  });
+
   it('0 commits ahead skips the sha and worktree compare but not the verdict or open subtasks', () => {
     expect(run(task(record({ sha: B })), { ahead: 0, dirty: true })).toEqual([]);
     expect(run(task(undefined), { ahead: 0 })).toEqual([

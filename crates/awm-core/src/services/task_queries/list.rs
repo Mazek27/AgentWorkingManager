@@ -151,6 +151,7 @@ pub(crate) async fn tasks_with_counts_in(
             _ => {}
         }
         match model.as_deref() {
+            Some("fable") => m.fable += n,
             Some("opus") => m.opus += n,
             Some("sonnet") => m.sonnet += n,
             Some("haiku") => m.haiku += n,
@@ -335,6 +336,7 @@ fn empty_counts() -> (SubtaskCounts, SubtaskModelCounts) {
             blocked: 0,
         },
         SubtaskModelCounts {
+            fable: 0,
             opus: 0,
             sonnet: 0,
             haiku: 0,

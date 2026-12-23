@@ -17,33 +17,40 @@ import {
   othersNote,
   parseReviewTitle,
   planApply,
+  REVIEW_MODELS,
   scenarioNote,
   validateFindings,
 } from './lib/review.mjs';
 
 const USAGE = [
   'usage: node awm-review.mjs scope --task <taskId> [--base <ref>] [--level low|medium|high] [--focus security|correctness|any] [--cwd <dir>] [--awm-url <url>]',
-  '       node awm-review.mjs apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--focus <f>] [--model haiku|sonnet|opus] [--cwd <dir>] [--awm-url <url>]',
+  '       node awm-review.mjs apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--focus <f>] [--model haiku|sonnet|opus|fable] [--cwd <dir>] [--awm-url <url>]',
 ].join('\n');
 
 /** AddSubtasksInput allows at most 100 titles per request. */
 const TITLES_PER_REQUEST = 100;
 const FOCUSES = ['security', 'correctness', 'any'];
-const MODELS = ['haiku', 'sonnet', 'opus'];
 
 function checkFocus(focus) {
   if (focus !== undefined && !FOCUSES.includes(focus))
     throw new UsageError(`--focus must be one of ${FOCUSES.join(', ')}`);
 }
 
-/** `project.gates.review` as the scope reports it, or null (no project, no gates, no review key). */
+/**
+ * `project.gates.review` as the scope reports it, or null (no project, no gates, no review key). Throws for an enabled
+ * gate that forces a model unknown to this plugin: ignoring it would review on a weaker model than the gate asks for.
+ */
 function reviewGateOf(project) {
   const r = project?.gates?.review;
   if (!r || typeof r !== 'object') return null;
+  if (r.enabled === true && r.model != null && !REVIEW_MODELS.includes(r.model))
+    throw new Error(
+      `the project's review gate forces model ${r.model}, which this plugin does not know (${REVIEW_MODELS.join(', ')}); update the awm plugin`,
+    );
   return {
     enabled: r.enabled === true,
     focus: FOCUSES.includes(r.focus) ? r.focus : 'any',
-    model: MODELS.includes(r.model) ? r.model : null,
+    model: REVIEW_MODELS.includes(r.model) ? r.model : null,
     maxFindingsSeverity: ['none', 'low', 'medium', 'high'].includes(r.maxFindingsSeverity)
       ? r.maxFindingsSeverity
       : 'low',
@@ -147,9 +154,7 @@ async function readFindings(source) {
  * `{ verdict, counts, maxSeverity, recorded, recordError? }`. The record needs a git repository (HEAD and the dirty flag);
  * an old server (404/405) or any network error gives `recorded: false` with the reason.
  */
-async function recordReview({ args, task, valid, filed, post }) {
-  const top = repoRoot(args.cwd || process.cwd());
-  const gate = top ? reviewGateOf(await projectOf(task)) : null;
+async function recordReview({ args, top, gate, valid, filed, post }) {
   const { verdict, counts, maxSeverity } = computeVerdict(valid, gate?.maxFindingsSeverity ?? 'low', filed);
   const out = { verdict, counts, maxSeverity };
   if (!top) return { ...out, recorded: false, recordError: 'not inside a git repository' };
@@ -165,9 +170,8 @@ async function recordReview({ args, task, valid, filed, post }) {
         level = 'medium';
       }
     }
-    // the gate's model if set, else the model the level used (--model), else the level's default: never null
-    const gateModel = gate?.enabled ? gate.model : null;
-    const model = gateModel ?? args.model ?? LEVELS[level].model;
+    // the model that ran (--model), else the level's default: never null
+    const model = args.model ?? LEVELS[level].model;
     const focus = args.focus ?? (gate?.enabled ? gate.focus : 'any');
     await post('/review-record', { sha, dirty, verdict, focus, model, level, counts, maxSeverity });
     return { ...out, recorded: true };
@@ -187,8 +191,8 @@ async function apply(argv) {
   if (!args.findings) throw new UsageError('--findings <file|-> is required');
   checkLevel(args.level);
   checkFocus(args.focus);
-  if (args.model !== undefined && !MODELS.includes(args.model))
-    throw new UsageError(`--model must be one of ${MODELS.join(', ')}`);
+  if (args.model !== undefined && !REVIEW_MODELS.includes(args.model))
+    throw new UsageError(`--model must be one of ${REVIEW_MODELS.join(', ')}`);
   const baseSha = args['base-sha'];
   if (baseSha !== undefined && !/^[0-9a-f]{4,64}$/i.test(baseSha))
     throw new UsageError('--base-sha must be a commit sha');
@@ -206,6 +210,14 @@ async function apply(argv) {
 
   const task = await fetchTask(args.task);
   const plan = planApply(valid, task.subtasks);
+  // Read the gate before the first write: an unknown gate model fails the run with nothing filed.
+  const top = repoRoot(args.cwd || process.cwd());
+  const gate = top ? reviewGateOf(await projectOf(task)) : null;
+  // --model is what actually ran; never fill it in from the gate, or the push gate compares the gate with itself
+  if (gate?.enabled && gate.model && args.model !== gate.model)
+    throw new UsageError(
+      `the project's review gate forces model ${gate.model}: run the reviewer on it and pass --model ${gate.model}`,
+    );
 
   const created = [];
   const notesPosted = []; // subtask ids that got a scenario note, plus 'task' for the aggregated note
@@ -241,7 +253,7 @@ async function apply(argv) {
       notesPosted.push('task');
     }
 
-    const review = await recordReview({ args, task, valid, filed: created.length, post });
+    const review = await recordReview({ args, top, gate, valid, filed: created.length, post });
     return {
       created: created.map(({ subtaskId, title }) => ({ subtaskId, title })),
       skipped: plan.skipped,

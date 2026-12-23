@@ -783,7 +783,7 @@ async fn list_items_carry_subtask_models() {
         .mk(
             "mixed",
             json!({"subtasks": [
-                {"title": "o1", "model": "opus"}, {"title": "o2", "model": "opus"},
+                {"title": "f", "model": "fable"}, {"title": "o1", "model": "opus"}, {"title": "o2", "model": "opus"},
                 {"title": "s", "model": "sonnet"}, {"title": "h", "model": "haiku"},
                 "plain", {"title": "gone", "model": "haiku"}
             ]}),
@@ -805,8 +805,8 @@ async fn list_items_carry_subtask_models() {
         &[],
     )
     .await;
-    let mixed = json!({"opus": 2, "sonnet": 1, "haiku": 1, "none": 1});
-    let zeros = json!({"opus": 0, "sonnet": 0, "haiku": 0, "none": 0});
+    let mixed = json!({"fable": 1, "opus": 2, "sonnet": 1, "haiku": 1, "none": 1});
+    let zeros = json!({"fable": 0, "opus": 0, "sonnet": 0, "haiku": 0, "none": 0});
     let want = json!({"mixed": mixed, "empty": zeros});
     let list = f.items(json!({})).await;
     assert_eq!(by_title(&list, "subtaskModels"), want);

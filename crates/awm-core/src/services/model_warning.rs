@@ -4,7 +4,7 @@
 use awm_shared::model_a::SUBTASK_MODELS;
 use awm_shared::model_c::SubtaskSpec;
 
-/// `2 subtask(s) have no model (opus|sonnet|haiku): A; B. Set it with ...`; `None` when none is missing.
+/// `2 subtask(s) have no model (fable|opus|sonnet|haiku): A; B. Set it with ...`; `None` when none is missing.
 pub fn model_warning(titles: &[String]) -> Option<String> {
     if titles.is_empty() {
         return None;
