@@ -510,6 +510,52 @@ describe('wave state (pure)', () => {
   });
 });
 
+describe('parked tickets', () => {
+  const now = Date.parse('2026-12-23T12:00:00.000Z');
+  const park = {
+    agentId: 'a1',
+    agentName: 'impl-1',
+    subtaskId: null,
+    kind: 'command',
+    target: 'tests of awm-core',
+    since: '2026-12-23T11:18:00.000Z',
+    deadline: '2026-12-23T13:00:00.000Z',
+    wakeClaimedAt: null,
+    harnessAgentId: 'h-42',
+    resume: 'Read the output file.\nExit 0: commit.',
+  };
+  const task = t('p', { status: 'in_progress', assignedAgentId: 'a1', parked: [park] });
+  const state = { version: 1, brief: '/s/brief.md', tickets: { p: { status: 'launched' } } };
+
+  it('status lists kind, target and age', () => {
+    const text = renderStatus(planWave([task]), 's', { now });
+    expect(text).toContain('## Parked');
+    expect(text).toContain('command "tests of awm-core" · parked 42 min · agent impl-1');
+    expect(text).not.toContain('past its deadline ·');
+    expect(renderStatus(planWave([t('x')]), 's', { now })).not.toContain('## Parked');
+  });
+
+  it('resume answers parked, never relaunch; the fallback prompt only once stale or past the deadline', () => {
+    const [live] = classifyResume(state, [task], now);
+    expect(live).toMatchObject({ action: 'parked', detail: 'parked: leave alone, its wait wakes it' });
+    expect(live.prompt).toBeUndefined();
+    const text = renderResume(state, [live]);
+    expect(text).toContain('command "tests of awm-core"');
+    expect(text).toContain('harness agent id h-42');
+    expect(text).toContain(park.resume);
+    expect(text).not.toContain('AWM-Delegate');
+    for (const [tk, at] of [
+      [{ ...task, orphaned: true }, now],
+      [task, Date.parse(park.deadline) + 1],
+    ]) {
+      const [due] = classifyResume(state, [tk], at);
+      expect(due.action).toBe('parked');
+      expect(renderResume(state, [due])).toContain('only if the send fails');
+    }
+    expect(classifyResume(state, [{ ...task, status: 'done' }], now)[0].action).toBe('finished');
+  });
+});
+
 describe('awm-orchestrate.mjs', () => {
   const tasks = [
     t('run1', { status: 'in_progress', assignedAgentId: 'x', assignedAgent: { name: 'orch-1' } }),
@@ -874,6 +920,42 @@ describe('awm-orchestrate.mjs', () => {
       const r = await runOrchestrate(args);
       expect(r.code, args.join(' ')).toBe(1);
     }
+  });
+
+  it('state resume reads the detail of a parked ticket for its harness agent id and resume text', async () => {
+    board();
+    const park = {
+      agentId: 'a1',
+      agentName: 'impl-1',
+      kind: 'lease',
+      target: 'merge-deploy',
+      since: '2026-01-01T00:00:00.000Z',
+      deadline: '2026-01-01T01:00:00.000Z',
+    };
+    const item = t('ready1', { status: 'in_progress', assignedAgentId: 'a1', orphaned: true, parked: [park] });
+    routes['GET /api/projects/p1/tasks?includeArchived=true&milestone=m1'] = () => [200, [item]];
+    routes['GET /api/tasks/ready1?activityLimit=0'] = () => [
+      200,
+      { ...item, parked: [{ ...park, harnessAgentId: 'h-7', resume: 'Acquire again.' }] },
+    ];
+    const state = join(dir, 'parked-state.json');
+    writeFileSync(
+      state,
+      JSON.stringify({
+        version: 1,
+        project: 'p1',
+        scope: { milestone: 'm1' },
+        brief: '/b.md',
+        tickets: { ready1: {} },
+      }),
+    );
+    const res = await runOrchestrate(['state', 'resume', '--state', state]);
+    expect(res.code, res.stderr).toBe(0);
+    expect(res.stdout).toContain('harness agent id h-7; resume text: -----\nAcquire again.');
+    const status = JSON.parse(
+      (await runOrchestrate(['status', '--milestone', 'm1', '--project', 'p1', '--json'])).stdout,
+    );
+    expect(status.parked).toEqual([expect.objectContaining({ taskId: 'ready1', kind: 'lease', overdue: true })]);
   });
 
   it('brief: the skeleton without any request', async () => {
