@@ -176,52 +176,31 @@ pub fn read_route_table() -> Option<String> {
     std::fs::read_to_string(ROUTE_FILE).ok()
 }
 
-/// Why the default gateway may stand for clients of other machines: the board is published on `bind` beyond loopback and
-/// Docker does not keep their source address. `None` = it does (native Linux) or only this host can connect.
-fn shared_gateway_reason(bind: &str, osrelease: &str, uid_map: &str) -> Option<&'static str> {
-    let bind = bind.trim_matches(['[', ']']);
-    if bind.is_empty() || bind == "localhost" || is_loopback_address(bind) {
-        return None;
-    }
-    let kernel = osrelease.to_lowercase();
-    // rootless maps container root to one unprivileged uid; userns-remap (keeps addresses) maps a whole range
-    let rootless = uid_map.lines().any(|l| {
-        let c: Vec<&str> = l.split_whitespace().collect();
-        matches!(c[..], ["0", outside, "1"] if outside != "0")
-    });
-    if ["linuxkit", "microsoft", "orbstack"]
-        .iter()
-        .any(|k| kernel.contains(k))
-    {
-        Some("Docker runs in a desktop VM")
-    } else if rootless {
-        Some("Docker is rootless")
-    } else if bind.contains(':') {
-        Some("Docker proxies IPv6 clients to the IPv4 compose network")
-    } else {
-        None
-    }
-}
-
-/// Drops the compose default `AWM_LOCAL_PEERS=gateway` when every LAN client would arrive as the gateway, i.e. as a
-/// token-free admin. docker-compose.yml passes `AWM_BIND` and `AWM_LOCAL_PEERS_EXPLICIT` (non-empty = the user chose
-/// the value, also an empty one, which always wins); without `AWM_BIND` nothing changes.
-pub fn guard_default_gateway(
-    cfg: &mut ProxyConfig,
-    get: impl Fn(&str) -> Option<String>,
-    osrelease: &str,
-    uid_map: &str,
-) {
+/// Fails closed on the compose default `AWM_LOCAL_PEERS=gateway`: published beyond loopback, a LAN client may arrive as
+/// the gateway (desktop VMs, rootless Docker, IPv6 binds, ...) and would be a token-free admin, and nothing inside the
+/// container proves it cannot. So only a chosen value keeps it there, with a warning. docker-compose.yml passes
+/// `AWM_BIND` and `AWM_LOCAL_PEERS_EXPLICIT` (non-empty = the value was chosen, also an empty one); without `AWM_BIND`
+/// nothing changes.
+pub fn guard_default_gateway(cfg: &mut ProxyConfig, get: impl Fn(&str) -> Option<String>) {
     let var = |name: &str| get(name).unwrap_or_default().trim().to_string();
-    if cfg.local_peers.is_empty() || !var("AWM_LOCAL_PEERS_EXPLICIT").is_empty() {
+    let bind = var("AWM_BIND");
+    let host = bind.trim_matches(['[', ']']);
+    if cfg.local_peers.is_empty()
+        || host.is_empty()
+        || host == "localhost"
+        || is_loopback_address(host)
+    {
         return;
     }
-    let bind = var("AWM_BIND");
-    if let Some(reason) = shared_gateway_reason(&bind, osrelease, uid_map) {
+    if var("AWM_LOCAL_PEERS_EXPLICIT").is_empty() {
         cfg.local_peers.clear();
         cfg.local_labels.clear();
         cfg.warnings.push(format!(
-            "proxy: AWM_BIND={bind} and {reason}, so LAN clients can look like the Docker host: the default AWM_LOCAL_PEERS=gateway is ignored and every client needs the token. Set AWM_LOCAL_PEERS explicitly to override."
+            "proxy: AWM_BIND={bind} is beyond loopback: the default AWM_LOCAL_PEERS=gateway is ignored and every client needs the token. Set AWM_LOCAL_PEERS=gateway only when Docker keeps client addresses (native Linux)."
+        ));
+    } else if var("AWM_LOCAL_PEERS").to_lowercase().contains("gateway") {
+        cfg.warnings.push(format!(
+            "proxy: AWM_BIND={bind} and AWM_LOCAL_PEERS keeps the gateway: LAN clients get in without a token if Docker does not keep their addresses."
         ));
     }
 }
@@ -443,46 +422,28 @@ mod tests {
     }
 
     #[test]
-    fn default_gateway_is_dropped_only_where_it_can_be_a_lan_client() {
-        const NATIVE: &str = "7.0.0-48-generic";
-        const ROOT: &str = "         0          0 4294967295\n";
-        const ROOTLESS: &str =
-            "         0       1000          1\n         1     100000      65536\n";
-        const REMAP: &str = "         0     100000      65536\n";
-        let kept = |bind: &str, explicit: &str, kernel: &str, uid_map: &str| {
+    fn default_gateway_is_dropped_beyond_loopback() {
+        // (still local, warned)
+        let run = |bind: &str, explicit: &str| {
             let mut cfg = ProxyConfig {
                 local_peers: cidrs(&["172.18.0.1"]),
                 local_labels: vec!["172.18.0.1 (gateway)".into()],
                 ..Default::default()
             };
-            let env = |n: &str| match n {
+            guard_default_gateway(&mut cfg, |n| match n {
                 "AWM_BIND" => Some(bind.to_string()),
                 "AWM_LOCAL_PEERS_EXPLICIT" => Some(explicit.to_string()),
+                "AWM_LOCAL_PEERS" => Some("gateway".to_string()),
                 _ => None,
-            };
-            guard_default_gateway(&mut cfg, env, kernel, uid_map);
-            let kept = is_local_ip(&cfg, "172.18.0.1");
-            assert_eq!(kept, cfg.warnings.is_empty());
-            assert_eq!(kept, !cfg.local_labels.is_empty());
-            kept
+            });
+            (is_local_ip(&cfg, "172.18.0.1"), !cfg.warnings.is_empty())
         };
-        let vms = [
-            "6.10.14-linuxkit",
-            "5.15.167.4-microsoft-standard-WSL2",
-            "6.12.0-orbstack-00001",
-        ];
-        for kernel in vms {
-            assert!(!kept("0.0.0.0", "", kernel, ROOT), "{kernel}");
-            assert!(kept("0.0.0.0", "1", kernel, ROOT), "explicit, {kernel}");
-            for bind in ["", "127.0.0.1", "localhost", "::1", "[::1]"] {
-                assert!(kept(bind, "", kernel, ROOT), "{bind} {kernel}");
-            }
+        for bind in ["0.0.0.0", "192.168.1.5", "::", "[::]"] {
+            assert_eq!(run(bind, ""), (false, true), "{bind}");
+            assert_eq!(run(bind, "1"), (true, true), "explicit, {bind}");
         }
-        assert!(!kept("192.168.1.5", "", NATIVE, ROOTLESS));
-        assert!(kept("127.0.0.1", "", NATIVE, ROOTLESS));
-        assert!(!kept("[::]", "", NATIVE, ROOT));
-        for uid_map in [ROOT, REMAP, ""] {
-            assert!(kept("0.0.0.0", "", NATIVE, uid_map), "{uid_map}");
+        for bind in ["", "127.0.0.1", "localhost", "::1", "[::1]"] {
+            assert_eq!(run(bind, ""), (true, false), "{bind}");
         }
     }
 

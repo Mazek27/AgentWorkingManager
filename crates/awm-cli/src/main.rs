@@ -166,13 +166,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     .map_err(|e| e.to_string())?;
     let mut proxy =
         load_proxy_config(env, read_route_table().as_deref()).map_err(|e| e.to_string())?;
-    let proc_file = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
-    guard_default_gateway(
-        &mut proxy,
-        env,
-        &proc_file("/proc/sys/kernel/osrelease"),
-        &proc_file("/proc/self/uid_map"),
-    );
+    guard_default_gateway(&mut proxy, env);
     let devices = load_device_config(&env).map_err(|e| e.to_string())?;
     let mail = parse_mail_config(&env)?
         .map(mail_boot::MailBoot::new)

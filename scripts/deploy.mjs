@@ -21,6 +21,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, fstatSync, readFileSync, statfsSync, statSync } from 'node:fs';
+import { release } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -456,25 +457,46 @@ function afterDeploy() {
   if (free && !opts.dryRun) log(`disk: ${fmtGb(free.bytes)} free on the ${free.label} filesystem after pruning`);
 }
 
+const isLoopback = (address) => /^(127\.|::1$|\[::1\]$|localhost$)/.test(address);
+
 /**
- * Docker Desktop (a VM) and, by default, rootless Docker do not keep the client source address: published-port
- * connections reach the proxy as the network gateway, which AWM_LOCAL_PEERS=gateway treats as local (token-free, admin).
- * Rootless can keep it (e.g. RootlessKit 3 with userland-proxy off); `docker info` does not say so, hence all rootless
- * daemons match (safe side: host clients need the token too). With the port published beyond loopback, `gateway` would
- * open the board to the LAN, so there the default becomes "no local peers"
- * (an explicit AWM_LOCAL_PEERS, also empty, always wins). Non-mutating; a failing `docker info` changes nothing.
+ * The address the existing proxy publishes beyond loopback, else ''. A plain deploy does not recreate the proxy, so it
+ * can still be on the LAN after AWM_BIND went back to loopback. A container that cannot be inspected counts as published.
+ */
+function publishedBeyondLoopback() {
+  const id = compose(['ps', '-a', '-q', 'proxy'], { mutating: false }).stdout.trim().split('\n')[0];
+  if (!id) return '';
+  const r = docker(['inspect', '-f', '{{json .HostConfig.PortBindings}}', id], { mutating: false, allowFail: true });
+  if (r.status !== 0) return '0.0.0.0';
+  const bindings = Object.values(JSON.parse(r.stdout || '{}') ?? {}).flat();
+  return bindings.map((b) => b?.HostIp || '0.0.0.0').find((ip) => !isLoopback(ip)) ?? '';
+}
+
+/**
+ * AWM_LOCAL_PEERS=gateway makes the network gateway a token-free admin. With the port published beyond loopback that is
+ * safe only when Docker keeps client addresses, so it is chosen only for a positively native daemon: it runs this
+ * machine's own kernel (a VM does not), is not Docker Desktop or rootless, and the bind is IPv4 (IPv6 goes through the
+ * userland proxy). Anything else, a failing `docker info` too, gets no local peers. An explicit AWM_LOCAL_PEERS, also
+ * empty, always wins. Non-mutating.
  */
 function guardLocalPeers() {
-  const bind = setting('AWM_BIND') || '127.0.0.1';
-  if (/^(127\.|::1$|\[::1\]$|localhost$)/.test(bind) || setting('AWM_LOCAL_PEERS') !== undefined) return;
-  const r = docker(['info', '--format', '{{.OperatingSystem}}|{{json .SecurityOptions}}'], {
+  const bind = publishedBeyondLoopback() || setting('AWM_BIND') || '127.0.0.1';
+  if (isLoopback(bind) || setting('AWM_LOCAL_PEERS') !== undefined) return;
+  const r = docker(['info', '--format', '{{.KernelVersion}}|{{.OperatingSystem}}|{{json .SecurityOptions}}'], {
     mutating: false,
     allowFail: true,
   });
-  if (r.status !== 0 || !/Docker Desktop|rootless/i.test(r.stdout)) return;
-  process.env.AWM_LOCAL_PEERS = '';
+  const native =
+    r.status === 0 &&
+    process.platform === 'linux' &&
+    !bind.includes(':') &&
+    r.stdout.split('|')[0] === release() &&
+    !/Docker Desktop|rootless/i.test(r.stdout);
+  process.env.AWM_LOCAL_PEERS = native ? 'gateway' : '';
   log(
-    `WARNING: AWM_BIND=${bind} on Docker Desktop / rootless Docker (client addresses are not preserved): AWM_LOCAL_PEERS defaults to empty, so every client needs the token. Set AWM_LOCAL_PEERS explicitly to override.`,
+    native
+      ? `AWM_BIND=${bind} on a native Docker daemon: AWM_LOCAL_PEERS=gateway (clients on this host need no token)`
+      : `WARNING: AWM_BIND=${bind} and Docker is not known to keep client addresses: AWM_LOCAL_PEERS is empty, so every client needs the token. Set AWM_LOCAL_PEERS explicitly to override.`,
   );
 }
 
