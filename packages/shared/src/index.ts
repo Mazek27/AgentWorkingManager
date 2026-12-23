@@ -1604,7 +1604,8 @@ export type SubtaskCounts = z.infer<typeof SubtaskCountsSchema>;
  * every status per `model`; `none` = subtasks without a model.
  */
 export const SubtaskModelCountsSchema = z.object({
-  fable: z.number().int(),
+  // boards older than AWM-841 omit it
+  fable: z.number().int().default(0),
   opus: z.number().int(),
   sonnet: z.number().int(),
   haiku: z.number().int(),
