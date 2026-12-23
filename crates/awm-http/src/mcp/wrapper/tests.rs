@@ -388,6 +388,19 @@ fn validate_names_the_missing_argument_and_the_first_wrong_type() {
 }
 
 #[test]
+fn validate_names_a_typed_missing_argument_before_an_unknown_one() {
+    let r = registry::registry();
+    let spec = r.get("set_field").unwrap();
+    let args = json!({"taskId": "t"}).as_object().unwrap().clone();
+    // `value` (`z.unknown`) and `name` are both missing: the typed one is named
+    assert!(
+        validate(spec, &args)
+            .unwrap_err()
+            .contains("missing required argument \"name\"")
+    );
+}
+
+#[test]
 fn control_lines_match_node() {
     assert_eq!(
         agent_control_line(&json!({"paused": true, "pauseReason": "r", "pausedBy": "Karl"})),
