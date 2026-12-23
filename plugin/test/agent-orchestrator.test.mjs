@@ -62,4 +62,16 @@ describe('agents/orchestrator.md', () => {
     }
     expect(body).not.toMatch(/protocolVersion \d|protocol (v|version )\d/i);
   });
+
+  it('carries the tool loading, worktree and waiting rules', () => {
+    for (const s of [
+      'ONE ToolSearch',
+      'select:Monitor',
+      'no heredocs',
+      'do not `cd`',
+      'completion notice',
+      '`pgrep -f`',
+    ])
+      expect(text, s).toContain(s);
+  });
 });

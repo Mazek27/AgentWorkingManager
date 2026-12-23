@@ -266,6 +266,17 @@ async fn clears_on_done_release_and_delete_and_reserving_on_a_done_task_conflict
     tasks.claim(&rel, &a.id).await.unwrap();
     tasks.release(&rel, &a.id, None).await.unwrap();
     tasks.delete(&del, &act).await.unwrap();
+    let (dropped, _) = f.task(&a.project_id, "dropped").await;
+    tasks.claim(&dropped, &a.id).await.unwrap();
+    f.reserve(&dropped, &["p"], &a).await;
+    tasks
+        .update(
+            &dropped,
+            serde_json::from_value(json!({"assignedAgentId": null})).unwrap(),
+            &act,
+        )
+        .await
+        .unwrap();
     assert!(
         f.svc
             .list_for_project(&a.project_id, None)
@@ -289,6 +300,7 @@ async fn clears_on_done_release_and_delete_and_reserving_on_a_done_task_conflict
             r#"{"patterns":["p"],"reason":"task_done"}"#,
             r#"{"patterns":["p"],"reason":"task_released"}"#,
             r#"{"patterns":["p"],"reason":"task_deleted"}"#,
+            r#"{"patterns":["p"],"reason":"task_unassigned"}"#,
         ]
     );
 }
