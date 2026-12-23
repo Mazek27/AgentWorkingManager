@@ -3921,8 +3921,8 @@ describe('push-gate', () => {
     expect(out(await run('gh pr create')).additionalContext).toContain("1 subtask(s) still in_progress: 'A'.");
   });
 
-  it('no summary and unconfirmed DoD: pr-merge only', async () => {
-    serve({ ...clean(), summary: null, dodCheck: null });
+  it('no summary (review gate) and unconfirmed DoD: pr-merge only', async () => {
+    serve({ ...clean(), summary: null, dodCheck: null }, { id: 'p1', definitionOfDone: dod, reviewRequired: true });
     expect((await run('git push')).stdout).toBe('');
     expect((await run('gh pr create')).stdout).toBe('');
     expect(out(await run('gh pr merge 1')).additionalContext).toContain(
@@ -3944,8 +3944,39 @@ describe('push-gate', () => {
     const msg = out(await run('gh pr merge 1')).additionalContext;
     expect(msg).toContain('1 Definition-of-Done item(s) not confirmed: #d2.');
     expect(msg).not.toContain('no handoff summary');
+    const na = { ...dod[1], confirmed: false, notApplicable: 'no docs' };
+    serve({ ...clean(), dodCheck: { checkedAt: minutesAgo(1), items: [{ ...dod[0], confirmed: true }, na] } });
+    expect((await run('gh pr merge 1')).stdout).toBe('');
     serve(clean(), { id: 'p1', definitionOfDone: [] });
     expect((await run('gh pr merge 1')).stdout).toBe('');
+  });
+
+  it('after-merge DoD items and, without the review gate, a missing summary are not findings', async () => {
+    const project = { id: 'p1', definitionOfDone: [dod[0], { ...dod[1], phase: 'after-merge' }] };
+    const dodCheck = { checkedAt: minutesAgo(1), items: [{ ...dod[0], confirmed: true }] };
+    serve({ ...clean(), summary: null, dodCheck }, project);
+    expect((await run('gh pr merge 1')).stdout).toBe('');
+    serve({ ...clean(), summary: null, dodCheck: null }, project);
+    const msg = out(await run('gh pr merge 1')).additionalContext;
+    expect(msg).toContain('1 Definition-of-Done item(s) not confirmed: #d1.');
+    expect(msg).not.toContain('no handoff summary');
+  });
+
+  it('warn mode: an identical finding is reported once per task and command; a changed one again', async () => {
+    serve({ ...clean(), openQuestions: 1 });
+    expect((await run('git push')).stdout).not.toBe('');
+    expect((await run('git push')).stdout).toBe('');
+    expect((await run('gh pr create')).stdout).not.toBe('');
+    serve({ ...clean(), openQuestions: 2 });
+    expect(out(await run('git push')).additionalContext).toContain('2 open question(s)');
+    // Resolved, then back: reported again.
+    serve(clean());
+    expect((await run('git push')).stdout).toBe('');
+    serve({ ...clean(), openQuestions: 2 });
+    expect((await run('git push')).stdout).not.toBe('');
+    // A denial always repeats.
+    writeFileSync(join(cwd, '.claude', 'awm.json'), JSON.stringify({ gate: 'block' }));
+    for (let i = 0; i < 2; i++) expect(out(await run('git push', { cwd })).permissionDecision).toBe('deny');
   });
 
   it('unticked acceptance criteria: pr-merge only, at most 3 texts; none when all ticked or the field is absent', async () => {
@@ -3986,6 +4017,7 @@ describe('push-gate', () => {
     );
     for (const bad of [JSON.stringify({ gate: 'maybe' }), '{not json', JSON.stringify({ gate: 'warn' })]) {
       writeFileSync(settings, bad);
+      writeState('g1', { agentId: 'a1', taskId: 't1' }); // forget the reported finding
       const w = out(await run('git push', { cwd }));
       expect(w.permissionDecision).toBeUndefined();
       expect(w.additionalContext).toContain('AWM gate (git push)');
@@ -8490,7 +8522,7 @@ describe('test evidence in stop-reminder and push-gate', () => {
     });
   const serveGate = (t) => {
     routes['GET /api/tasks/t1'] = () => [200, t];
-    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: [] }];
+    routes['GET /api/projects/p1'] = () => [200, { id: 'p1', definitionOfDone: [], reviewRequired: true }];
   };
   const red = { taskId: 't1', ok: false, at: minutesAgo(2), summary: 'tests: 1 passed, 1 failed — vitest' };
 
@@ -8572,17 +8604,22 @@ describe('test evidence in stop-reminder and push-gate', () => {
   });
 
   it('gate fallback: gh pr merge <number|URL> is checked only when that PR is linked to the finished task', async () => {
+    // A fresh state per call: an identical finding would otherwise not be repeated.
+    const flag = async (command) => {
+      writeState('te13', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) } });
+      return ctx(await gate('te13', command));
+    };
     writeState('te13', { agentId: 'a1', lastFinishedTask: { id: 't1', title: 'Build plugin', at: minutesAgo(30) } });
     serveGate(clean({ status: 'in_review', prs: ['https://github.com/o/r/pull/12'] }));
     const flagged = "AWM gate (gh pr merge) for task #t1 'Build plugin': task #t1 is in_review";
-    expect(ctx(await gate('te13', 'gh pr merge 12 --squash'))).toContain(flagged);
-    expect(ctx(await gate('te13', 'gh pr merge HTTPS://GitHub.com/o/r/pull/12/ -s'))).toContain(flagged);
+    expect(await flag('gh pr merge 12 --squash')).toContain(flagged);
+    expect(await flag('gh pr merge HTTPS://GitHub.com/o/r/pull/12/ -s')).toContain(flagged);
     // Another PR (number or URL): not the finished task's, so no fallback and no output.
     expect((await gate('te13', 'gh pr merge 13')).stdout).toBe('');
     expect((await gate('te13', 'gh pr merge https://github.com/o/other/pull/12')).stdout).toBe('');
     // A branch or no argument cannot be told apart: the fallback applies as before.
-    expect(ctx(await gate('te13', 'gh pr merge feature-x'))).toContain(flagged);
-    expect(ctx(await gate('te13', 'gh pr merge --squash'))).toContain(flagged);
+    expect(await flag('gh pr merge feature-x')).toContain(flagged);
+    expect(await flag('gh pr merge --squash')).toContain(flagged);
     // A current task is always checked, linked PR or not.
     writeState('te14', { agentId: 'a1', taskId: 't1' });
     expect(ctx(await gate('te14', 'gh pr merge 13'))).toContain(flagged);

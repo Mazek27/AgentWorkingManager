@@ -248,6 +248,18 @@ describe('TaskPage (static)', () => {
     expect(html).toContain('Tests green');
     expect(html).toContain('>no handoff<');
     expect(html).toContain('>Archive<');
+    const na = render({
+      ...task,
+      status: 'done',
+      questions: [],
+      openQuestions: 0,
+      dodCheck: {
+        checkedAt: '2026-10-08T11:00:00.000Z',
+        items: [{ id: 'd1', text: 'Tests green', confirmed: false, notApplicable: 'docs only' }],
+      },
+    } as TaskDetail);
+    expect(na).toContain('n/a: docs only');
+    expect(na).toContain('Definition of done 0/0');
   });
 
   it('renders title and description read-only with an Edit button at the top', () => {

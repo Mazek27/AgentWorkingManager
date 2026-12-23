@@ -40,6 +40,12 @@ describe('reviewDodItems', () => {
 });
 
 describe('ReviewPanel', () => {
+  it('shows an n/a item with its reason', () => {
+    const t = task('in_review');
+    Object.assign(t.dodCheck?.items[1] as object, { notApplicable: 'no docs here' });
+    expect(renderStatic(<ReviewPanel task={t} project={project} />)).toContain('n/a: no docs here');
+  });
+
   it('renders nothing for a task that is not in review', () => {
     expect(renderStatic(<ReviewPanel task={task('in_progress')} project={project} />)).toBe('');
     expect(renderStatic(<ReviewPanel task={task('done')} project={project} />)).toBe('');
