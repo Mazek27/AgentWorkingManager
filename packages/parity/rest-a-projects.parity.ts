@@ -47,6 +47,16 @@ parity(
     );
     st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: ['Reviewed', 'Deployed'] }), 200);
     st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: ['Reviewed', 'Deployed', 'Documented'] }), 200);
+    st(
+      await s.rest(
+        'PATCH',
+        `/api/projects/${id}`,
+        { definitionOfDone: ['Reviewed', { text: 'Deployed', phase: 'after-merge' }] },
+        { schema: ProjectSchema },
+      ),
+      200,
+    );
+    st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: [{ text: 'Reviewed', phase: 'later' }] }), 400);
     st(await s.rest('PATCH', `/api/projects/${id}`, { wipLimit: 2, reviewRequired: true, requireCriteria: true }), 200);
     st(
       await s.rest('PATCH', `/api/projects/${id}`, {
