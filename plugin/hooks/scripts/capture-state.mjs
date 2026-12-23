@@ -10,7 +10,10 @@
 // whose step subagent-lifecycle measures.
 // Results also tell the pause / stop state (CONTRACT "Agent pause and stop"): `agentControl` of a call with agentId
 // (absent = working normally) and the register_agent flags refresh the pause gate's cache (rememberControl).
+// A result over Claude Code's token limit arrives as a notice naming the file it was saved to: read that file.
 // Tool names: mcp__awm__<tool> (project .mcp.json / `awm init`) or mcp__plugin_awm_awm__<tool> (this plugin).
+import { readFileSync } from 'node:fs';
+import { basename, dirname, resolve, sep } from 'node:path';
 import {
   FINISHED_STATUSES,
   loadState,
@@ -75,6 +78,26 @@ function fromContent(blocks) {
   return null;
 }
 
+const SAVED_RE = /^Error: result \([^)]*\) exceeds maximum allowed tokens\. Output has been saved to (.+?)\.\r?\n/;
+
+/**
+ * The `tool_response` itself, or for an oversized result (a string notice instead of it) the parsed content of the
+ * saved file. Only a file in a `tool-results` folder next to this session's transcript is read.
+ */
+function savedResponse(input) {
+  const resp = input.tool_response;
+  const m = typeof resp === 'string' && SAVED_RE.exec(resp);
+  if (!m || typeof input.transcript_path !== 'string') return resp;
+  const file = resolve(m[1]);
+  if (!file.startsWith(dirname(resolve(input.transcript_path)) + sep) || basename(dirname(file)) !== 'tool-results')
+    return resp;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return resp;
+  }
+}
+
 /**
  * Extracts the tool's JSON result from `tool_response`, which may be a CallToolResult
  * ({content, structuredContent, isError}), a bare content-block array, a JSON string, or the data itself.
@@ -101,8 +124,17 @@ function rawResult(resp) {
   return resp;
 }
 
-// `remaining` values that mean "nothing left" (after trim, case-insensitive, optional trailing period).
-const NONE_RE = /^(?:none|n\/a|na|nil|null|no|nothing|-+|—|–)\.?$/i;
+// `remaining` values that mean "nothing left" (en, pl, de, es, fr; case-insensitive, optional trailing period and a
+// short clause after a dash on the same line). "Brak testów" or a bullet list on the next line stay follow-ups.
+const NOTHING = [
+  'none|n\\/a|na|nil|null|no|-+|—|–',
+  'nothing(?: left| to do| remaining)?',
+  'brak|nic(?: do zrobienia| więcej)?|nie dotyczy',
+  'nichts(?: zu tun| offen)?|keine[rs]?',
+  'nada(?: pendiente)?|ninguno|ninguna|no aplica',
+  'rien(?: à faire)?|aucune?|néant|sans objet',
+].join('|');
+const NONE_RE = new RegExp(`^(?:${NOTHING})\\.?(?:[ \\t]+[-—–][ \\t]+[^\\n]{1,80})?$`, 'iu');
 const REMAINING_MAX = 2000;
 
 /** The handoff's open follow-ups (`summary.remaining` of the result, else of the call), or '' when none. */
@@ -155,7 +187,7 @@ await main(async (input) => {
   if (!m || !sessionId) return;
   const tool = m[1];
   const args = isObj(input.tool_input) ? input.tool_input : {};
-  const result = extractResult(input.tool_response);
+  const result = extractResult(savedResponse(input));
   const state = loadState(sessionId);
   const patch = {};
 

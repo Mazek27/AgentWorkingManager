@@ -25,6 +25,7 @@ import {
   toggleFolded,
 } from '@/lib/agents/agentTree';
 import { cn } from '@/lib/utils';
+import { WindowedRow } from './WindowedRow';
 
 type RowAgent = AgentRowData['agent'];
 
@@ -91,50 +92,57 @@ function AgentLine({
   return (
     <li>
       <Collapsible open={!isFolded} onOpenChange={() => onToggle(agent.id)}>
-        <div data-state={state} className="flex items-stretch rounded-board border border-line bg-surface">
-          <button
-            type="button"
-            onClick={() => onOpen(agent.id)}
-            aria-label={`Preview ${name}`}
-            className={cn(
-              TAP,
-              'flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-board px-3 py-2 text-left',
-              FOCUS,
-              muted && 'text-muted',
-            )}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <LiveDot state={state} label={agentRowStateTitle(agent, state, now)} emphasis seenAt={agent.lastSeenAt} />
-              <span className="min-w-0 break-words font-semibold">{name}</span>
-              {agent.role && (
-                <Badge tone="neutral" className="shrink-0">
-                  {agent.role}
-                </Badge>
+        <WindowedRow>
+          <div data-state={state} className="flex items-stretch rounded-board border border-line bg-surface">
+            <button
+              type="button"
+              onClick={() => onOpen(agent.id)}
+              aria-label={`Preview ${name}`}
+              className={cn(
+                TAP,
+                'flex min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-board px-3 py-2 text-left',
+                FOCUS,
+                muted && 'text-muted',
               )}
-              <span className="ml-auto shrink-0">
-                <Cost usd={node.ownCostUsd} label={`Cost of ${name}`} />
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <LiveDot
+                  state={state}
+                  label={agentRowStateTitle(agent, state, now)}
+                  emphasis
+                  seenAt={agent.lastSeenAt}
+                />
+                <span className="min-w-0 break-words font-semibold">{name}</span>
+                {agent.role && (
+                  <Badge tone="neutral" className="shrink-0">
+                    {agent.role}
+                  </Badge>
+                )}
+                <span className="ml-auto shrink-0">
+                  <Cost usd={node.ownCostUsd} label={`Cost of ${name}`} />
+                </span>
               </span>
-            </span>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-              <span className={cn('shrink-0 font-semibold', ui.className)}>{ui.label}</span>
-              {hasChildren && <span className="text-muted">{branchSummary(node.rollup)}</span>}
-              {node.finished > 0 && <span className="text-muted">{node.finished} finished</span>}
-              {isFolded && <Chips attention={branchAttention(node, (a) => rowOf(a.id).state)} />}
-            </span>
-            {task && showsWorkingPill(agent, task, now) && (
-              <span className="flex w-full min-w-0">
-                <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span className={cn('shrink-0 font-semibold', ui.className)}>{ui.label}</span>
+                {hasChildren && <span className="text-muted">{branchSummary(node.rollup)}</span>}
+                {node.finished > 0 && <span className="text-muted">{node.finished} finished</span>}
+                {isFolded && <Chips attention={branchAttention(node, (a) => rowOf(a.id).state)} />}
               </span>
+              {task && showsWorkingPill(agent, task, now) && (
+                <span className="flex w-full min-w-0">
+                  <WorkingPill size="sm" label={agentPhase(agent, task, now).label} />
+                </span>
+              )}
+            </button>
+            {hasChildren && (
+              <FoldButton
+                label={`${isFolded ? 'Expand' : 'Fold'} the branch of ${name}`}
+                folded={isFolded}
+                onToggle={() => onToggle(agent.id)}
+              />
             )}
-          </button>
-          {hasChildren && (
-            <FoldButton
-              label={`${isFolded ? 'Expand' : 'Fold'} the branch of ${name}`}
-              folded={isFolded}
-              onToggle={() => onToggle(agent.id)}
-            />
-          )}
-        </div>
+          </div>
+        </WindowedRow>
         {hasChildren && (
           <CollapsibleContent animated>
             <ul
@@ -193,7 +201,12 @@ export function AgentOutline({
   const rowOf = (id: string) => rowById.get(id)!;
   const stateOf = (a: RowAgent) => rowOf(a.id).state;
   const byProject = new Map<string, AgentRowData[]>();
-  for (const r of rows) byProject.set(r.agent.projectId, [...(byProject.get(r.agent.projectId) ?? []), r]);
+  for (const r of rows) {
+    const list = byProject.get(r.agent.projectId);
+    // Appended in place: copying the list per row is quadratic with thousands of removed agents.
+    if (list) list.push(r);
+    else byProject.set(r.agent.projectId, [r]);
+  }
   const known = new Set(projects.map((p) => p.id));
   const all: { id: string; name: string; toolTrace?: boolean }[] = [
     ...projects,

@@ -16,6 +16,7 @@ import {
   flowLevel,
   hitTest,
   panIntoView,
+  refitView,
   wheelFactor,
   zoomAt,
 } from '@/lib/agents/flowCanvas';
@@ -104,9 +105,11 @@ export function FlowCanvas({ scene, openId, focusId, onHit, onBackground, overla
   }, [setGoal, size]);
 
   useEffect(() => {
+    const next = goal.current && refitView(sceneRef.current.nodes, scene.nodes, goal.current, size());
     sceneRef.current = scene;
     dirty.current = true;
-  }, [scene]);
+    if (next) setGoal(next);
+  }, [scene, setGoal, size]);
 
   // Keep the open and the keyboard's node on screen, clear of the docked preview.
   useEffect(() => {

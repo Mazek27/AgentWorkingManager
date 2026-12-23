@@ -173,8 +173,10 @@ export function layoutBubbles(
   const shown: { bubble: FlowBubble; x: number; width: number }[] = [];
   let x = 0;
   let overflow = 0;
+  // The first bubble always shows, so it is cut to the row (and to the room the `+N` chip may need).
+  const firstMax = bubbles.length > 1 ? maxWidth - gap - overflowWidth : maxWidth;
   for (const bubble of bubbles) {
-    const width = widthOf(bubble);
+    const width = shown.length === 0 ? Math.min(widthOf(bubble), firstMax) : widthOf(bubble);
     if (x + width + gap + overflowWidth > maxWidth && shown.length > 0) {
       if (bubble.end === null) overflow += 1;
       continue;

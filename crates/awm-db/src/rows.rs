@@ -538,11 +538,12 @@ pub struct TasksRow {
     pub gate_check: Option<String>,
     pub budget_usd: Option<f64>,
     pub app_type_id: Option<String>,
+    pub owner_action: bool,
 }
 
 impl TasksRow {
     pub const TABLE: &str = "tasks";
-    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id";
+    pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for TasksRow {
@@ -576,6 +577,7 @@ impl<'r> FromRow<'r, SqliteRow> for TasksRow {
             gate_check: row.try_get("gate_check")?,
             budget_usd: row.try_get("budget_usd")?,
             app_type_id: row.try_get("app_type_id")?,
+            owner_action: row.try_get("owner_action")?,
         })
     }
 }
@@ -1912,11 +1914,13 @@ pub struct ProjectLeasesRow {
     pub acquired_at: String,
     pub renewed_at: String,
     pub expires_at: String,
+    /// The last renewal came from a host process (`processBound`): the holder turning stale does not release it.
+    pub process_bound: bool,
 }
 
 impl ProjectLeasesRow {
     pub const TABLE: &str = "project_leases";
-    pub const COLS: &str = "project_id, name, holder_agent_id, task_id, note, ttl_seconds, acquired_at, renewed_at, expires_at";
+    pub const COLS: &str = "project_id, name, holder_agent_id, task_id, note, ttl_seconds, acquired_at, renewed_at, expires_at, process_bound";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for ProjectLeasesRow {
@@ -1931,6 +1935,7 @@ impl<'r> FromRow<'r, SqliteRow> for ProjectLeasesRow {
             acquired_at: row.try_get("acquired_at")?,
             renewed_at: row.try_get("renewed_at")?,
             expires_at: row.try_get("expires_at")?,
+            process_bound: row.try_get("process_bound")?,
         })
     }
 }
