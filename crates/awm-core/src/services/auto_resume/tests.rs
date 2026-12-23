@@ -306,7 +306,11 @@ async fn keeps_a_marker_label_a_human_had_put_on_the_task_when_giving_up() {
 async fn skips_a_parked_task_until_its_deadline() {
     let f = setup(on(json!({}))).await;
     // alice -> nested -> impl; `other` shares no line with alice.
-    for (id, parent) in [("nested", "'alice'"), ("impl", "'nested'"), ("other", "NULL")] {
+    for (id, parent) in [
+        ("nested", "'alice'"),
+        ("impl", "'nested'"),
+        ("other", "NULL"),
+    ] {
         f.sql(&format!(
             "INSERT INTO agents (id, name, project_id, registered_at, last_seen_at, parent_agent_id) VALUES ('{id}', '{id}', 'p1', 't', 't', {parent})"
         ))
