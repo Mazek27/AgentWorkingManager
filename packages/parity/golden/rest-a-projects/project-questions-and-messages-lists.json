@@ -289,13 +289,16 @@
         "cancelReason": null,
         "createdAt": "<ts>",
         "id": "<id:9>",
+        "ifNoAnswer": null,
         "kind": null,
         "options": [
           "red",
           "blue"
         ],
         "projectId": "<id:4>",
+        "provisional": null,
         "question": "Which colour?",
+        "recommended": null,
         "status": "open",
         "subtaskId": null,
         "taskId": "<id:6>",
@@ -320,13 +323,16 @@
         "cancelReason": null,
         "createdAt": "<ts>",
         "id": "<id:9>",
+        "ifNoAnswer": null,
         "kind": null,
         "options": [
           "red",
           "blue"
         ],
         "projectId": "<id:4>",
+        "provisional": null,
         "question": "Which colour?",
+        "recommended": null,
         "status": "open",
         "subtaskId": null,
         "taskId": "<id:6>",

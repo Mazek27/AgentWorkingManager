@@ -11,6 +11,7 @@ use crate::services::tasks::{CreateOpts, GetTaskOptions, TasksService};
 use crate::services::users::UsersService;
 use awm_db::Db;
 use awm_shared::model_a::Status;
+use awm_shared::model_c::AnswerQuestionInput;
 use awm_shared::model_d::UserRole;
 use std::future::pending;
 use std::sync::Mutex;
@@ -281,7 +282,7 @@ async fn answer_stores_and_rejects_a_second_answer() {
     f.clear();
     let a = f
         .tasks()
-        .answer_question(&q.id, ans("yes"), &ui())
+        .answer_question(&q.id, ans("yes"), &ui(), false)
         .await
         .unwrap();
     assert_eq!(a.status, QuestionStatus::Answered);
@@ -296,7 +297,10 @@ async fn answer_stores_and_rejects_a_second_answer() {
         serde_json::to_string(&act.payload).unwrap(),
         serde_json::to_string(&json!({"questionId": q.id, "answer": "yes"})).unwrap()
     );
-    let r = f.tasks().answer_question(&q.id, ans("again"), &ui()).await;
+    let r = f
+        .tasks()
+        .answer_question(&q.id, ans("again"), &ui(), false)
+        .await;
     assert_eq!(
         msg(r),
         AwmError::Conflict("Question already answered".into())
@@ -304,12 +308,15 @@ async fn answer_stores_and_rejects_a_second_answer() {
     let q2 = f.ask(json!({"question": "Other?"})).await;
     let a2 = f
         .tasks()
-        .answer_question(&q2.id, ans("by agent"), &f.actor)
+        .answer_question(&q2.id, ans("by agent"), &f.actor, false)
         .await
         .unwrap();
     assert_eq!(a2.answered_by_agent_id, f.actor.agent_id);
     assert!(matches!(
-        msg(f.tasks().answer_question("nope", ans("x"), &ui()).await),
+        msg(f
+            .tasks()
+            .answer_question("nope", ans("x"), &ui(), false)
+            .await),
         AwmError::NotFound(_)
     ));
 }
@@ -371,7 +378,7 @@ async fn cancel_marks_cancelled() {
     assert!(!act.payload.contains_key("cancelReason"));
     let q2 = f.ask(json!({"question": "Again?"})).await;
     f.tasks()
-        .answer_question(&q2.id, ans("ok"), &ui())
+        .answer_question(&q2.id, ans("ok"), &ui(), false)
         .await
         .unwrap();
     let r = f
@@ -392,7 +399,7 @@ async fn open_questions_count_and_lists() {
     let q = f.ask(json!({"question": "a"})).await;
     f.ask(json!({"question": "b"})).await;
     f.tasks()
-        .answer_question(&q.id, ans("x"), &ui())
+        .answer_question(&q.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     assert_eq!(f.detail(&f.task_id).await["openQuestions"], 1);
@@ -428,7 +435,7 @@ async fn task_done_cancels_open_questions() {
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
     f.tasks()
-        .answer_question(&q1.id, ans("x"), &ui())
+        .answer_question(&q1.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     f.clear();
@@ -482,7 +489,7 @@ async fn cancel_open_for_task_in_the_callers_transaction() {
         .await;
     let q2 = f.ask(json!({"question": "b"})).await;
     f.tasks()
-        .answer_question(&q1.id, ans("x"), &ui())
+        .answer_question(&q1.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     let q3 = f.ask(json!({"question": "c"})).await;
@@ -544,7 +551,10 @@ async fn deleting_the_task_hides_its_questions() {
         f.task_id
     );
     assert_eq!(
-        msg(f.tasks().answer_question(&q.id, ans("x"), &ui()).await),
+        msg(f
+            .tasks()
+            .answer_question(&q.id, ans("x"), &ui(), false)
+            .await),
         AwmError::NotFound(deleted.clone())
     );
     assert_eq!(
@@ -571,7 +581,7 @@ async fn deleting_the_task_hides_its_questions() {
     assert_eq!(ids, [q.id.as_str()]);
     assert_eq!(
         f.tasks()
-            .answer_question(&q.id, ans("x"), &ui())
+            .answer_question(&q.id, ans("x"), &ui(), false)
             .await
             .unwrap()
             .status,
@@ -586,7 +596,7 @@ async fn emit_open_for_task_queues_question_changed_for_open_ones() {
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
     f.tasks()
-        .answer_question(&q1.id, ans("x"), &ui())
+        .answer_question(&q1.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     f.clear();
@@ -642,7 +652,7 @@ async fn wait_resolves_immediately() {
     assert!(r.timed_out);
     assert_eq!(r.question.status, QuestionStatus::Open);
     f.tasks()
-        .answer_question(&q.id, ans("x"), &ui())
+        .answer_question(&q.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     let r = f.wait(&q.id, 60_000).await.unwrap();
@@ -684,7 +694,7 @@ async fn wait_resolves_on_answer_times_out_and_unsubscribes() {
     }
     assert_eq!(f.ctx.bus.listener_count(), baseline + 1);
     f.tasks()
-        .answer_question(&q.id, ans("go"), &ui())
+        .answer_question(&q.id, ans("go"), &ui(), false)
         .await
         .unwrap();
     let r = pending_wait.await.unwrap().unwrap();
@@ -865,9 +875,12 @@ async fn to_user_and_the_answering_user() {
         role: UserRole::Member,
         project_scope: None,
     };
-    let answered = run_as_user(Some(ola), f.tasks().answer_question(&q.id, ans("A"), &ui()))
-        .await
-        .unwrap();
+    let answered = run_as_user(
+        Some(ola),
+        f.tasks().answer_question(&q.id, ans("A"), &ui(), false),
+    )
+    .await
+    .unwrap();
     assert_eq!(answered.answered_by_agent_id, None);
     assert_eq!(
         answered.answered_by_user_id.as_deref(),
@@ -909,7 +922,7 @@ async fn list_across_projects() {
     let tb = task(&b.id, "tb").await;
     let ask = |tid: String, text: &str| {
         let (svc, input) = (f.svc.clone(), ask_input(json!({ "question": text })));
-        async move { svc.ask(&tid, input, &ui()).await.unwrap() }
+        async move { svc.ask(&tid, input, &ui()).await.unwrap().question }
     };
     let q1 = ask(ta.task.id.clone(), "one").await;
     tokio::time::sleep(Duration::from_millis(5)).await;
@@ -917,7 +930,7 @@ async fn list_across_projects() {
     tokio::time::sleep(Duration::from_millis(5)).await;
     let q3 = ask(tb.task.id.clone(), "three").await;
     f.tasks()
-        .answer_question(&q3.id, ans("yes"), &ui())
+        .answer_question(&q3.id, ans("yes"), &ui(), false)
         .await
         .unwrap();
 
@@ -995,12 +1008,12 @@ async fn list_answered_by() {
     f.ask(json!({"question": "c"})).await;
     let a2 = f
         .tasks()
-        .answer_question(&q2.id, ans("x"), &ui())
+        .answer_question(&q2.id, ans("x"), &ui(), false)
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(5)).await;
     f.tasks()
-        .answer_question(&q1.id, ans("y"), &ui())
+        .answer_question(&q1.id, ans("y"), &ui(), false)
         .await
         .unwrap();
     let ids = |v: Vec<Question>| v.into_iter().map(|q| q.id).collect::<Vec<_>>();
@@ -1048,7 +1061,7 @@ impl Fx {
 
     async fn answer(&self, id: &str, a: &str) -> Question {
         self.tasks()
-            .answer_question(id, ans(a), &ui())
+            .answer_question(id, ans(a), &ui(), false)
             .await
             .unwrap()
     }
@@ -1122,7 +1135,7 @@ async fn away_answers_with_the_recommended_option() {
     };
     assert_eq!(
         across(AllQuestionsStatus::Provisional).await,
-        [q.id.clone()]
+        std::slice::from_ref(&q.id)
     );
     f.answer(&q.id, "sqlite").await;
     assert!(across(AllQuestionsStatus::Provisional).await.is_empty());
@@ -1179,9 +1192,12 @@ async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
     f.away(json!({"until": null})).await;
     let q1 = f.ask_away(decision()).await.question;
     let q2 = f.ask_away(decision()).await.question;
-    let r = f.svc.cancel(&q1.id, &ui(), CancelReason::Cancelled, None);
+    let r = f
+        .svc
+        .cancel(&q1.id, &ui(), CancelReason::Cancelled, None)
+        .await;
     assert_eq!(
-        r.await.unwrap_err(),
+        msg(r),
         AwmError::Conflict("Question already answered".into())
     );
     // It survives the task becoming done.
@@ -1201,7 +1217,10 @@ async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
     let a = f.answer(&q2.id, "sqlite\n\nfine for now").await;
     assert_eq!(a.provisional, Some(QuestionProvisional::Confirmed));
     assert_eq!(a.answer.as_deref(), Some("sqlite\n\nfine for now"));
-    let r = f.tasks().answer_question(&q1.id, ans("pg"), &ui()).await;
+    let r = f
+        .tasks()
+        .answer_question(&q1.id, ans("pg"), &ui(), false)
+        .await;
     assert_eq!(
         msg(r),
         AwmError::Conflict("Question already answered".into())
@@ -1209,6 +1228,41 @@ async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
     let t = f.detail(&f.task_id).await;
     assert_eq!(t["status"], "done");
     assert_eq!(t["subtasks"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_human_settles_a_provisional_decision() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let q = f.ask_away(decision()).await.question;
+    // The asking agent, another agent, and a request naming an unknown agent (the UI actor plus the flag).
+    for (actor, agent_request) in [
+        (f.actor.clone(), false),
+        (Actor::agent("someone-else"), false),
+        (ui(), true),
+    ] {
+        for a in ["sqlite", "pg"] {
+            let r = f
+                .tasks()
+                .answer_question(&q.id, ans(a), &actor, agent_request)
+                .await;
+            assert_eq!(msg(r), AwmError::Forbidden(PROVISIONAL_FORBIDDEN.into()));
+        }
+    }
+    let r = f
+        .svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, None)
+        .await;
+    assert!(matches!(msg(r), AwmError::Conflict(_)));
+    assert_eq!(f.svc.must_get(&q.id).await.unwrap(), q);
+    // An ordinary open question keeps its rule: an agent may answer it.
+    f.away(Value::Null).await;
+    let open = f.ask_away(decision()).await.question;
+    let r = f
+        .tasks()
+        .answer_question(&open.id, ans("pg"), &f.actor, false)
+        .await;
+    assert_eq!(r.unwrap().provisional, None);
 }
 
 #[tokio::test]

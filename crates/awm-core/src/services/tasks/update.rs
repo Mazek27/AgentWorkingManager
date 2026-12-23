@@ -916,12 +916,14 @@ impl TasksService {
 
     /// Answers a question (`QuestionsService::answer_in`). Overturning a provisional decision also puts work back on
     /// its task, in the same transaction: a `done` task is reopened as `todo`, and one `todo` subtask says what to redo.
+    /// `agent_request`: the request named an agent, even an unknown one (as in `projects::UpdateOpts`).
     /// It lives here because `QuestionsService` cannot hold this service (container cycle).
     pub async fn answer_question(
         &self,
         id: &str,
         input: AnswerQuestionInput,
         actor: &Actor,
+        agent_request: bool,
     ) -> Result<Question, AwmError> {
         let (this, id_c, actor_c) = (self.clone(), id.to_string(), actor.clone());
         self.ctx
@@ -929,7 +931,7 @@ impl TasksService {
                 Box::pin(async move {
                     let (q, overturned) = this
                         .questions
-                        .answer_in(tx, &id_c, &input.answer, &actor_c)
+                        .answer_in(tx, &id_c, &input.answer, &actor_c, agent_request)
                         .await?;
                     if overturned {
                         this.redo_overturned(tx, &q, &input.answer, &actor_c)

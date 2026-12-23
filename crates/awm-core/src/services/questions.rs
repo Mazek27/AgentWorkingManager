@@ -25,8 +25,7 @@ use awm_shared::model_a::{
     QuestionStatus,
 };
 use awm_shared::model_c::{
-    AGENT_ANSWERS_LIMIT, AllQuestionsStatus, AnswerQuestionInput, AskHumanInput,
-    QuestionWithProject,
+    AGENT_ANSWERS_LIMIT, AllQuestionsStatus, AskHumanInput, QuestionWithProject,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
@@ -58,6 +57,10 @@ impl CancelReason {
         }
     }
 }
+
+/// Message of the 403 for an agent settling a provisional decision (CONTRACT "Owner away").
+pub const PROVISIONAL_FORBIDDEN: &str =
+    "Only a human can confirm or overturn a provisional decision";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AskResult {
@@ -493,23 +496,30 @@ impl QuestionsService {
 
     /// Answers an open question, or confirms / overturns a pending provisional one, inside the caller's transaction
     /// (`answered_by_agent_id` = the agent actor, none for the UI; `answered_by_user_id` = the request's named user when
-    /// no agent answers). Conflict otherwise. Returns the question as it was and whether the answer overturns it: the
-    /// caller, `TasksService::answer_question`, then acts on the task.
+    /// no agent answers). A pending one is for a human only: Forbidden for an agent. Conflict otherwise. Returns the
+    /// question as it was and whether the answer overturns it: the caller, `TasksService::answer_question`, then acts on
+    /// the task.
     pub(crate) async fn answer_in(
         &self,
         tx: &mut Tx<ServerEvent>,
         id: &str,
         answer: &str,
         actor: &Actor,
+        agent_request: bool,
     ) -> Result<(Question, bool), AwmError> {
         let cur = must_get_in(tx.conn(), id).await?;
         assert_task_live(tx.conn(), &cur.task_id).await?;
+        let pending = cur.provisional == Some(QuestionProvisional::Pending);
+        // Else an agent could sign off its own recommendation.
+        if pending && (actor.is_agent() || agent_request) {
+            return Err(AwmError::Forbidden(PROVISIONAL_FORBIDDEN.into()));
+        }
         let user = match actor.agent_id {
             Some(_) => None,
             None => current_user().map(|u| u.id),
         };
         let mut payload = obj(json!({"questionId": id, "answer": answer}));
-        let verdict = (cur.provisional == Some(QuestionProvisional::Pending)).then(|| {
+        let verdict = pending.then(|| {
             let recommended = cur.recommended.as_deref().unwrap_or_default();
             // "<option>\n\n<note>" is what the Inbox sends for an option with a note.
             let confirms = answer

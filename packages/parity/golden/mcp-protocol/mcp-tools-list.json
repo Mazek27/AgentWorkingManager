@@ -2122,10 +2122,15 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task (status unchanged). Returns {questionId}; then wait_for_answer, or keep working and check get_task later. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
+                  "type": "string"
+                },
+                "ifNoAnswer": {
+                  "description": "What you do meanwhile.",
+                  "maxLength": 500,
                   "type": "string"
                 },
                 "kind": {
@@ -2139,7 +2144,7 @@
                   "type": "string"
                 },
                 "options": {
-                  "description": "Up to 6 short choices (max 80 chars each) to pick with one click.",
+                  "description": "Up to 6 short choices to pick with one click.",
                   "items": {
                     "maxLength": 80,
                     "type": "string"
@@ -2149,8 +2154,11 @@
                   "type": "array"
                 },
                 "question": {
-                  "description": "Max 2000 chars.",
                   "maxLength": 2000,
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The option you advise.",
                   "type": "string"
                 },
                 "subtaskId": {
@@ -2176,7 +2184,7 @@
             "name": "ask_human"
           },
           {
-            "description": "Waits up to timeoutSec (max 50 s: the MCP client aborts calls after ~60 s) for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.",
+            "description": "Waits up to timeoutSec for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -2186,7 +2194,7 @@
                   "type": "string"
                 },
                 "timeoutSec": {
-                  "description": "Seconds to wait (0-50, default 45; larger values are clamped).",
+                  "description": "0-50, default 45; larger is clamped.",
                   "minimum": 0,
                   "type": "integer"
                 }
@@ -2199,7 +2207,7 @@
             "name": "wait_for_answer"
           },
           {
-            "description": "Withdraws an open question. reason (max 500 chars) = the decision or why it is moot, who decided and where (e.g. \"use X; decided by the user in the main chat\"); it is stored on the question and shown on the board.",
+            "description": "Withdraws an open question. reason = the decision or why it is moot, who decided and where.",
             "inputSchema": {
               "properties": {
                 "agentId": {

@@ -3111,7 +3111,7 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 

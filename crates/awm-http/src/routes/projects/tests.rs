@@ -5,7 +5,8 @@ use crate::{AppOptions, AppState, router};
 use awm_core::config::Config;
 use awm_core::events::EventBus;
 use awm_core::services::Services;
-use awm_core::services::context::ServiceContext;
+use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::questions::QuestionsService;
 use awm_db::Db;
 use awm_shared::model_d::ServerEvent;
 use axum::Router;
@@ -19,15 +20,23 @@ use tower::ServiceExt;
 
 struct Fx {
     app: Router,
+    state: Arc<AppState>,
 }
 
 async fn fx() -> Fx {
+    fx_at(":memory:").await
+}
+
+async fn fx_at(path: &str) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
+    let db = Db::<ServerEvent>::open(path).await.unwrap();
     awm_db::migrations::run_migrations(db.pool()).await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services, &cfg, AppOptions::default()));
-    Fx { app: router(state) }
+    Fx {
+        app: router(state.clone()),
+        state,
+    }
 }
 
 impl Fx {
@@ -304,4 +313,74 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
         .0,
         204
     );
+}
+
+/// Owner away: an agent header, even with an unknown id, settles no provisional decision and cannot set `ownerAway`.
+#[tokio::test]
+async fn owner_away_and_its_decisions_are_for_humans() {
+    // A file: the project access guard holds a connection while it reads the agent, and `:memory:` has only one.
+    let dir = std::env::temp_dir().join(format!("awm-owner-away-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = fx_at(dir.join("awm.db").to_str().unwrap()).await;
+    let mut agents = Vec::new();
+    let mut project = String::new();
+    for name in ["asker", "other"] {
+        let body = json!({"name": name, "project": "P1"});
+        let (s, r) = f
+            .call(Method::POST, "/api/agents/register", None, Some(body))
+            .await;
+        assert_eq!(s, 200, "{r}");
+        agents.push(r["agentId"].as_str().unwrap().to_string());
+        project = r["projectId"].as_str().unwrap().to_string();
+    }
+    agents.push("unknown-agent".into());
+    let uri = format!("/api/projects/{project}");
+    let away = json!({"ownerAway": {"until": null}});
+    for a in &agents {
+        let r = f.call(Method::PATCH, &uri, Some(a), Some(away.clone()));
+        assert_eq!(r.await.0, 403);
+    }
+    let (s, p) = f.call(Method::PATCH, &uri, None, Some(away.clone())).await;
+    assert_eq!((s, &p["ownerAway"]), (200, &away["ownerAway"]), "{p}");
+    let bad = json!({"ownerAway": {"until": "tomorrow"}});
+    assert_eq!(f.call(Method::PATCH, &uri, None, Some(bad)).await.0, 400);
+
+    let (s, t) = f
+        .call(
+            Method::POST,
+            "/api/tasks",
+            None,
+            Some(json!({"projectId": project, "title": "T"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{t}");
+    let input = json!({"question": "Which?", "options": ["A", "B"], "kind": "decision", "recommended": "A"});
+    let q = f
+        .state
+        .services
+        .get::<QuestionsService>()
+        .ask(
+            t["id"].as_str().unwrap(),
+            serde_json::from_value(input).unwrap(),
+            &Actor::agent(&agents[0]),
+        )
+        .await
+        .unwrap()
+        .question;
+    let answer = format!("/api/questions/{}/answer", q.id);
+    for a in &agents {
+        for text in ["A", "B"] {
+            let body = json!({"answer": text});
+            let (s, r) = f.call(Method::POST, &answer, Some(a), Some(body)).await;
+            assert_eq!(s, 403, "{r}");
+        }
+    }
+    let list = "/api/questions?status=provisional";
+    let (_, l) = f.call(Method::GET, list, None, None).await;
+    assert_eq!(l.as_array().unwrap().len(), 1);
+    let (s, r) = f
+        .call(Method::POST, &answer, None, Some(json!({"answer": "B"})))
+        .await;
+    assert_eq!((s, &r["provisional"]), (200, &json!("overturned")), "{r}");
+    std::fs::remove_dir_all(&dir).unwrap();
 }

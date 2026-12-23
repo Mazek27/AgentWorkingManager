@@ -139,14 +139,19 @@ async fn question_ask_wait_cancel() {
 #[tokio::test]
 async fn away_a_subagent_gets_the_same_result_as_its_parent() {
     let f = fx().await;
-    let (err, sub) = f
-        .call(
-            "register_agent",
-            json!({"name": "a/sub-1", "project": "p", "role": "implementer", "parentAgentId": f.agent}),
-        )
-        .await;
-    assert!(!err, "{sub}");
-    let child = sub["agentId"].as_str().unwrap().to_owned();
+    // Registered as the plugin does it for a subagent: the MCP tool has no `parentAgentId`.
+    let sub =
+        json!({"name": "a/sub-1", "project": "p", "role": "implementer", "parentAgentId": f.agent});
+    let child =
+        f.s.get::<AgentsService>()
+            .register(
+                serde_json::from_value(sub).unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+            .agent
+            .id;
     assert_ne!(child, f.agent);
     let (_, t) = f
         .call(
@@ -186,11 +191,21 @@ async fn away_a_subagent_gets_the_same_result_as_its_parent() {
         (&w["answer"], &w["timedOut"], &w["provisional"]),
         (&json!("A"), &json!(false), &json!("pending"))
     );
-    assert_eq!(bare(parent.clone()), bare(kid));
+    assert_eq!(bare(parent.clone()), bare(kid.clone()));
     assert_eq!(
         bare(parent),
         json!({"taskId": f.task, "status": "answered", "away": true, "proceedWith": "A"})
     );
+    // Only the human settles it: no tool does, whoever calls.
+    for agent in [&f.agent, &child] {
+        let a = json!({"questionId": kid["questionId"], "agentId": agent, "reason": "mine"});
+        let (err, r) = call_with(&f.s, "cancel_question", a, CancellationToken::new()).await;
+        assert!(err, "{r}");
+    }
+    let (_, w) = f
+        .call("wait_for_answer", json!({"questionId": kid["questionId"]}))
+        .await;
+    assert_eq!(w["provisional"], "pending");
     // Not one that proceeds: both get the same open question and hint.
     let (_, parent) = ask(&f.agent, json!({"kind": "approval"})).await;
     let (_, kid) = ask(&child, json!({"kind": "approval", "subtaskId": step})).await;
