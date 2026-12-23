@@ -780,7 +780,7 @@ export function saveSubagent(sessionId, agentId, obj) {
   mkdirSync(subagentDir(sessionId), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(obj, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
 }
 
 /** Deletes a subagent file. Never throws. */
@@ -826,7 +826,7 @@ export function saveSubagentCredential(sessionId, subagentId, { agentId, agentNa
     const file = credsPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ agentId, agentName: agentName || null, agentSecret }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent credential not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -853,7 +853,7 @@ export function saveSubagentStep(sessionId, subagentId, { taskId, subtaskId }) {
     const file = stepPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ taskId, subtaskId }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent step not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -1285,6 +1285,22 @@ export function loadState(sessionId) {
   }
 }
 
+/**
+ * Runs `fn`, retrying while Windows refuses it because another process has the file at that moment (parallel hooks).
+ * Gives up after 10 attempts (under 0.5 s of waiting) and rethrows; other errors (EEXIST) are thrown at once.
+ */
+function retryBusy(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(err?.code)) throw err;
+      // Random, so hooks that collided once do not collide again in step.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.ceil(Math.random() * attempt * 10));
+    }
+  }
+}
+
 /** Merges `patch` into the stored state (undefined values are dropped, null clears) and writes atomically. */
 export function saveState(sessionId, patch) {
   if (!sessionId) return {};
@@ -1299,7 +1315,7 @@ export function saveState(sessionId, patch) {
   mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
   return next;
 }
 
@@ -2391,8 +2407,10 @@ const timerPath = (sessionId, subtaskId) => join(timerDir(sessionId), `${safeNam
 /** Starts a timer unless one runs: exclusive create, so two hooks at once never reset or duplicate it. */
 function startTimer(sessionId, subtaskId, timer) {
   try {
-    mkdirSync(timerDir(sessionId), { recursive: true });
-    writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    retryBusy(() => {
+      mkdirSync(timerDir(sessionId), { recursive: true });
+      writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    });
   } catch {
     // already running (EEXIST) or unwritable
   }

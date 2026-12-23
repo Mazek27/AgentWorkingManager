@@ -10,7 +10,8 @@
     "args": {
       "agentId": "<id:1>",
       "description": "for resources",
-      "title": "Resource task"
+      "title": "Resource task",
+      "view": "full"
     },
     "res": {
       "content": [

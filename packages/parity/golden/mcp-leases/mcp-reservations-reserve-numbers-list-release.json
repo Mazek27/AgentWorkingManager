@@ -93,109 +93,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"title\":\"Numbers one\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PNP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:7>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Numbers one\",\"key\":\"PNP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PNP-1\",\"projectId\":\"<id:2>\",\"title\":\"Numbers one\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
-              "key": "PNP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Numbers one"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:7>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:7>",
-        "isReady": true,
+        "id": "<id:6>",
         "key": "PNP-1",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Numbers one",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Numbers one"
       }
     },
     "tool": "create_task"
@@ -208,122 +116,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"title\":\"Numbers two\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":2,\"key\":\"PNP-2\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:9>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Numbers two\",\"key\":\"PNP-2\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"related\":[{\"kind\":\"task\",\"taskKey\":\"PNP-1\",\"taskId\":\"<id:7>\",\"taskTitle\":\"Numbers one\",\"taskStatus\":\"todo\",\"projectName\":\"Parity Numbers Project\",\"title\":\"**Numbers** one\",\"snippet\":\"\",\"date\":\"<ts>\"}]}",
+          "text": "{\"id\":\"<id:7>\",\"key\":\"PNP-2\",\"projectId\":\"<id:2>\",\"title\":\"Numbers two\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:8>",
-            "payload": {
-              "key": "PNP-2",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Numbers two"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:9>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:9>",
-        "isReady": true,
+        "id": "<id:7>",
         "key": "PNP-2",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 2,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 2,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "related": [
-          {
-            "date": "<ts>",
-            "kind": "task",
-            "projectName": "Parity Numbers Project",
-            "snippet": "",
-            "taskId": "<id:7>",
-            "taskKey": "PNP-1",
-            "taskStatus": "todo",
-            "taskTitle": "Numbers one",
-            "title": "**Numbers** one"
-          }
-        ],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Numbers two",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Numbers two"
       }
     },
     "tool": "create_task"
@@ -334,12 +137,12 @@
       "counter": "migration",
       "floor": "41",
       "note": "first",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0042\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0042\",\"next\":\"0043\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0042\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0042\",\"next\":\"0043\",\"reservations\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -359,13 +162,13 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
-              "id": "<id:10>",
+              "id": "<id:8>",
               "note": "first",
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0042"
@@ -381,13 +184,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "note": "first",
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0042"
@@ -406,12 +209,12 @@
       "agentId": "<id:1>",
       "counter": "migration",
       "floor": "41",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0042\"],\"reused\":true,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0042\",\"next\":\"0043\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0042\"],\"reused\":true,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0042\",\"next\":\"0043\",\"reservations\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -431,13 +234,13 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
-              "id": "<id:10>",
+              "id": "<id:8>",
               "note": "first",
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0042"
@@ -453,13 +256,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "note": "first",
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0042"
@@ -478,12 +281,12 @@
       "agentId": "<id:1>",
       "counter": "migration",
       "floor": "41",
-      "taskId": "<id:9>"
+      "taskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0043\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0043\",\"next\":\"0044\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0043\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0041\",\"current\":\"0043\",\"next\":\"0044\",\"reservations\":[{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -503,13 +306,13 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
-              "id": "<id:10>",
+              "id": "<id:8>",
               "note": "first",
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0042"
@@ -522,13 +325,13 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
-              "id": "<id:11>",
+              "id": "<id:9>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:9>",
+              "taskId": "<id:7>",
               "taskKey": "PNP-2",
               "userId": null,
               "value": "0043"
@@ -544,13 +347,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:11>",
+          "id": "<id:9>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:9>",
+          "taskId": "<id:7>",
           "taskKey": "PNP-2",
           "userId": null,
           "value": "0043"
@@ -569,12 +372,12 @@
       "agentId": "<id:1>",
       "counter": "migration",
       "floor": "50",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0051\"],\"reused\":false,\"superseded\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"},\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0051\",\"next\":\"0052\",\"reservations\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0051\"],\"reused\":false,\"superseded\":{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"},\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0051\",\"next\":\"0052\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -594,13 +397,13 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
-              "id": "<id:12>",
+              "id": "<id:10>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0051"
@@ -616,13 +419,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:12>",
+          "id": "<id:10>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0051"
@@ -636,13 +439,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "note": "first",
           "projectId": "<id:2>",
           "releaseReason": "superseded",
           "releasedAt": "<ts>",
           "status": "released",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0042"
@@ -659,12 +462,12 @@
       "agentId": "<id:1>",
       "count": 3,
       "counter": "migration",
-      "taskId": "<id:9>"
+      "taskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0052\",\"0053\",\"0054\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0052\",\"0053\",\"0054\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -684,6 +487,44 @@
               },
               "counter": "migration",
               "createdAt": "<ts>",
+              "id": "<id:10>",
+              "note": null,
+              "projectId": "<id:2>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:6>",
+              "taskKey": "PNP-1",
+              "userId": null,
+              "value": "0051"
+            },
+            {
+              "agent": {
+                "id": "<id:1>",
+                "name": "agent-a",
+                "staleAt": null
+              },
+              "counter": "migration",
+              "createdAt": "<ts>",
+              "id": "<id:11>",
+              "note": null,
+              "projectId": "<id:2>",
+              "releaseReason": null,
+              "releasedAt": null,
+              "status": "active",
+              "taskId": "<id:7>",
+              "taskKey": "PNP-2",
+              "userId": null,
+              "value": "0052"
+            },
+            {
+              "agent": {
+                "id": "<id:1>",
+                "name": "agent-a",
+                "staleAt": null
+              },
+              "counter": "migration",
+              "createdAt": "<ts>",
               "id": "<id:12>",
               "note": null,
               "projectId": "<id:2>",
@@ -691,9 +532,9 @@
               "releasedAt": null,
               "status": "active",
               "taskId": "<id:7>",
-              "taskKey": "PNP-1",
+              "taskKey": "PNP-2",
               "userId": null,
-              "value": "0051"
+              "value": "0053"
             },
             {
               "agent": {
@@ -709,45 +550,7 @@
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:9>",
-              "taskKey": "PNP-2",
-              "userId": null,
-              "value": "0052"
-            },
-            {
-              "agent": {
-                "id": "<id:1>",
-                "name": "agent-a",
-                "staleAt": null
-              },
-              "counter": "migration",
-              "createdAt": "<ts>",
-              "id": "<id:14>",
-              "note": null,
-              "projectId": "<id:2>",
-              "releaseReason": null,
-              "releasedAt": null,
-              "status": "active",
-              "taskId": "<id:9>",
-              "taskKey": "PNP-2",
-              "userId": null,
-              "value": "0053"
-            },
-            {
-              "agent": {
-                "id": "<id:1>",
-                "name": "agent-a",
-                "staleAt": null
-              },
-              "counter": "migration",
-              "createdAt": "<ts>",
-              "id": "<id:15>",
-              "note": null,
-              "projectId": "<id:2>",
-              "releaseReason": null,
-              "releasedAt": null,
-              "status": "active",
-              "taskId": "<id:9>",
+              "taskId": "<id:7>",
               "taskKey": "PNP-2",
               "userId": null,
               "value": "0054"
@@ -763,13 +566,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:13>",
+          "id": "<id:11>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:9>",
+          "taskId": "<id:7>",
           "taskKey": "PNP-2",
           "userId": null,
           "value": "0052"
@@ -790,12 +593,12 @@
       "agentId": "<id:1>",
       "counter": "protocol",
       "floor": "52",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"53\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"protocol\",\"kind\":\"int\",\"width\":0,\"floor\":\"52\",\"current\":\"53\",\"next\":\"54\",\"reservations\":[{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"53\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"protocol\",\"kind\":\"int\",\"width\":0,\"floor\":\"52\",\"current\":\"53\",\"next\":\"54\",\"reservations\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -815,13 +618,13 @@
               },
               "counter": "protocol",
               "createdAt": "<ts>",
-              "id": "<id:16>",
+              "id": "<id:14>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "53"
@@ -837,13 +640,13 @@
           },
           "counter": "protocol",
           "createdAt": "<ts>",
-          "id": "<id:16>",
+          "id": "<id:14>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "53"
@@ -863,12 +666,12 @@
       "bump": "minor",
       "counter": "plugin-version",
       "floor": "0.63.13",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0.64.0\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.0\",\"next\":\"0.64.1\",\"reservations\":[{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0.64.0\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.0\",\"next\":\"0.64.1\",\"reservations\":[{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -888,13 +691,13 @@
               },
               "counter": "plugin-version",
               "createdAt": "<ts>",
-              "id": "<id:17>",
+              "id": "<id:15>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0.64.0"
@@ -910,13 +713,13 @@
           },
           "counter": "plugin-version",
           "createdAt": "<ts>",
-          "id": "<id:17>",
+          "id": "<id:15>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0.64.0"
@@ -936,12 +739,12 @@
       "bump": "patch",
       "counter": "plugin-version",
       "floor": "0.63.13",
-      "taskId": "<id:9>"
+      "taskId": "<id:7>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0.64.1\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.1\",\"next\":\"0.64.2\",\"reservations\":[{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
+          "text": "{\"reservation\":{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},\"values\":[\"0.64.1\"],\"reused\":false,\"superseded\":null,\"counter\":{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.1\",\"next\":\"0.64.2\",\"reservations\":[{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}}",
           "type": "text"
         }
       ],
@@ -961,13 +764,13 @@
               },
               "counter": "plugin-version",
               "createdAt": "<ts>",
-              "id": "<id:17>",
+              "id": "<id:15>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:7>",
+              "taskId": "<id:6>",
               "taskKey": "PNP-1",
               "userId": null,
               "value": "0.64.0"
@@ -980,13 +783,13 @@
               },
               "counter": "plugin-version",
               "createdAt": "<ts>",
-              "id": "<id:18>",
+              "id": "<id:16>",
               "note": null,
               "projectId": "<id:2>",
               "releaseReason": null,
               "releasedAt": null,
               "status": "active",
-              "taskId": "<id:9>",
+              "taskId": "<id:7>",
               "taskKey": "PNP-2",
               "userId": null,
               "value": "0.64.1"
@@ -1002,13 +805,13 @@
           },
           "counter": "plugin-version",
           "createdAt": "<ts>",
-          "id": "<id:18>",
+          "id": "<id:16>",
           "note": null,
           "projectId": "<id:2>",
           "releaseReason": null,
           "releasedAt": null,
           "status": "active",
-          "taskId": "<id:9>",
+          "taskId": "<id:7>",
           "taskKey": "PNP-2",
           "userId": null,
           "value": "0.64.1"
@@ -1029,7 +832,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]},{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.1\",\"next\":\"0.64.2\",\"reservations\":[{\"id\":\"<id:17>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:18>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]},{\"name\":\"protocol\",\"kind\":\"int\",\"width\":0,\"floor\":\"52\",\"current\":\"53\",\"next\":\"54\",\"reservations\":[{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}]}",
+          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]},{\"name\":\"plugin-version\",\"kind\":\"semver\",\"width\":0,\"floor\":\"0.63.13\",\"current\":\"0.64.1\",\"next\":\"0.64.2\",\"reservations\":[{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.0\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:16>\",\"projectId\":\"<id:2>\",\"counter\":\"plugin-version\",\"value\":\"0.64.1\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]},{\"name\":\"protocol\",\"kind\":\"int\",\"width\":0,\"floor\":\"52\",\"current\":\"53\",\"next\":\"54\",\"reservations\":[{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"protocol\",\"value\":\"53\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}]}",
           "type": "text"
         }
       ],
@@ -1050,6 +853,44 @@
                 },
                 "counter": "migration",
                 "createdAt": "<ts>",
+                "id": "<id:10>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:6>",
+                "taskKey": "PNP-1",
+                "userId": null,
+                "value": "0051"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
+                "id": "<id:11>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:7>",
+                "taskKey": "PNP-2",
+                "userId": null,
+                "value": "0052"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
                 "id": "<id:12>",
                 "note": null,
                 "projectId": "<id:2>",
@@ -1057,9 +898,9 @@
                 "releasedAt": null,
                 "status": "active",
                 "taskId": "<id:7>",
-                "taskKey": "PNP-1",
+                "taskKey": "PNP-2",
                 "userId": null,
-                "value": "0051"
+                "value": "0053"
               },
               {
                 "agent": {
@@ -1075,45 +916,7 @@
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0052"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:14>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0053"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:15>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
+                "taskId": "<id:7>",
                 "taskKey": "PNP-2",
                 "userId": null,
                 "value": "0054"
@@ -1136,13 +939,13 @@
                 },
                 "counter": "plugin-version",
                 "createdAt": "<ts>",
-                "id": "<id:17>",
+                "id": "<id:15>",
                 "note": null,
                 "projectId": "<id:2>",
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:7>",
+                "taskId": "<id:6>",
                 "taskKey": "PNP-1",
                 "userId": null,
                 "value": "0.64.0"
@@ -1155,13 +958,13 @@
                 },
                 "counter": "plugin-version",
                 "createdAt": "<ts>",
-                "id": "<id:18>",
+                "id": "<id:16>",
                 "note": null,
                 "projectId": "<id:2>",
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:9>",
+                "taskId": "<id:7>",
                 "taskKey": "PNP-2",
                 "userId": null,
                 "value": "0.64.1"
@@ -1184,13 +987,13 @@
                 },
                 "counter": "protocol",
                 "createdAt": "<ts>",
-                "id": "<id:16>",
+                "id": "<id:14>",
                 "note": null,
                 "projectId": "<id:2>",
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:7>",
+                "taskId": "<id:6>",
                 "taskKey": "PNP-1",
                 "userId": null,
                 "value": "53"
@@ -1211,7 +1014,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}]}",
+          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null}]}]}",
           "type": "text"
         }
       ],
@@ -1232,6 +1035,44 @@
                 },
                 "counter": "migration",
                 "createdAt": "<ts>",
+                "id": "<id:10>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:6>",
+                "taskKey": "PNP-1",
+                "userId": null,
+                "value": "0051"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
+                "id": "<id:11>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:7>",
+                "taskKey": "PNP-2",
+                "userId": null,
+                "value": "0052"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
                 "id": "<id:12>",
                 "note": null,
                 "projectId": "<id:2>",
@@ -1239,9 +1080,9 @@
                 "releasedAt": null,
                 "status": "active",
                 "taskId": "<id:7>",
-                "taskKey": "PNP-1",
+                "taskKey": "PNP-2",
                 "userId": null,
-                "value": "0051"
+                "value": "0053"
               },
               {
                 "agent": {
@@ -1257,45 +1098,7 @@
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0052"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:14>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0053"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:15>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
+                "taskId": "<id:7>",
                 "taskKey": "PNP-2",
                 "userId": null,
                 "value": "0054"
@@ -1311,12 +1114,12 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "reservationId": "<id:10>"
+      "reservationId": "<id:8>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}}",
+          "text": "{\"reservation\":{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}}",
           "type": "text"
         }
       ],
@@ -1329,13 +1132,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "note": "first",
           "projectId": "<id:2>",
           "releaseReason": "superseded",
           "releasedAt": "<ts>",
           "status": "released",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0042"
@@ -1347,12 +1150,12 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "reservationId": "<id:10>"
+      "reservationId": "<id:8>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"reservation\":{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}}",
+          "text": "{\"reservation\":{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}}",
           "type": "text"
         }
       ],
@@ -1365,13 +1168,13 @@
           },
           "counter": "migration",
           "createdAt": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "note": "first",
           "projectId": "<id:2>",
           "releaseReason": "superseded",
           "releasedAt": "<ts>",
           "status": "released",
-          "taskId": "<id:7>",
+          "taskId": "<id:6>",
           "taskKey": "PNP-1",
           "userId": null,
           "value": "0042"
@@ -1389,7 +1192,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:14>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:15>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:9>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"released\",\"releaseReason\":\"merged\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"},{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}]}]}",
+          "text": "{\"counters\":[{\"name\":\"migration\",\"kind\":\"int\",\"width\":4,\"floor\":\"0050\",\"current\":\"0054\",\"next\":\"0055\",\"reservations\":[{\"id\":\"<id:10>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0051\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:11>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0052\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:12>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0053\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:13>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0054\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"active\",\"releaseReason\":null,\"createdAt\":\"<ts>\",\"releasedAt\":null},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0043\",\"taskId\":\"<id:7>\",\"taskKey\":\"PNP-2\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":null,\"status\":\"released\",\"releaseReason\":\"merged\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"},{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"counter\":\"migration\",\"value\":\"0042\",\"taskId\":\"<id:6>\",\"taskKey\":\"PNP-1\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"userId\":null,\"note\":\"first\",\"status\":\"released\",\"releaseReason\":\"superseded\",\"createdAt\":\"<ts>\",\"releasedAt\":\"<ts>\"}]}]}",
           "type": "text"
         }
       ],
@@ -1410,6 +1213,44 @@
                 },
                 "counter": "migration",
                 "createdAt": "<ts>",
+                "id": "<id:10>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:6>",
+                "taskKey": "PNP-1",
+                "userId": null,
+                "value": "0051"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
+                "id": "<id:11>",
+                "note": null,
+                "projectId": "<id:2>",
+                "releaseReason": null,
+                "releasedAt": null,
+                "status": "active",
+                "taskId": "<id:7>",
+                "taskKey": "PNP-2",
+                "userId": null,
+                "value": "0052"
+              },
+              {
+                "agent": {
+                  "id": "<id:1>",
+                  "name": "agent-a",
+                  "staleAt": null
+                },
+                "counter": "migration",
+                "createdAt": "<ts>",
                 "id": "<id:12>",
                 "note": null,
                 "projectId": "<id:2>",
@@ -1417,9 +1258,9 @@
                 "releasedAt": null,
                 "status": "active",
                 "taskId": "<id:7>",
-                "taskKey": "PNP-1",
+                "taskKey": "PNP-2",
                 "userId": null,
-                "value": "0051"
+                "value": "0053"
               },
               {
                 "agent": {
@@ -1435,45 +1276,7 @@
                 "releaseReason": null,
                 "releasedAt": null,
                 "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0052"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:14>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
-                "taskKey": "PNP-2",
-                "userId": null,
-                "value": "0053"
-              },
-              {
-                "agent": {
-                  "id": "<id:1>",
-                  "name": "agent-a",
-                  "staleAt": null
-                },
-                "counter": "migration",
-                "createdAt": "<ts>",
-                "id": "<id:15>",
-                "note": null,
-                "projectId": "<id:2>",
-                "releaseReason": null,
-                "releasedAt": null,
-                "status": "active",
-                "taskId": "<id:9>",
+                "taskId": "<id:7>",
                 "taskKey": "PNP-2",
                 "userId": null,
                 "value": "0054"
@@ -1486,13 +1289,13 @@
                 },
                 "counter": "migration",
                 "createdAt": "<ts>",
-                "id": "<id:11>",
+                "id": "<id:9>",
                 "note": null,
                 "projectId": "<id:2>",
                 "releaseReason": "merged",
                 "releasedAt": "<ts>",
                 "status": "released",
-                "taskId": "<id:9>",
+                "taskId": "<id:7>",
                 "taskKey": "PNP-2",
                 "userId": null,
                 "value": "0043"
@@ -1505,13 +1308,13 @@
                 },
                 "counter": "migration",
                 "createdAt": "<ts>",
-                "id": "<id:10>",
+                "id": "<id:8>",
                 "note": "first",
                 "projectId": "<id:2>",
                 "releaseReason": "superseded",
                 "releasedAt": "<ts>",
                 "status": "released",
-                "taskId": "<id:7>",
+                "taskId": "<id:6>",
                 "taskKey": "PNP-1",
                 "userId": null,
                 "value": "0042"
@@ -1546,7 +1349,7 @@
     "args": {
       "agentId": "<id:1>",
       "counter": "Bad Counter",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1578,7 +1381,7 @@
   {
     "args": {
       "counter": "migration",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1594,7 +1397,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1629,7 +1432,7 @@
       "agentId": "<id:1>",
       "count": 0,
       "counter": "migration",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1647,7 +1450,7 @@
       "agentId": "<id:1>",
       "counter": "migration",
       "floor": "not a number",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -1665,7 +1468,7 @@
       "agentId": "<id:1>",
       "bump": "huge",
       "counter": "migration",
-      "taskId": "<id:7>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
