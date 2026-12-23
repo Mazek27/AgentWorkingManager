@@ -61,6 +61,8 @@ describe('TraceWaterfallView', () => {
   it('draws the now line and an open bar up to now only while a step runs', () => {
     const running = render(trace([node('a', 0, 10), node('b', 20, null)]), 40);
     expect(running).toContain('data-now-line');
+    // the label sits left of the line, inside the plot (the line is at the right edge of the clipped card)
+    expect(running).toMatch(/right-full[^"]*">now</);
     expect(running).toContain('data-open="true"');
     expect(render(trace([node('a', 0, 10)]), 40)).not.toContain('data-now-line');
   });

@@ -197,8 +197,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &TasksRow) -> R<()> {
     sqlx::query(
         "INSERT INTO tasks (id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, \
          updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, \
-         prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -228,6 +228,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &TasksRow) -> R<()> {
     .bind(&r.gate_check)
     .bind(r.budget_usd)
     .bind(&r.app_type_id)
+    .bind(r.owner_action)
     .execute(conn)
     .await
     .map(|_| ())
