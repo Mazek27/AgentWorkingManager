@@ -13,15 +13,13 @@ use awm_core::services::request_user::current_user;
 use awm_core::services::users::{UsersService, mask_user};
 use awm_shared::helpers::notify::{
     MARK_NOTIFICATIONS_READ_MAX, MarkNotificationsReadInput, MyNotificationSettings,
-    NotificationFeed, NotificationFeedQuery, NotificationSettings, NotifyKind,
-    ProjectNotificationOverride, UnreadCount, kind_allows_channel, notify_kind_meta,
-    validate_notification_feed_query,
+    NotificationFeed, NotificationFeedQuery, NotificationSettings, ProjectNotificationOverride,
+    UnreadCount, kind_allows_channel, notify_kind_meta, validate_notification_feed_query,
 };
 use awm_shared::model_d::{SetMyEmailInput, User, normalize_email, validate_set_my_email};
 use axum::extract::{Path, Request, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
 use std::sync::Arc;
 
 fn user_id() -> Result<String, ApiError> {
