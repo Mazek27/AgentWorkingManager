@@ -69,7 +69,7 @@ export function NumberTicker({
       <span className="sr-only" aria-live="polite" aria-atomic="true">
         {text}
       </span>
-      <span aria-hidden="true" className="inline-flex">
+      <span aria-hidden="true" className="inline-flex items-baseline">
         {parts.map((p) =>
           p.kind === 'static' ? (
             <span key={p.key} className="whitespace-pre">
