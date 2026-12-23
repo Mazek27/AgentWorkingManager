@@ -1136,3 +1136,120 @@ async fn claim_restores_a_removed_agent() {
         .await;
     assert_eq!(restored, 1);
 }
+
+// --- release_abandoned_todos (AWM-689)
+
+const T0: i64 = 1_790_000_000_000;
+const DAY: i64 = 86_400_000;
+
+/// `column` (`removed_at` / `stale_at`) of the agent set `days` before T0.
+async fn gone(f: &Fx, agent_id: &str, column: &str, days: i64) {
+    let at = iso(DateTime::from_timestamp_millis(T0 - days * DAY).unwrap());
+    f.sql(&format!(
+        "UPDATE agents SET {column} = '{at}' WHERE id = '{agent_id}'"
+    ))
+    .await;
+}
+
+async fn task_of(f: &Fx, project_id: &str, agent_id: &str, status: &str) -> String {
+    let id = f
+        .create(json!({"projectId": project_id, "title": "T"}))
+        .await
+        .task
+        .id;
+    f.sql(&format!(
+        "UPDATE tasks SET assigned_agent_id = '{agent_id}', status = '{status}' WHERE id = '{id}'"
+    ))
+    .await;
+    id
+}
+
+#[tokio::test]
+async fn todos_of_long_gone_agents_are_unassigned_with_an_activity_row() {
+    let f = fx().await;
+    let p = f.register("removed").await.project.id;
+    let mut tasks = Vec::new();
+    for (name, column, days) in [
+        ("removed", Some("removed_at"), 4),
+        ("stale", Some("stale_at"), 4),
+        ("recent", Some("removed_at"), 2),
+        ("live", None, 0),
+    ] {
+        let agent = f.register(name).await.agent.id;
+        tasks.push((agent.clone(), task_of(&f, &p, &agent, "todo").await));
+        if let Some(c) = column {
+            gone(&f, &agent, c, days).await;
+        }
+    }
+    let removed = &tasks[0].0;
+    let started = task_of(&f, &p, removed, "in_progress").await;
+    let blocked = task_of(&f, &p, removed, "blocked").await;
+    f.clear();
+
+    let done = f.svc.release_abandoned_todos(T0).await.unwrap();
+    let mut want = vec![tasks[0].1.clone(), tasks[1].1.clone()];
+    let mut got = done.clone();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+    for (i, reason) in [(0, "removed"), (1, "stale")] {
+        let (agent, id) = &tasks[i];
+        let t = f.get(id).await.task;
+        assert_eq!((t.status, t.assigned_agent_id), (Status::Todo, None));
+        let row = &f.activity(id).await[0];
+        assert_eq!(row.activity_type, ActivityType::TaskReleased);
+        assert_eq!(row.agent_id.as_ref(), Some(agent));
+        assert_eq!(
+            Value::Object(row.payload.clone()),
+            json!({"statusFrom": "todo", "statusTo": "todo", "reason": reason, "unassignDays": 3})
+        );
+    }
+    for (agent, id) in [
+        &tasks[2],
+        &tasks[3],
+        &(removed.clone(), started),
+        &(removed.clone(), blocked),
+    ] {
+        assert_eq!(f.get(id).await.task.assigned_agent_id.as_ref(), Some(agent));
+        assert!(!f.types(id).await.contains(&"task.released".to_string()));
+    }
+    // The release is no heartbeat: the agents stay gone.
+    assert_eq!(
+        f.count("SELECT COUNT(*) FROM agents WHERE removed_at IS NOT NULL OR stale_at IS NOT NULL")
+            .await,
+        3
+    );
+    assert!(
+        f.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.r#type == ServerEventType::TaskChanged)
+    );
+    f.clear();
+    assert!(f.svc.release_abandoned_todos(T0).await.unwrap().is_empty());
+    assert!(f.events.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unassign_days_of_the_project_applies_with_the_review_disabled() {
+    let f = fx().await;
+    let r = f.register("gone").await;
+    let id = task_of(&f, &r.project.id, &r.agent.id, "todo").await;
+    gone(&f, &r.agent.id, "removed_at", 0).await;
+    f.sql(&format!(
+        "INSERT INTO project_reviews (project_id, enabled, cron, unassign_days, created_at, updated_at) \
+         VALUES ('{}', 0, '0 8 * * 1-5', 7, 't', 't')",
+        r.project.id
+    ))
+    .await;
+    let at = |days: i64, ms: i64| T0 + days * DAY + ms;
+    // Exactly 7 days is not "more than" 7 days.
+    for now in [at(4, 0), at(7, 0)] {
+        assert!(f.svc.release_abandoned_todos(now).await.unwrap().is_empty());
+    }
+    assert_eq!(
+        f.svc.release_abandoned_todos(at(7, 1)).await.unwrap(),
+        vec![id]
+    );
+}

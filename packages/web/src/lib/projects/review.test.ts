@@ -5,12 +5,20 @@ describe('review helpers', () => {
   it('validates the threshold bounds', () => {
     const ok = defaultReviewForm('UTC');
     expect(reviewFormErrors(ok)).toEqual({});
-    const bad = { ...ok, staleDays: '0', questionDays: '91', minSteps: '11', duplicateThreshold: '0.4' };
+    const bad = {
+      ...ok,
+      staleDays: '0',
+      questionDays: '91',
+      minSteps: '11',
+      duplicateThreshold: '0.4',
+      unassignDays: '0',
+    };
     expect(Object.keys(reviewFormErrors(bad)).sort()).toEqual([
       'duplicateThreshold',
       'minSteps',
       'questionDays',
       'staleDays',
+      'unassignDays',
     ]);
     expect(reviewFormErrors({ ...ok, minSteps: '0', duplicateThreshold: '1' })).toEqual({});
   });
@@ -22,6 +30,7 @@ describe('review helpers', () => {
       timezone: 'UTC',
       staleDays: 3,
       duplicateThreshold: 0.8,
+      unassignDays: 3,
       postMessage: true,
     });
   });
@@ -35,6 +44,7 @@ describe('review helpers', () => {
         orphaned: 1,
         old_question: 0,
         overdue_milestone: 0,
+        unassigned_in_progress: 0,
       },
       findings: {
         total: 26,

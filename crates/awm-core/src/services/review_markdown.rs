@@ -7,13 +7,14 @@ use super::tips_markdown::flat;
 use awm_shared::model_d::{ReviewFinding, ReviewFindingKind, ReviewReport};
 
 /// `REVIEW_FINDING_KINDS`, in report order.
-pub const REVIEW_FINDING_KINDS: [ReviewFindingKind; 6] = [
+pub const REVIEW_FINDING_KINDS: [ReviewFindingKind; 7] = [
     ReviewFindingKind::StaleInProgress,
     ReviewFindingKind::ThinTodo,
     ReviewFindingKind::DuplicateTitle,
     ReviewFindingKind::Orphaned,
     ReviewFindingKind::OldQuestion,
     ReviewFindingKind::OverdueMilestone,
+    ReviewFindingKind::UnassignedInProgress,
 ];
 
 /// The wire name of a finding kind (the key of `counts`).
@@ -25,6 +26,7 @@ pub fn kind_str(k: ReviewFindingKind) -> &'static str {
         ReviewFindingKind::Orphaned => "orphaned",
         ReviewFindingKind::OldQuestion => "old_question",
         ReviewFindingKind::OverdueMilestone => "overdue_milestone",
+        ReviewFindingKind::UnassignedInProgress => "unassigned_in_progress",
     }
 }
 
@@ -37,6 +39,7 @@ pub fn review_kind_label(k: ReviewFindingKind) -> &'static str {
         ReviewFindingKind::Orphaned => "orphaned",
         ReviewFindingKind::OldQuestion => "old question",
         ReviewFindingKind::OverdueMilestone => "overdue milestone",
+        ReviewFindingKind::UnassignedInProgress => "unassigned in progress",
     }
 }
 
@@ -49,6 +52,7 @@ fn kind_title(k: ReviewFindingKind) -> &'static str {
         ReviewFindingKind::Orphaned => "Orphaned",
         ReviewFindingKind::OldQuestion => "Old questions",
         ReviewFindingKind::OverdueMilestone => "Overdue milestones",
+        ReviewFindingKind::UnassignedInProgress => "Unassigned in progress",
     }
 }
 
