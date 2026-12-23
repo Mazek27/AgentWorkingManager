@@ -1,5 +1,5 @@
 // Path patterns of advisory path reservations (reserve_paths). Dependency-free port of the matching half of
-// packages/shared/src/pathPatterns.ts: KEEP IN SYNC (test/path-patterns-sync.test.mjs compares both).
+// packages/shared/src/pathPatterns.ts: KEEP IN SYNC (test/path-patterns.test.mjs mirrors the shared test cases).
 // - Paths are repo-relative; backslashes become `/`, leading `./`, `.` segments, repeated and trailing slashes go.
 // - `*` and `?` match within one segment; a whole `**` segment matches zero or more segments.
 // - A pattern without glob chars is a directory prefix: it matches itself and everything below it.
