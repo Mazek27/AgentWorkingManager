@@ -16,6 +16,7 @@ mod push_boot;
 mod remote_fetch;
 #[allow(dead_code)] // shared by the command tickets that follow
 mod resolve;
+mod tls;
 
 use awm_core::auth::config::{AuthConfig, ResolveAuthOptions, resolve_auth};
 use awm_core::auth::devices_config::{device_config_log_lines, load_device_config};
@@ -59,6 +60,7 @@ use awm_jobs::backup::{read_backup_status, resolve_backup_config};
 use awm_jobs::sweepers::{maintenance_interval_ms, message_retention_days};
 use awm_jobs::{Jobs, JobsConfig, JobsDeps, system_clock};
 use awm_shared::model_d::ServerEvent;
+use axum::serve::ListenerExt;
 use boot::{Lifecycle, agent_auth_log_line, auth_log_lines, github_enabled};
 use cli::{Command, ServeArgs};
 use client::CliContext;
@@ -138,6 +140,8 @@ fn open_browser(url: &str) {
 /// What the start-up builds before the listener exists (`startServer` up to `serve()` in server.ts).
 struct Boot {
     state: Arc<AppState>,
+    /// `--tls-cert` / `--tls-key`; `None` = plain HTTP.
+    tls: Option<tokio_rustls::TlsAcceptor>,
     db: Db<ServerEvent>,
     bus: EventBus,
     outbox: Option<Outbox>,
@@ -171,11 +175,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     let mail = parse_mail_config(&env)?
         .map(mail_boot::MailBoot::new)
         .transpose()?;
-    if cfg.tls.is_some() {
-        return Err(
-            "TLS (AWM_TLS_CERT / AWM_TLS_KEY) is not supported by the Rust server yet".into(),
-        );
-    }
+    let tls = cfg.tls.as_ref().map(tls::load).transpose()?;
     let db = Db::<ServerEvent>::open(&cfg.db_path)
         .await
         .map_err(|e| e.to_string())?;
@@ -313,6 +313,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     ));
     Ok(Boot {
         state,
+        tls,
         db,
         bus,
         outbox,
@@ -356,6 +357,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     };
     let Boot {
         state,
+        tls,
         db,
         bus,
         outbox,
@@ -380,21 +382,36 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     let port = listener.local_addr().map_or(cfg.port, |a| a.port());
     let lifecycle = Lifecycle::new();
     state.ws.set_shutdown(lifecycle.shutdown());
-    let mut server = {
-        let mut stop = lifecycle.shutdown();
-        let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
-        tokio::spawn(async move {
+    let scheme = if tls.is_some() { "https" } else { "http" };
+    let mut stop = lifecycle.shutdown();
+    let stopped = async move {
+        let _ = stop.wait_for(|s| *s).await;
+    };
+    let app = router(state.clone()).into_make_service_with_connect_info::<SocketAddr>();
+    let mut server = match tls {
+        None => tokio::spawn(
             axum::serve(listener, app)
-                .with_graceful_shutdown(async move {
-                    let _ = stop.wait_for(|s| *s).await;
-                })
-                .await
-        })
+                .with_graceful_shutdown(stopped)
+                .into_future(),
+        ),
+        Some(acceptor) => match tls::listen(listener, acceptor) {
+            Ok(l) => tokio::spawn(
+                // `tap_io` is what gives a custom listener its `ConnectInfo<SocketAddr>`.
+                axum::serve(l.tap_io(|_| {}), app)
+                    .with_graceful_shutdown(stopped)
+                    .into_future(),
+            ),
+            Err(e) => {
+                log.error("cannot listen", json!({"err": e.to_string()}));
+                db.pool().close().await;
+                return ExitCode::FAILURE;
+            }
+        },
     };
 
     // The leader-only loops (sweepers, schedulers, backups, the webhook dispatcher). The listener is bound, so the
     // port is known: the dispatcher's SSRF policy blocks AWM's own port and the webhook links point at this URL.
-    let url = format!("http://{}:{port}", url_host(&cfg.host));
+    let url = format!("{scheme}://{}:{port}", url_host(&cfg.host));
     let public_url = cfg.public_url.clone().unwrap_or_else(|| url.clone());
     // Rows are leased, so every instance sends, not only the leader.
     let mail_dispatcher = mail
@@ -523,7 +540,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         open_browser(&url);
     }
     let tty = std::io::stdout().is_terminal();
-    for l in auth_log_lines(&auth, &cfg.host, port, "http", tty) {
+    for l in auth_log_lines(&auth, &cfg.host, port, scheme, tty) {
         if l.starts_with("WARNING") {
             log.warn(&l, json!({}));
         } else {
