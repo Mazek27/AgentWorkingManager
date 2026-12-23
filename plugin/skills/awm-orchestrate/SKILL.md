@@ -5,25 +5,25 @@ description: This skill should be used when the user says "awm orchestrate", "ru
 
 # AWM orchestrate: run many planned tickets through parallel agents
 
-The main session only orchestrates. Each ready ticket gets ONE owning agent (claim to handoff) in its own worktree. `next` returns each ticket's `kind` and `reason`: use that kind, do not pick one yourself. **flat** (default): one `awm:implementer` (opus when a step is) works the subtasks itself; **nested** (3+ subtasks estimated above 8 h; S=30m, M=2h, L=8h, XL=24h, none = M): an `awm:orchestrator` delegates each subtask to an `awm:implementer`. A nested one on sonnet gets `modelWarning`: rerun with `--model opus` (opus guard applies). Never a task-level and a subtask-level agent for one ticket. Reuse this session's ids (none: `/awm:awm-start`).
+The main session only orchestrates. Each ready ticket gets ONE owning agent (claim to handoff) in its own worktree. `next` returns each ticket's `kind` and `reason`: use it, never pick one yourself. **flat** (default): one `awm:implementer` (opus when a step is) works the subtasks itself; **nested** (3+ subtasks estimated above 8 h; S=30m, M=2h, L=8h, XL=24h, none = M): an `awm:orchestrator` delegates each subtask to an `awm:implementer`. A nested one on sonnet gets `modelWarning`: rerun with `--model opus` (opus guard applies). Never a task-level and a subtask-level agent for one ticket. Reuse this session's ids.
 
 Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model sonnet|opus] [--kind auto|flat|nested]`: one scope, `--max` live agents (default 15), `--model` of nested ones (`sonnet`). No scope: ask.
 
-`<dir>` = the directory of `awm-doc.mjs` in the session-start context. `awm-orchestrate.mjs` only reads AWM (writes `wave-state.json` beside the brief); exit 2 = AWM unreachable: tell the user.
+`<dir>` = the directory of `awm-doc.mjs` in the session-start context. `awm-orchestrate.mjs` only reads AWM (writes only `wave-state.json` by the brief); exit 2 = AWM unreachable: tell the user.
 
 ## When an agent hands back unfinished
 
-Check the board (`get_task`: status, subtasks, open questions), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completed notification is no proof: it can notify again). Stale on the board alone is not gone. A second hand-back: read the board, not the message.
+Check the board (`get_task`: status, subtasks, open questions), then `SendMessage` (deferred: ToolSearch) the SAME agent what is left. Never start a second agent on the ticket unless the first is gone: `SendMessage` fails or cannot resume it (new session after a usage limit or lost login, stopped by the harness), and it is not merely waiting on a background command or subagent (a completed notification is no proof: it can notify again). Stale on the board alone is not gone. On a second hand-back read the board, not the message.
 
 ## Limits
 
-- Each subagent reads its task from the `AWM-Delegate:` first line of its prompt.
+- A subagent's task is the `AWM-Delegate:` first line of its prompt.
 - **Harness cap: 64 concurrent subagents (32 with 4 GB of memory or less), nested implementers included.** `--max` above 64 is refused; orchestrators at the cap work their subtasks alone.
 - **Opus guard:** `next` holds opus launches beyond 5 opus agents (`opusWarning`, `heldForOpus`): ask the user, then rerun with `--confirm-opus`; never add it unasked.
-- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again (one heartbeat per retry). Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease with the floor from the freshly pulled main.
+- **One merge + deploy at a time:** lease `merge-deploy` (`awm-lock.mjs acquire --agent <agentId> --task <taskId>` ... `release --token`), each `acquire` its own Bash call with `timeout: 600000`; exit 3 = queued, again. Fallback `flock` on `/tmp/awm-merge-deploy.lock`: never delete that file, no noclobber scheme. `reserve_number` again INSIDE the lease, by the lease holder's own agentId, with the floor from the freshly pulled main: that value is final (int: main+1); renumber if your files differ.
 - **Worktree guard:** no git on the main checkout; agents deploy from their worktree at `origin/main` (`git checkout --detach origin/main`).
 - **Checks on the board:** implementers and you run related tests, typecheck and lint before a commit/merge through `node "<dir>/awm-test.mjs" <test|typecheck|lint|check> --task <taskId> [--subtask <id>] -- <command>`.
-- **Heartbeats:** every 10 minutes; you need no timed turns.
+- **Heartbeats:** every 10 minutes.
 
 ## Steps
 
@@ -33,7 +33,7 @@ Check the board (`get_task`: status, subtasks, open questions), then `SendMessag
 
 2. **Orchestration task:** `create_task` (assigned to you) `Orchestrate <scope>` with subtasks `Wave 1`, `Wave 2: dependents`, `Consolidate` (`estimate`, `model` `opus`). Wave 1 `in_progress`; `post_message` the plan.
 
-3. **Shared brief:** `node "<dir>/awm-orchestrate.mjs" brief --milestone "<name>" --project "<project>" > "<scratchpad>/brief.md"`; fill its `TODO` lines from the repo's `CLAUDE.md`. Read once at start. The repo notes file (`.claude/awm-brief.md`, or `briefFile`) is appended.
+3. **Shared brief:** `node "<dir>/awm-orchestrate.mjs" brief --milestone "<name>" --project "<project>" > "<scratchpad>/brief.md"`; fill its `TODO` lines from the repo's `CLAUDE.md`. Read it once. The repo notes file (`.claude/awm-brief.md`, or `briefFile`) is appended.
 
 4. **Launch:** `node "<dir>/awm-orchestrate.mjs" next --milestone "<name>" --brief "<scratchpad>/brief.md" [--running <n>] [--max <n>] [--branch-prefix feat/] [--orchestrator <taskId>] --json` records the launches in the wave state, returns one prompt per free slot. Launch all free slots in one message: `subagent_type` = the entry's `subagentType`, `model` = its `model`, `isolation: "worktree"`, `description` and `prompt` as printed; `add_note` the ids.
 
