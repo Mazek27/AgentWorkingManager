@@ -214,7 +214,7 @@
             "annotations": {
               "readOnlyHint": true
             },
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only; with waitForChange it waits for a change instead of polling. May warn of open tasks linking the same files.",
             "inputSchema": {
               "properties": {
                 "agentId": {
