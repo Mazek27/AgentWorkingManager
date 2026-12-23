@@ -1,9 +1,11 @@
+import type { WaitingItem } from '@awm/shared';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
 import { QuestionIcon } from '@/components/common/BadgeIcons';
 import { Loading } from '@/components/common/Loading';
 import { MutationError } from '@/components/common/MutationError';
+import { OwnerTaskRow } from '@/components/inbox/OwnerTaskRow';
 import { QuestionListRow } from '@/components/inbox/QuestionListRow';
 import { Badge } from '@/components/ui/Badge';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -11,7 +13,7 @@ import type { AgentState } from '@/lib/agents/agents';
 import { countLabel } from '@/lib/format';
 import { needInputText } from '@/lib/inbox/quickAnswers';
 
-export type InboxTab = 'open' | 'answered' | 'review' | 'decisions';
+export type InboxTab = 'open' | 'answered' | 'provisional' | 'review' | 'decisions';
 
 const AUDIENCE_OPTIONS: Array<{ id: 'all' | 'me'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -27,7 +29,9 @@ export function QuestionList({
   tab,
   onTab,
   openCount,
+  provisionalCount = 0,
   questions,
+  tasks = [],
   selectedId,
   hrefOf,
   taskOf,
@@ -46,7 +50,11 @@ export function QuestionList({
   tab: InboxTab;
   onTab: (tab: InboxTab) => void;
   openCount: number;
+  /** Pending provisional decisions: the "Provisional · N" tab, shown while there is one (or it is selected). */
+  provisionalCount?: number;
   questions: readonly QuestionWithProject[];
+  /** Owner-action tasks (Open tab), interleaved with the questions by age, oldest first. */
+  tasks?: readonly WaitingItem[];
   selectedId: string | null;
   hrefOf: (id: string) => string;
   taskOf: (q: QuestionWithProject) => { key?: string | null; title: string } | null;
@@ -60,7 +68,7 @@ export function QuestionList({
   audience?: { forMe: boolean; onChange: (forMe: boolean) => void };
   /** The "To review" tab: tasks waiting for the human's review and their rows. */
   review?: { count: number; body: ReactNode };
-  /** Unread notifications of a signed-in user (the caption `N questions · M notifications`); omitted for anonymous viewers. */
+  /** Unread notifications of a signed-in user (the caption `N waiting · M notifications`); omitted for anonymous viewers. */
   notifications?: number;
   /** Everything waiting on the human (open questions + pending decisions): the `aria-live` header text. */
   needCount?: number;
@@ -72,11 +80,33 @@ export function QuestionList({
   const options: Array<{ id: InboxTab; label: string }> = [
     { id: 'open', label: `Open · ${openCount}` },
     ...(decisions ? [{ id: 'decisions' as const, label: `Decisions · ${decisions.count}` }] : []),
+    ...(provisionalCount > 0 || tab === 'provisional'
+      ? [{ id: 'provisional' as const, label: `Provisional · ${provisionalCount}` }]
+      : []),
     { id: 'answered', label: 'Answered' },
     ...(review ? [{ id: 'review' as const, label: `To review · ${review.count}` }] : []),
   ];
   const extra = tab === 'review' ? review?.body : tab === 'decisions' ? decisions?.body : undefined;
   const reviewing = extra !== undefined;
+  const row = (q: QuestionWithProject) =>
+    renderRow ? (
+      renderRow(q)
+    ) : (
+      <QuestionListRow
+        key={q.id}
+        question={q}
+        href={hrefOf(q.id)}
+        selected={q.id === selectedId}
+        task={taskOf(q)}
+        askerState={tab === 'open' ? askerStateOf(q) : null}
+        now={now}
+      />
+    );
+  const rows = questions.map((q) => ({ since: q.createdAt, node: row(q) }));
+  if (tasks.length > 0) {
+    rows.push(...tasks.map((t) => ({ since: t.since, node: <OwnerTaskRow key={t.id} item={t} now={now} /> })));
+    rows.sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+  }
   return (
     <section
       aria-label="Questions"
@@ -97,7 +127,7 @@ export function QuestionList({
                 {' · '}
               </>
             )}
-            {countLabel(openCount, 'question')}
+            {openCount} waiting
             {notifications !== undefined && ` · ${countLabel(notifications, 'notification')}`}
           </span>
         </div>
@@ -122,36 +152,22 @@ export function QuestionList({
         )}
       </header>
       {reviewing && extra}
-      {!reviewing && isPending && questions.length === 0 && (
+      {!reviewing && isPending && rows.length === 0 && (
         <div className="px-5">
           <Loading />
         </div>
       )}
       {!reviewing && <MutationError error={error} className="px-5 py-3" />}
-      {!reviewing && !isPending && !error && questions.length === 0 && (
+      {!reviewing && !isPending && !error && rows.length === 0 && (
         <p className="px-5 py-3 text-sm text-muted">
-          {tab === 'open' ? 'No open questions.' : 'No answered questions yet.'}
+          {tab === 'open'
+            ? 'Nothing waiting on you.'
+            : tab === 'provisional'
+              ? 'No provisional decisions.'
+              : 'No answered questions yet.'}
         </p>
       )}
-      {!reviewing && questions.length > 0 && (
-        <div>
-          {questions.map((q) =>
-            renderRow ? (
-              renderRow(q)
-            ) : (
-              <QuestionListRow
-                key={q.id}
-                question={q}
-                href={hrefOf(q.id)}
-                selected={q.id === selectedId}
-                task={taskOf(q)}
-                askerState={tab === 'open' ? askerStateOf(q) : null}
-                now={now}
-              />
-            ),
-          )}
-        </div>
-      )}
+      {!reviewing && rows.length > 0 && <div>{rows.map((r) => r.node)}</div>}
     </section>
   );
 }

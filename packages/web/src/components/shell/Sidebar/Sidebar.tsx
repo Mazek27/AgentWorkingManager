@@ -145,8 +145,8 @@ export function Sidebar({
               count={inboxCount}
               tip={
                 unreadNotifications > 0
-                  ? `${countLabel(Math.max(inboxCount - unreadNotifications, 0), 'open question')}, ${countLabel(unreadNotifications, 'unread notification')}`
-                  : countLabel(inboxCount, 'open question')
+                  ? `${Math.max(inboxCount - unreadNotifications, 0)} waiting, ${countLabel(unreadNotifications, 'unread notification')}`
+                  : `${inboxCount} waiting`
               }
             />
           )}

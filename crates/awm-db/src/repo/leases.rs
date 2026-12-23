@@ -104,8 +104,8 @@ pub async fn live_task_by_key(
 
 pub async fn insert_lease(conn: &mut SqliteConnection, r: &ProjectLeasesRow) -> R<()> {
     sqlx::query(
-        "INSERT INTO project_leases (project_id, name, holder_agent_id, task_id, note, ttl_seconds, acquired_at, renewed_at, expires_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO project_leases (project_id, name, holder_agent_id, task_id, note, ttl_seconds, acquired_at, renewed_at, expires_at, process_bound) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.project_id)
     .bind(&r.name)
@@ -116,12 +116,13 @@ pub async fn insert_lease(conn: &mut SqliteConnection, r: &ProjectLeasesRow) -> 
     .bind(&r.acquired_at)
     .bind(&r.renewed_at)
     .bind(&r.expires_at)
+    .bind(r.process_bound)
     .execute(conn)
     .await
     .map(|_| ())
 }
 
-/// Renews the lease: new TTL and times; `task_id` / `note` replace the stored ones only when `Some`.
+/// Renews the lease: new TTL, times and `process_bound`; `task_id` / `note` replace the stored ones only when `Some`.
 #[allow(clippy::too_many_arguments)]
 pub async fn renew_lease(
     conn: &mut SqliteConnection,
@@ -132,14 +133,16 @@ pub async fn renew_lease(
     expires_at: &str,
     task_id: Option<&str>,
     note: Option<&str>,
+    process_bound: bool,
 ) -> R<()> {
     sqlx::query(
-        "UPDATE project_leases SET ttl_seconds = ?, renewed_at = ?, expires_at = ?, \
+        "UPDATE project_leases SET ttl_seconds = ?, renewed_at = ?, expires_at = ?, process_bound = ?, \
          task_id = COALESCE(?, task_id), note = COALESCE(?, note) WHERE project_id = ? AND name = ?",
     )
     .bind(ttl_seconds)
     .bind(renewed_at)
     .bind(expires_at)
+    .bind(process_bound)
     .bind(task_id)
     .bind(note)
     .bind(project_id)

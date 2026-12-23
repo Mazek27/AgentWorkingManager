@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 52;
+export const PROTOCOL_VERSION = 54;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -131,9 +131,11 @@ export function authToken() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  /** `retryAfter`: the raw Retry-After header, or null. */
+  constructor(status, message, retryAfter = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -176,6 +178,7 @@ export async function api(path, init = {}) {
       throw new ApiError(
         res.status,
         `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
+        res.headers.get('retry-after'),
       );
     }
     if (res.status === 204) return null;
@@ -540,8 +543,8 @@ const clipText = (t, max) => {
 };
 
 /**
- * Answers of the human to this session's agent's questions that were not delivered yet (CONTRACT "Questions", answer
- * delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
+ * Answers of the human to the questions of this session's agent and its subagents that were not delivered yet (CONTRACT
+ * "Questions", answer delivery): `GET /api/agents/:id/answers?since=<answersSeenAt>`. The first call only seeds the cursor (old answers are
  * never replayed). The cursor and the delivered ids (`answersDelivered`) live in the session state and advance only
  * when a line is returned, so the same answer is not shown twice by UserPromptSubmit and Stop. Returns the line
  * (`AWM: ...`) or ''; silent on any error (unreachable server, old server without the route).
@@ -571,10 +574,20 @@ export async function undeliveredAnswers(sessionId, state) {
     answersSeenAt: newest,
     answersDelivered: [...done, ...fresh.map((q) => q.id)].slice(-ANSWERS_KEEP),
   });
-  const items = fresh.map(
-    (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
-  );
-  return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
+  const own = plainAgentId(state.agentId);
+  const bySubagent = (q) => Boolean(q.askedByAgentId) && q.askedByAgentId !== own;
+  const items = fresh.map((q) => {
+    const asker = bySubagent(q) ? `asked by your subagent ${clipText(q.askedByName || q.askedByAgentId, 60)}: ` : '';
+    const item = `questionId ${q.id} (${asker}'${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`;
+    return q.provisional === 'overturned'
+      ? `${item} (overturns your provisional "${clipText(q.recommended, 80)}")`
+      : item;
+  });
+  const many = fresh.length > 1;
+  const fromSub = fresh.some(bySubagent);
+  const whose = fromSub ? `question${many ? 's' : ''} of yours or your subagents'` : `your question${many ? 's' : ''}`;
+  const relay = fromSub ? ' A subagent that has ended never sees its answer: act on it yourself or pass it on.' : '';
+  return `AWM: the human answered ${whose} on the board: ${items.join('; ')}. No wait_for_answer needed for ${many ? 'them' : 'it'}; act on the answer.${relay}`;
 }
 
 /** Directory holding per-session state: $AWM_HOME/sessions or ~/.awm/sessions. */
@@ -777,7 +790,7 @@ export function saveSubagent(sessionId, agentId, obj) {
   mkdirSync(subagentDir(sessionId), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(obj, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
 }
 
 /** Deletes a subagent file. Never throws. */
@@ -823,7 +836,7 @@ export function saveSubagentCredential(sessionId, subagentId, { agentId, agentNa
     const file = credsPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ agentId, agentName: agentName || null, agentSecret }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent credential not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -850,7 +863,7 @@ export function saveSubagentStep(sessionId, subagentId, { taskId, subtaskId }) {
     const file = stepPath(sessionId, subagentId);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify({ taskId, subtaskId }), { mode: 0o600 });
-    renameSync(tmp, file);
+    retryBusy(() => renameSync(tmp, file));
   } catch (err) {
     debug(`subagent step not saved: ${err && err.message ? err.message : String(err)}`);
   }
@@ -1261,7 +1274,7 @@ export function sessionActor(input, state = {}) {
  * Per-session state. Fields: agentId, projectId, projectName, agentName (set when a hook registered the
  * agent), taskId, taskTitle,
  * lastRemindedAt, tipShown, editTipShown (the first-Edit "no task claimed" tip was shown), waitWarnedTaskId, inboxNotifiedId (id of the newest unread direct message the Stop
- * hook already nudged about), broadcastDigestId (newest agent broadcast the prompt / session context already showed
+ * hook already nudged about), gateReported ({`<taskId>:<command>`: the last advisory push-gate message, not repeated}), broadcastDigestId (newest agent broadcast the prompt / session context already showed
  * as a digest), handoffRemindedTaskId (task the Stop hook already asked for a handoff),
  * lastCommitRemindedAt (PreToolUse commit reminder), versionBaseline ({pluginVersion, serverVersion,
  * serverProtocol} at the first session start), versionCheckDue (a task was finished: the Stop hook checks
@@ -1282,6 +1295,22 @@ export function loadState(sessionId) {
   }
 }
 
+/**
+ * Runs `fn`, retrying while Windows refuses it because another process has the file at that moment (parallel hooks).
+ * Gives up after 10 attempts (under 0.5 s of waiting) and rethrows; other errors (EEXIST) are thrown at once.
+ */
+function retryBusy(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return fn();
+    } catch (err) {
+      if (attempt >= 10 || !['EPERM', 'EACCES', 'EBUSY'].includes(err?.code)) throw err;
+      // Random, so hooks that collided once do not collide again in step.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.ceil(Math.random() * attempt * 10));
+    }
+  }
+}
+
 /** Merges `patch` into the stored state (undefined values are dropped, null clears) and writes atomically. */
 export function saveState(sessionId, patch) {
   if (!sessionId) return {};
@@ -1296,7 +1325,7 @@ export function saveState(sessionId, patch) {
   mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  renameSync(tmp, file);
+  retryBusy(() => renameSync(tmp, file));
   return next;
 }
 
@@ -1477,7 +1506,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task that your task is still yours.',
     '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note); reservations clear when it is done or released. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).',
     '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it; add_subtasks when the plan grows. Stuck on something external: blocked + add_note why.',
-    '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout); never blocked for questions.',
+    '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer; kind decision|info proceeds while the owner is away, approval for sign-offs), then wait_for_answer (repeat on timeout); on proceedWith do it, no wait, no re-ask; never blocked for questions.',
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its own commits and gh PRs.',
     '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} + dodConfirmed (Definition-of-Done ids you verified); tick verified acceptance criteria with update_criterion; never confirm or tick what you did not check. Stopping unfinished: release_task with a note.',
     '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page with cursor while nextCursor is set); agent broadcasts are informational. post_message (no toAgentId = everyone) what you change or finish when it affects others.',
@@ -2388,8 +2417,10 @@ const timerPath = (sessionId, subtaskId) => join(timerDir(sessionId), `${safeNam
 /** Starts a timer unless one runs: exclusive create, so two hooks at once never reset or duplicate it. */
 function startTimer(sessionId, subtaskId, timer) {
   try {
-    mkdirSync(timerDir(sessionId), { recursive: true });
-    writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    retryBusy(() => {
+      mkdirSync(timerDir(sessionId), { recursive: true });
+      writeFileSync(timerPath(sessionId, subtaskId), JSON.stringify({ subtaskId, ...timer }), { flag: 'wx' });
+    });
   } catch {
     // already running (EEXIST) or unwritable
   }

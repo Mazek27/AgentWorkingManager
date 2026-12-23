@@ -87,10 +87,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -178,10 +180,12 @@
       "definitionOfDone": [
         {
           "id": "<id:5>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:6>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -257,10 +261,12 @@
         "definitionOfDone": [
           {
             "id": "<id:1>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:2>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
@@ -323,6 +329,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       },
       {
@@ -342,10 +349,12 @@
         "definitionOfDone": [
           {
             "id": "<id:5>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:6>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
@@ -408,6 +417,7 @@
         "toolTrace": false,
         "updatedAt": "<ts>",
         "visibility": "open",
+        "waitingCount": 0,
         "wipLimit": 0
       }
     ],
@@ -431,10 +441,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -519,10 +531,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -743,6 +757,137 @@
   },
   {
     "body": {
+      "definitionOfDone": [
+        "Reviewed",
+        {
+          "phase": "after-merge",
+          "text": "Deployed"
+        }
+      ]
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "agentCleanup": {
+        "enabled": true,
+        "idleMinutes": 10,
+        "onTaskDone": true
+      },
+      "autoResume": {
+        "delayMin": 30,
+        "enabled": false,
+        "maxAttempts": 2
+      },
+      "budgetUsd": null,
+      "createdAt": "<ts>",
+      "definitionOfDone": [
+        {
+          "id": "<id:9>",
+          "text": "Reviewed"
+        },
+        {
+          "id": "<id:10>",
+          "phase": "after-merge",
+          "text": "Deployed"
+        }
+      ],
+      "description": null,
+      "gates": {
+        "baseBranch": null,
+        "buildCommand": null,
+        "commandTimeoutSec": 600,
+        "enabled": false,
+        "ignorePaths": [
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock"
+        ],
+        "maxFiles": null,
+        "maxLines": null,
+        "mode": "warn",
+        "protectedPaths": [],
+        "requireTestChange": false,
+        "steps": [
+          "push",
+          "pr-create",
+          "pr-merge"
+        ],
+        "testCommand": null,
+        "testPathPatterns": [
+          "**/*.test.*",
+          "**/*.spec.*",
+          "**/test/**",
+          "**/tests/**",
+          "**/__tests__/**"
+        ]
+      },
+      "githubRepo": null,
+      "id": "<id:4>",
+      "key": "ALPHA",
+      "name": "Alpha Renamed",
+      "prKeyMatch": true,
+      "prMergeAction": "none",
+      "repoUrl": "https://github.com/example/alpha",
+      "requireCriteria": false,
+      "reviewRequired": false,
+      "rootPath": "/srv/alpha",
+      "rootPaths": [],
+      "toolTrace": false,
+      "updatedAt": "<ts>",
+      "visibility": "open",
+      "wipLimit": 0
+    },
+    "status": 200
+  },
+  {
+    "body": {
+      "definitionOfDone": [
+        {
+          "phase": "later",
+          "text": "Reviewed"
+        }
+      ]
+    },
+    "req": "PATCH /api/projects/<id:4>",
+    "res": {
+      "details": [
+        {
+          "code": "invalid_union",
+          "errors": [
+            [
+              {
+                "code": "invalid_type",
+                "expected": "string",
+                "message": "Invalid input: expected string, received object",
+                "path": []
+              }
+            ],
+            [
+              {
+                "code": "invalid_value",
+                "message": "Invalid option: expected one of \"before-merge\"|\"after-merge\"",
+                "path": [
+                  "phase"
+                ],
+                "values": [
+                  "before-merge",
+                  "after-merge"
+                ]
+              }
+            ]
+          ],
+          "message": "Invalid input",
+          "path": [
+            "definitionOfDone",
+            0
+          ]
+        }
+      ],
+      "error": "Validation failed"
+    },
+    "status": 400
+  },
+  {
+    "body": {
       "requireCriteria": true,
       "reviewRequired": true,
       "wipLimit": 2
@@ -768,11 +913,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -853,11 +995,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -940,11 +1079,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -1025,11 +1161,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -1107,11 +1240,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -1283,11 +1413,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -1362,11 +1489,8 @@
         },
         {
           "id": "<id:10>",
+          "phase": "after-merge",
           "text": "Deployed"
-        },
-        {
-          "id": "<id:11>",
-          "text": "Documented"
         }
       ],
       "description": null,
@@ -1518,7 +1642,7 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:21>",
-          "payload": "{\"changed\":[\"wipLimit\",\"reviewRequired\",\"requireCriteria\"]}",
+          "payload": "{\"changed\":[\"definitionOfDone\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,
@@ -1531,7 +1655,7 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:22>",
-          "payload": "{\"changed\":[\"rootPaths\",\"repoUrl\"]}",
+          "payload": "{\"changed\":[\"wipLimit\",\"reviewRequired\",\"requireCriteria\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,
@@ -1544,7 +1668,7 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:23>",
-          "payload": "{\"changed\":[\"agentCleanup\",\"autoResume\"]}",
+          "payload": "{\"changed\":[\"rootPaths\",\"repoUrl\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,
@@ -1557,7 +1681,7 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:24>",
-          "payload": "{\"changed\":[\"gates\"]}",
+          "payload": "{\"changed\":[\"agentCleanup\",\"autoResume\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,
@@ -1570,7 +1694,7 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:25>",
-          "payload": "{\"changed\":[\"key\"]}",
+          "payload": "{\"changed\":[\"gates\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
           "task_id": null,
@@ -1583,6 +1707,19 @@
           "agent_name": null,
           "created_at": "<ts>",
           "id": "<id:26>",
+          "payload": "{\"changed\":[\"key\"]}",
+          "project_id": "<id:4>",
+          "subtask_id": null,
+          "task_id": null,
+          "type": "project.updated",
+          "user_id": "<id:14>",
+          "user_name": "admin"
+        },
+        {
+          "agent_id": null,
+          "agent_name": null,
+          "created_at": "<ts>",
+          "id": "<id:27>",
           "payload": "{\"changed\":[\"gates\"]}",
           "project_id": "<id:4>",
           "subtask_id": null,
@@ -1598,7 +1735,7 @@
           "auto_resume": "{\"enabled\":true,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:9>\",\"text\":\"Reviewed\"},{\"id\":\"<id:10>\",\"text\":\"Deployed\"},{\"id\":\"<id:11>\",\"text\":\"Documented\"}]",
+          "definition_of_done": "[{\"id\":\"<id:9>\",\"text\":\"Reviewed\"},{\"id\":\"<id:10>\",\"text\":\"Deployed\",\"phase\":\"after-merge\"}]",
           "description": null,
           "gates": "{\"enabled\":true,\"mode\":\"block\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":\"make\",\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
@@ -1606,6 +1743,7 @@
           "key": "ALP",
           "name": "Alpha Renamed",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,
@@ -1624,7 +1762,7 @@
           "auto_resume": "{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2}",
           "budget_usd": null,
           "created_at": "<ts>",
-          "definition_of_done": "[{\"id\":\"<id:5>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:6>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:7>\",\"text\":\"No commits left on an unpushed branch\"}]",
+          "definition_of_done": "[{\"id\":\"<id:5>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:6>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:7>\",\"text\":\"No commits left on an unpushed branch\"}]",
           "description": null,
           "gates": "{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600}",
           "github_repo": null,
@@ -1632,6 +1770,7 @@
           "key": "DKP",
           "name": "Derived Key Project",
           "next_task_number": 1,
+          "owner_away": null,
           "pr_key_match": 1,
           "pr_merge_action": "none",
           "pr_sync_etag": null,

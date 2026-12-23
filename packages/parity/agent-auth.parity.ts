@@ -11,7 +11,7 @@ parity(
   async (s) => {
     await s.rest('POST', '/api/projects', { name: 'aa-project' });
     const reg = async (name: string) =>
-      (await s.rest('POST', '/api/agents/register', { name, project: 'aa-project', protocolVersion: 52 })).body as {
+      (await s.rest('POST', '/api/agents/register', { name, project: 'aa-project', protocolVersion: 54 })).body as {
         agentId: string;
         agentCredential: string;
       };

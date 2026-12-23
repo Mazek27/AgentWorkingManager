@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Textarea } from '@/components/ui/Textarea';
 import { cn } from '@/lib/utils';
 
-export type ReviewDodItem = DodItem & { confirmed: boolean };
+export type ReviewDodItem = DodItem & { confirmed: boolean; notApplicable?: string };
 
 /**
  * The Definition-of-Done items of an approval: the project's current list, ticked where the agent's check (recorded
@@ -20,8 +20,13 @@ export function reviewDodItems(
   task: Pick<TaskDetail, 'dodCheck'>,
   project?: Pick<Project, 'definitionOfDone'>,
 ): ReviewDodItem[] {
-  const confirmed = new Set((task.dodCheck?.items ?? []).filter((i) => i.confirmed).map((i) => i.id));
-  return (project?.definitionOfDone ?? []).map(({ id, text }) => ({ id, text, confirmed: confirmed.has(id) }));
+  const checked = new Map((task.dodCheck?.items ?? []).map((i) => [i.id, i]));
+  return (project?.definitionOfDone ?? []).map(({ id, text }) => ({
+    id,
+    text,
+    confirmed: checked.get(id)?.confirmed ?? false,
+    notApplicable: checked.get(id)?.notApplicable,
+  }));
 }
 
 /**
@@ -105,7 +110,12 @@ export function ReviewPanel({
                 checked={isTicked(item)}
                 onChange={(e) => toggle(item.id, e.target.checked)}
               />
-              <span className={cn('break-words', !isTicked(item) && 'text-amber-text')}>{item.text}</span>
+              <span className={cn('break-words', !isTicked(item) && !item.notApplicable && 'text-amber-text')}>
+                {item.text}
+                {!isTicked(item) && item.notApplicable && (
+                  <span className="block text-muted">n/a: {item.notApplicable}</span>
+                )}
+              </span>
             </label>
           ))}
         </fieldset>

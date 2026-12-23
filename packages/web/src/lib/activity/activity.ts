@@ -89,9 +89,12 @@ function describe(a: Activity): string {
     case 'task.paths_reserved':
       return `reserved paths ${patternList(p.patterns)}`;
     case 'task.paths_released': {
-      const why = { task_done: 'task done', task_released: 'task released', task_deleted: 'task deleted' }[
-        str(p.reason)
-      ];
+      const why = {
+        task_done: 'task done',
+        task_released: 'task released',
+        task_unassigned: 'task unassigned',
+        task_deleted: 'task deleted',
+      }[str(p.reason)];
       return `released paths ${patternList(p.patterns)}${why ? ` (${why})` : ''}`;
     }
     case 'task.path_conflict':
@@ -218,8 +221,12 @@ function describe(a: Activity): string {
       return n > 0 ? `overdue: ${countLabel(n, 'day')} past due${date}` : `overdue${date}`;
     }
     case 'question.asked':
+      if (p.provisional === true)
+        return `decided provisionally "${truncate(str(p.recommended))}": "${truncate(str(p.question))}"`;
       return `asked: "${truncate(str(p.question))}"`;
     case 'question.answered':
+      if (p.provisional === 'confirmed' || p.provisional === 'overturned')
+        return `${p.provisional}: "${truncate(str(p.answer))}"`;
       return `answered: "${truncate(str(p.answer))}"`;
     case 'question.cancelled':
       if (p.reason === 'task_done') return 'question closed (task done)';

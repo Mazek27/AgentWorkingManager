@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -100,10 +102,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -163,7 +167,7 @@
     "body": {
       "name": "rb-gate-agent",
       "project": "rb-review-gate",
-      "protocolVersion": 52
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -176,10 +180,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -226,7 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-review-gate",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": true,
@@ -324,6 +330,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -486,6 +493,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -700,6 +708,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1021,6 +1030,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1362,6 +1372,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -1703,6 +1714,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,

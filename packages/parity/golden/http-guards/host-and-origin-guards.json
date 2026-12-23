@@ -14,7 +14,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 54,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -31,7 +31,7 @@
         "x-content-type-options": "nosniff",
         "x-dns-prefetch-control": "off",
         "x-download-options": "noopen",
-        "x-frame-options": "SAMEORIGIN",
+        "x-frame-options": "DENY",
         "x-permitted-cross-domain-policies": "none",
         "x-xss-protection": "0"
       },
@@ -53,7 +53,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 54,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -70,7 +70,7 @@
         "x-content-type-options": "nosniff",
         "x-dns-prefetch-control": "off",
         "x-download-options": "noopen",
-        "x-frame-options": "SAMEORIGIN",
+        "x-frame-options": "DENY",
         "x-permitted-cross-domain-policies": "none",
         "x-xss-protection": "0"
       },
@@ -92,7 +92,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 54,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -109,7 +109,7 @@
         "x-content-type-options": "nosniff",
         "x-dns-prefetch-control": "off",
         "x-download-options": "noopen",
-        "x-frame-options": "SAMEORIGIN",
+        "x-frame-options": "DENY",
         "x-permitted-cross-domain-policies": "none",
         "x-xss-protection": "0"
       },
@@ -134,7 +134,7 @@
         "x-content-type-options": "nosniff",
         "x-dns-prefetch-control": "off",
         "x-download-options": "noopen",
-        "x-frame-options": "SAMEORIGIN",
+        "x-frame-options": "DENY",
         "x-permitted-cross-domain-policies": "none",
         "x-xss-protection": "0"
       },

@@ -47,6 +47,16 @@ parity(
     );
     st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: ['Reviewed', 'Deployed'] }), 200);
     st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: ['Reviewed', 'Deployed', 'Documented'] }), 200);
+    st(
+      await s.rest(
+        'PATCH',
+        `/api/projects/${id}`,
+        { definitionOfDone: ['Reviewed', { text: 'Deployed', phase: 'after-merge' }] },
+        { schema: ProjectSchema },
+      ),
+      200,
+    );
+    st(await s.rest('PATCH', `/api/projects/${id}`, { definitionOfDone: [{ text: 'Reviewed', phase: 'later' }] }), 400);
     st(await s.rest('PATCH', `/api/projects/${id}`, { wipLimit: 2, reviewRequired: true, requireCriteria: true }), 200);
     st(
       await s.rest('PATCH', `/api/projects/${id}`, {
@@ -279,7 +289,7 @@ parity(
     const reg = await s.target.tool('register_agent', {
       name: 'parity-qm',
       project: 'Qm Project',
-      protocolVersion: 52,
+      protocolVersion: 54,
     });
     const agentId = reg.structuredContent?.agentId as string;
     s.record('registered agent', { agentId });
@@ -305,4 +315,31 @@ parity(target, ['POST /api/projects/:id/webhooks'], 'webhook url policy refuses 
     st(await s.rest('POST', `/api/projects/${id}/webhooks`, { name: 'Private', url, events: ['task.created'] }), 400);
   }
   st(await s.rest('GET', `/api/projects/${id}/webhooks`), 200);
+});
+
+parity(target, ['DELETE /api/projects/:id'], 'project delete only when empty', async (s) => {
+  const full = await mkProject(s, 'Delete With Task');
+  st(await s.rest('POST', '/api/tasks', { projectId: full, title: 'Keeps the project' }), 201);
+  const noted = await mkProject(s, 'Delete With Notes');
+  st(await s.rest('PUT', `/api/projects/${noted}/notes`, { text: 'keep me' }), 200);
+  const empty = await mkProject(s, 'Delete Empty');
+  const trashed = await mkProject(s, 'Delete Trashed Only');
+  const task = idOf(st(await s.rest('POST', '/api/tasks', { projectId: trashed, title: 'Trashed' }), 201));
+  st(await s.rest('DELETE', `/api/tasks/${task}`), 204);
+
+  st(await s.rest('DELETE', '/api/projects/nosuchproject'), 404);
+  st(await s.rest('DELETE', `/api/projects/${empty}`, undefined, { headers: { 'x-awm-agent-id': 'someagent' } }), 403);
+  const member = await mkUser(s, 'Delete Member', 'member');
+  st(await s.rest('DELETE', `/api/projects/${empty}`, undefined, { headers: bearer(member.token) }), 403);
+  st(await s.rest('DELETE', `/api/projects/${full}`), 409);
+  st(await s.rest('DELETE', `/api/projects/${noted}`), 409);
+  st(await s.rest('DELETE', `/api/projects/${empty}`), 204);
+  st(await s.rest('DELETE', `/api/projects/${trashed}`), 204);
+  st(await s.rest('GET', `/api/projects/${empty}`), 404);
+  // Only this scenario's names: the other scenarios' projects share the server.
+  const left = st(await s.target.rest('GET', '/api/projects'), 200).body as { name: string }[];
+  s.record(
+    'projects left',
+    left.map((p) => p.name).filter((n) => n.startsWith('Delete')),
+  );
 });

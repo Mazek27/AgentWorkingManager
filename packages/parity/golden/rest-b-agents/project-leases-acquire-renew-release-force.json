@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -100,10 +102,12 @@
       "definitionOfDone": [
         {
           "id": "<id:5>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:6>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -163,7 +167,7 @@
     "body": {
       "name": "rb-lease-a1",
       "project": "rb-leases",
-      "protocolVersion": 52
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -176,10 +180,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -226,7 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -246,7 +252,7 @@
     "body": {
       "name": "rb-lease-a2",
       "project": "rb-leases",
-      "protocolVersion": 52
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -259,10 +265,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -314,7 +322,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -334,7 +342,7 @@
     "body": {
       "name": "rb-lease-stranger",
       "project": "rb-leases-other",
-      "protocolVersion": 52
+      "protocolVersion": 54
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -347,10 +355,12 @@
       "definitionOfDone": [
         {
           "id": "<id:5>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:6>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -397,7 +407,7 @@
       "projectId": "<id:8>",
       "projectName": "rb-leases-other",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 54,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -495,6 +505,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
