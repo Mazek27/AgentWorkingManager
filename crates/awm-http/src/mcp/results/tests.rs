@@ -190,6 +190,14 @@ fn every_task_detail_field_is_classified() {
 }
 
 #[test]
+fn status_view_has_a_null_assignee_when_unassigned() {
+    let mut t = obj(task());
+    assert_eq!(status_view(&t)["assignee"], "bot");
+    t.insert("assignedAgent".into(), Value::Null);
+    assert_eq!(status_view(&t)["assignee"], Value::Null);
+}
+
+#[test]
 fn acks_are_slim() {
     let entry: NoteEntry = serde_json::from_value(json!({
         "id": "n1", "taskId": "t1", "subtaskId": null, "body": "b", "agentId": null, "agentName": null,

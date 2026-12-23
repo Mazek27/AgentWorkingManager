@@ -197,6 +197,10 @@ pub(crate) async fn tasks_with_counts_in(
         })
         .collect();
     let mut overlaps = overlap_refs_for(conn, &overlap_rows).await?;
+    let mut auto_resumes: HashMap<String, i64> = rollups::auto_resume_attempts(conn, &ids)
+        .await?
+        .into_iter()
+        .collect();
     // Assignees and app types: one read per distinct id (Node joins them).
     let mut agents: HashMap<String, Option<Agent>> = HashMap::new();
     let mut app_types: HashMap<String, Option<(String, String)>> = HashMap::new();
@@ -311,6 +315,9 @@ pub(crate) async fn tasks_with_counts_in(
                 done: ch_done,
             },
             overlaps: overlaps.remove(&t.id),
+            auto_resume_attempts: auto_resumes
+                .remove(&t.id)
+                .filter(|_| status != Status::Done),
             description: t.description.clone(),
             assigned_agent: agent,
         });

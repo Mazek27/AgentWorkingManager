@@ -33,10 +33,12 @@
       "definitionOfDone": [
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:3>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {

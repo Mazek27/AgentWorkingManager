@@ -24,10 +24,12 @@
       "definitionOfDone": [
         {
           "id": "<id:3>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:4>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -94,157 +96,32 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PQP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"activity\":[{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":\"<id:7>\",\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"subtask.created\",\"payload\":{\"title\":\"A step\",\"status\":\"todo\"},\"createdAt\":\"<ts>\"},{\"id\":\"<id:9>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Question host\",\"key\":\"PQP-1\",\"subtaskCount\":1,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{},\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PQP-1\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"status\":\"todo\",\"subtaskIds\":[\"<id:7>\"],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:6>",
-            "payload": {
-              "status": "todo",
-              "title": "A step"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": "<id:7>",
-            "taskId": "<id:8>",
-            "type": "subtask.created",
-            "userId": null,
-            "userName": null
-          },
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:9>",
-            "payload": {
-              "key": "PQP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 1,
-              "title": "Question host"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:8>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:8>",
-        "isReady": true,
+        "id": "<id:6>",
         "key": "PQP-1",
-        "labels": [],
-        "milestoneId": null,
         "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 1,
-          "total": 1
-        },
-        "subtaskModels": {
-          "haiku": 0,
-          "none": 1,
-          "opus": 0,
-          "sonnet": 0
-        },
-        "subtasks": [
-          {
-            "commits": [],
-            "createdAt": "<ts>",
-            "files": [],
-            "id": "<id:7>",
-            "notes": null,
-            "position": 1,
-            "status": "todo",
-            "taskId": "<id:8>",
-            "title": "A step",
-            "updatedAt": "<ts>"
-          }
+        "subtaskIds": [
+          "<id:7>"
         ],
-        "summary": null,
-        "title": "Question host",
-        "updatedAt": "<ts>"
+        "title": "Question host"
       }
     },
     "tool": "create_task"
   },
   {
     "args": {
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PQP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:8>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PQP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -268,10 +145,12 @@
         "definitionOfDone": [
           {
             "id": "<id:3>",
+            "phase": "after-merge",
             "text": "Merged to the default branch via PR"
           },
           {
             "id": "<id:4>",
+            "phase": "after-merge",
             "text": "Typecheck and tests green on the merged main"
           },
           {
@@ -284,7 +163,7 @@
         "dodCheck": null,
         "hasHandoff": false,
         "hasNotes": false,
-        "id": "<id:8>",
+        "id": "<id:6>",
         "isReady": true,
         "key": "PQP-1",
         "labels": [],
@@ -325,7 +204,7 @@
             "notes": null,
             "position": 1,
             "status": "todo",
-            "taskId": "<id:8>",
+            "taskId": "<id:6>",
             "title": "A step",
             "updatedAt": "<ts>"
           }
@@ -346,19 +225,19 @@
         "B"
       ],
       "question": "Which one?",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:10>\",\"taskId\":\"<id:8>\",\"status\":\"open\"}",
+          "text": "{\"questionId\":\"<id:8>\",\"taskId\":\"<id:6>\",\"status\":\"open\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "questionId": "<id:10>",
+        "questionId": "<id:8>",
         "status": "open",
-        "taskId": "<id:8>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "ask_human"
@@ -368,19 +247,19 @@
       "agentId": "<id:1>",
       "question": "Free text?",
       "subtaskId": "<id:7>",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:11>\",\"taskId\":\"<id:8>\",\"status\":\"open\"}",
+          "text": "{\"questionId\":\"<id:9>\",\"taskId\":\"<id:6>\",\"status\":\"open\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "questionId": "<id:11>",
+        "questionId": "<id:9>",
         "status": "open",
-        "taskId": "<id:8>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "ask_human"
@@ -389,19 +268,19 @@
     "args": {
       "agentId": "<id:1>",
       "question": "Cancel me",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:12>\",\"taskId\":\"<id:8>\",\"status\":\"open\"}",
+          "text": "{\"questionId\":\"<id:10>\",\"taskId\":\"<id:6>\",\"status\":\"open\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "questionId": "<id:12>",
+        "questionId": "<id:10>",
         "status": "open",
-        "taskId": "<id:8>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "ask_human"
@@ -410,7 +289,7 @@
     "args": {
       "agentId": "<id:1>",
       "question": "To nobody",
-      "taskId": "<id:8>",
+      "taskId": "<id:6>",
       "toUser": "someone"
     },
     "res": {
@@ -427,7 +306,7 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -444,7 +323,7 @@
     "args": {
       "agentId": "<id:1>",
       "question": "",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -479,7 +358,7 @@
       "agentId": "<id:1>",
       "question": "x",
       "subtaskId": "doesnotexist1",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -497,7 +376,7 @@
       "agentId": "<id:1>",
       "options": [],
       "question": "x",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -515,7 +394,7 @@
       "agentId": "<id:1>",
       "kind": "rant",
       "question": "x",
-      "taskId": "<id:8>"
+      "taskId": "<id:6>"
     },
     "res": {
       "content": [
@@ -531,21 +410,21 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "questionId": "<id:10>",
+      "questionId": "<id:8>",
       "timeoutSec": 1
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:10>\",\"taskId\":\"<id:8>\",\"status\":\"open\",\"answer\":null,\"timedOut\":true}",
+          "text": "{\"questionId\":\"<id:8>\",\"taskId\":\"<id:6>\",\"status\":\"open\",\"answer\":null,\"timedOut\":true}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "answer": null,
-        "questionId": "<id:10>",
+        "questionId": "<id:8>",
         "status": "open",
-        "taskId": "<id:8>",
+        "taskId": "<id:6>",
         "timedOut": true
       }
     },
@@ -555,18 +434,18 @@
     "body": {
       "answer": "A"
     },
-    "req": "POST /api/questions/<id:10>/answer",
+    "req": "POST /api/questions/<id:8>/answer",
     "res": {
       "answer": "A",
       "answeredAt": "<ts>",
       "answeredByAgentId": null,
-      "answeredByUserId": "<id:13>",
+      "answeredByUserId": "<id:11>",
       "answeredByUserName": "admin",
       "askedByAgentId": "<id:1>",
       "askedByName": "agent-a",
       "cancelReason": null,
       "createdAt": "<ts>",
-      "id": "<id:10>",
+      "id": "<id:8>",
       "kind": "decision",
       "options": [
         "A",
@@ -576,7 +455,7 @@
       "question": "Which one?",
       "status": "answered",
       "subtaskId": null,
-      "taskId": "<id:8>",
+      "taskId": "<id:6>",
       "toUserId": null,
       "toUserName": null,
       "updatedAt": "<ts>"
@@ -585,21 +464,21 @@
   },
   {
     "args": {
-      "questionId": "<id:10>",
+      "questionId": "<id:8>",
       "timeoutSec": 1
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:10>\",\"taskId\":\"<id:8>\",\"status\":\"answered\",\"answer\":\"A\",\"timedOut\":false}",
+          "text": "{\"questionId\":\"<id:8>\",\"taskId\":\"<id:6>\",\"status\":\"answered\",\"answer\":\"A\",\"timedOut\":false}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "answer": "A",
-        "questionId": "<id:10>",
+        "questionId": "<id:8>",
         "status": "answered",
-        "taskId": "<id:8>",
+        "taskId": "<id:6>",
         "timedOut": false
       }
     },
@@ -608,41 +487,41 @@
   {
     "args": {
       "agentId": "<id:1>",
-      "questionId": "<id:11>",
+      "questionId": "<id:9>",
       "reason": "use A; decided by the user in the main chat"
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:11>\",\"taskId\":\"<id:8>\",\"status\":\"cancelled\"}",
+          "text": "{\"questionId\":\"<id:9>\",\"taskId\":\"<id:6>\",\"status\":\"cancelled\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "questionId": "<id:11>",
+        "questionId": "<id:9>",
         "status": "cancelled",
-        "taskId": "<id:8>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "cancel_question"
   },
   {
     "args": {
-      "questionId": "<id:11>",
+      "questionId": "<id:9>",
       "timeoutSec": 1
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:11>\",\"taskId\":\"<id:8>\",\"status\":\"cancelled\",\"answer\":null,\"timedOut\":false}",
+          "text": "{\"questionId\":\"<id:9>\",\"taskId\":\"<id:6>\",\"status\":\"cancelled\",\"answer\":null,\"timedOut\":false}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "answer": null,
-        "questionId": "<id:11>",
+        "questionId": "<id:9>",
         "status": "cancelled",
-        "taskId": "<id:8>",
+        "taskId": "<id:6>",
         "timedOut": false
       }
     },
@@ -650,26 +529,26 @@
   },
   {
     "args": {
-      "questionId": "<id:12>"
+      "questionId": "<id:10>"
     },
     "res": {
       "content": [
         {
-          "text": "{\"questionId\":\"<id:12>\",\"taskId\":\"<id:8>\",\"status\":\"cancelled\"}",
+          "text": "{\"questionId\":\"<id:10>\",\"taskId\":\"<id:6>\",\"status\":\"cancelled\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "questionId": "<id:12>",
+        "questionId": "<id:10>",
         "status": "cancelled",
-        "taskId": "<id:8>"
+        "taskId": "<id:6>"
       }
     },
     "tool": "cancel_question"
   },
   {
     "args": {
-      "questionId": "<id:12>"
+      "questionId": "<id:10>"
     },
     "res": {
       "content": [
@@ -684,7 +563,7 @@
   },
   {
     "args": {
-      "questionId": "<id:10>"
+      "questionId": "<id:8>"
     },
     "res": {
       "content": [
@@ -714,7 +593,7 @@
   },
   {
     "args": {
-      "questionId": "<id:12>",
+      "questionId": "<id:10>",
       "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     },
     "res": {
@@ -766,18 +645,18 @@
           "answer": "A",
           "answered_at": "<ts>",
           "answered_by_agent_id": null,
-          "answered_by_user_id": "<id:13>",
+          "answered_by_user_id": "<id:11>",
           "asked_by_agent_id": "<id:1>",
           "cancel_reason": null,
           "created_at": "<ts>",
-          "id": "<id:10>",
+          "id": "<id:8>",
           "kind": "decision",
           "options": "[\"A\",\"B\"]",
           "project_id": "<id:2>",
           "question": "Which one?",
           "status": "answered",
           "subtask_id": null,
-          "task_id": "<id:8>",
+          "task_id": "<id:6>",
           "to_user_id": null,
           "updated_at": "<ts>"
         },
@@ -789,14 +668,14 @@
           "asked_by_agent_id": "<id:1>",
           "cancel_reason": "use A; decided by the user in the main chat",
           "created_at": "<ts>",
-          "id": "<id:11>",
+          "id": "<id:9>",
           "kind": null,
           "options": null,
           "project_id": "<id:2>",
           "question": "Free text?",
           "status": "cancelled",
           "subtask_id": "<id:7>",
-          "task_id": "<id:8>",
+          "task_id": "<id:6>",
           "to_user_id": null,
           "updated_at": "<ts>"
         },
@@ -808,14 +687,14 @@
           "asked_by_agent_id": "<id:1>",
           "cancel_reason": null,
           "created_at": "<ts>",
-          "id": "<id:12>",
+          "id": "<id:10>",
           "kind": null,
           "options": null,
           "project_id": "<id:2>",
           "question": "Cancel me",
           "status": "cancelled",
           "subtask_id": null,
-          "task_id": "<id:8>",
+          "task_id": "<id:6>",
           "to_user_id": null,
           "updated_at": "<ts>"
         }

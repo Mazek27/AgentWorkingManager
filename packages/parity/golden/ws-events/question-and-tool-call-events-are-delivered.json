@@ -20,10 +20,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -100,10 +102,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -356,10 +360,12 @@
       "definitionOfDone": [
         {
           "id": "<id:1>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:2>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -406,8 +412,8 @@
       "projectId": "<id:4>",
       "projectName": "ws-types-2",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 52. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 52,
+      "protocolNotice": "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 53. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 53,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,

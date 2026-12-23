@@ -24,10 +24,12 @@
       "definitionOfDone": [
         {
           "id": "<id:3>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:4>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -108,10 +110,12 @@
       "definitionOfDone": [
         {
           "id": "<id:3>",
+          "phase": "after-merge",
           "text": "Merged to the default branch via PR"
         },
         {
           "id": "<id:4>",
+          "phase": "after-merge",
           "text": "Typecheck and tests green on the merged main"
         },
         {
@@ -175,109 +179,17 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:8>\",\"projectId\":\"<id:2>\",\"title\":\"Lease host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"archivedAt\":null,\"externalRef\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PLP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":0,\"todo\":0,\"in_progress\":0,\"done\":0,\"blocked\":0},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"projectId\":\"<id:2>\",\"sessionLabel\":null,\"role\":null,\"description\":null,\"registeredAt\":\"<ts>\",\"lastSeenAt\":\"<ts>\",\"staleAt\":null,\"removedAt\":null,\"pausedAt\":null,\"pauseReason\":null,\"pausedBy\":null,\"stopRequestedAt\":null,\"stopReason\":null,\"parentAgentId\":null},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"notes\":null,\"summary\":null,\"handoffFeedback\":null,\"files\":[],\"commits\":[],\"prs\":[],\"prSources\":[],\"prStatuses\":[],\"commitMeta\":[],\"subtasks\":[],\"criteria\":[],\"activity\":[{\"id\":\"<id:7>\",\"projectId\":\"<id:2>\",\"taskId\":\"<id:8>\",\"subtaskId\":null,\"agentId\":\"<id:1>\",\"agentName\":\"agent-a\",\"userId\":null,\"userName\":null,\"type\":\"task.created\",\"payload\":{\"title\":\"Lease host\",\"key\":\"PLP-1\",\"subtaskCount\":0,\"status\":\"todo\",\"priority\":\"p2\"},\"createdAt\":\"<ts>\"}],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"comments\":[],\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"subtaskActualMinutes\":{}}",
+          "text": "{\"id\":\"<id:7>\",\"key\":\"PLP-1\",\"projectId\":\"<id:2>\",\"title\":\"Lease host\",\"status\":\"todo\",\"subtaskIds\":[]}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "activity": [
-          {
-            "agentId": "<id:1>",
-            "agentName": "agent-a",
-            "createdAt": "<ts>",
-            "id": "<id:7>",
-            "payload": {
-              "key": "PLP-1",
-              "priority": "p2",
-              "status": "todo",
-              "subtaskCount": 0,
-              "title": "Lease host"
-            },
-            "projectId": "<id:2>",
-            "subtaskId": null,
-            "taskId": "<id:8>",
-            "type": "task.created",
-            "userId": null,
-            "userName": null
-          }
-        ],
-        "archivedAt": null,
-        "assignedAgent": {
-          "description": null,
-          "id": "<id:1>",
-          "lastSeenAt": "<ts>",
-          "name": "agent-a",
-          "parentAgentId": null,
-          "pauseReason": null,
-          "pausedAt": null,
-          "pausedBy": null,
-          "projectId": "<id:2>",
-          "registeredAt": "<ts>",
-          "removedAt": null,
-          "role": null,
-          "sessionLabel": null,
-          "staleAt": null,
-          "stopReason": null,
-          "stopRequestedAt": null
-        },
-        "assignedAgentId": "<id:1>",
-        "autoResumeAttempts": 0,
-        "blockedBy": [],
-        "blockedByTasks": [],
-        "blocks": [],
-        "comments": [],
-        "commentsTotal": 0,
-        "commitMeta": [],
-        "commits": [],
-        "createdAt": "<ts>",
-        "criteria": [],
-        "criteriaCounts": {
-          "done": 0,
-          "total": 0
-        },
-        "description": null,
-        "documents": [],
-        "dodCheck": null,
-        "externalRef": null,
-        "files": [],
-        "handoffFeedback": null,
-        "hasHandoff": false,
-        "hasNotes": false,
-        "id": "<id:8>",
-        "isReady": true,
+        "id": "<id:7>",
         "key": "PLP-1",
-        "labels": [],
-        "milestoneId": null,
-        "noteEntries": [],
-        "noteEntriesTotal": 0,
-        "notes": null,
-        "number": 1,
-        "openQuestions": 0,
-        "orphaned": false,
-        "position": 1,
-        "prChecks": null,
-        "prCount": 0,
-        "prSources": [],
-        "prState": null,
-        "prStatuses": [],
-        "priority": "p2",
         "projectId": "<id:2>",
-        "prs": [],
-        "questions": [],
-        "relations": [],
         "status": "todo",
-        "subtaskActualMinutes": {},
-        "subtaskCounts": {
-          "blocked": 0,
-          "done": 0,
-          "in_progress": 0,
-          "todo": 0,
-          "total": 0
-        },
-        "subtasks": [],
-        "summary": null,
-        "title": "Lease host",
-        "updatedAt": "<ts>"
+        "subtaskIds": [],
+        "title": "Lease host"
       }
     },
     "tool": "create_task"
@@ -287,13 +199,13 @@
       "agentId": "<id:1>",
       "name": "merge-deploy",
       "note": "merging",
-      "taskId": "<id:8>",
+      "taskId": "<id:7>",
       "ttlSeconds": 600
     },
     "res": {
       "content": [
         {
-          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:7>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
           "type": "text"
         }
       ],
@@ -312,7 +224,7 @@
             "expiresAt": "<ts>",
             "note": "merging",
             "renewedAt": "<ts>",
-            "taskId": "<id:8>",
+            "taskId": "<id:7>",
             "taskKey": "PLP-1",
             "ttlSeconds": 600
           },
@@ -332,7 +244,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "text": "{\"acquired\":true,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:7>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
           "type": "text"
         }
       ],
@@ -351,7 +263,7 @@
             "expiresAt": "<ts>",
             "note": "merging",
             "renewedAt": "<ts>",
-            "taskId": "<id:8>",
+            "taskId": "<id:7>",
             "taskKey": "PLP-1",
             "ttlSeconds": 600
           },
@@ -371,7 +283,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
+          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:7>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[]},\"position\":null}",
           "type": "text"
         }
       ],
@@ -390,7 +302,7 @@
             "expiresAt": "<ts>",
             "note": "merging",
             "renewedAt": "<ts>",
-            "taskId": "<id:8>",
+            "taskId": "<id:7>",
             "taskKey": "PLP-1",
             "ttlSeconds": 600
           },
@@ -412,7 +324,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]},\"position\":1}",
+          "text": "{\"acquired\":false,\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:7>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":600,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]},\"position\":1}",
           "type": "text"
         }
       ],
@@ -431,7 +343,7 @@
             "expiresAt": "<ts>",
             "note": "merging",
             "renewedAt": "<ts>",
-            "taskId": "<id:8>",
+            "taskId": "<id:7>",
             "taskKey": "PLP-1",
             "ttlSeconds": 600
           },
@@ -467,7 +379,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:8>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":900,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]}}",
+          "text": "{\"state\":{\"projectId\":\"<id:2>\",\"name\":\"merge-deploy\",\"holder\":{\"agentId\":\"<id:1>\",\"agent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\",\"staleAt\":null},\"taskId\":\"<id:7>\",\"taskKey\":\"PLP-1\",\"note\":\"merging\",\"ttlSeconds\":900,\"acquiredAt\":\"<ts>\",\"renewedAt\":\"<ts>\",\"expiresAt\":\"<ts>\"},\"queue\":[{\"agentId\":\"<id:6>\",\"agent\":{\"id\":\"<id:6>\",\"name\":\"agent-b\",\"staleAt\":null},\"taskId\":null,\"taskKey\":null,\"note\":null,\"enqueuedAt\":\"<ts>\",\"seenAt\":\"<ts>\",\"position\":1}]}}",
           "type": "text"
         }
       ],
@@ -484,7 +396,7 @@
             "expiresAt": "<ts>",
             "note": "merging",
             "renewedAt": "<ts>",
-            "taskId": "<id:8>",
+            "taskId": "<id:7>",
             "taskKey": "PLP-1",
             "ttlSeconds": 900
           },

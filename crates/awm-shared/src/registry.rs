@@ -72,6 +72,7 @@ pub fn registry() -> Vec<(&'static str, Schema)> {
         ("DodCheck", schema_for!(crate::model_a::DodCheck)),
         ("DodCheckItem", schema_for!(crate::model_a::DodCheckItem)),
         ("DodItem", schema_for!(crate::model_a::DodItem)),
+        ("DodNotApplicable", schema_for!(crate::model_a::DodNotApplicable)),
         ("DueFilter", schema_for!(crate::model_b::DueFilter)),
         ("Effort", schema_for!(crate::model_a::Effort)),
         ("EffortTotals", schema_for!(crate::model_a::EffortTotals)),

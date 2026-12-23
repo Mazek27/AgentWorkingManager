@@ -23,6 +23,10 @@ pub const MCP_TASK_NOTE_ENTRIES_LIMIT: usize = 20;
 pub const MCP_BRIEF_NOTE_ENTRIES: usize = 5;
 /// MCP task list items cut `description` to this many characters (UTF-16 code units, as JavaScript counts them).
 pub const MCP_LIST_DESCRIPTION_CHARS: usize = 300;
+/// The default `claim_task` result cuts each note entry body and subtask `notes` to this many characters (UTF-16).
+pub const MCP_CLAIM_NOTE_CHARS: usize = 500;
+/// `list_tasks` and `register_agent` results are at most this many characters of JSON.
+pub const MCP_RESULT_CHARS: usize = 30_000;
 
 /// Fields dropped from MCP results while null (REST always includes them).
 const NULLABLE_LEAN: [&str; 13] = [
@@ -76,6 +80,80 @@ pub fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
+fn json_len<T: serde::Serialize>(v: &T) -> usize {
+    serde_json::to_string(v).map_or(0, |s| js_len(&s))
+}
+
+/// How many leading `list_tasks` items fit in MCP_RESULT_CHARS (at least one).
+pub fn items_within_cap(items: &[Value]) -> usize {
+    // Room for total, nextCursor, truncated and hint.
+    let mut used = 1_000;
+    items
+        .iter()
+        .take_while(|i| {
+            used += json_len(i) + 1;
+            used <= MCP_RESULT_CHARS
+        })
+        .count()
+        .max(1)
+}
+
+/// The lists of a `register_agent` result that may lose their tail.
+const REGISTER_CUT_LISTS: [&str; 9] = [
+    "claimableTasks",
+    "recentHandoffs",
+    "liveAgents",
+    "templates",
+    "milestones",
+    "labels",
+    "appTypes",
+    "fields",
+    "users",
+];
+
+/// Cuts a `register_agent` result over MCP_RESULT_CHARS: `claimableTasks` become list items, then the biggest list
+/// loses its last entry until the result fits; `truncated: true` and a `hint` say so.
+pub fn cap_register_result(result: &mut Obj) {
+    if json_len(result) <= MCP_RESULT_CHARS {
+        return;
+    }
+    if let Some(Value::Array(tasks)) = result.get_mut("claimableTasks") {
+        for t in tasks {
+            if let Value::Object(o) = t {
+                *o = list_item(o);
+            }
+        }
+    }
+    result.insert("truncated".into(), json!(true));
+    result.insert(
+        "hint".into(),
+        json!("Result cut to fit: claimableTasks and other lists may miss their last entries. Call list_tasks (paged) for all open tasks."),
+    );
+    let mut len = json_len(result);
+    let mut sizes: Vec<(&str, Vec<usize>, usize)> = REGISTER_CUT_LISTS
+        .iter()
+        .map(|k| {
+            let each: Vec<usize> = array_of(result, k)
+                .iter()
+                .map(|v| json_len(v) + 1)
+                .collect();
+            let sum = each.iter().sum();
+            (*k, each, sum)
+        })
+        .collect();
+    while len > MCP_RESULT_CHARS {
+        let Some((k, each, sum)) = sizes.iter_mut().max_by_key(|s| s.2) else {
+            break;
+        };
+        let Some(n) = each.pop() else { break };
+        *sum -= n;
+        len = len.saturating_sub(n);
+        if let Some(Value::Array(a)) = result.get_mut(*k) {
+            a.pop();
+        }
+    }
+}
+
 fn total(row: &Obj, k: &str) -> i64 {
     row.get(k)
         .and_then(|c| c.get("total"))
@@ -97,6 +175,7 @@ pub fn list_item(task: &Obj) -> Obj {
     let mut row = task.clone();
     lean(&mut row);
     row.shift_remove("overlaps");
+    row.shift_remove("autoResumeAttempts");
     row.shift_remove("fields");
     for k in LIST_NULLABLE_LEAN {
         if is_null(&row, k) {
@@ -321,7 +400,7 @@ pub enum Brief {
 use Brief::{Drop, Keep, NonNull};
 
 /// What the brief task view does with each TaskDetail field. An allow-list on purpose: the brief is the default answer
-/// of get_task / claim_task / update_task and must stay small, so a new TaskDetail field must not grow it unnoticed
+/// of get_task / claim_task and must stay small, so a new TaskDetail field must not grow it unnoticed
 /// (a test lists every serialised TaskDetail field and fails on one that is not classified here).
 pub const BRIEF_FIELDS: &[(&str, Brief)] = &[
     ("id", Keep),
@@ -430,6 +509,57 @@ pub fn brief_task(trimmed: &Obj) -> Obj {
             "noteEntries".into(),
             Value::Array(last_n(n, MCP_BRIEF_NOTE_ENTRIES)),
         );
+    }
+    out
+}
+
+/// `status_view`: the task of a write or wait result, just enough to see where it stands. `detail` is a task or
+/// TaskDetail as JSON; `assignee` is the agent's name or null.
+pub fn status_view(detail: &Obj) -> Obj {
+    let get = |k: &str| detail.get(k).cloned().unwrap_or(Value::Null);
+    let mut out = Obj::new();
+    for k in ["id", "key", "projectId", "title", "status"] {
+        out.insert(k.into(), get(k));
+    }
+    let assignee = detail.get("assignedAgent").and_then(|a| a.get("name"));
+    out.insert("assignee".into(), json!(assignee));
+    for k in [
+        "subtaskCounts",
+        "criteriaCounts",
+        "openQuestions",
+        "updatedAt",
+    ] {
+        out.insert(k.into(), get(k));
+    }
+    out
+}
+
+/// Cuts the text at `k` to MCP_CLAIM_NOTE_CHARS and sets `<k>Truncated: true` when it was longer.
+fn clip_text(row: &mut Obj, k: &str) {
+    if let Some(Value::String(s)) = row.get(k)
+        && js_len(s) > MCP_CLAIM_NOTE_CHARS
+    {
+        let cut = js_cut(s, MCP_CLAIM_NOTE_CHARS).to_owned();
+        row.insert(k.into(), Value::String(cut));
+        row.insert(format!("{k}Truncated"), Value::Bool(true));
+    }
+}
+
+/// The default `claim_task` view: `brief_task` with note entry bodies and subtask `notes` clipped and without the
+/// subtasks' `files` / `commits`.
+pub fn claim_view(trimmed: &Obj) -> Obj {
+    let mut out = brief_task(trimmed);
+    if let Some(Value::Array(notes)) = out.get_mut("noteEntries") {
+        for n in notes.iter_mut().filter_map(Value::as_object_mut) {
+            clip_text(n, "body");
+        }
+    }
+    if let Some(Value::Array(subtasks)) = out.get_mut("subtasks") {
+        for s in subtasks.iter_mut().filter_map(Value::as_object_mut) {
+            clip_text(s, "notes");
+            s.shift_remove("files");
+            s.shift_remove("commits");
+        }
     }
     out
 }
