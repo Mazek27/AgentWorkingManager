@@ -105,7 +105,7 @@ describe('SettingsPage', () => {
 
   it('shows the Definition of Done list, the GitHub link derived from the repo URL and the List tab links', () => {
     const html = render('/projects/p1/settings');
-    expect(html).toContain('<li class="break-words">pnpm test passes</li>');
+    expect(html).toContain('<span class="min-w-0 break-words">pnpm test passes</span>');
     expect(html).toContain('>Edit list</button>');
     expect(html).toContain('href="https://github.com/owner/AgentWorkingManager"');
     expect(html).toContain('(from the repository URL)');

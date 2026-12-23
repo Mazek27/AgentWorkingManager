@@ -566,6 +566,7 @@ impl TasksService {
                     .map(|i| DodItem {
                         id: i.id.clone(),
                         text: i.text.clone(),
+                        phase: None,
                     })
                     .collect();
                 let next = dod_check_of(&items, confirmed, &now())?;

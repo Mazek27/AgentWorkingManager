@@ -394,11 +394,20 @@ export const MAX_DOD_ITEMS = 20;
 /** Max length of one DoD item text. */
 export const DOD_ITEM_TEXT_MAX = 200;
 
-/** One DoD item; ids are generated server-side and kept while the text is unchanged. */
-export const DodItemSchema = z.object({ id: Id, text: z.string().min(1).max(DOD_ITEM_TEXT_MAX) });
+/** When a DoD item can be checked: before the PR is merged, or only on the merged main. */
+export const DOD_PHASES = ['before-merge', 'after-merge'] as const;
+export const DodPhaseSchema = z.enum(DOD_PHASES);
+export type DodPhase = z.infer<typeof DodPhaseSchema>;
+
+/** One DoD item; ids are generated server-side and kept while the text is unchanged. No `phase` = `before-merge`. */
+export const DodItemSchema = z.object({
+  id: Id,
+  text: z.string().min(1).max(DOD_ITEM_TEXT_MAX),
+  phase: DodPhaseSchema.optional(),
+});
 export type DodItem = z.infer<typeof DodItemSchema>;
 
-export const DodCheckItemSchema = DodItemSchema.extend({ confirmed: z.boolean() });
+export const DodCheckItemSchema = DodItemSchema.omit({ phase: true }).extend({ confirmed: z.boolean() });
 export type DodCheckItem = z.infer<typeof DodCheckItemSchema>;
 
 /** Snapshot of the project's DoD taken when the task became done, with the confirmed items. */
@@ -409,13 +418,19 @@ export const DodCheckSchema = z.object({
 });
 export type DodCheck = z.infer<typeof DodCheckSchema>;
 
-/** `UpdateProjectInput.definitionOfDone`: ordered item texts (replace), unique case-insensitively. */
-export const DodTextsInput = z
-  .array(z.string().trim().min(1).max(DOD_ITEM_TEXT_MAX))
+const DodTextInput = z.string().trim().min(1).max(DOD_ITEM_TEXT_MAX);
+
+/**
+ * `UpdateProjectInput.definitionOfDone`: ordered items (replace), texts unique case-insensitively. A plain text keeps
+ * the phase of the existing item with that text; `{text, phase}` sets it.
+ */
+export const DodItemsInput = z
+  .array(z.union([DodTextInput, z.object({ text: DodTextInput, phase: DodPhaseSchema })]))
   .max(MAX_DOD_ITEMS)
-  .refine((texts) => new Set(texts.map((t) => t.toLowerCase())).size === texts.length, {
-    message: 'Definition of done items must be unique (case-insensitive)',
-  });
+  .refine(
+    (items) => new Set(items.map((i) => (typeof i === 'string' ? i : i.text).toLowerCase())).size === items.length,
+    { message: 'Definition of done items must be unique (case-insensitive)' },
+  );
 
 export interface DodSummary {
   confirmed: number;
@@ -4283,8 +4298,8 @@ export const UpdateProjectInput = z.object({
   /** `owner/repo`; null clears it. */
   githubRepo: GithubRepoSchema.nullable().optional(),
   description: z.string().max(5000).nullable().optional(),
-  /** REPLACES the Definition of Done (item texts in order; `[]` clears). Unchanged texts keep their ids. */
-  definitionOfDone: DodTextsInput.optional(),
+  /** REPLACES the Definition of Done (items in order; `[]` clears). Unchanged texts keep their ids. */
+  definitionOfDone: DodItemsInput.optional(),
   /** Merged into the project's agent cleanup setting (CONTRACT "Agent cleanup"). */
   agentCleanup: AgentCleanupPatchInput.optional(),
   /** Merged into the project's orphan auto-resume setting. */
