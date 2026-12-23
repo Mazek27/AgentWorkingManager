@@ -167,7 +167,7 @@
     "body": {
       "name": "rb-lease-a1",
       "project": "rb-leases",
-      "protocolVersion": 55
+      "protocolVersion": 59
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -232,8 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 58,
+      "protocolVersion": 59,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -253,7 +252,7 @@
     "body": {
       "name": "rb-lease-a2",
       "project": "rb-leases",
-      "protocolVersion": 55
+      "protocolVersion": 59
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -323,8 +322,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-leases",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 58,
+      "protocolVersion": 59,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -344,7 +342,7 @@
     "body": {
       "name": "rb-lease-stranger",
       "project": "rb-leases-other",
-      "protocolVersion": 55
+      "protocolVersion": 59
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -409,8 +407,7 @@
       "projectId": "<id:8>",
       "projectName": "rb-leases-other",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 58,
+      "protocolVersion": 59,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
