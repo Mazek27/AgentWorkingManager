@@ -107,12 +107,13 @@ function gateFindings(kind, task, project, lastTestRun) {
     // Without the review gate the handoff is written after the merge and deploy.
     if (!task.summary && project?.reviewRequired === true)
       findings.push('no handoff summary (update_task done, or in_review under the review gate, + summary first)');
-    const confirmed = new Set(
-      ((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed).map((i) => i.id),
+    // Confirmed, or marked not applicable with a reason.
+    const settled = new Set(
+      ((task.dodCheck && task.dodCheck.items) || []).filter((i) => i.confirmed || i.notApplicable).map((i) => i.id),
     );
     // `after-merge` items cannot be true yet.
     const dodItems = Array.isArray(project?.definitionOfDone) ? project.definitionOfDone : [];
-    const open = dodItems.filter((i) => i.phase !== 'after-merge' && !confirmed.has(i.id));
+    const open = dodItems.filter((i) => i.phase !== 'after-merge' && !settled.has(i.id));
     if (open.length > 0) {
       findings.push(
         `${open.length} Definition-of-Done item(s) not confirmed: ${open.map((i) => `#${i.id}`).join(', ')}`,

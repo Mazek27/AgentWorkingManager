@@ -649,6 +649,17 @@ pub struct DodCheckItem {
     pub id: String,
     pub text: String,
     pub confirmed: bool,
+    /// Why the item does not apply to this task (then not confirmed and not counted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_applicable: Option<String>,
+}
+
+/// One `dodNotApplicable` entry of `UpdateTaskInput`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DodNotApplicable {
+    pub id: String,
+    pub reason: String,
 }
 
 /// Snapshot of the project's DoD taken when the task became done.

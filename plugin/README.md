@@ -88,7 +88,7 @@ The board cannot kill a process: a stop takes effect at the agent's next tool ca
 | `N open question(s) to the human` | yes | yes | yes |
 | `N subtask(s) still in_progress: 'a', 'b', 'c', ...` (at most 3 titles) | | yes | yes |
 | `no handoff summary (update_task done, or in_review under the review gate, + summary first)` (only when the project requires review) | | | yes |
-| `N Definition-of-Done item(s) not confirmed: #id, ...` (project items not `confirmed` in the task's `dodCheck`; `after-merge` items are skipped) | | | yes |
+| `N Definition-of-Done item(s) not confirmed: #id, ...` (project items not `confirmed` in the task's `dodCheck`; `after-merge` and `notApplicable` items are skipped) | | | yes |
 | `last test run failed (<summary>)` (the session's `lastTestRun` for this task is red, see [Test evidence](#test-evidence)) | | yes | yes |
 | `task #<id> is in_review: waiting for the human's approval` (opening a PR while the task waits in review is fine; merging it is not) | | | yes |
 | `N acceptance criteria not ticked: 'a', 'b', 'c', ...` (at most 3 texts; the task's `criteria` with `done` false) | | | yes |

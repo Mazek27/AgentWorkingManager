@@ -242,6 +242,12 @@ An item has an optional `phase`: `before-merge` (default, key absent) or `after-
 - Plugin `push-gate`: `gh pr merge` reports only unconfirmed `before-merge` items.
 - Rules: CONTRACT "Definition of done", **Phase**.
 
+## 11b. Not applicable and the merge gate (AWM-686)
+
+- `dodNotApplicable: [{id, reason}]` on `update_task` / `PATCH /api/tasks/:id` marks items that do not apply to a task. The reason is stored in `tasks.dod_check` (`notApplicable` on the item, no migration); such items raise no `dodWarning`, are not counted, and show as `n/a: <reason>` on the task page and in the review panel.
+- Plugin `push-gate`: `gh pr merge` skips `after-merge` and n/a items, asks for a handoff summary only under the review gate, and prints an identical warning once.
+- Rules: CONTRACT "Definition of done", **Not applicable**.
+
 ## 12. Open questions
 
 | # | Question | Proposed default |

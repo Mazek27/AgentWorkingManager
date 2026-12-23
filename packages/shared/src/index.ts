@@ -407,7 +407,11 @@ export const DodItemSchema = z.object({
 });
 export type DodItem = z.infer<typeof DodItemSchema>;
 
-export const DodCheckItemSchema = DodItemSchema.omit({ phase: true }).extend({ confirmed: z.boolean() });
+export const DodCheckItemSchema = DodItemSchema.omit({ phase: true }).extend({
+  confirmed: z.boolean(),
+  /** Why the item does not apply to this task; then `confirmed` is false and the item is not counted. */
+  notApplicable: z.string().optional(),
+});
 export type DodCheckItem = z.infer<typeof DodCheckItemSchema>;
 
 /** Snapshot of the project's DoD taken when the task became done, with the confirmed items. */
@@ -432,6 +436,10 @@ export const DodItemsInput = z
     { message: 'Definition of done items must be unique (case-insensitive)' },
   );
 
+/** One `dodNotApplicable` entry of `UpdateTaskInput`. */
+export const DOD_NA_REASON_MAX = 500;
+export const DodNotApplicableSchema = z.object({ id: Id, reason: z.string().trim().min(1).max(DOD_NA_REASON_MAX) });
+
 export interface DodSummary {
   confirmed: number;
   total: number;
@@ -442,8 +450,9 @@ export interface DodSummary {
 /** Counts of a DoD check; null when no check was recorded. */
 export function dodSummary(check: DodCheck | null | undefined): DodSummary | null {
   if (!check) return null;
-  const missing = check.items.filter((i) => !i.confirmed).map((i) => i.text);
-  return { confirmed: check.items.length - missing.length, total: check.items.length, missing };
+  const items = check.items.filter((i) => !i.notApplicable);
+  const missing = items.filter((i) => !i.confirmed).map((i) => i.text);
+  return { confirmed: items.length - missing.length, total: items.length, missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -5510,6 +5519,8 @@ export const UpdateTaskInput = z.object({
   prs: z.array(PrUrlSchema).max(LINK_LIMITS.prsPerEntity).optional(),
   /** Ids of the Definition-of-Done items verified; only when the task is or becomes done. REPLACES the confirmed set. */
   dodConfirmed: z.array(Id).max(MAX_DOD_ITEMS).optional(),
+  /** DoD items that do not apply to this task, each with a reason; same rules as `dodConfirmed`. REPLACES the set. */
+  dodNotApplicable: z.array(DodNotApplicableSchema).max(MAX_DOD_ITEMS).optional(),
   /** true archives a done task (409 otherwise), false restores it (CONTRACT "Archiving"). */
   archived: z.boolean().optional(),
   /** Moves the task to a milestone by id; `null` removes it from its milestone. */

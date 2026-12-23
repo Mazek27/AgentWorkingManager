@@ -3942,6 +3942,9 @@ describe('push-gate', () => {
     const msg = out(await run('gh pr merge 1')).additionalContext;
     expect(msg).toContain('1 Definition-of-Done item(s) not confirmed: #d2.');
     expect(msg).not.toContain('no handoff summary');
+    const na = { ...dod[1], confirmed: false, notApplicable: 'no docs' };
+    serve({ ...clean(), dodCheck: { checkedAt: minutesAgo(1), items: [{ ...dod[0], confirmed: true }, na] } });
+    expect((await run('gh pr merge 1')).stdout).toBe('');
     serve(clean(), { id: 'p1', definitionOfDone: [] });
     expect((await run('gh pr merge 1')).stdout).toBe('');
   });

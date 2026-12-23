@@ -806,11 +806,18 @@
                   "description": "Max 10000 chars. Markdown (GFM)."
                 },
                 "dodConfirmed": {
-                  "description": "Verified Definition-of-Done ids; send with done / in_review.",
+                  "description": "Verified DoD ids; with done / in_review.",
                   "items": {
                     "type": "string"
                   },
                   "maxItems": 20,
+                  "type": "array"
+                },
+                "dodNotApplicable": {
+                  "description": "[{id, reason}]",
+                  "items": {
+                    "type": "object"
+                  },
                   "type": "array"
                 },
                 "dueDate": {
@@ -890,7 +897,7 @@
                   "type": "array"
                 },
                 "labelIds": {
-                  "description": "REPLACES the task's labels by id ([] clears). UI use; prefer the name field.",
+                  "description": "UI use; prefer name.",
                   "items": {
                     "type": "string"
                   },
