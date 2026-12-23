@@ -187,6 +187,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -416,6 +417,7 @@
         "total": 3
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 1,
         "none": 2,
         "opus": 0,
@@ -525,11 +527,12 @@
             [
               {
                 "code": "invalid_value",
-                "message": "Invalid option: expected one of \"opus\"|\"sonnet\"|\"haiku\"",
+                "message": "Invalid option: expected one of \"fable\"|\"opus\"|\"sonnet\"|\"haiku\"",
                 "path": [
                   "model"
                 ],
                 "values": [
+                  "fable",
                   "opus",
                   "sonnet",
                   "haiku"
@@ -1268,6 +1271,7 @@
         "total": 3
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 1,
         "none": 2,
         "opus": 0,
@@ -1746,6 +1750,7 @@
         "total": 2
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 2,
         "opus": 0,
@@ -2258,6 +2263,7 @@
         "total": 4
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 1,
         "none": 2,
         "opus": 1,
@@ -2802,7 +2808,7 @@
       "key": "RS-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): only. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): only. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -2833,6 +2839,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -3442,6 +3449,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -3593,7 +3601,7 @@
       "key": "RS-2",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): gone. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): gone. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -3624,6 +3632,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -3771,6 +3780,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,

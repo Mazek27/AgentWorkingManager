@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-check-agent",
       "project": "rb-checks",
-      "protocolVersion": 58
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,6 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-checks",
       "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
       "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
@@ -261,7 +262,7 @@
       "key": "RC3-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): st. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): st. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -292,6 +293,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -439,6 +441,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -1115,14 +1118,15 @@
       "details": [
         {
           "code": "invalid_value",
-          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"",
+          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"|\"fable\"",
           "path": [
             "model"
           ],
           "values": [
             "haiku",
             "sonnet",
-            "opus"
+            "opus",
+            "fable"
           ]
         }
       ],
@@ -1176,14 +1180,15 @@
         },
         {
           "code": "invalid_value",
-          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"",
+          "message": "Invalid option: expected one of \"haiku\"|\"sonnet\"|\"opus\"|\"fable\"",
           "path": [
             "model"
           ],
           "values": [
             "haiku",
             "sonnet",
-            "opus"
+            "opus",
+            "fable"
           ]
         },
         {
@@ -1595,6 +1600,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,

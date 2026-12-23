@@ -149,6 +149,7 @@ describe('describeActivity (decisions)', () => {
     expect(describeActivity(row('decision.superseded', { ...adr, byNumber: 5 }))).toBe(
       'ADR-3 "Use SQLite" superseded by ADR-5',
     );
+    expect(describeActivity(row('decision.revoked', adr))).toBe('revoked ADR-3 "Use SQLite"');
     expect(describeActivity(row('decision.voted', { ...adr, vote: 'for', previous: null }))).toBe(
       'voted for ADR-3 "Use SQLite"',
     );

@@ -96,14 +96,14 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:6>\",\"key\":\"PQP-1\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"status\":\"todo\",\"subtaskIds\":[\"<id:7>\"],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PQP-1\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"status\":\"todo\",\"subtaskIds\":[\"<id:7>\"],\"modelWarning\":\"1 subtask(s) have no model (fable|opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "id": "<id:6>",
         "key": "PQP-1",
-        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): A step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "projectId": "<id:2>",
         "status": "todo",
         "subtaskIds": [
@@ -121,7 +121,7 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PQP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
+          "text": "{\"id\":\"<id:6>\",\"projectId\":\"<id:2>\",\"title\":\"Question host\",\"description\":null,\"status\":\"todo\",\"assignedAgentId\":\"<id:1>\",\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"dodCheck\":null,\"milestoneId\":null,\"priority\":\"p2\",\"number\":1,\"key\":\"PQP-1\",\"hasNotes\":false,\"hasHandoff\":false,\"subtaskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0},\"subtaskModels\":{\"fable\":0,\"opus\":0,\"sonnet\":0,\"haiku\":0,\"none\":1},\"assignedAgent\":{\"id\":\"<id:1>\",\"name\":\"agent-a\"},\"blockedBy\":[],\"isReady\":true,\"orphaned\":false,\"openQuestions\":0,\"prCount\":0,\"prState\":null,\"prChecks\":null,\"labels\":[],\"criteriaCounts\":{\"total\":0,\"done\":0},\"summary\":null,\"prs\":[],\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"A step\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"criteria\":[],\"blockedByTasks\":[],\"blocks\":[],\"relations\":[],\"questions\":[],\"noteEntries\":[],\"noteEntriesTotal\":0,\"commentsTotal\":0,\"documents\":[],\"autoResumeAttempts\":0,\"definitionOfDone\":[{\"id\":\"<id:3>\",\"text\":\"Merged to the default branch via PR\",\"phase\":\"after-merge\"},{\"id\":\"<id:4>\",\"text\":\"Typecheck and tests green on the merged main\",\"phase\":\"after-merge\"},{\"id\":\"<id:5>\",\"text\":\"No commits left on an unpushed branch\"}]}",
           "type": "text"
         }
       ],
@@ -190,6 +190,7 @@
           "total": 1
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 1,
           "opus": 0,
@@ -461,6 +462,7 @@
       "taskId": "<id:6>",
       "toUserId": null,
       "toUserName": null,
+      "topic": null,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -664,6 +666,7 @@
           "subtask_id": null,
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         },
         {
@@ -686,6 +689,7 @@
           "subtask_id": "<id:7>",
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         },
         {
@@ -708,6 +712,7 @@
           "subtask_id": null,
           "task_id": "<id:6>",
           "to_user_id": null,
+          "topic": null,
           "updated_at": "<ts>"
         }
       ]

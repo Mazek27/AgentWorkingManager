@@ -101,6 +101,23 @@ async fn stale_tick_unassigns_the_todo_of_an_agent_gone_for_more_than_three_days
 }
 
 #[tokio::test]
+async fn stale_tick_keeps_an_agent_listed_until_its_todo_is_unassigned() {
+    let f = fx().await;
+    let (agent, project) = f.register("alice", "demo").await;
+    let at = "2020-01-01T00:00:00.000Z";
+    open_task(&f, "todo", &project, "todo", Some(&agent), at).await;
+    let listed = "SELECT count(*) FROM agents WHERE removed_at IS NULL";
+    let held = "SELECT count(*) FROM tasks WHERE assigned_agent_id IS NOT NULL";
+    let t0 = now_ms() + DAY;
+    let r = stale_tick(&f.services, &f.metrics, t0).await;
+    assert_eq!((r.agents_marked_stale, f.count(listed).await), (1, 1));
+    stale_tick(&f.services, &f.metrics, t0 + 3 * DAY + MIN).await; // unassigns, after the removal step
+    assert_eq!((f.count(held).await, f.count(listed).await), (0, 1));
+    stale_tick(&f.services, &f.metrics, t0 + 3 * DAY + 2 * MIN).await;
+    assert_eq!(f.count(listed).await, 0);
+}
+
+#[tokio::test]
 async fn stale_tick_reports_a_failing_step_and_still_counts_the_tick() {
     let f = fx().await;
     f.sql("DROP TABLE agents").await;

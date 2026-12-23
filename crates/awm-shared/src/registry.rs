@@ -52,6 +52,7 @@ pub fn registry() -> Vec<(&'static str, Schema)> {
         ("CustomField", schema_for!(crate::model_a::CustomField)),
         ("CustomFieldWithCount", schema_for!(crate::model_a::CustomFieldWithCount)),
         ("Decision", schema_for!(crate::model_b::Decision)),
+        ("DecisionGrant", schema_for!(crate::model_b::DecisionGrant)),
         ("DecisionStatus", schema_for!(crate::model_b::DecisionStatus)),
         ("DecisionVote", schema_for!(crate::model_b::DecisionVote)),
         ("DecisionVoteCounts", schema_for!(crate::model_b::DecisionVoteCounts)),

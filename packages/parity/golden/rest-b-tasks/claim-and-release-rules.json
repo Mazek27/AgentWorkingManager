@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-claim-a1",
       "project": "rb-claim",
-      "protocolVersion": 58
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,6 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
       "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
@@ -170,7 +171,7 @@
     "body": {
       "name": "rb-claim-a2",
       "project": "rb-claim",
-      "protocolVersion": 58
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -240,6 +241,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-claim",
       "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
       "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
@@ -351,7 +353,7 @@
       "key": "RC-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): s. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): s. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -382,6 +384,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -599,6 +602,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -795,6 +799,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -1059,6 +1064,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -1355,6 +1361,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -1690,6 +1697,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -1825,6 +1833,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1981,6 +1990,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -2106,6 +2116,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -2254,6 +2265,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -2424,6 +2436,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -2614,6 +2627,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,

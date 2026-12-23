@@ -13,6 +13,7 @@ import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { SubtaskProgressCard } from '@/components/inbox/SubtaskProgressCard';
 import { TaskChipsCard } from '@/components/inbox/TaskChipsCard';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { GrantOption } from '@/components/questions/GrantOption';
 import { ProvisionalBadge } from '@/components/questions/ProvisionalBadge';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Badge } from '@/components/ui/Badge';
@@ -212,6 +213,7 @@ export function QuestionDetail({
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
+          <GrantOption question={question} actions={actions} />
           <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
           <div className="flex flex-wrap items-center gap-2.5">
             <Tip

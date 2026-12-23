@@ -9,13 +9,13 @@ Create an AWM task with a concrete subtask plan from the user's spec, then start
 
 ## Steps
 
-1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `58`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
+1. **Registration.** Reuse the agentId/projectId this session has. Only if there is none, call `register_agent` (`name` = per-session name from the session-start context, `project` = repository name or `.claude/awm.json` "project", `rootPath`, `repoUrl`, `protocolVersion` = `59`). Show `protocolNotice` in one line; read unread messages (a human's, `fromAgentId: null`, win).
 
 2. **Understand the work.** Read `projectNotes` and `decisions` and follow them; check `recentHandoffs` for related follow-ups; call `recall` with the topic; read the spec and relevant code. Ask at most one clarifying question, only if the goal is genuinely ambiguous.
 
 3. **Write the plan: 3-12 subtasks**, each starting with a verb, concrete, independently checkable, ordered by execution, ending with a verification step (and "Verify Definition of Done" when the project has one). "Add sync endpoint to tasks router" beats "Backend work".
    - **Estimate** each step honestly: `S` (~30 min), `M` (~2 h), `L` (~8 h), `XL` (~1 day) or minutes; also the task (`estimate`).
-   - **Model (required)** per step, used to launch its subagent: `haiku` mechanical (renames, version bumps, running scripts), `sonnet` implementation by default, also across many files, `opus` only where a mistake is costly and tests would not catch it (data migrations, concurrency, security). Pass items as `{title, estimate, model}`; a `modelWarning` in the result means fix the named steps with `update_subtask` `model`.
+   - **Model (required)** per step, used to launch its subagent: `haiku` mechanical (renames, version bumps, running scripts), `sonnet` implementation by default, also across many files, `opus` only where a mistake is costly and tests would not catch it (data migrations, concurrency, security), `fable` (twice the price of opus) only when asked for by name, never a default. Pass items as `{title, estimate, model}`; a `modelWarning` in the result means fix the named steps with `update_subtask` `model`.
 
 4. **Create the task** with `create_task`: `projectId`, `agentId`, short imperative plain-text `title` (under ~70 chars), optional Markdown `description` (what and why), `subtasks`.
    - Waits on an open task: `blockedBy` (do not start until `isReady: true`). Only overlaps one: `link_tasks` (`relates`; `duplicates` + `close: true` for the same work), no `blockedBy`.

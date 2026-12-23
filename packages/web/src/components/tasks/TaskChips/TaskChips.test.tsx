@@ -59,7 +59,7 @@ const task = (extra: Partial<ChipTask> = {}): ChipTask => ({
   prState: null,
   prChecks: null,
   estimate: null,
-  subtaskModels: { opus: 0, sonnet: 0, haiku: 0, none: 0 },
+  subtaskModels: { fable: 0, opus: 0, sonnet: 0, haiku: 0, none: 0 },
   dueDate: null,
   actualMinutes: null,
   labels: [],
@@ -402,7 +402,7 @@ describe('TaskChips row order', () => {
   it('puts the model mix chip after the estimate and before the due / criteria chips, hidden for a done task', () => {
     const base = {
       estimate: 'M' as const,
-      subtaskModels: { opus: 2, sonnet: 1, haiku: 0, none: 0 },
+      subtaskModels: { fable: 0, opus: 2, sonnet: 1, haiku: 0, none: 0 },
       dueDate: addDays(localToday(), 5),
       criteriaCounts: { total: 2, done: 1 },
     };

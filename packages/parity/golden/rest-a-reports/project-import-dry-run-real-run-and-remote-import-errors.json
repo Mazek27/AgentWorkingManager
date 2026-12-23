@@ -199,7 +199,7 @@
       "key": "IMP-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "2 subtask(s) have no model (opus|sonnet|haiku): first step; second step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "2 subtask(s) have no model (fable|opus|sonnet|haiku): first step; second step. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -230,6 +230,7 @@
         "total": 2
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 2,
         "opus": 0,
@@ -382,6 +383,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -500,6 +502,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -713,6 +716,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -871,7 +875,7 @@
   },
   {
     "body": {
-      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":57},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":58},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
       "dryRun": true,
       "source": "awm-json"
     },
@@ -933,7 +937,7 @@
   },
   {
     "body": {
-      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":57},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
+      "content": "{\"format\":\"awm-export\",\"version\":1,\"exportedAt\":\"<ts>\",\"generator\":{\"name\":\"awm\",\"version\":\"0.1.0\",\"protocolVersion\":58},\"project\":{\"id\":\"<id:4>\",\"name\":\"Import Source\",\"key\":\"IMP\"},\"scope\":\"all\",\"includeArchived\":true,\"counts\":{\"tasks\":3,\"subtasks\":2},\"labels\":[],\"milestones\":[],\"relations\":[],\"tasks\":[{\"ref\":\"<id:7>\",\"key\":\"IMP-1\",\"title\":\"Report task A\",\"description\":null,\"status\":\"todo\",\"priority\":\"p1\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[{\"title\":\"first step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]},{\"title\":\"second step\",\"status\":\"todo\",\"estimate\":null,\"model\":null,\"notes\":null,\"files\":[],\"commits\":[]}],\"criteria\":[]},{\"ref\":\"<id:13>\",\"key\":\"IMP-2\",\"title\":\"Report task B\",\"description\":\"body of B\",\"status\":\"done\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":\"<ts>\",\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":{\"changed\":\"finished B\",\"remaining\":\"nothing\"},\"links\":{\"files\":[\"b.ts\"],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]},{\"ref\":\"<id:15>\",\"key\":\"IMP-3\",\"title\":\"Report task C\",\"description\":null,\"status\":\"todo\",\"priority\":\"p2\",\"estimate\":null,\"archived\":false,\"labels\":[],\"milestone\":null,\"blockedBy\":[],\"parentRef\":null,\"dueDate\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"completedAt\":null,\"assignee\":null,\"notes\":null,\"noteEntries\":[],\"comments\":[],\"summary\":null,\"links\":{\"files\":[],\"commits\":[],\"prs\":[]},\"externalRef\":null,\"subtasks\":[],\"criteria\":[]}]}",
       "dryRun": false,
       "source": "awm-json"
     },

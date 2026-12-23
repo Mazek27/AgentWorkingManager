@@ -14,7 +14,7 @@ Identity: the AWM plugin registers you and tells you your agentId; reuse it in e
 Start:
 
 - `claim_task <taskId>`, then `get_task <taskId>` (`view: "full"` for the notes): plan, notes, questions, `dependencyHandoffs`. You own the task status while you run.
-- A subtask without a `model`: pick one (`haiku` mechanical, `sonnet` by default, `opus` only where a mistake is costly and tests would not catch it) and set it with `update_subtask` `model`.
+- A subtask without a `model`: pick one (`haiku` mechanical, `sonnet` by default, `opus` only where a mistake is costly and tests would not catch it, `fable` (twice the price of opus) only when asked for by name, never a default) and set it with `update_subtask` `model`.
 
 Per subtask, in plan order:
 

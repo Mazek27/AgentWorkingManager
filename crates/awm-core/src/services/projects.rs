@@ -10,6 +10,7 @@ use super::access::AccessService;
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::decisions::has_grant_line;
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
 use crate::errors::AwmError;
@@ -269,13 +270,17 @@ fn fill_row(row: &mut ProjectsRow, p: &Project) -> Result<(), AwmError> {
     Ok(())
 }
 
+/// Whether the UTC timestamp `a` is later than `b`.
+pub(super) fn utc_after(a: &str, b: &str) -> bool {
+    // Both end in `Z` (checked on input): without the suffix the text order is the time order at any precision.
+    a.trim_end_matches('Z') > b.trim_end_matches('Z')
+}
+
 /// Whether the project's owner is away at `now` (an ISO timestamp); a past `until` means nothing any more.
 pub fn owner_away_active(p: &Project, now: &str) -> bool {
-    // Both are UTC (`Z`, checked on input): without the suffix the text order is the time order at any precision.
-    let bare = |t: &str| t.trim_end_matches('Z').to_string();
     p.owner_away
         .as_ref()
-        .is_some_and(|a| a.until.as_deref().is_none_or(|u| bare(u) > bare(now)))
+        .is_some_and(|a| a.until.as_deref().is_none_or(|u| utc_after(u, now)))
 }
 
 fn payload(v: Value) -> Map<String, Value> {
@@ -1063,6 +1068,11 @@ impl ProjectsService {
                 "Project notes changed (now v{}, you sent baseVersion {base}); re-read with get_project_notes",
                 current.version
             )));
+        }
+        if has_grant_line(&input.text) {
+            return Err(AwmError::InvalidInput(
+                "Lines starting with OWNER-GRANT are reserved for the server".into(),
+            ));
         }
         let append = input.mode == Some(awm_shared::model_a::NotesMode::Append);
         let cur = current.notes.clone().unwrap_or_default();

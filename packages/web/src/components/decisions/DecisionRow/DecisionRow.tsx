@@ -17,6 +17,7 @@ import {
   supersessionText,
   voteNeeded,
 } from '@/lib/projects/decisions';
+import { grantState } from '@/lib/projects/grants';
 
 export interface DecisionRowActions {
   onAccept: () => void;
@@ -102,6 +103,11 @@ export function DecisionRow({
             )}
           </p>
         </div>
+        {d.grant && (
+          <Badge tone="neutral">
+            {d.status === 'accepted' && d.grant.live ? 'grant' : `grant: ${grantState(d.grant, d.status, now).label}`}
+          </Badge>
+        )}
         {voteNeeded(d) && !readOnly && (
           <Badge tone="amber" semantic icon={<QuestionIcon />}>
             vote needed

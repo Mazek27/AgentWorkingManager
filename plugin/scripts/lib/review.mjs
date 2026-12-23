@@ -2,6 +2,9 @@
 // validation and the mapping of findings to subtasks (with de-duplication against earlier reviews). No I/O, no side
 // effects on import.
 
+/** The reviewer models the plugin knows (REVIEW_MODELS in @awm/shared). */
+export const REVIEW_MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+
 /** Review levels in ascending order: the reviewer model and the largest diff (changed lines) the level is picked for. */
 export const LEVELS = {
   low: { model: 'haiku', maxLines: 200 },

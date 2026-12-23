@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-overview-agent",
       "project": "rb-overview",
-      "protocolVersion": 58
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,6 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-overview",
       "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
       "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
@@ -262,7 +263,7 @@
       "key": "RO-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): a. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): a. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -293,6 +294,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -489,6 +491,7 @@
         "total": 1
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 1,
         "opus": 0,
@@ -636,6 +639,7 @@
             "total": 1
           },
           "subtaskModels": {
+            "fable": 0,
             "haiku": 0,
             "none": 1,
             "opus": 0,

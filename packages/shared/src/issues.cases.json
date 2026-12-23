@@ -24112,9 +24112,9 @@
     "issues": [
       {
         "code": "invalid_value",
-        "values": ["opus", "sonnet", "haiku"],
+        "values": ["fable", "opus", "sonnet", "haiku"],
         "path": ["model"],
-        "message": "Invalid option: expected one of \"opus\"|\"sonnet\"|\"haiku\""
+        "message": "Invalid option: expected one of \"fable\"|\"opus\"|\"sonnet\"|\"haiku\""
       }
     ]
   },

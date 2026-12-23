@@ -1384,7 +1384,7 @@ impl AgentsService {
     }
 
     /// Agent cleanup, idle trigger (CONTRACT "Agent cleanup"): in every project whose `agentCleanup.enabled` is set,
-    /// removes (sets `removed_at` on) the listed agents last seen more than `idleMinutes` ago, recording
+    /// removes (sets `removed_at` on) the listed agents last seen more than `idleMinutes` ago that hold no unfinished task, recording
     /// `agent.removed {name, reason: 'idle', lastSeenAt, idleMinutes}` (attributed to the agent) and emitting
     /// `agent.changed` per project. Nothing to remove: no writes, no events.
     pub async fn sweep_removed(

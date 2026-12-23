@@ -167,7 +167,7 @@
     "body": {
       "name": "rb-dep-a1",
       "project": "rb-deps",
-      "protocolVersion": 58
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -232,6 +232,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-deps",
       "projectNotes": null,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
       "protocolVersion": 58,
       "recentHandoffs": [],
       "requireCriteria": false,
@@ -354,6 +355,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -502,6 +504,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -650,6 +653,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -768,6 +772,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -965,6 +970,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1034,6 +1040,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1098,6 +1105,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1162,6 +1170,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1226,6 +1235,7 @@
           "total": 0
         },
         "subtaskModels": {
+          "fable": 0,
           "haiku": 0,
           "none": 0,
           "opus": 0,
@@ -1392,6 +1402,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1552,6 +1563,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1709,6 +1721,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1871,6 +1884,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,

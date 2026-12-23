@@ -25,6 +25,7 @@ const question: Question = {
   recommended: null,
   ifNoAnswer: null,
   provisional: null,
+  topic: null,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };

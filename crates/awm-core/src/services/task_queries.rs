@@ -452,6 +452,7 @@ pub async fn questions_of(
                     Some(p) => Some(parse_enum!(p)?),
                     None => None,
                 },
+                topic: q.topic,
                 created_at: q.created_at,
                 updated_at: q.updated_at,
             })
