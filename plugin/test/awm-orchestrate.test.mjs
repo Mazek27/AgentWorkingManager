@@ -207,6 +207,9 @@ describe('agentKindOf / opus guard / one owner', () => {
     const mixed = applyOpusGuard({ launch: flat, runningFlatOpus: 3, model: 'sonnet' });
     expect(mixed.launch.map((x) => x.id)).toEqual(['f0', 'f1']);
     expect(mixed.heldForOpus).toEqual(['f2']);
+    // A flat ticket on fable counts as (at least) an opus one.
+    const fable = flat.map((x) => ({ ...x, model: 'fable' }));
+    expect(applyOpusGuard({ launch: fable, runningFlatOpus: 3, model: 'sonnet' }).heldForOpus).toEqual(['f2']);
   });
 });
 
@@ -496,6 +499,8 @@ describe('wave state (pure)', () => {
     // A flat ticket with an opus step and no recorded model resumes on opus; a recorded model wins.
     const opusTask = t('td', { subtaskModels: { opus: 1 } });
     expect(classifyResume(state, [opusTask]).find((r) => r.taskId === 'td').model).toBe('opus');
+    const fableTask = t('td', { subtaskModels: { opus: 1, fable: 1 } });
+    expect(classifyResume(state, [fableTask]).find((r) => r.taskId === 'td').model).toBe('fable');
     const recorded = { ...state, tickets: { td: { status: 'launched', model: 'sonnet' } } };
     expect(classifyResume(recorded, [opusTask])[0].model).toBe('sonnet');
     const text = renderResume({ ...state, scope: { milestone: 'M 1' }, project: 'p1' }, Object.values(rows));

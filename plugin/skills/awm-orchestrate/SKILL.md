@@ -5,7 +5,7 @@ description: This skill should be used when the user says "awm orchestrate", "ru
 
 # AWM orchestrate: run many planned tickets through parallel agents
 
-You only orchestrate. Each ready ticket gets ONE owning agent (claim to handoff) in its own worktree. Use the `kind` (and `reason`) `next` returns, never pick one. **flat** (default): one `awm:implementer` (opus when a step is) works the subtasks itself; **nested** (3+ subtasks estimated above 8 h; S=30m, M=2h, L=8h, XL=24h, none = M): an `awm:orchestrator` delegates each subtask to an `awm:implementer`. A nested one on sonnet gets `modelWarning`: rerun with `--model opus` (opus guard applies). Never a task-level and a subtask-level agent for one ticket.
+You only orchestrate. Each ready ticket gets ONE owning agent (claim to handoff) in its own worktree. Use the `kind` (and `reason`) `next` returns, never pick one. **flat** (default): one `awm:implementer` (opus/fable when a step is) works the subtasks itself; **nested** (3+ subtasks estimated above 8 h; S=30m, M=2h, L=8h, XL=24h, none = M): an `awm:orchestrator` delegates each subtask to an `awm:implementer`. A nested one on sonnet gets `modelWarning`: rerun with `--model opus` (opus guard applies). Never a task-level and a subtask-level agent for one ticket.
 
 Args: `[<milestone>] [--parent <epicId>] [--tasks <id,...>] [--max <n>] [--model sonnet|opus] [--kind auto|flat|nested]`: one scope, `--max` live agents (default 15), `--model` of nested ones (`sonnet`). None: ask.
 

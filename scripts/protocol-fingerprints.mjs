@@ -282,7 +282,7 @@ export const FINGERPRINTS = {
   56: {
     claudeMdBlock: '8dba16997228f6907edacc8aa9a707459d96eb64f73fa5dd9e711c2e9628149c',
     mcpInstructions: '60f4071eb14bd3a947c276ca08c48650300329e011b8b0d05d82a45f9cedcf88',
-    mcpGuide: '5ae928da2d90b668cdf303bec7142eafa5933c1347968935ef96ed744776313a',
+    mcpGuide: 'c270a056a15d5783f235c0e835e1ba12120ca354b428fb03d3a46592a6b02ad3',
     pluginProtocolLines: '819485e8f2164dd52c9b6d74452f2295d8a502b41c828170b3782f4096926c3a',
   },
 };
