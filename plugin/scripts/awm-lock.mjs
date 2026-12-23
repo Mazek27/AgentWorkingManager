@@ -18,6 +18,8 @@
 //    flock is not FIFO, so waiting acquires queue up in arrival order and only the first live one competes for the flock
 //    (plain flock users and older awm-lock.mjs versions still compete and exclude, unordered). Exit 3 parks the ticket:
 //    it keeps its place for --park seconds (default 120) and a re-run with the same --owner adopts it.
+// need: does this branch's merge need the lease at all (lib/need.mjs: only when it takes a reserved number)? Exit 0 =
+// no, 10 = yes, 2 = cannot tell. `acquire --if-needed` asks first and, on a no, exits 0 without touching the queue.
 // Fallback: only when the board never answered in this run: a network error or HTTP 5xx that lasts ~20 s (env
 // AWM_LOCK_RETRY_MS) on the first calls, or a board without leases (404 on GET leases), makes acquire and status warn on
 // stderr (error and elapsed time) and use the file lock. Once the board has answered, a later network error / 5xx (e.g.
@@ -27,7 +29,8 @@
 // Between acquire and release, run git as plain Bash calls in your worktree (the worktree guard refuses git inside
 // `flock ... bash -c`), and MCP calls such as post_message. The holder exits by itself after --ttl seconds.
 // Exit 0 = done (acquired / released / renewed / holding / status), 1 = bad usage or no `flock` binary (file mode), 2 = server
-// error, 3 = not acquired within --wait (acquire) or not held by --token (release / renew / hold: released or expired).
+// error (need: cannot tell), 3 = not acquired within --wait (acquire) or not held by --token (release / renew / hold:
+// released or expired), 10 = lease needed (need).
 // Dependency-free Node >= 20 ESM.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -78,10 +81,12 @@ import {
   ticketName,
   ticketState,
 } from './lib/lock.mjs';
+import { leaseNeed } from './lib/need.mjs';
 import { DEFAULT_LOCK } from './lib/orchestrate.mjs';
 
 const USAGE = [
-  'usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--json]',
+  'usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--if-needed] [--json]',
+  '       node awm-lock.mjs need [--base <ref>] [--json]',
   '       node awm-lock.mjs renew --token <token> [--ttl <sec>] [--agent <agentId>] [--json]',
   '       node awm-lock.mjs hold --token <token> --pid <pid> [--agent <agentId>] [--json]',
   '       node awm-lock.mjs release --token <token> [--agent <agentId>] [--json]',
@@ -718,7 +723,14 @@ const ageOf = (since) => (formatAge(since) ? ` age=${formatAge(since)}` : '');
 const youLine = (r) =>
   `you: ${r.you.holder ? 'holder' : r.you.position ? `queue position ${r.you.position} of ${r.queue.length}` : 'not queued'}`;
 
+/** The `need` answer as text. */
+const renderNeed = (r) =>
+  r.needed
+    ? `lease needed: ${r.reasons.join('\n  ')}`
+    : `no lease needed: nothing since ${r.base} takes a reserved number; merge without the lease`;
+
 function render(cmd, r) {
+  if ('needed' in r) return renderNeed(r);
   if (r.mode === 'lease') {
     if (cmd === 'acquire')
       return `held lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}\nrelease: ${r.release}`;
@@ -743,15 +755,26 @@ const warn = (msg) => process.stderr.write(`awm-lock: ${msg}\n`);
 
 async function main(argv) {
   const args = parseArgs(argv, {
-    values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task', 'pid', 'renewer'],
-    booleans: ['json', 'local'],
+    values: ['lock', 'owner', 'wait', 'ttl', 'park', 'token', 'agent', 'name', 'task', 'pid', 'renewer', 'base'],
+    booleans: ['json', 'local', 'if-needed'],
   });
   const [cmd, ...rest] = args._;
-  if (!['acquire', 'release', 'renew', 'hold', 'status'].includes(cmd) || rest.length)
+  if (!['acquire', 'release', 'renew', 'hold', 'status', 'need'].includes(cmd) || rest.length)
     throw new UsageError(cmd ? `unknown command ${[cmd, ...rest].join(' ')}` : 'missing command');
   args.lock = args.lock || DEFAULT_LOCK;
   if (args.name !== undefined) leaseName(args);
   let r;
+  if (cmd === 'need' || (cmd === 'acquire' && args['if-needed'])) {
+    try {
+      r = leaseNeed({ base: args.base });
+    } catch (err) {
+      if (cmd === 'need') throw new Error(`cannot tell (treat as lease needed): ${err.message}`);
+      warn(`cannot tell whether the lease is needed, taking it: ${err.message}`);
+    }
+    if (cmd === 'need' && r.needed) process.exitCode = 10;
+    if (cmd === 'need' || r?.needed === false) return args.json ? JSON.stringify(r) : render(cmd, r);
+    r = undefined;
+  }
   if (cmd === 'hold') r = await leaseHold(args);
   else if (cmd === 'release' || cmd === 'renew') {
     const tok = tokenOf(args);

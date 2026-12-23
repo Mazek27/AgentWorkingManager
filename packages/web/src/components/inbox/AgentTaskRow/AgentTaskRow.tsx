@@ -9,7 +9,7 @@ import { AGENT_TASK_GROUP_LABELS, type AgentTaskItem } from '@/lib/inbox/agentTa
 import { formatDuration } from '@/lib/motion';
 import { AgentTaskDetails } from './AgentTaskDetails';
 
-/** The live clock of a working row: `1m 05s` since the task's last state change (`updatedAt`, see lib/inbox/agentTasks). */
+/** The live clock of a working row: `1m 05s` since the claim (`claimedAt`, else `updatedAt`). */
 function Clock({ since }: { since: string }) {
   const ms = useStopwatch(since, true);
   return (
@@ -71,7 +71,7 @@ export function AgentTaskRow({
             </Badge>
           )}
           {group === 'working' ? (
-            <Clock since={task.updatedAt} />
+            <Clock since={task.claimedAt ?? task.updatedAt} />
           ) : (
             <span className="shrink-0 text-xs text-muted">
               <RelativeTime iso={task.updatedAt} now={now} format="compact" />

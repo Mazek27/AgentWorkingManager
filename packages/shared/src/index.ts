@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 54 as const;
+export const AWM_PROTOCOL_VERSION = 56 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -1200,6 +1200,8 @@ export const ProjectSchema = z.object({
    * (absent from an older server = off).
    */
   toolTrace: z.boolean().optional(),
+  /** The owner is away (CONTRACT "Owner away"); absent = present. Active until `until`; null = until turned off. */
+  ownerAway: z.object({ until: Timestamp.nullable() }).optional(),
   /** Default budget per task in USD (CONTRACT "Budgets"); a task's own `budgetUsd` overrides it. Null = no budget. */
   budgetUsd: BudgetUsd.nullish(),
   createdAt: Timestamp,
@@ -1631,6 +1633,11 @@ export const TaskSchema = z.object({
    * milestone) is `TaskWithCounts.appType`. Absent on servers older than app types; MCP results omit it while null.
    */
   appTypeId: Id.nullish(),
+  /**
+   * Only the human can do it (CONTRACT "Owner inbox"). Optional for old payloads, REST always sends it; MCP results
+   * omit it while false.
+   */
+  ownerAction: z.boolean().optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
@@ -2504,6 +2511,13 @@ export const QUESTION_KINDS = ['decision', 'approval', 'info', 'blocker'] as con
 export const QuestionKindSchema = z.enum(QUESTION_KINDS);
 export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 
+/** Where a provisional answer (taken while the owner was away, CONTRACT "Owner away") stands. */
+export const QUESTION_PROVISIONAL = ['pending', 'confirmed', 'overturned'] as const;
+export const QuestionProvisionalSchema = z.enum(QUESTION_PROVISIONAL);
+export type QuestionProvisional = z.infer<typeof QuestionProvisionalSchema>;
+/** Max length of `ask_human` `ifNoAnswer`. */
+export const QUESTION_IF_NO_ANSWER_MAX = 500;
+
 export const QuestionSchema = z.object({
   id: Id,
   projectId: Id,
@@ -2534,6 +2548,15 @@ export const QuestionSchema = z.object({
   answeredAt: Timestamp.nullable(),
   /** Why the question was cancelled (`cancel_question {reason}`); null = none given. Defaults to null for old payloads. */
   cancelReason: z.string().nullable().default(null),
+  /** The option the agent advises (one of `options`); null = not given. */
+  recommended: z.string().nullable().default(null),
+  /** What the agent does meanwhile; null = not given. */
+  ifNoAnswer: z.string().nullable().default(null),
+  /**
+   * `pending` = answered with `recommended` while the owner was away (`answeredAt` is null), waiting for the owner;
+   * then `confirmed` or `overturned`. null = an ordinary question.
+   */
+  provisional: QuestionProvisionalSchema.nullable().default(null),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -4334,6 +4357,8 @@ export const UpdateProjectInput = z.object({
   prKeyMatch: z.boolean().optional(),
   /** Default budget per task in USD (CONTRACT "Budgets"); null clears it. */
   budgetUsd: BudgetUsd.nullable().optional(),
+  /** REPLACES the owner-away setting (CONTRACT "Owner away"); null = the owner is back. Humans only: 403 for an agent. */
+  ownerAway: z.object({ until: z.string().datetime().nullable() }).nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
@@ -4741,6 +4766,11 @@ export const ProjectWithCountsSchema = ProjectSchema.extend({
   archivedCount: z.number().int(),
   /** Open questions to the human across the project's tasks. */
   openQuestions: z.number().int(),
+  /**
+   * The project's `GET /api/waiting` items: open questions plus owner-action tasks (CONTRACT "Owner inbox"). Optional
+   * for old payloads, the server always sends it.
+   */
+  waitingCount: z.number().int().nonnegative().optional(),
   /** Project members whose user is active. Optional for old payloads, the server always sends it. */
   memberCount: z.number().int().nonnegative().optional(),
   /**
@@ -5072,9 +5102,14 @@ export type TaskCardPage = z.infer<typeof TaskCardPageSchema>;
 export const TaskGraphPageSchema = taskPageOf(TaskGraphNodeSchema);
 export type TaskGraphPage = z.infer<typeof TaskGraphPageSchema>;
 
-/** `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too. */
+/**
+ * `GET /api/agents` and `GET /api/projects/:id/agents`: `includeRemoved=true` lists removed agents too.
+ * `removedRelatives=true` (the agent tree) lists only the removed agents that share a parent tree with an agent still
+ * on the board; `includeRemoved=true` wins.
+ */
 export const ListAgentsQuery = z.object({
   includeRemoved: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
+  removedRelatives: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type ListAgentsQuery = z.output<typeof ListAgentsQuery>;
 
@@ -5436,6 +5471,8 @@ export const CreateTaskInput = z.object({
   dueDate: DueDate.optional(),
   /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default. */
   budgetUsd: BudgetUsd.optional(),
+  /** Only the human can do it (CONTRACT "Owner inbox"). Default false. */
+  ownerAction: z.boolean().optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
 
@@ -5555,6 +5592,8 @@ export const UpdateTaskInput = z.object({
   dueDate: DueDate.nullable().optional(),
   /** Budget in USD for this task (CONTRACT "Budgets"), overriding the project default; null clears it. */
   budgetUsd: BudgetUsd.nullable().optional(),
+  /** Marks / unmarks the task as something only the human can do (CONTRACT "Owner inbox"). */
+  ownerAction: z.boolean().optional(),
 });
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
@@ -5813,15 +5852,24 @@ export const GetDocumentQuery = z.object({
 export type GetDocumentQuery = z.output<typeof GetDocumentQuery>;
 
 /** `ask_human`: a question to the human about a task (status is not changed). */
-export const AskHumanInput = z.object({
-  question: z.string().min(1).max(2000),
-  subtaskId: Id.optional(),
-  options: z.array(z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH)).min(1).max(MAX_QUESTION_OPTIONS).optional(),
-  /** Addresses one person: an active user's name (case-insensitive, CONTRACT "Users"); omitted = anyone. */
-  toUser: z.string().trim().min(1).max(USER_NAME_MAX).optional(),
-  /** What the question needs (`QUESTION_KINDS`); omitted = stored as null. */
-  kind: QuestionKindSchema.optional(),
-});
+export const AskHumanInput = z
+  .object({
+    question: z.string().min(1).max(2000),
+    subtaskId: Id.optional(),
+    options: z.array(z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH)).min(1).max(MAX_QUESTION_OPTIONS).optional(),
+    /** Addresses one person: an active user's name (case-insensitive, CONTRACT "Users"); omitted = anyone. */
+    toUser: z.string().trim().min(1).max(USER_NAME_MAX).optional(),
+    /** What the question needs (`QUESTION_KINDS`); omitted = stored as null. */
+    kind: QuestionKindSchema.optional(),
+    /** The option the agent advises; must be one of `options`. */
+    recommended: z.string().min(1).max(MAX_QUESTION_OPTION_LENGTH).optional(),
+    /** What the agent does meanwhile. */
+    ifNoAnswer: z.string().trim().min(1).max(QUESTION_IF_NO_ANSWER_MAX).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.recommended !== undefined && !v.options?.includes(v.recommended))
+      ctx.addIssue({ code: 'custom', path: ['recommended'], message: 'recommended must be one of options' });
+  });
 export type AskHumanInput = z.infer<typeof AskHumanInput>;
 
 /** `POST /api/questions/:id/answer`. */
@@ -5864,7 +5912,7 @@ export const ALL_QUESTIONS_LIMIT_MAX = 500;
 
 /** `GET /api/questions?status=&limit=`: the questions of every visible project (CONTRACT "Questions"). */
 export const AllQuestionsQuery = z.object({
-  status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['open', 'answered']).default('open')),
+  status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['open', 'answered', 'provisional']).default('open')),
   limit: z.preprocess(
     (v) => (v === '' ? undefined : v),
     z.coerce.number().int().min(1).max(ALL_QUESTIONS_LIMIT_MAX).default(ALL_QUESTIONS_LIMIT_DEFAULT),
@@ -5880,6 +5928,25 @@ export const QuestionWithProjectSchema = QuestionSchema.extend({
   taskTitle: z.string(),
 });
 export type QuestionWithProject = z.infer<typeof QuestionWithProjectSchema>;
+
+/** A row of `GET /api/waiting`: an open question or an owner-action task (CONTRACT "Owner inbox"). */
+export const WaitingItemSchema = z.object({
+  kind: z.enum(['question', 'task']),
+  /** Question id (`kind: 'question'`) or task id. */
+  id: Id,
+  projectId: Id,
+  projectName: z.string(),
+  taskId: Id,
+  taskKey: z.string().nullable(),
+  taskTitle: z.string(),
+  /** When the question / the task was created; the row's age. */
+  since: Timestamp,
+  /** Live, not done tasks that depend on `taskId`, board order. */
+  blocks: z.array(TaskRefSchema),
+  /** Set iff `kind` is `question`. */
+  question: QuestionWithProjectSchema.nullable(),
+});
+export type WaitingItem = z.infer<typeof WaitingItemSchema>;
 
 /**
  * `post_message` / `POST /api/messages`. `toAgentId` omitted = everyone. `agentId` is the sender
@@ -6069,6 +6136,8 @@ export const OverviewSummaryTaskSchema = z.object({
   openQuestions: z.number().int().nonnegative(),
   orphaned: z.boolean(),
   updatedAt: Timestamp,
+  /** Latest claim or assignment of the current assignee; null when unassigned or not in the activity log. */
+  claimedAt: Timestamp.nullable(),
   subtaskCounts: SubtaskCountsSchema,
 });
 export type OverviewSummaryTask = z.infer<typeof OverviewSummaryTaskSchema>;
@@ -7120,6 +7189,8 @@ export const ActivityHintSchema = z.object({
   comment: z.string().max(COMMENT_EXCERPT_MAX).optional(),
   /** `comment.mentioned` only: the users mentioned by this comment (or added by its edit). */
   mentionedUserIds: z.array(Id).optional(),
+  /** `question.asked` only: true when it was answered provisionally (owner away); such a question never notifies. */
+  provisional: z.boolean().optional(),
 });
 export type ActivityHint = z.infer<typeof ActivityHintSchema>;
 
@@ -7428,6 +7499,7 @@ export function bumpCounterValue(kind: CounterKind, width: number, base: string,
 export const ServerEventSchema = z.object({
   type: z.enum([
     'project.changed',
+    'project.deleted',
     'task.changed',
     'subtask.changed',
     'activity.added',

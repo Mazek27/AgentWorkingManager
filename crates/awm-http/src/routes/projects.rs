@@ -7,7 +7,8 @@
 //! See docs/plans/rust-http-routes.md for the recipe.
 
 use crate::AppState;
-use crate::actor::{AGENT_HEADER, ActingAgent};
+use crate::actor::{AGENT_HEADER, ActingAgent, names_agent};
+use crate::auth::can_manage_users;
 use crate::client_ip::ClientInfo;
 use crate::errors::ApiError;
 use crate::validate::parse_body;
@@ -125,10 +126,7 @@ async fn update(
 ) -> Result<Json<Project>, ApiError> {
     let input: UpdateProjectInput = parse_body(req, validate_update_project_input).await?;
     let opts = UpdateOpts {
-        agent_request: headers
-            .get(AGENT_HEADER)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| !v.trim().is_empty()),
+        agent_request: names_agent(&headers),
         local: Some(client.local),
     };
     let project = app
@@ -138,6 +136,23 @@ async fn update(
         .await?;
     touch(&app, &actor).await?;
     Ok(Json(project))
+}
+
+/// `DELETE /api/projects/:id`: deletes an empty project, UI admins only (never with an agent header).
+async fn remove(
+    State(app): State<Arc<AppState>>,
+    ActingAgent(actor): ActingAgent,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if headers.contains_key(AGENT_HEADER) || !can_manage_users() {
+        return Err(AwmError::Forbidden("Only an admin can delete a project".into()).into());
+    }
+    app.services
+        .get::<ProjectsService>()
+        .delete(&id, &actor)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /api/projects/:id/notes`: version 0 / notes null when never written.
@@ -310,12 +325,17 @@ async fn agents(
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
 ) -> Result<Json<Vec<Agent>>, ApiError> {
-    let q: ListAgentsQuery = query(q.as_deref(), &[], &["includeRemoved"], no_check)?;
+    let q: ListAgentsQuery = query(
+        q.as_deref(),
+        &[],
+        &["includeRemoved", "removedRelatives"],
+        no_check,
+    )?;
     app.services.get::<ProjectsService>().must_get(&id).await?;
     Ok(Json(
         app.services
             .get::<AgentsService>()
-            .list(Some(&id), q.include_removed.unwrap_or(false))
+            .list_query(Some(&id), &q)
             .await?,
     ))
 }
@@ -344,7 +364,10 @@ async fn activity(
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/projects", get(list).post(create))
-        .route("/api/projects/{id}", get(get_one).patch(update))
+        .route(
+            "/api/projects/{id}",
+            get(get_one).patch(update).delete(remove),
+        )
         .route("/api/projects/{id}/notes", get(notes).put(set_notes))
         .route(
             "/api/projects/{id}/access",

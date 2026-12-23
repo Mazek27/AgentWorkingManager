@@ -281,6 +281,7 @@ pub(crate) async fn tasks_with_counts_in(
             parent_id: r.live_parent_id,
             due_date: t.due_date.clone(),
             budget_usd: t.budget_usd,
+            owner_action: t.owner_action,
             sprint_id: t.sprint_id.clone(),
             app_type_id: t.app_type_id.clone(),
             key: r.key,

@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-ctl-agent",
       "project": "rb-agent-ctl",
-      "protocolVersion": 53
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,8 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agent-ctl",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 53; this server speaks protocol 54. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 54,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -171,7 +170,7 @@
     "body": {
       "name": "rb-ctl-other",
       "project": "rb-agent-ctl",
-      "protocolVersion": 53
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -241,8 +240,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-agent-ctl",
       "projectNotes": null,
-      "protocolNotice": "Your AWM instructions are protocol 53; this server speaks protocol 54. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
-      "protocolVersion": 54,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
@@ -340,6 +338,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -502,6 +501,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
