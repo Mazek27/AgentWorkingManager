@@ -36,9 +36,9 @@ use awm_shared::model_a::{
 };
 use awm_shared::model_b::{DEFAULT_SCHEDULE_TIMEZONE, SCHEDULE_AUTO_DISABLE_AFTER};
 use awm_shared::model_d::{
-    DEFAULT_REVIEW_CRON, IdName, ReviewFinding, ReviewFindingKind, ReviewFindings, ReviewReport,
-    ReviewSettings, ReviewThresholds, RunReviewResult, ServerEvent, ServerEventType,
-    SetReviewSettingsInput, review_limits,
+    DEFAULT_REVIEW_CRON, DEFAULT_UNASSIGN_DAYS, IdName, ReviewFinding, ReviewFindingKind,
+    ReviewFindings, ReviewReport, ReviewSettings, ReviewThresholds, RunReviewResult, ServerEvent,
+    ServerEventType, SetReviewSettingsInput, review_limits,
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
@@ -223,6 +223,7 @@ fn to_settings(
             question_days: d.question_days.into(),
             min_steps: d.min_steps.into(),
             duplicate_threshold: d.duplicate_threshold,
+            unassign_days: DEFAULT_UNASSIGN_DAYS.into(),
             allow_proposals: false,
             post_message: true,
             last_run_at: None,
@@ -253,6 +254,7 @@ fn to_settings(
         question_days: r.question_days,
         min_steps: r.min_steps,
         duplicate_threshold: r.duplicate_threshold,
+        unassign_days: r.unassign_days,
         allow_proposals: r.allow_proposals,
         post_message: r.post_message,
         last_run_at: r.last_run_at.clone(),
@@ -717,6 +719,7 @@ impl ReviewService {
                         duplicate_threshold: th.duplicate_threshold,
                         allow_proposals: input.allow_proposals,
                         post_message: input.post_message,
+                        unassign_days: input.unassign_days.into(),
                     };
                     let stuck = cur.as_ref().is_some_and(|c| {
                         c.enabled && (c.consecutive_failures > 0 || c.next_run_at.is_none())
@@ -731,6 +734,7 @@ impl ReviewService {
                             && c.duplicate_threshold == fields.duplicate_threshold
                             && c.allow_proposals == fields.allow_proposals
                             && c.post_message == fields.post_message
+                            && c.unassign_days == fields.unassign_days
                     });
                     if same && !stuck {
                         return to_settings(&project_id, cur.as_ref());

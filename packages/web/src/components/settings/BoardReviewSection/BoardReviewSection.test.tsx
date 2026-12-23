@@ -15,6 +15,7 @@ const settings = (over: Partial<ReviewSettings> = {}): ReviewSettings => ({
   questionDays: 2,
   minSteps: 2,
   duplicateThreshold: 0.8,
+  unassignDays: 3,
   allowProposals: false,
   postMessage: true,
   lastRunAt: null,
@@ -61,6 +62,7 @@ describe('BoardReviewSection', () => {
             orphaned: 0,
             old_question: 0,
             overdue_milestone: 0,
+            unassigned_in_progress: 0,
           },
           total: 1,
           findings: {

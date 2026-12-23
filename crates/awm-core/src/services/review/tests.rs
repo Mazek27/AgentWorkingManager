@@ -389,10 +389,13 @@ async fn settings_default_without_a_row_put_stores_identical_put_is_a_noop_delet
         (d.cron.as_str(), d.stale_days, d.post_message),
         ("0 8 * * 1-5", 3, true)
     );
+    assert_eq!(d.unassign_days, 3);
     assert_eq!((d.created_at, d.last_result), (None, None));
     f.events.lock().unwrap().clear();
-    let put = serde_json::json!({"enabled": true, "cron": "0 9 * * 1", "timezone": "Europe/Warsaw", "staleDays": 5});
+    let put = serde_json::json!({"enabled": true, "cron": "0 9 * * 1", "timezone": "Europe/Warsaw", "staleDays": 5,
+        "unassignDays": 7});
     let saved = f.settings(put.clone()).await;
+    assert_eq!(saved.unassign_days, 7);
     assert!(saved.enabled);
     assert_eq!(
         (saved.stale_days, saved.timezone.as_str()),

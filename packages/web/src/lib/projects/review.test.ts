@@ -35,6 +35,7 @@ describe('review helpers', () => {
         orphaned: 1,
         old_question: 0,
         overdue_milestone: 0,
+        unassigned_in_progress: 0,
       },
       findings: {
         total: 26,

@@ -7845,6 +7845,8 @@ export const DEFAULT_REVIEW_THRESHOLDS = {
   minSteps: 2,
   duplicateThreshold: 0.8,
 } as const;
+/** Days after which a todo task of a stale or removed agent is unassigned, when none was saved. */
+export const DEFAULT_UNASSIGN_DAYS = 3;
 /** Cron of the review schedule when none was saved (weekdays 08:00 in the settings' time zone). */
 export const DEFAULT_REVIEW_CRON = '0 8 * * 1-5';
 
@@ -7915,6 +7917,8 @@ export type ReviewQuery = z.output<typeof ReviewQuery>;
  * an identical PUT is a no-op). `enabled` switches the review's own schedule.
  */
 export const SetReviewSettingsInput = ReviewThresholdsSchema.extend({
+  /** A todo task whose assignee is stale or removed for more than this many days is unassigned (also when `enabled` is false). */
+  unassignDays: ReviewDays.default(DEFAULT_UNASSIGN_DAYS),
   enabled: z.boolean(),
   cron: CronExpression.default(DEFAULT_REVIEW_CRON),
   timezone: TimeZoneName.optional(),
@@ -7938,6 +7942,7 @@ export const ReviewSettingsSchema = z.object({
   questionDays: z.number().int(),
   minSteps: z.number().int(),
   duplicateThreshold: z.number(),
+  unassignDays: z.number().int(),
   allowProposals: z.boolean(),
   postMessage: z.boolean(),
   /** Last run (scheduled or "Run now"); null = never. */

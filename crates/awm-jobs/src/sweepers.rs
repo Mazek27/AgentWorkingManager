@@ -42,7 +42,7 @@ fn fail(sweeper: &str, msg: &str, err: impl std::fmt::Display) {
     logger("sweeper").error(msg, json!({"sweeper": sweeper, "err": err.to_string()}));
 }
 
-/// Agent staleness, agent cleanup and expired project leases; one report to the metrics. The stale threshold is the
+/// Agent staleness, agent cleanup, todo tasks of long gone agents and expired project leases; one report to the metrics. The stale threshold is the
 /// stored setting (read each tick); `<= 0` skips the stale sweep, the others still run.
 pub async fn stale_tick(svc: &Services, metrics: &AppMetrics, now_ms: i64) -> SweepReport {
     let mut report = SweepReport::default();
@@ -73,6 +73,14 @@ pub async fn stale_tick(svc: &Services, metrics: &AppMetrics, now_ms: i64) -> Sw
             report.failed = true;
             fail("stale", "agent sweep failed", e);
         }
+    }
+    if let Err(e) = svc
+        .get::<TasksService>()
+        .release_abandoned_todos(now_ms)
+        .await
+    {
+        report.failed = true;
+        fail("stale", "unassigning abandoned todo tasks failed", e);
     }
     if let Err(e) = svc.get::<LeasesService>().sweep_expired(Some(now_ms)).await {
         report.failed = true;

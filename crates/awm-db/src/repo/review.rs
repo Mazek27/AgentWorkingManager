@@ -21,7 +21,7 @@ pub async fn get_row(
     sqlx::query_as(concat!(
         "SELECT project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, ",
         "allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, ",
-        "last_failed_at, created_at, updated_at FROM project_reviews WHERE project_id = ?"
+        "last_failed_at, created_at, updated_at, unassign_days FROM project_reviews WHERE project_id = ?"
     ))
     .bind(project_id)
     .fetch_optional(conn)
@@ -196,6 +196,7 @@ pub struct SettingsFields<'a> {
     pub duplicate_threshold: f64,
     pub allow_proposals: bool,
     pub post_message: bool,
+    pub unassign_days: i64,
 }
 
 /// Inserts the settings, or on conflict replaces them (restarting the failure streak; the last run is kept).
@@ -208,12 +209,13 @@ pub async fn upsert_settings(
 ) -> R<()> {
     sqlx::query(
         "INSERT INTO project_reviews (project_id, enabled, cron, timezone, stale_days, question_days, min_steps, \
-         duplicate_threshold, allow_proposals, post_message, next_run_at, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         duplicate_threshold, allow_proposals, post_message, unassign_days, next_run_at, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, cron = excluded.cron, \
          timezone = excluded.timezone, stale_days = excluded.stale_days, question_days = excluded.question_days, \
          min_steps = excluded.min_steps, duplicate_threshold = excluded.duplicate_threshold, \
          allow_proposals = excluded.allow_proposals, post_message = excluded.post_message, \
+         unassign_days = excluded.unassign_days, \
          next_run_at = excluded.next_run_at, consecutive_failures = 0, last_error = NULL, last_failed_at = NULL, \
          updated_at = excluded.updated_at",
     )
@@ -227,6 +229,7 @@ pub async fn upsert_settings(
     .bind(f.duplicate_threshold)
     .bind(f.allow_proposals)
     .bind(f.post_message)
+    .bind(f.unassign_days)
     .bind(next_run_at)
     .bind(ts)
     .bind(ts)

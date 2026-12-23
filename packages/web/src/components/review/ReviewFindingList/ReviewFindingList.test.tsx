@@ -11,6 +11,7 @@ const report: Pick<ReviewReport, 'counts' | 'findings'> = {
     orphaned: 0,
     old_question: 0,
     overdue_milestone: 1,
+    unassigned_in_progress: 0,
   },
   findings: {
     total: 5,
