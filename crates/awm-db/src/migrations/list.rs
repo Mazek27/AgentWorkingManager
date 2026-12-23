@@ -563,4 +563,10 @@ pub(super) const LIST: &[Entry] = &[
         foreign_keys_off: false,
         has_run: false,
     },
+    Entry {
+        id: "0093_lease_process_bound",
+        sql: include_str!("../../migrations/0093_lease_process_bound.sql"),
+        foreign_keys_off: false,
+        has_run: false,
+    },
 ];
