@@ -65,6 +65,19 @@ export function useUpdateProject() {
   });
 }
 
+/** Deletes an empty project (`DELETE /api/projects/:id`, 204); 409 names what still blocks it. */
+export function useDeleteProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<void>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: (_data, id) => {
+      // Drop it from the list before the page under `/` renders; the rest as for the live event.
+      qc.setQueryData<ProjectWithCounts[]>(keys.projects(), (list) => list?.filter((p) => p.id !== id));
+      invalidateForEvent(qc, { type: 'project.deleted', projectId: id });
+    },
+  });
+}
+
 /** Saves the project notes as the human (UI); a stale `baseVersion` fails with ApiError 409. */
 export function useSetProjectNotes(projectId: string) {
   const qc = useQueryClient();

@@ -75,6 +75,16 @@ export function keysForEvent(ev: ServerEvent): QueryKey[] {
       inv(keys.projectCounts(ev.projectId));
       inv(keys.memberships());
       break;
+    case 'project.deleted':
+      // Not keys.project(id): refetching it would 404 under the page that is being left.
+      inv(keys.projects());
+      inv(keys.overview());
+      inv(keys.memberships());
+      inv(keys.agents());
+      inv(keys.agentsWithRemoved());
+      // Its inbox rows vanish without a notification.changed.
+      inv(keys.notifications());
+      break;
     case 'task.changed': {
       inv(keys.projects());
       // Every list shape: rows, index (status / counts / orphaned), relations (link / unlink emit task.changed),
