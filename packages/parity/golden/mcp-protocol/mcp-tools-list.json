@@ -241,18 +241,15 @@
             "name": "get_task"
           },
           {
-            "description": "Creates a task, assigned to you (agentId) unless assign: false, optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
+            "description": "Creates a task assigned to you (with agentId), optionally with subtasks, blockedBy and a template. Milestone, sprint, labels, appType and fields take names. Returns {id, key, projectId, title, status, subtaskIds}; view \"full\": the task, maybe related (similar earlier items).",
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId; assigns unless assign: false.",
+                  "description": "Your agentId (assigns the task to you).",
                   "type": "string"
                 },
                 "appType": {
                   "type": "string"
-                },
-                "assign": {
-                  "type": "boolean"
                 },
                 "blockedBy": {
                   "description": "Task ids that must be done first.",
@@ -444,11 +441,8 @@
             "inputSchema": {
               "properties": {
                 "agentId": {
-                  "description": "Your agentId; assigns unless assign: false.",
+                  "description": "Your agentId (assigns the tasks to you).",
                   "type": "string"
-                },
-                "assign": {
-                  "type": "boolean"
                 },
                 "projectId": {
                   "description": "Default: agent's project.",
