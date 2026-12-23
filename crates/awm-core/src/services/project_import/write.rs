@@ -669,6 +669,7 @@ fn items_of(
             summary: task.summary.as_ref().map(|s| ImportSummary {
                 changed: s.changed.clone(),
                 remaining: s.remaining.clone(),
+                lists: s.lists.clone(),
             }),
             subtasks: task
                 .subtasks

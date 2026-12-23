@@ -55,6 +55,7 @@ const LINK_PRS_PER_CALL: usize = 20;
 pub enum WaitingKind {
     Question,
     Task,
+    Handoff,
 }
 
 macro_rules! structs {
@@ -1132,10 +1133,10 @@ structs! {
         pub task_key: Option<String>,
         pub task_title: String,
     }
-    /// A row of `GET /api/waiting`: an open question or an owner-action task.
+    /// A row of `GET /api/waiting`: an open question, an owner-action task or a handoff owner action.
     pub struct WaitingItem {
         pub kind: WaitingKind,
-        /// Question id or task id, by `kind`.
+        /// Question id, task id, or `<task id>:<index>` of a handoff action, by `kind`.
         pub id: Id,
         pub project_id: Id,
         pub project_name: String,
@@ -1145,6 +1146,9 @@ structs! {
         pub since: Timestamp,
         pub blocks: Vec<TaskRef>,
         pub question: Option<QuestionWithProject>,
+        /// The action, for `kind: handoff` only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub text: Option<String>,
     }
     pub struct PostMessageInput {
         pub project_id: Id,

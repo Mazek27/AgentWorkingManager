@@ -26,6 +26,15 @@ describe('HandoffCard', () => {
     expect(html).toContain('>src/a.ts</span>');
   });
 
+  it('shows the typed lists that are stated', () => {
+    const html = renderStatic(
+      <HandoffCard summary={{ ...summary, followUps: [], ownerActions: [{ text: 'Pay the invoice' }] }} />,
+    );
+    expect(html).toContain('Follow-ups');
+    expect(html).toContain('Pay the invoice');
+    expect(html).not.toContain('Not verified');
+  });
+
   it('names the author: the agent, the named user of a human handoff, else the UI', () => {
     expect(renderStatic(<HandoffCard summary={summary} />)).toContain('by worker');
     const human = { ...summary, agentId: null, agentName: null, userId: 'u1', userName: 'Karol' };

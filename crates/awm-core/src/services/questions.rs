@@ -861,8 +861,8 @@ impl QuestionsService {
         Ok(out)
     }
 
-    /// `GET /api/waiting` (CONTRACT "Owner inbox"): every open question and owner-action task of the projects in
-    /// `visible`, oldest first, then id. No limit: the oldest rows are the ones that matter.
+    /// `GET /api/waiting` (CONTRACT "Owner inbox"): every open question, owner-action task and handoff owner action
+    /// of the projects in `visible`, oldest first, then id. No limit: the oldest rows are the ones that matter.
     pub async fn waiting(&self, visible: &VisibleProjects) -> Result<Vec<WaitingItem>, AwmError> {
         let Some(ids) = project_filter(visible) else {
             return Ok(Vec::new());
@@ -878,7 +878,10 @@ impl QuestionsService {
         let questions = with_project(&mut c, rows).await?;
         let tasks = repo::owner_tasks(&mut c, ids.as_deref()).await?;
 
+        let actions = repo::handoff_actions(&mut c, ids.as_deref()).await?;
+
         let mut pids: Vec<String> = tasks.iter().map(|t| t.1.clone()).collect();
+        pids.extend(actions.iter().map(|a| a.1.clone()));
         pids.sort();
         pids.dedup();
         let names: HashMap<String, String> = repo::project_names(&mut c, &pids)
@@ -918,6 +921,7 @@ impl QuestionsService {
                 since: q.question.created_at.clone(),
                 blocks: blocked(&q.question.task_id),
                 question: Some(q),
+                text: None,
             })
             .collect();
         out.extend(tasks.into_iter().map(|(id, project_id, since)| {
@@ -932,9 +936,26 @@ impl QuestionsService {
                 since,
                 blocks: blocked(&id),
                 question: None,
+                text: None,
                 task_id: id,
             }
         }));
+        // A done task blocks nothing, so `blocks` stays empty.
+        out.extend(actions.into_iter().map(
+            |(task_id, project_id, task_key, task_title, since, index, text)| WaitingItem {
+                kind: WaitingKind::Handoff,
+                id: format!("{task_id}:{index}"),
+                project_name: names.get(&project_id).cloned().unwrap_or_default(),
+                project_id,
+                task_id,
+                task_key,
+                task_title,
+                since,
+                blocks: Vec::new(),
+                question: None,
+                text: Some(text),
+            },
+        ));
         out.sort_by(|a, b| a.since.cmp(&b.since).then_with(|| a.id.cmp(&b.id)));
         Ok(out)
     }

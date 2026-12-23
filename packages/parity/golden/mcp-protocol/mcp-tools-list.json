@@ -938,6 +938,47 @@
                           },
                           "type": "array"
                         },
+                        "followUps": {
+                          "description": "Work for a later task; title max 300, why max 500 chars.",
+                          "items": {
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "why"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "notVerified": {
+                          "description": "What you did not check; max 500 chars each.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "ownerActions": {
+                          "description": "Only the owner can do; text max 500 chars.",
+                          "items": {
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "remaining": {
                           "default": "",
                           "type": "string"
@@ -967,7 +1008,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to 20000 chars each (over 2000 is cut and the full text goes to a task document), files max 50; null clears. Markdown (GFM)."
+                  "description": "Handoff {changed, files, remaining, retro?: {friction: string[], notes?}}; changed / remaining up to 20000 chars each (over 2000 is cut and the full text goes to a task document), files max 50; followUps / ownerActions / notVerified max 20 each, [] = none; null clears. Markdown (GFM)."
                 },
                 "taskId": {
                   "description": "Task id or key (AWM-12).",

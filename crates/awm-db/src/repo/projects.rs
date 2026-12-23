@@ -1,8 +1,9 @@
 //! Queries of the `projects` service (`services/projects.ts`). Rows come back as `awm_db::rows` types; the service
 //! converts them to `awm-shared` entities.
 
+use super::questions::HANDOFF_ACTIONS;
 use crate::rows::{ProjectNotesRow, ProjectsRow};
-use sqlx::SqliteConnection;
+use sqlx::{AssertSqlSafe, SqliteConnection};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -197,14 +198,15 @@ pub async fn open_question_counts(conn: &mut SqliteConnection) -> R<Vec<(String,
     .await
 }
 
-/// Owner-action tasks per project, the task half of `GET /api/waiting` (same rule as `questions::owner_tasks`).
+/// Owner-action tasks and handoff owner actions per project, the non-question part of `GET /api/waiting` (same rules as
+/// `questions::owner_tasks` / `questions::handoff_actions`).
 pub async fn owner_action_counts(conn: &mut SqliteConnection) -> R<Vec<(String, i64)>> {
-    sqlx::query_as(
-        "SELECT project_id, COUNT(*) FROM tasks WHERE owner_action = 1 AND status <> 'done' \
-         AND archived_at IS NULL AND deleted_at IS NULL GROUP BY project_id",
-    )
-    .fetch_all(conn)
-    .await
+    let sql = format!(
+        "SELECT project_id, COUNT(*) FROM (SELECT project_id FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL UNION ALL SELECT t.project_id {HANDOFF_ACTIONS}) \
+         GROUP BY project_id"
+    );
+    sqlx::query_as(AssertSqlSafe(sql)).fetch_all(conn).await
 }
 
 /// `orphanedTask` of `task-queries.ts` (NOT_ORPHANABLE_STATUSES = done, in_review).

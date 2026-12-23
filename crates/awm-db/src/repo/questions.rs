@@ -281,6 +281,39 @@ pub async fn owner_tasks(
     q.fetch_all(conn).await
 }
 
+/// `FROM` / `WHERE` of the handoff half of `GET /api/waiting`: one row `a` per `summary.ownerActions[]` item (with a text)
+/// of a done, live task. Shared with `projects::owner_action_counts`.
+pub(super) const HANDOFF_ACTIONS: &str = "FROM tasks t, \
+     json_each(CASE WHEN json_valid(t.summary) THEN t.summary ELSE '{}' END, '$.ownerActions') a \
+     WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
+     AND json_type(t.summary, a.fullkey || '.text') = 'text'";
+
+/// `(task id, project_id, task key, task title, since, index of the action, text)`.
+pub type HandoffAction = (String, String, Option<String>, String, String, i64, String);
+
+/// The owner actions of handoffs that wait for the human; `since` = when the handoff was written. `project_ids` as in
+/// `Filter`.
+pub async fn handoff_actions(
+    conn: &mut SqliteConnection,
+    project_ids: Option<&[String]>,
+) -> R<Vec<HandoffAction>> {
+    let mut sql = format!(
+        "SELECT t.id, t.project_id, \
+         (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
+         t.title, COALESCE(json_extract(t.summary, '$.createdAt'), t.updated_at), \
+         a.key, json_extract(t.summary, a.fullkey || '.text') {HANDOFF_ACTIONS}"
+    );
+    if let Some(ids) = project_ids {
+        let marks = vec!["?"; ids.len()].join(", ");
+        sql.push_str(&format!(" AND t.project_id IN ({marks})"));
+    }
+    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    for id in project_ids.unwrap_or_default() {
+        q = q.bind(id);
+    }
+    q.fetch_all(conn).await
+}
+
 /// `(prerequisite id, id, key, title, status)` of the live, not done dependents of the tasks, board order.
 pub async fn open_dependents(
     conn: &mut SqliteConnection,

@@ -567,6 +567,42 @@ impl ReviewService {
         Ok(report)
     }
 
+    /// Warning for freshly created tasks whose title is near-identical to another open task of the project (the
+    /// `duplicate_title` heuristic and threshold); `None` when none is.
+    pub async fn duplicate_warning(
+        &self,
+        project_id: &str,
+        created: &[String],
+    ) -> Result<Option<String>, AwmError> {
+        let mut conn = self.ctx.db.pool().acquire().await?;
+        let t = thresholds_of(repo::get_row(&mut conn, project_id).await?.as_ref());
+        let at = |id: &str| created.iter().position(|c| c == id);
+        let mut pairs: Vec<(usize, usize, String)> = duplicate_titles(&mut conn, project_id, &t)
+            .await?
+            .into_iter()
+            .filter_map(|f| {
+                let (id, other) = (f.task_id?, f.other_task_id?);
+                // The later of the pair in input order is the new one (an existing task has no position); ids of one
+                // batch share `created_at`, so the finding's own direction is random there.
+                let (a, b) = (at(&id), at(&other));
+                let (pos, new, old, old_title) = if a > b {
+                    (a?, id, other, f.other_title?)
+                } else {
+                    (b?, other, id, f.title)
+                };
+                let old_pos = a.min(b).map_or(0, |p| p + 1);
+                Some((
+                    pos,
+                    old_pos,
+                    format!("#{new} looks like #{old} \"{old_title}\""),
+                ))
+            })
+            .collect();
+        pairs.sort();
+        let pairs: Vec<String> = pairs.into_iter().take(5).map(|p| p.2).collect();
+        Ok((!pairs.is_empty()).then(|| format!("Possible duplicate titles: {}", pairs.join("; "))))
+    }
+
     /// [`ReviewService::build`] on the caller's connection (inside its transaction, as the digest does).
     pub async fn build_on(
         &self,

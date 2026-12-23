@@ -109,21 +109,21 @@ mod tests {
     #[test]
     fn notice_texts_as_node() {
         assert_eq!(
-            protocol_notice_for(ProtocolStatus::Current, Some(58), 58),
+            protocol_notice_for(ProtocolStatus::Current, Some(59), 59),
             None
         );
         assert_eq!(
-            protocol_notice_for(ProtocolStatus::Outdated, None, 58).unwrap(),
-            "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 58. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin."
+            protocol_notice_for(ProtocolStatus::Outdated, None, 59).unwrap(),
+            "Your AWM instructions are unversioned (protocol 0); this server speaks protocol 59. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin."
         );
         assert!(
-            protocol_notice_for(ProtocolStatus::Outdated, Some(40), 58)
+            protocol_notice_for(ProtocolStatus::Outdated, Some(40), 59)
                 .unwrap()
                 .starts_with("Your AWM instructions are protocol 40; this server")
         );
         assert_eq!(
-            protocol_notice_for(ProtocolStatus::Newer, Some(70), 58).unwrap(),
-            "Your AWM instructions are protocol 70; this AWM server is older (protocol 58). Some steps may not work. Tell the user once: rebuild and restart AWM."
+            protocol_notice_for(ProtocolStatus::Newer, Some(70), 59).unwrap(),
+            "Your AWM instructions are protocol 70; this AWM server is older (protocol 59). Some steps may not work. Tell the user once: rebuild and restart AWM."
         );
     }
 }

@@ -14,6 +14,7 @@
 //!   the service's job.
 
 use awm_shared::model_a::{Estimate, LabelColor, Priority, Status, SubtaskModel, SubtaskStatus};
+use awm_shared::model_b::HandoffLists;
 use awm_shared::model_d::ImportIssue;
 use serde_json::{Map, Value};
 
@@ -88,6 +89,7 @@ pub struct DraftSprint {
 pub struct DraftSummary {
     pub changed: String,
     pub remaining: String,
+    pub lists: HandoffLists,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

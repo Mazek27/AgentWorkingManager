@@ -494,6 +494,7 @@ pub async fn prepare(
                 Some(super::draft::DraftSummary {
                     changed,
                     remaining: cut(js_trim(&s.remaining), IMPORT_LIMITS.summary_text),
+                    lists: s.lists.clone(),
                 })
             };
         }

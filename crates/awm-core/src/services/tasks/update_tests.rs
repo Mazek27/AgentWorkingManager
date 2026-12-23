@@ -689,6 +689,42 @@ async fn retro_round_trips() {
     assert!(f.get(id).await["summary"].get("retro").is_none());
 }
 
+// `[]` = stated as none and must survive; absent = not stated (AWM-684).
+#[tokio::test]
+async fn typed_handoff_lists_round_trip() {
+    let f = fx().await;
+    let (_, _, task, actor) = summary_setup(&f).await;
+    let id = task.task.id.as_str();
+    let put = |s: Value| f.up(id, json!({"summary": s}), &actor);
+    put(
+        json!({"changed": "x", "followUps": [], "ownerActions": [{"text": " pay "}],
+               "notVerified": [" on Windows "]}),
+    )
+    .await;
+    let s = f.get(id).await["summary"].clone();
+    assert_eq!(s["followUps"], json!([]));
+    assert_eq!(s["ownerActions"], json!([{"text": "pay"}]));
+    assert_eq!(s["notVerified"], json!(["on Windows"]));
+    assert_eq!(
+        f.payloads(id, "task.handoff").await[0],
+        json!({"changed": "x", "files": [], "remaining": "", "followUps": [],
+               "ownerActions": [{"text": "pay"}], "notVerified": ["on Windows"]})
+    );
+    let h = f.svc.handoff_history(id).await.unwrap();
+    assert_eq!(json!(h.handoffs[0])["followUps"], json!([]));
+    // `[]` and absent are different handoffs; the same lists again are a no-op.
+    put(json!({"changed": "y", "followUps": []})).await;
+    let n = f.acts(id).await.len();
+    put(json!({"changed": "y", "followUps": []})).await;
+    assert_eq!(f.acts(id).await.len(), n);
+    put(json!({"changed": "y"})).await;
+    assert!(f.acts(id).await.len() > n);
+    let s = f.get(id).await["summary"].clone();
+    for k in ["followUps", "ownerActions", "notVerified"] {
+        assert!(s.get(k).is_none(), "{k}");
+    }
+}
+
 // Ported from services.test.ts "summary null clears it and records task.updated {changed: [summary]}"
 #[tokio::test]
 async fn summary_null_clears_it() {

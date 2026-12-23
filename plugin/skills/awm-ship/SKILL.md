@@ -31,7 +31,7 @@ Arguments: `[taskId] [--no-deploy]`. Ship only what is committed: uncommitted fi
 
 6. **Release and clean up.** `node "<dir>/awm-lock.mjs" release --agent <agentId> --token <token>` as soon as the health check passed (or the step failed). One `add_note`: the merged SHA and the health result. Then the worktree is clean and detached at `origin/main`; delete the merged local branch (`git branch -D <branch>`, from a checkout that is not on it; leave `worktree-agent-*` branches to the harness). Do not remove the worktree you stand in: name its path in the report, the main session removes it.
 
-7. **Hand off.** `/awm:awm-handoff` (`update_task` done with the summary; `remaining` holds real follow-up work only, never "review / merge / deploy").
+7. **Hand off.** `/awm:awm-handoff` (`update_task` done with the summary; `followUps` holds real follow-up work only, never "review / merge / deploy").
 
 ## Notes
 

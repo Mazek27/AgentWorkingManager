@@ -1,7 +1,14 @@
 import type { TaskHandoff, TaskHandoffEvent } from '@awm/shared';
 
 /** The part of a handoff the relay compares. */
-export type RelayHandoff = Pick<TaskHandoff, 'changed' | 'remaining'>;
+export type RelayHandoff = Pick<TaskHandoff, 'changed' | 'remaining' | 'followUps' | 'ownerActions'>;
+
+/** The open work of a handoff as list lines: `remaining`, follow-up titles and owner actions. */
+function openText(h: RelayHandoff): string {
+  return [h.remaining, ...(h.followUps ?? []).map((f) => f.title), ...(h.ownerActions ?? []).map((o) => o.text)].join(
+    '\n',
+  );
+}
 
 /** One list line without its marker (`-`, `*`, `+`, `1.`, `[ ]` / `[x]`), lower-cased, whitespace collapsed. */
 export function normaliseLine(line: string): string {
@@ -24,25 +31,25 @@ export function listItems(text: string): { text: string; key: string }[] {
 }
 
 export interface RelayStep {
-  /** `remaining` items of the earlier handoff that the next one picked up (in its `remaining`, or named in its `changed`). */
+  /** Open items of the earlier handoff that the next one picked up (among its open items, or named in its `changed`). */
   carriedOver: string[];
-  /** `remaining` items of the earlier handoff the next one mentions nowhere: approximate, by line match. */
+  /** Open items of the earlier handoff the next one mentions nowhere: approximate, by line match. */
   lost: string[];
 }
 
 /**
- * What went on from handoff `prev` to `next`: every list line of `prev.remaining` is carried over when its normalised
- * form equals a line of `next.remaining` or occurs in the normalised text of `next.changed`, otherwise it is lost.
+ * What went on from handoff `prev` to `next`: every open line of `prev` (`openText`) is carried over when its normalised
+ * form equals an open line of `next` or occurs in the normalised text of `next.changed`, otherwise it is lost.
  * A heuristic (a reworded item counts as lost), so the UI marks it as approximate.
  */
 export function relayStep(prev: RelayHandoff, next: RelayHandoff): RelayStep {
-  const remainingKeys = new Set(listItems(next.remaining).map((i) => i.key));
+  const remainingKeys = new Set(listItems(openText(next)).map((i) => i.key));
   const changedText = listItems(next.changed)
     .map((i) => i.key)
     .join('\n');
   const carriedOver: string[] = [];
   const lost: string[] = [];
-  for (const item of listItems(prev.remaining)) {
+  for (const item of listItems(openText(prev))) {
     (remainingKeys.has(item.key) || changedText.includes(item.key) ? carriedOver : lost).push(item.text);
   }
   return { carriedOver, lost };

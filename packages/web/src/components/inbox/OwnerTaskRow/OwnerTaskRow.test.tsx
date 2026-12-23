@@ -24,4 +24,13 @@ describe('OwnerTaskRow', () => {
     expect(html).toContain('<time');
     expect(html).toContain('blocks AWM-12');
   });
+
+  it('shows the action of a handoff with its task', () => {
+    const handoff: WaitingItem = { ...item, kind: 'handoff', id: 't1:0', blocks: [], text: 'Revoke the old key' };
+    const html = renderStatic(<OwnerTaskRow item={handoff} now={Date.parse('2026-10-13T10:00:00.000Z')} />);
+    expect(html).toContain('href="/projects/p1/tasks/t1"');
+    expect(html).toContain('Revoke the old key');
+    expect(html).toContain('Rotate the token');
+    expect(html).toContain('handed off');
+  });
 });

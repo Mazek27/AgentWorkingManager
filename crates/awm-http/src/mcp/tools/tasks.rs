@@ -25,6 +25,7 @@ use awm_core::services::model_warning::{model_warning, unmodelled};
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::questions::WAIT_FOR_ANSWER_POLL;
 use awm_core::services::relations::RelationsService;
+use awm_core::services::review::ReviewService;
 use awm_core::services::sprints::SprintsService;
 use awm_core::services::subtasks::SubtasksService;
 use awm_core::services::task_fields::named_field_values;
@@ -727,6 +728,16 @@ async fn related_of(
     .await)
 }
 
+/// Never fails the create: the tasks are already written.
+async fn duplicate_warning(c: &ToolCtx, project_id: &str, created: &[String]) -> Option<String> {
+    c.services
+        .get::<ReviewService>()
+        .duplicate_warning(project_id, created)
+        .await
+        .ok()
+        .flatten()
+}
+
 /// `assign: false`: `agentId` only identifies the caller (project default, actor, heartbeat), so the input goes on
 /// without it and nothing is assigned.
 fn apply_assign(a: &mut Args) {
@@ -772,6 +783,15 @@ async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
             out.insert("related".into(), json!(related));
         }
     }
+    if let Some(w) = duplicate_warning(
+        &c,
+        &detail.task.project_id,
+        std::slice::from_ref(&detail.task.id),
+    )
+    .await
+    {
+        out.insert("duplicateWarning".into(), json!(w));
+    }
     Ok(Value::Object(out))
 }
 
@@ -801,8 +821,8 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
         .await?;
     let mut out = obj(&result);
     out.shift_remove("modelWarning");
+    let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
     if full {
-        let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
         let mut with_related = Vec::with_capacity(result.tasks.len());
         for (t, item) in result.tasks.iter().zip(&i_tasks) {
             let mut o = obj(t);
@@ -817,6 +837,9 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
     }
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
+    }
+    if let Some(w) = duplicate_warning(&c, &project_id, &batch_ids).await {
+        out.insert("duplicateWarning".into(), json!(w));
     }
     Ok(Value::Object(out))
 }

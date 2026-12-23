@@ -81,7 +81,7 @@ export function InboxPage() {
   const questions = tab === 'answered' ? answered : tab === 'provisional' ? provisional : open;
   const ownerTasks =
     tab === 'open'
-      ? waiting.data.filter((i) => i.kind === 'task' && (!projectFilter || i.projectId === projectFilter))
+      ? waiting.data.filter((i) => i.kind !== 'question' && (!projectFilter || i.projectId === projectFilter))
       : [];
   const inView = (q: QuestionWithProject) =>
     (!projectFilter || q.projectId === projectFilter) && (!forMe || isForUser(q, meId));
