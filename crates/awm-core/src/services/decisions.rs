@@ -54,9 +54,26 @@ fn clip_utf16(text: &str, max: usize) -> String {
 
 /// The register_agent line of one accepted decision: `ADR-<n> <title>: <decision>` (whitespace collapsed, clipped).
 pub fn decision_line(number: i64, title: &str, decision: &str) -> String {
-    let line = format!("{} {title}: {decision}", decision_label(number));
-    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    one_line(&format!("{} {title}: {decision}", decision_label(number)))
+}
+
+fn one_line(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     clip_utf16(&line, DECISION_LINE_MAX)
+}
+
+/// Start of a live grant's register_agent line. No other line can have it: those begin `ADR-<n> `.
+pub const GRANT_MARKER: &str = "OWNER-GRANT";
+
+/// The title prefix of the grants the server writes; agents and ordinary decisions may not use it.
+fn assert_title_not_reserved(title: &str) -> Result<(), AwmError> {
+    let start = title.trim_start().get(..6);
+    if start.is_some_and(|s| s.eq_ignore_ascii_case("grant:")) {
+        return Err(AwmError::InvalidInput(
+            "The title prefix \"Grant:\" is reserved for owner grants".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// `shortenProjectNotes`: at most `max` UTF-16 units, cut at a line break in the last third when there is one.
@@ -596,6 +613,9 @@ impl DecisionsService {
         if let Some(t) = &input.task_id {
             assert_task_in(tx.conn(), project_id, t).await?;
         }
+        if grant.is_none() {
+            assert_title_not_reserved(&input.title)?;
+        }
         let target = match &input.supersedes_id {
             Some(s) => Some(must_get_row_in(tx.conn(), project_id, s).await?),
             None => None,
@@ -886,6 +906,9 @@ impl DecisionsService {
         // Field names in the order of Node's TEXT_FIELDS.
         let mut changed: Vec<&str> = Vec::new();
         if let Some(t) = input.title.as_ref().filter(|t| **t != cur.title) {
+            if cur.topic.is_none() {
+                assert_title_not_reserved(t)?;
+            }
             next.title = t.clone();
             changed.push("title");
         }
@@ -1159,7 +1182,15 @@ impl DecisionsService {
             .await?
             .into_iter()
             .filter(|r| r.topic.is_none() || is_live_grant(r, &ts))
-            .map(|r| decision_line(r.number, &r.title, &r.decision))
+            .map(|r| {
+                let line = decision_line(r.number, &r.title, &r.decision);
+                match (&r.topic, &r.valid_until) {
+                    (Some(topic), Some(until)) => one_line(&format!(
+                        "{GRANT_MARKER} topic={topic} until {until}: {line}"
+                    )),
+                    _ => line,
+                }
+            })
             .collect();
         let short =
             shorten_notes_and_decisions(notes.notes.as_deref(), &lines, PROJECT_NOTES_SHORT_MAX);
