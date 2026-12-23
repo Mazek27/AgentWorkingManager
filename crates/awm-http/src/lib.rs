@@ -110,6 +110,8 @@ pub struct AppState {
     /// SHA-256 of `AWM_METRICS_TOKEN`.
     pub metrics_digest: Option<Digest32>,
     pub proxy: ProxyConfig,
+    /// The listener speaks HTTPS itself (`--tls-cert` / `--tls-key`).
+    pub tls: bool,
     pub limits: Limits,
     pub rate: Option<RateLimiters>,
     pub now: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -154,6 +156,7 @@ impl AppState {
             auth: o.auth,
             metrics_digest: cfg.metrics_token.as_deref().map(digest),
             proxy: o.proxy,
+            tls: cfg.tls.is_some(),
             rate: (cfg.limits.rate_limit > 0).then(|| RateLimiters::new(&cfg.limits)),
             limits: cfg.limits.clone(),
             now: o.now.unwrap_or_else(|| {

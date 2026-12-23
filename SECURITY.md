@@ -8,4 +8,4 @@ This is a small project maintained in spare time: expect a first answer within a
 
 ## Deployment notes
 
-See "Security notes" in the README: plain HTTP on a LAN sends the API token in clear (`awm serve` does not serve HTTPS: terminate TLS in a reverse proxy in front of it), and webhook secrets are stored unencrypted in the database and therefore in its backups.
+See "Security notes" in the README: plain HTTP on a LAN sends the API token in clear (serve HTTPS with `awm serve --tls-cert / --tls-key`, or terminate TLS in a reverse proxy), and webhook secrets are stored unencrypted in the database and therefore in its backups.
