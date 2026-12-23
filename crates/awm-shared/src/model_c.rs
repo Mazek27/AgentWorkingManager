@@ -298,6 +298,8 @@ structs! {
     pub struct ListAgentsQuery {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub include_removed: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub removed_relatives: Option<bool>,
     }
 }
 pub type TaskPage = TaskPageOf<TaskWithCounts>;

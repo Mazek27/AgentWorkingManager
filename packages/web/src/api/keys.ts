@@ -113,6 +113,8 @@ export const keys = {
   memberships: () => ['users', 'memberships'] as const,
   /** Agents including the removed ones (`GET /api/agents?includeRemoved=true`). */
   agentsWithRemoved: () => ['agents-with-removed'] as const,
+  /** Under the `agentsWithRemoved` prefix, so whatever refreshes that list refreshes this one. */
+  agentsWithRelatives: () => ['agents-with-removed', 'relatives'] as const,
   /** Measured effort cost per agent (`GET /api/agents/effort`); polled, a heartbeat does not refetch it. */
   agentsEffort: () => ['agents-effort'] as const,
   /** Project leases (`GET /api/projects/:id/leases`); refreshed by `lease.changed`. */

@@ -42,13 +42,18 @@ use std::sync::Arc;
 
 type App = State<Arc<AppState>>;
 
-/// `GET /api/agents`: removed agents only with `?includeRemoved=true`.
+/// `GET /api/agents`: removed agents only with `?includeRemoved=true` or `?removedRelatives=true`.
 async fn list(State(app): App, RawQuery(q): RawQuery) -> Result<Json<Vec<Agent>>, ApiError> {
-    let q: ListAgentsQuery = query(q.as_deref(), &[], &["includeRemoved"], no_check)?;
+    let q: ListAgentsQuery = query(
+        q.as_deref(),
+        &[],
+        &["includeRemoved", "removedRelatives"],
+        no_check,
+    )?;
     let rows = app
         .services
         .get::<AgentsService>()
-        .list(None, q.include_removed.unwrap_or(false))
+        .list_query(None, &q)
         .await?;
     let mut c = app
         .services

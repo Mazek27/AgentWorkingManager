@@ -25,19 +25,30 @@ export function HandoffDodSection({ task, project }: { task: TaskDetail; project
   return (
     <TaskSection headingId="handoff-heading" title="Handoff and Definition of Done">
       {empty ? (
-        <p className="rounded-card border border-dashed border-dot-idle px-4 py-3.5 text-sm text-muted">
-          {handoffPlaceholder(dodItems)}
-        </p>
+        <div className="flex flex-col gap-4">
+          <HandoffRelay taskId={task.id} />
+          <p className="rounded-card border border-dashed border-dot-idle px-4 py-3.5 text-sm text-muted">
+            {handoffPlaceholder(dodItems)}
+          </p>
+        </div>
       ) : (
         <div className="flex flex-col gap-4">
           {task.summary ? (
             <div className="flex flex-col gap-2">
               {!done && task.status !== 'in_review' && <h3 className="text-sm font-semibold">Previous handoff</h3>}
               <HandoffRelay taskId={task.id} />
-              <HandoffCard summary={task.summary} project={project} footer={<HandoffActions task={task} />} />
+              <HandoffCard
+                summary={task.summary}
+                project={project}
+                taskId={task.id}
+                footer={(view) => <HandoffActions task={task} {...view} />}
+              />
             </div>
           ) : (
-            <p className="text-sm text-muted">No handoff written.</p>
+            <>
+              <HandoffRelay taskId={task.id} />
+              <p className="text-sm text-muted">No handoff written.</p>
+            </>
           )}
           {done && <DodChecklist task={task} project={project} />}
         </div>

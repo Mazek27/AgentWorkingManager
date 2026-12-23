@@ -23,6 +23,14 @@ export interface MessageFeedback {
   pending?: boolean;
 }
 
+/** Pages through the versions of the message, oldest first. */
+export interface MessageVersions {
+  /** 0-based position of the shown version; `count - 1` is the latest. */
+  index: number;
+  count: number;
+  onChange: (index: number) => void;
+}
+
 /** Make the bar's message container the hover scope: put this on the container (`MessageItem`, `HandoffCard`, ...). */
 export const MESSAGE_GROUP_CLASS = 'group/msg';
 
@@ -101,6 +109,7 @@ export function MessageActions({
   href,
   label = 'Message actions',
   feedback,
+  versions,
   extra,
   className,
 }: {
@@ -110,6 +119,7 @@ export function MessageActions({
   href?: string;
   label?: string;
   feedback?: MessageFeedback;
+  versions?: MessageVersions;
   extra?: ReactNode;
   className?: string;
 }) {
@@ -120,7 +130,38 @@ export function MessageActions({
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a toolbar-like button group, not a fieldset
-    <div role="group" aria-label={label} data-open={panelOpen || undefined} className={cn(barClass, className)}>
+    <div
+      role="group"
+      aria-label={label}
+      // Stays visible while an earlier version is shown, so the way back is not hidden.
+      data-open={panelOpen || (versions && versions.index < versions.count - 1) || undefined}
+      className={cn(barClass, className)}
+    >
+      {versions && (
+        <>
+          <Button
+            type="button"
+            variant="icon"
+            aria-label="Previous version"
+            disabled={versions.index <= 0}
+            onClick={() => versions.onChange(versions.index - 1)}
+          >
+            <Icon name="chevron-down" className="size-3.5 rotate-90" />
+          </Button>
+          <span className="text-xs text-muted" aria-live="polite">
+            {versions.index + 1} / {versions.count}
+          </span>
+          <Button
+            type="button"
+            variant="icon"
+            aria-label="Next version"
+            disabled={versions.index >= versions.count - 1}
+            onClick={() => versions.onChange(versions.index + 1)}
+          >
+            <Icon name="chevron-down" className="size-3.5 -rotate-90" />
+          </Button>
+        </>
+      )}
       <Tip content="Copy as Markdown">
         <Button type="button" variant="icon" aria-label="Copy as Markdown" onClick={() => copy(markdown)}>
           <Icon name="copy" className="size-3.5" />

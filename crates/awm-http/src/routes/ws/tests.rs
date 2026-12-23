@@ -71,6 +71,7 @@ fn project_filter_and_hints() {
     assert!(passes(&f, &ev(T::ProjectChanged, "b"), None));
     assert!(passes(&f, &ev(T::AgentChanged, "b"), None));
     let none: HashSet<String> = HashSet::new();
+    assert!(passes(&f, &ev(T::ProjectDeleted, "b"), Some(&none)));
     assert!(!passes(
         &filter(None, false),
         &ev(T::TaskChanged, "a"),
