@@ -101,8 +101,17 @@ function rawResult(resp) {
   return resp;
 }
 
-// `remaining` values that mean "nothing left" (after trim, case-insensitive, optional trailing period).
-const NONE_RE = /^(?:none|n\/a|na|nil|null|no|nothing|-+|—|–)\.?$/i;
+// `remaining` values that mean "nothing left" (en, pl, de, es, fr; case-insensitive, optional trailing period and a
+// short clause after a dash on the same line). "Brak testów" or a bullet list on the next line stay follow-ups.
+const NOTHING = [
+  'none|n\\/a|na|nil|null|no|-+|—|–',
+  'nothing(?: left| to do| remaining)?',
+  'brak|nic(?: do zrobienia| więcej)?|nie dotyczy',
+  'nichts(?: zu tun| offen)?|keine[rs]?',
+  'nada(?: pendiente)?|ninguno|ninguna|no aplica',
+  'rien(?: à faire)?|aucune?|néant|sans objet',
+].join('|');
+const NONE_RE = new RegExp(`^(?:${NOTHING})\\.?(?:[ \\t]+[-—–][ \\t]+[^\\n]{1,80})?$`, 'iu');
 const REMAINING_MAX = 2000;
 
 const TYPED_LISTS = ['followUps', 'ownerActions', 'notVerified'];

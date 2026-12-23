@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
-    trim,
+    Obj, brief_task, brief_task_result, claim_view, compact_list_item, items_within_cap, js_cut,
+    js_len, list_item, status_view, task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -454,7 +454,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
             p.clone()
         }
     });
-    let query = TaskPageQuery {
+    let mut query = TaskPageQuery {
         filter,
         limit: i.limit,
         cursor: i.cursor.clone(),
@@ -469,7 +469,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
         awm_core::services::task_queries::TaskListItems::Full(v) => v.iter().map(obj).collect(),
         _ => Vec::new(),
     };
-    let items: Vec<Value> = if i.compact {
+    let mut items: Vec<Value> = if i.compact {
         let milestone_names: HashMap<String, String> = s
             .get::<MilestonesService>()
             .list(&i.project_id)
@@ -513,12 +513,20 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     } else {
         rows.iter().map(|t| Value::Object(list_item(t))).collect()
     };
-    let truncated = page.next_cursor.is_some();
+    let mut next_cursor = page.next_cursor;
+    let kept = items_within_cap(&items);
+    if kept < items.len() {
+        // The same page with only the items that fit, for the cursor right after the last kept one.
+        query.limit = kept as i64;
+        next_cursor = tasks.page(&i.project_id, &query).await?.next_cursor;
+        items.truncate(kept);
+    }
+    let truncated = next_cursor.is_some();
     let shown = items.len() as i64;
     let mut out = Obj::new();
     out.insert("tasks".into(), Value::Array(items));
     out.insert("total".into(), json!(page.total));
-    out.insert("nextCursor".into(), json!(page.next_cursor));
+    out.insert("nextCursor".into(), json!(next_cursor));
     out.insert("truncated".into(), json!(truncated));
     if truncated {
         let more = if i.cursor.is_some() {
@@ -607,7 +615,8 @@ async fn duplicate_warning(c: &ToolCtx, project_id: &str, created: &[String]) ->
         .flatten()
 }
 
-async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
+async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
     let warning = model_warning(&unmodelled(i.task.subtasks.as_deref()));
@@ -616,20 +625,31 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
         .get::<TasksService>()
         .create(i, &actor(&c), CreateOpts::default())
         .await?;
-    let mut out = trim_task(&c, &obj(&detail)).await?;
-    let related = related_of(
-        &c,
-        &detail.task.project_id,
-        &detail.task.title,
-        detail.task.description.as_deref(),
-        std::slice::from_ref(&detail.task.id),
-    )
-    .await?;
+    let mut out = if full {
+        trim_task(&c, &obj(&detail)).await?
+    } else {
+        let t = &detail.task;
+        let subtask_ids: Vec<&str> = detail.subtasks.iter().map(|s| s.id.as_str()).collect();
+        obj(&json!({
+            "id": t.id, "key": t.key, "projectId": t.project_id, "title": t.title,
+            "status": t.status, "subtaskIds": subtask_ids,
+        }))
+    };
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
-    if !related.is_empty() {
-        out.insert("related".into(), json!(related));
+    if full {
+        let related = related_of(
+            &c,
+            &detail.task.project_id,
+            &detail.task.title,
+            detail.task.description.as_deref(),
+            std::slice::from_ref(&detail.task.id),
+        )
+        .await?;
+        if !related.is_empty() {
+            out.insert("related".into(), json!(related));
+        }
     }
     if let Some(w) = duplicate_warning(
         &c,
@@ -644,6 +664,7 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
 }
 
 async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     a.remove("appTypeId");
     if let Some(Value::Array(items)) = a.get_mut("tasks") {
         for t in items.iter_mut().filter_map(Value::as_object_mut) {
@@ -668,16 +689,19 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
     let mut out = obj(&result);
     out.shift_remove("modelWarning");
     let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
-    let mut with_related = Vec::with_capacity(result.tasks.len());
-    for (t, item) in result.tasks.iter().zip(&i_tasks) {
-        let mut o = obj(t);
-        let related = related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
-        if !related.is_empty() {
-            o.insert("related".into(), json!(related));
+    if full {
+        let mut with_related = Vec::with_capacity(result.tasks.len());
+        for (t, item) in result.tasks.iter().zip(&i_tasks) {
+            let mut o = obj(t);
+            let related =
+                related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
+            if !related.is_empty() {
+                o.insert("related".into(), json!(related));
+            }
+            with_related.push(Value::Object(o));
         }
-        with_related.push(Value::Object(o));
+        out.insert("tasks".into(), json!(with_related));
     }
-    out.insert("tasks".into(), json!(with_related));
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
@@ -697,6 +721,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     a.remove("taskId");
     a.remove("appTypeId");
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let unassign = a.remove("unassign") == Some(Value::Bool(true));
     // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
     let word =
@@ -740,10 +765,23 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
     let raw = obj(&updated);
-    let detail = trim_task(&c, &raw).await?;
+    let mut task = if full {
+        brief_task(&trim_task(&c, &raw).await?)
+    } else {
+        status_view(&raw)
+    };
     // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
     let finishing = status.is_some_and(is_dod_status);
     let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
+    // The plugin's Stop hook reads `summary.remaining` of the finishing result when the handoff was saved earlier.
+    let stored = raw.get("summary").and_then(|s| s.get("remaining"));
+    if !full
+        && finishing
+        && !has_summary_input
+        && let Some(r) = stored.filter(|r| r.as_str().is_some_and(|r| !r.is_empty()))
+    {
+        task.insert("summary".into(), json!({ "remaining": r }));
+    }
     let finished = is_dod_status(updated.task.status);
     let warning = if finished && (finishing || has_dod_input) {
         dod_warning(&raw)
@@ -769,7 +807,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     // STAND-IN (GitHub client): no `branchWarning`.
     let mut out = Obj::new();
     out.insert("ok".into(), json!(true));
-    out.insert("task".into(), Value::Object(brief_task(&detail)));
+    out.insert("task".into(), Value::Object(task));
     if let Some(o) = overflow {
         out.insert("summaryOverflow".into(), json!(o));
     }
@@ -833,7 +871,7 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
     // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
     let warning = tasks.wip_warning(&i.agent_id).await?;
     let dependency = tasks.dependency_handoffs(&task_id, None).await?;
-    let mut out = if full { detail } else { brief_task(&detail) };
+    let mut out = if full { detail } else { claim_view(&detail) };
     out.insert("dependencyHandoffs".into(), json!(dependency));
     if let Some(w) = warning {
         out.insert("wipWarning".into(), json!(w));

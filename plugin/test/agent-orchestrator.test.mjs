@@ -18,6 +18,8 @@ describe('agents/orchestrator.md', () => {
     expect(front.name).toBe('orchestrator');
     expect(front.description.length).toBeGreaterThan(20);
     expect(front.model).toBe('sonnet');
+    // It waits more than the default 5 minute cache TTL for its implementers (AWM-837).
+    expect(m[1]).toContain('\nexperimental:\n  cacheTtl: 1h');
     for (const key of ['tools', 'isolation', 'hooks', 'mcpServers', 'permissionMode'])
       expect(front).not.toHaveProperty(key);
   });
