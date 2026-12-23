@@ -406,14 +406,19 @@ async fn create_hints_similar_earlier_tasks_and_list_filters_by_custom_field() {
     let second = ok(
         &s,
         "create_task",
-        json!({"agentId": agent, "title": "Zanzibar migration follow-up"}),
+        json!({"agentId": agent, "title": "Zanzibar migration follow-up", "view": "full"}),
     )
     .await;
     let related = second["related"].as_array().expect("related hints");
     assert_eq!(related[0]["taskTitle"], "Zanzibar migration plan");
     // The task itself is never a hint; a task without a match has no `related` key.
     assert!(related.iter().all(|h| h["taskId"] != second["id"]));
-    let lonely = ok(&s, "create_task", json!({"agentId": agent, "title": "Qqq"})).await;
+    let lonely = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Qqq", "view": "full"}),
+    )
+    .await;
     assert!(lonely.get("related").is_none());
 
     ok(
@@ -585,4 +590,69 @@ async fn claim_task_clips_long_notes_unless_full() {
     assert_eq!(sub["files"], json!(["src/x.ts"]));
     assert_eq!(sub["commits"], json!(["abc1234"]));
     assert!(full["activity"].is_array());
+}
+
+#[tokio::test]
+async fn create_tools_answer_slim_unless_full() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let tasks: Vec<Value> = (0..5)
+        .map(|i| {
+            json!({"title": format!("Zanzibar migration part {i}"), "subtasks": [
+                {"title": "Move the tables", "model": "sonnet"},
+                {"title": "Check the data", "model": "sonnet"},
+            ]})
+        })
+        .collect();
+    let many = call(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "tasks": tasks}),
+    )
+    .await;
+    assert!(!many.error, "{}", many.text);
+    assert!(many.text.len() < 2000, "{}: {}", many.text.len(), many.text);
+    for t in many.data["tasks"].as_array().unwrap() {
+        assert!(t["id"].is_string() && t["taskKey"].is_string());
+        assert_eq!(t["subtaskIds"].as_array().unwrap().len(), 2);
+        assert!(t.get("related").is_none());
+    }
+
+    let one = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration plan", "subtasks": ["Step"]}),
+    )
+    .await;
+    assert_eq!(
+        one.as_object().unwrap().keys().collect::<Vec<_>>(),
+        [
+            "id",
+            "key",
+            "projectId",
+            "title",
+            "status",
+            "subtaskIds",
+            "modelWarning"
+        ]
+    );
+    assert_eq!(one["projectId"], project);
+    assert_eq!(one["subtaskIds"].as_array().unwrap().len(), 1);
+
+    let full = ok(
+        &s,
+        "create_task",
+        json!({"agentId": agent, "title": "Zanzibar migration again", "subtasks": ["Step"], "view": "full"}),
+    )
+    .await;
+    assert!(full["subtasks"][0]["id"].is_string());
+    assert!(full["related"].is_array() && full["modelWarning"].is_string());
+
+    let full = ok(
+        &s,
+        "create_tasks",
+        json!({"agentId": agent, "view": "full", "tasks": [{"title": "Zanzibar migration last"}]}),
+    )
+    .await;
+    assert!(full["tasks"][0]["related"].is_array());
 }

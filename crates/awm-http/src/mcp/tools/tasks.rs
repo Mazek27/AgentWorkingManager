@@ -590,7 +590,8 @@ async fn related_of(
     .await)
 }
 
-async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
+async fn create_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let i: CreateTaskInput = input(&without_app_type_id(&a))?;
     validate_create_task_input(&i).map_err(at(&a))?;
     let warning = model_warning(&unmodelled(i.task.subtasks.as_deref()));
@@ -599,25 +600,37 @@ async fn create_task(c: ToolCtx, a: Args) -> ToolResult {
         .get::<TasksService>()
         .create(i, &actor(&c), CreateOpts::default())
         .await?;
-    let mut out = trim_task(&c, &obj(&detail)).await?;
-    let related = related_of(
-        &c,
-        &detail.task.project_id,
-        &detail.task.title,
-        detail.task.description.as_deref(),
-        std::slice::from_ref(&detail.task.id),
-    )
-    .await?;
+    let mut out = if full {
+        trim_task(&c, &obj(&detail)).await?
+    } else {
+        let t = &detail.task;
+        let subtask_ids: Vec<&str> = detail.subtasks.iter().map(|s| s.id.as_str()).collect();
+        obj(&json!({
+            "id": t.id, "key": t.key, "projectId": t.project_id, "title": t.title,
+            "status": t.status, "subtaskIds": subtask_ids,
+        }))
+    };
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
-    if !related.is_empty() {
-        out.insert("related".into(), json!(related));
+    if full {
+        let related = related_of(
+            &c,
+            &detail.task.project_id,
+            &detail.task.title,
+            detail.task.description.as_deref(),
+            std::slice::from_ref(&detail.task.id),
+        )
+        .await?;
+        if !related.is_empty() {
+            out.insert("related".into(), json!(related));
+        }
     }
     Ok(Value::Object(out))
 }
 
 async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
+    let full = a.remove("view").is_some_and(|v| v == "full");
     a.remove("appTypeId");
     if let Some(Value::Array(items)) = a.get_mut("tasks") {
         for t in items.iter_mut().filter_map(Value::as_object_mut) {
@@ -641,17 +654,20 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
         .await?;
     let mut out = obj(&result);
     out.shift_remove("modelWarning");
-    let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
-    let mut with_related = Vec::with_capacity(result.tasks.len());
-    for (t, item) in result.tasks.iter().zip(&i_tasks) {
-        let mut o = obj(t);
-        let related = related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
-        if !related.is_empty() {
-            o.insert("related".into(), json!(related));
+    if full {
+        let batch_ids: Vec<String> = result.tasks.iter().map(|t| t.id.clone()).collect();
+        let mut with_related = Vec::with_capacity(result.tasks.len());
+        for (t, item) in result.tasks.iter().zip(&i_tasks) {
+            let mut o = obj(t);
+            let related =
+                related_of(&c, &project_id, &t.title, item.as_deref(), &batch_ids).await?;
+            if !related.is_empty() {
+                o.insert("related".into(), json!(related));
+            }
+            with_related.push(Value::Object(o));
         }
-        with_related.push(Value::Object(o));
+        out.insert("tasks".into(), json!(with_related));
     }
-    out.insert("tasks".into(), json!(with_related));
     if let Some(w) = warning {
         out.insert("modelWarning".into(), json!(w));
     }
