@@ -403,7 +403,22 @@ async fn guard_args(services: &Services, args: &Args) -> Result<(), AwmError> {
             access.assert_resource(&mut c, kind, value, None).await?;
         }
     }
+    for value in subtask_ids(args) {
+        let mut c = services.ctx().db.pool().acquire().await?;
+        access
+            .assert_resource(&mut c, AccessKind::Subtask, value, None)
+            .await?;
+    }
     Ok(())
+}
+
+/// The ids of a bulk `subtaskIds` (update_subtask): guarded like a single `subtaskId`.
+fn subtask_ids(args: &Args) -> impl Iterator<Item = &str> {
+    args.get("subtaskIds")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
 }
 
 /// `guardAgentProject`: a write with an agentId and a task-scoped id of another project is refused with the same
@@ -426,6 +441,7 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
         .iter()
         .filter_map(|key| Some((kind_of(key)?, str_arg(args, key)?.to_owned())))
         .collect();
+    targets.extend(subtask_ids(args).map(|id| (AccessKind::Subtask, id.to_owned())));
     // Bulk `taskIds` (update_task / release_task) get the same check per id; refs may be keys.
     if let Some(refs) = args.get("taskIds").and_then(Value::as_array) {
         let tasks = services.get::<TasksService>();

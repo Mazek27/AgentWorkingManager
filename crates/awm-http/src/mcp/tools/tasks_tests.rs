@@ -462,3 +462,94 @@ async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
         o.text
     );
 }
+
+#[tokio::test]
+async fn update_subtask_start_next_and_subtask_ids() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let added = ok(
+        &s,
+        "add_subtasks",
+        json!({"taskId": ids[0], "titles": ["a", "b", "c", "d"], "agentId": agent}),
+    )
+    .await;
+    let sub: Vec<String> = added["subtasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["id"].as_str().unwrap().to_owned())
+        .collect();
+
+    // The next todo after the finished one, not the first.
+    let r = ok(
+        &s,
+        "update_subtask",
+        json!({"subtaskId": sub[1], "status": "done", "startNext": true, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r["id"], sub[1].as_str());
+    assert_eq!(r["started"]["id"], sub[2].as_str());
+    assert_eq!(r["started"]["status"], "in_progress");
+
+    for bad in [
+        json!({"subtaskId": sub[0], "status": "blocked", "startNext": true}),
+        json!({"subtaskId": sub[0], "subtaskIds": [sub[1]], "status": "done"}),
+        json!({"subtaskIds": [sub[0]], "status": "done", "notes": "x"}),
+        json!({"subtaskIds": [sub[0], "doesnotexist1"], "status": "done"}),
+        json!({"status": "done"}),
+    ] {
+        let mut args = bad.clone();
+        args["agentId"] = json!(agent);
+        assert!(call(&s, "update_subtask", args).await.error, "{bad}");
+    }
+    // A subtask of another task rolls the whole batch back.
+    let other = ok(
+        &s,
+        "add_subtasks",
+        json!({"taskId": ids[2], "titles": ["x"], "agentId": agent}),
+    )
+    .await;
+    let mixed = call(
+        &s,
+        "update_subtask",
+        json!({"subtaskIds": [sub[0], other["subtasks"][0]["id"]], "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert!(mixed.text.contains("one task"), "{}", mixed.text);
+
+    // Done on the last ones wraps to the first todo (the failed calls above wrote nothing).
+    let r = ok(
+        &s,
+        "update_subtask",
+        json!({"subtaskIds": [sub[2], sub[3]], "status": "done", "startNext": true, "agentId": agent}),
+    )
+    .await;
+    assert_eq!(r["results"].as_array().unwrap().len(), 2);
+    assert_eq!(r["started"]["id"], sub[0].as_str());
+    // No todo left: nothing extra.
+    let r = ok(
+        &s,
+        "update_subtask",
+        json!({"subtaskId": sub[0], "status": "done", "startNext": true, "agentId": agent}),
+    )
+    .await;
+    assert!(r.get("started").is_none());
+
+    let other = ok(
+        &s,
+        "register_agent",
+        json!({"name": "b", "project": "Other Project"}),
+    )
+    .await;
+    let other = other["agentCredential"]
+        .as_str()
+        .or(other["agentId"].as_str())
+        .unwrap();
+    let r = call(
+        &s,
+        "update_subtask",
+        json!({"subtaskIds": [sub[0]], "status": "todo", "agentId": other}),
+    )
+    .await;
+    assert!(r.error, "{}", r.text);
+}

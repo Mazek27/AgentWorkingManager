@@ -354,6 +354,73 @@ impl SubtasksService {
         Ok(result)
     }
 
+    /// The same change on several subtasks of one task, in one transaction (MCP `subtaskIds`); with `start_next`
+    /// the next `todo` step (by position after the last of them, else the first) goes `in_progress` in the same
+    /// transaction and is returned second.
+    pub async fn update_many(
+        &self,
+        ids: &[String],
+        input: UpdateSubtaskInput,
+        start_next: bool,
+        actor: &Actor,
+    ) -> Result<(Vec<Subtask>, Option<Subtask>), AwmError> {
+        let (this, ids_c, actor_c) = (self.clone(), ids.to_vec(), actor.clone());
+        let result = self
+            .ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let mut out: Vec<Subtask> = Vec::with_capacity(ids_c.len());
+                    for id in &ids_c {
+                        let s = this
+                            .update_in(tx, id, input.clone(), &actor_c, SubtaskOpts::default())
+                            .await?;
+                        if out.first().is_some_and(|f| f.task_id != s.task_id) {
+                            return Err(AwmError::InvalidInput(
+                                "subtaskIds must all belong to one task".into(),
+                            ));
+                        }
+                        out.push(s);
+                    }
+                    let mut started = None;
+                    if let (true, Some(last)) = (start_next, out.iter().max_by_key(|s| s.position))
+                    {
+                        let rows = tasks_repo::subtasks_of(tx.conn(), &last.task_id).await?;
+                        let at = rows
+                            .iter()
+                            .position(|r| r.id == last.id)
+                            .map_or(0, |i| i + 1);
+                        let next = rows[at..]
+                            .iter()
+                            .chain(&rows[..at])
+                            .find(|r| r.status == "todo")
+                            .map(|r| r.id.clone());
+                        if let Some(id) = next {
+                            // Only the status: the other fields belong to the finished step.
+                            let start = UpdateSubtaskInput {
+                                status: Some(SubtaskStatus::InProgress),
+                                title: None,
+                                notes: None,
+                                position: None,
+                                files: None,
+                                commits: None,
+                                effort: None,
+                                estimate: None,
+                                model: None,
+                            };
+                            started = Some(
+                                this.update_in(tx, &id, start, &actor_c, SubtaskOpts::default())
+                                    .await?,
+                            );
+                        }
+                    }
+                    Ok((out, started))
+                })
+            })
+            .await?;
+        self.tasks.touch(actor).await?;
+        Ok(result)
+    }
+
     async fn update_in(
         &self,
         tx: &mut Tx<ServerEvent>,

@@ -7187,6 +7187,37 @@ describe('subtask effort', () => {
       ...extra,
     });
 
+  it('capture-state: startNext and subtaskIds results time every subtask they report', async () => {
+    writeState('efb', { agentId: 'a1', taskId: 't0' });
+    routes['PATCH /api/subtasks/s1'] = () => [200, {}];
+    routes['PATCH /api/subtasks/s2'] = () => [200, {}];
+    await captureSubtask('efb', { id: 's1', status: 'in_progress' });
+    await captureSubtask('efb', {
+      id: 's1',
+      status: 'done',
+      started: { id: 's2', taskId: 't1', status: 'in_progress' },
+    });
+    expect(Object.keys(readTimers('efb'))).toEqual(['s2']);
+    await runHook('capture-state.mjs', {
+      session_id: 'efb',
+      hook_event_name: 'PostToolUse',
+      tool_name: 'mcp__plugin_awm_awm__update_subtask',
+      tool_input: { subtaskIds: ['s2', 's3'], status: 'done', startNext: true, agentId: 'a1' },
+      tool_response: mcpResult({
+        ok: true,
+        taskId: 't1',
+        results: [
+          { subtaskId: 's2', status: 'done' },
+          { subtaskId: 's3', status: 'done' },
+        ],
+        started: { id: 's4', taskId: 't1', status: 'in_progress' },
+      }),
+    });
+    expect(Object.keys(readTimers('efb'))).toEqual(['s4']);
+    expect(requests.map((r) => r.url)).toEqual(['/api/subtasks/s1', '/api/subtasks/s2']);
+    expect(readState('efb').taskId).toBe('t1');
+  });
+
   it('capture-state: update_subtask in_progress starts a timer; done PATCHes the effort with tokens of the window', async () => {
     writeState('ef1', { agentId: 'a1', taskId: 't1' });
     await captureSubtask('ef1', { id: 's1', status: 'in_progress' });

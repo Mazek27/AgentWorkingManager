@@ -113,15 +113,17 @@ function handoffRemaining(result, args) {
 }
 
 /**
- * Subtask statuses (with the stored effort) a result reports: the update_subtask Subtask, or the subtasks of a
+ * Subtask statuses (with the stored effort) a result reports: the update_subtask Subtask (or `results` of a
+ * subtaskIds call) and the step its startNext `started`, or the subtasks of a
  * sync_subtasks TaskDetail that the call's items named (never the task's other subtasks, e.g. a subagent's).
  */
 function subtaskTransitions(tool, result, args) {
   if (!result) return [];
   if (tool === 'update_subtask') {
-    return typeof result.id === 'string' && result.status
-      ? [{ subtaskId: result.id, status: result.status, effort: result.effort ?? null }]
-      : [];
+    const rows = Array.isArray(result.results) ? result.results : [result];
+    return [...rows, result.started]
+      .map((r) => isObj(r) && { subtaskId: r.subtaskId ?? r.id, status: r.status, effort: r.effort ?? null })
+      .filter((t) => t && typeof t.subtaskId === 'string' && t.status);
   }
   if (tool === 'sync_subtasks') return syncedTransitions(args.items, result);
   return [];
