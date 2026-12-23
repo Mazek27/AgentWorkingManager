@@ -119,8 +119,8 @@ export function GlobeIcon({ className }: IconProps) {
   );
 }
 
-/** Filled bars (of 3) per model tier. */
-export const MODEL_TIER_BARS: Record<SubtaskModel, 1 | 2 | 3> = { opus: 3, sonnet: 2, haiku: 1 };
+/** Filled bars (of 3) per model tier. shortcut: fable (top tier) is full like opus, colour and name tell them apart; add a 4th bar if the meter alone must rank them. */
+export const MODEL_TIER_BARS: Record<SubtaskModel, 1 | 2 | 3> = { fable: 3, opus: 3, sonnet: 2, haiku: 1 };
 
 const BARS = [
   { x: 0, y: 6, h: 4 },
@@ -128,7 +128,7 @@ const BARS = [
   { x: 8, y: 0, h: 10 },
 ] as const;
 
-/** 3-bar tier meter: opus full, sonnet 2 bars, haiku 1 bar. */
+/** 3-bar tier meter: fable and opus full, sonnet 2 bars, haiku 1 bar. */
 export function ModelMeter({ model, className }: IconProps & { model: SubtaskModel }) {
   const filled = MODEL_TIER_BARS[model];
   return (

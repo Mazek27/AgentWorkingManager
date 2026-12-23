@@ -16,6 +16,7 @@ import {
   othersNote,
   parseReviewTitle,
   planApply,
+  REVIEW_MODELS,
   scenarioNote,
   validateFindings,
 } from '../scripts/lib/review.mjs';
@@ -68,6 +69,15 @@ describe('levelFor / LEVELS', () => {
     expect(levelFor(201, 'bogus')).toEqual({ level: 'medium', model: 'sonnet' });
     expect(levelFor(201, 'toString')).toEqual({ level: 'medium', model: 'sonnet' });
     expect(levelFor(201, undefined)).toEqual({ level: 'medium', model: 'sonnet' });
+  });
+});
+
+describe('REVIEW_MODELS', () => {
+  it('lists the reviewer models (REVIEW_MODELS in @awm/shared)', () => {
+    const shared = readFileSync(join(PLUGIN, '..', 'packages', 'shared', 'src', 'index.ts'), 'utf8');
+    const m = /export const REVIEW_MODELS = \[([^\]]+)\] as const/.exec(shared);
+    expect(m).not.toBeNull();
+    expect(REVIEW_MODELS).toEqual([...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));
   });
 });
 
@@ -782,7 +792,7 @@ describe('awm-review.mjs apply: review record', () => {
       review: { enabled: true, focus: 'security', model: 'opus', maxFindingsSeverity: 'high', steps: ['pr-merge'] },
     });
     routes['POST /api/tasks/t1/review-record'] = () => [200, { gateCheck: {}, unchanged: false, noteEntryId: 'n1' }];
-    const r = await apply(repo, ['--level', 'low', '--model', 'haiku']);
+    const r = await apply(repo, ['--level', 'low', '--model', 'opus']);
     expect(r.code).toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out).toMatchObject({
@@ -798,7 +808,7 @@ describe('awm-review.mjs apply: review record', () => {
       dirty: false,
       verdict: 'pass',
       focus: 'security',
-      model: 'opus', // the gate model wins over --model
+      model: 'opus',
       level: 'low',
       counts: { confirmed: 2, uncertain: 1, rejected: 0, filed: 2 },
       maxSeverity: 'high',
@@ -806,6 +816,23 @@ describe('awm-review.mjs apply: review record', () => {
     // the severity is the first line of the scenario note
     expect(requests.find((q) => q.url === '/api/tasks/t1/notes').body.text).toBe('Severity: high\n\ns');
   });
+
+  it.skipIf(!HAS_GIT)(
+    'a gate that forces a model rejects a missing or different --model, nothing written',
+    async () => {
+      const { repo } = repoWithCommit();
+      setup({
+        enabled: true,
+        review: { enabled: true, focus: 'any', model: 'fable', maxFindingsSeverity: 'low', steps: ['pr-merge'] },
+      });
+      for (const extra of [['--model', 'haiku'], []]) {
+        const r = await apply(repo, ['--level', 'low', ...extra]);
+        expect(r.code).toBe(1);
+        expect(r.stderr).toContain('--model fable');
+      }
+      expect(requests.filter((q) => q.method === 'POST')).toEqual([]);
+    },
+  );
 
   it.skipIf(!HAS_GIT)(
     'fails above the tolerated severity (default low); --model/--focus are used without a gate model; dirty is flagged',
@@ -861,6 +888,18 @@ describe('awm-review.mjs apply: review record', () => {
     });
     expect(recordOf()).toBeUndefined();
   });
+
+  it.skipIf(!HAS_GIT)(
+    'an enabled gate with a model the plugin does not know fails before filing anything',
+    async () => {
+      const { repo } = repoWithCommit();
+      setup({ enabled: true, review: { enabled: true, model: 'mythos', steps: ['pr-merge'] } });
+      const r = await apply(repo, ['--level', 'low']);
+      expect(r.code).not.toBe(0);
+      expect(r.stderr).toContain('mythos');
+      expect(requests.filter((q) => q.method === 'POST')).toEqual([]);
+    },
+  );
 
   it('exit 1 for a bad --focus or --model (nothing sent)', async () => {
     expect((await apply(dir, ['--focus', 'x'])).code).toBe(1);
@@ -946,6 +985,16 @@ describe('awm-review.mjs scope', () => {
       const off = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
       expect(off).toMatchObject({ model: 'haiku', focus: 'any', reviewGate: { enabled: false } });
       expect((await runReview(['scope', '--task', 't1', '--cwd', repo, '--focus', 'bogus'])).code).toBe(1);
+
+      review.model = 'mythos'; // a disabled gate with an unknown model breaks nothing
+      expect((await runReview(['scope', '--task', 't1', '--cwd', repo])).code).toBe(0);
+      review.enabled = true;
+      const unknown = await runReview(['scope', '--task', 't1', '--cwd', repo]);
+      expect(unknown.code).not.toBe(0);
+      expect(unknown.stderr).toContain('mythos');
+      review.model = 'fable';
+      const fable = JSON.parse((await runReview(['scope', '--task', 't1', '--cwd', repo])).stdout);
+      expect(fable.model).toBe('fable');
     },
   );
 

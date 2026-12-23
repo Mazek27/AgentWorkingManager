@@ -41,6 +41,7 @@ describe('BadgeIcons', () => {
   });
 
   it.each([
+    ['fable', 0],
     ['opus', 0],
     ['sonnet', 1],
     ['haiku', 2],

@@ -1,6 +1,6 @@
 import { SUBTASK_MODELS, type SubtaskModel } from '@awm/shared';
 
-/** True when `v` is one of the subtask model tiers (`opus` / `sonnet` / `haiku`). */
+/** True when `v` is one of the subtask model tiers (`SUBTASK_MODELS`). */
 export function isSubtaskModel(v: unknown): v is SubtaskModel {
   return typeof v === 'string' && (SUBTASK_MODELS as readonly string[]).includes(v);
 }

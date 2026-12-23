@@ -280,7 +280,7 @@
       "key": "LP-1",
       "labels": [],
       "milestoneId": null,
-      "modelWarning": "2 subtask(s) have no model (opus|sonnet|haiku): step one; step two. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+      "modelWarning": "2 subtask(s) have no model (fable|opus|sonnet|haiku): step one; step two. Set it with update_subtask model so an orchestrator knows which model executes each step.",
       "noteEntries": [],
       "noteEntriesTotal": 0,
       "notes": null,
@@ -311,6 +311,7 @@
         "total": 2
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 2,
         "opus": 0,
@@ -462,6 +463,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -580,6 +582,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -698,6 +701,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -995,6 +999,7 @@
         "total": 0
       },
       "subtaskModels": {
+        "fable": 0,
         "haiku": 0,
         "none": 0,
         "opus": 0,
@@ -1150,6 +1155,7 @@
             "total": 0
           },
           "subtaskModels": {
+            "fable": 0,
             "haiku": 0,
             "none": 0,
             "opus": 0,

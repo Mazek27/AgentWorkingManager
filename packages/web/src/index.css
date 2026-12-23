@@ -79,6 +79,9 @@
   --awm-label-pink-bg: #fbe3f0;
   --awm-label-pink-fg: #8c1d5a;
   /* Model tones (ModelChip) + data rings. Neutral data ring reuses --awm-border-input (line-input). */
+  --awm-fable-chip: #fbe3f0;
+  --awm-fable-text: #8c1d5a;
+  --awm-fable-ring: #f0b6d5;
   --awm-opus-chip: #fde8d7;
   --awm-opus-text: #8a3d0a;
   --awm-opus-ring: #f3c6a3;
@@ -156,6 +159,9 @@
   --awm-label-pink-bg: #3a1429;
   --awm-label-pink-fg: #f3a6cf;
   /* Model tones (ModelChip) + data rings. Neutral data ring reuses --awm-border-input (line-input). */
+  --awm-fable-chip: #3a1429;
+  --awm-fable-text: #f3a6cf;
+  --awm-fable-ring: #6b2a50;
   --awm-opus-chip: #3a2212;
   --awm-opus-text: #f5b88a;
   --awm-opus-ring: #5e3519;
@@ -244,6 +250,9 @@
   --color-label-pink-fg: var(--awm-label-pink-fg);
 
   /* Model tones (ModelChip) + data rings */
+  --color-fable-chip: var(--awm-fable-chip);
+  --color-fable-text: var(--awm-fable-text);
+  --color-fable-ring: var(--awm-fable-ring);
   --color-opus-chip: var(--awm-opus-chip);
   --color-opus-text: var(--awm-opus-text);
   --color-opus-ring: var(--awm-opus-ring);

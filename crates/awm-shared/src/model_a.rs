@@ -903,7 +903,7 @@ str_enum!(ReviewSeverity, REVIEW_SEVERITIES { Low = "low", Medium = "medium", Hi
 str_enum!(ReviewSeverityLevel, REVIEW_SEVERITY_LEVELS { None = "none", Low = "low", Medium = "medium", High = "high" });
 str_enum!(ReviewVerdict, REVIEW_VERDICTS { Pass = "pass", Fail = "fail" });
 str_enum!(ReviewFindingStatus, REVIEW_FINDING_STATUSES { Confirmed = "confirmed", Uncertain = "uncertain", Rejected = "rejected" });
-str_enum!(ReviewModel, REVIEW_MODELS { Haiku = "haiku", Sonnet = "sonnet", Opus = "opus" });
+str_enum!(ReviewModel, REVIEW_MODELS { Haiku = "haiku", Sonnet = "sonnet", Opus = "opus", Fable = "fable" });
 str_enum!(ReviewLevel, REVIEW_LEVELS { Low = "low", Medium = "medium", High = "high" });
 pub const REVIEW_COUNT_MAX: i64 = 10_000;
 
@@ -1696,7 +1696,7 @@ pub struct EffortTotals {
 
 str_enum!(
     /// Model that should execute a subtask.
-    SubtaskModel, SUBTASK_MODELS { Opus = "opus", Sonnet = "sonnet", Haiku = "haiku" }
+    SubtaskModel, SUBTASK_MODELS { Fable = "fable", Opus = "opus", Sonnet = "sonnet", Haiku = "haiku" }
 );
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -1818,6 +1818,7 @@ pub struct SubtaskCounts {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtaskModelCounts {
+    pub fable: i64,
     pub opus: i64,
     pub sonnet: i64,
     pub haiku: i64,
@@ -2613,6 +2614,7 @@ pub struct TaskOverlapRef {
 
 fn default_subtask_models() -> SubtaskModelCounts {
     SubtaskModelCounts {
+        fable: 0,
         opus: 0,
         sonnet: 0,
         haiku: 0,
@@ -3413,6 +3415,7 @@ mod tests {
         assert_eq!(
             t.subtask_models,
             SubtaskModelCounts {
+                fable: 0,
                 opus: 0,
                 sonnet: 0,
                 haiku: 0,

@@ -16,7 +16,7 @@ const task = {
   prCount: 0,
   isReady: true,
   subtaskCounts: { total: 3, done: 1, todo: 1, in_progress: 1, blocked: 0 },
-  subtaskModels: { opus: 2, sonnet: 1, haiku: 0, none: 0 },
+  subtaskModels: { fable: 0, opus: 2, sonnet: 1, haiku: 0, none: 0 },
   subtasks: [],
 } as unknown as TaskDetail;
 

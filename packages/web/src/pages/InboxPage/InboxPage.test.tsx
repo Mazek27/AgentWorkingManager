@@ -75,7 +75,7 @@ const task = {
   labels: [],
   blockedBy: [],
   subtaskCounts: { total: 2, todo: 0, in_progress: 1, blocked: 0, done: 1 },
-  subtaskModels: { opus: 0, sonnet: 2, haiku: 0, none: 0 },
+  subtaskModels: { fable: 0, opus: 0, sonnet: 2, haiku: 0, none: 0 },
   subtasks: [
     { id: 's1', title: 'Read label list', status: 'done', deletedAt: null, model: 'sonnet' },
     { id: 's2', title: 'Mapping UI', status: 'in_progress', deletedAt: null, model: 'sonnet' },

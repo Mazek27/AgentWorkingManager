@@ -436,6 +436,11 @@ export function reviewGateFindings(gates, task, { sha = null, dirty = false, kin
     case 'open-findings':
       return [`gate review: ${open} open review: subtasks`];
     default:
+      // a forced model: a passing review on another one does not satisfy the gate
+      if (review.model != null && record.model !== review.model)
+        return [
+          `gate review: the gate requires model ${review.model} but the review ran on ${record.model} (run /awm:awm-review again)`,
+        ];
       return [];
   }
 }
