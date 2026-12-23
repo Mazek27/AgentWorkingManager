@@ -324,6 +324,10 @@
                   "description": "UI use; prefer name.",
                   "type": "string"
                 },
+                "ownerAction": {
+                  "description": "Only the human can do it (owner inbox).",
+                  "type": "boolean"
+                },
                 "parentId": {
                   "description": "Parent (epic) task id or key.",
                   "type": "string"
@@ -529,6 +533,9 @@
                       "milestoneId": {
                         "description": "UI use; prefer name.",
                         "type": "string"
+                      },
+                      "ownerAction": {
+                        "type": "boolean"
                       },
                       "parentId": {
                         "description": "Batch key, or parent (epic) task id or key.",
@@ -818,6 +825,9 @@
                     }
                   ],
                   "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                },
+                "ownerAction": {
+                  "type": "boolean"
                 },
                 "parentId": {
                   "anyOf": [

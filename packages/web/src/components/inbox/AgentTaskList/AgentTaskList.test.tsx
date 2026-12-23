@@ -1,5 +1,5 @@
 import type { OverviewSummaryTask } from '@awm/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AgentTaskRow } from '@/components/inbox/AgentTaskRow';
 import { flipDeltas } from '@/hooks/useFlip';
 import { buildAgentTasks } from '@/lib/inbox/agentTasks';
@@ -65,6 +65,17 @@ describe('AgentTaskRow', () => {
     expect(html).toContain('AWM-606');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('Last steps');
+  });
+
+  it('the clock counts from claimedAt, falling back to updatedAt', () => {
+    vi.useFakeTimers({ now: NOW });
+    const clock = (claimedAt: string | null) => {
+      const [item] = buildAgentTasks([t({ id: 'w', claimedAt })], [], NOW);
+      return renderStatic(<AgentTaskRow item={item!} now={NOW} />).match(/data-agent-clock=""[^>]*>([^<]*)</)?.[1];
+    };
+    expect(clock('2026-11-03T11:50:00.000Z')).toBe('10m 00s');
+    expect(clock(null)).toBe('5m 00s');
+    vi.useRealTimers();
   });
 
   it('non-working rows show a state chip instead of the pill', () => {

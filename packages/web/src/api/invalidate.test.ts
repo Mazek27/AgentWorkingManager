@@ -36,6 +36,13 @@ describe('invalidateForEvent: notes history', () => {
 });
 
 describe('invalidateForEvent: project access', () => {
+  it('project.deleted refreshes the project list and the notifications, not the gone project', () => {
+    const calls = invalidatedBy({ type: 'project.deleted', projectId: 'p' });
+    expect(calls).toContainEqual(keys.projects());
+    expect(calls).toContainEqual(keys.notifications());
+    expect(calls).not.toContainEqual(keys.project('p'));
+  });
+
   it('project.changed refreshes the project access and the memberships; task.changed does not', () => {
     const calls = invalidatedBy({ type: 'project.changed', projectId: 'p' });
     expect(calls).toContainEqual(['project', 'p', 'access']);
