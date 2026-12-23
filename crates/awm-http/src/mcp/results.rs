@@ -108,6 +108,7 @@ pub fn list_item(task: &Obj) -> Obj {
     let mut row = task.clone();
     lean(&mut row);
     row.shift_remove("overlaps");
+    row.shift_remove("autoResumeAttempts");
     row.shift_remove("fields");
     for k in LIST_NULLABLE_LEAN {
         if is_null(&row, k) {

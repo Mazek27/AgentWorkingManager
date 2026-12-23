@@ -110,6 +110,8 @@ impl TasksService {
         let actual = tq::actual_of_task(&mut conn, &row).await?;
         // One clock reading for minutes and source, as in Node: two readings disagree in the first millisecond.
         task.actual_minutes = actual.as_ref().map(|(m, _)| *m);
+        // The detail has its own field, sent even when zero.
+        task.auto_resume_attempts = None;
         let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
         let summary = tq::summary_of(&mut conn, id).await?;
         let handoff_feedback =
