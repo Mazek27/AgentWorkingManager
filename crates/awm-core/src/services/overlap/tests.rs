@@ -448,7 +448,12 @@ async fn overlap_refs_mark_open_tasks_that_share_files_and_drop_done_ones() {
     assert_eq!(map["b"][0].other_task_id, "a");
     assert_eq!(map["b"][0].other_status, Status::InProgress);
     assert!(!map.contains_key("c"));
-    assert!(!map.contains_key("todo"));
+    // a todo task sees the open ones, but is never listed as their other side
+    let others: Vec<&str> = map["todo"]
+        .iter()
+        .map(|o| o.other_task_id.as_str())
+        .collect();
+    assert_eq!(others, ["a", "b"]);
 
     exec(&f.ctx, "UPDATE tasks SET status = 'done' WHERE id = 'b'").await;
     let mut c = f.ctx.db.pool().acquire().await.unwrap();
