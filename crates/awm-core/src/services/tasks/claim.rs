@@ -15,7 +15,7 @@ use crate::services::overlap::{
     OverlapService, OverlapTask, WarnFileOverlapsInput, current_overlap_warnings,
 };
 use crate::services::task_queries;
-use crate::util::now;
+use crate::util::{iso, now};
 use awm_db::Tx;
 use awm_db::repo::agents as agents_repo;
 use awm_db::repo::tasks::claim as sql;
@@ -27,7 +27,8 @@ use awm_shared::model_b::{
     REGISTER_HANDOFF_LIMIT, Retro, TaskDetail, TaskHandoff, TaskHandoffEvent, TaskHandoffHistory,
     validate_retro,
 };
-use awm_shared::model_d::ServerEvent;
+use awm_shared::model_d::{DEFAULT_UNASSIGN_DAYS, ServerEvent};
+use chrono::DateTime;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -347,7 +348,7 @@ impl TasksService {
                     let mut out = Vec::new();
                     for id in &unique {
                         let status = this
-                            .release_in(tx, id, &agent_c, note_c.as_deref())
+                            .release_in(tx, id, &agent_c, note_c.as_deref(), None)
                             .await
                             .map_err(|e| if prefix { prefixed(id, e) } else { e })?;
                         out.push(ReleaseOutcome {
@@ -363,12 +364,49 @@ impl TasksService {
         Ok(out)
     }
 
+    /// Unassigns every todo task whose assignee has been stale or removed for more than the project's `unassignDays`
+    /// at `now_ms`: a normal release attributed to that agent, whose `task.released` also carries
+    /// `{reason: 'removed' | 'stale', unassignDays}`. It is no heartbeat of the agent. Returns the task ids; nothing
+    /// to release: no writes, no events.
+    pub async fn release_abandoned_todos(&self, now_ms: i64) -> Result<Vec<String>, AwmError> {
+        let at = iso(DateTime::from_timestamp_millis(now_ms).unwrap_or_default());
+        let default_days = i64::from(DEFAULT_UNASSIGN_DAYS);
+        {
+            let mut c = self.ctx.db.pool().acquire().await?;
+            if sql::abandoned_todos(&mut c, default_days, &at)
+                .await?
+                .is_empty()
+            {
+                return Ok(Vec::new());
+            }
+        }
+        let this = self.clone();
+        self.ctx
+            .mutate(|tx| {
+                Box::pin(async move {
+                    let mut out = Vec::new();
+                    // Read again inside the transaction: an agent may have come back since.
+                    for (id, agent_id, removed, days) in
+                        sql::abandoned_todos(tx.conn(), default_days, &at).await?
+                    {
+                        let reason = if removed { "removed" } else { "stale" };
+                        this.release_in(tx, &id, &agent_id, None, Some((reason, days)))
+                            .await?;
+                        out.push(id);
+                    }
+                    Ok(out)
+                })
+            })
+            .await
+    }
+
     async fn release_in(
         &self,
         tx: &mut Tx<ServerEvent>,
         id: &str,
         agent_id: &str,
         note: Option<&str>,
+        auto: Option<(&str, i64)>,
     ) -> Result<Status, AwmError> {
         let cur = Self::must_get_task(tx.conn(), id).await?;
         if agents_repo::get(tx.conn(), agent_id).await?.is_none() {
@@ -387,7 +425,11 @@ impl TasksService {
             from
         };
         sql::set_released(tx.conn(), id, &enum_str!(&to), &now()).await?;
-        let payload = json!({"statusFrom": from, "statusTo": to});
+        let mut payload = json!({"statusFrom": from, "statusTo": to});
+        if let Some((reason, days)) = auto {
+            payload["reason"] = json!(reason);
+            payload["unassignDays"] = json!(days);
+        }
         self.record_task(tx, &cur, agent_id, ActivityType::TaskReleased, payload)
             .await?;
         if to != from {

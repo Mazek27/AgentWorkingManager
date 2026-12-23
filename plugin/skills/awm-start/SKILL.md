@@ -13,7 +13,7 @@ Connect this session to the AWM board, show what is open and start the task the 
    - `name`: the per-session name from the session-start context (`claude-code-<first 6 chars of the session id>`, else `"claude-code"`); parallel sessions must not share a name
    - `project`: the main checkout's folder name (also inside a git worktree), or the project named by the session-start context or `.claude/awm.json`
    - `rootPath`: the main checkout's absolute path; `repoUrl`: `git remote get-url origin` (omit when none)
-   - `protocolVersion`: `56`
+   - `protocolVersion`: `57`
 
    Keep `agentId` and `projectId`. Show `protocolNotice` in one line. Follow `projectNotes` (`get_project_notes` if `truncated`) and `decisions` (`list_decisions` if `truncated`); call `recall` on topics you lack context on. Keep `definitionOfDone` and `reviewRequired` for the handoff.
 
@@ -21,6 +21,7 @@ Connect this session to the AWM board, show what is open and start the task the 
 
 2. **Show claimable tasks** (`claimableTasks`: ready tasks that are unassigned, yours or orphaned), grouped `in_progress` then `todo`, keeping the result's order. One line each: title, `done/total` subtasks, `#id`; mark `[p0]` / `[p1]`, "yours", "(orphaned: previous agent stopped responding)", "(needs input: N questions)". Items carry `hasNotes`, not the notes; read them with `get_task`. If `otherOpenCount` > 0, add "N more open tasks are held by other agents, blocked or waiting on dependencies" (`list_tasks` shows them; MCP `list_tasks` returns at most 25 compact items per page: `limit`, `cursor` = `nextCursor`, `compact: false` for fuller items; `isReady: false` = "waiting on #id" per `blockedBy`).
    Then, when present, one line each: project notes summary, decisions (count and newest titles), "Open follow-ups" from `recentHandoffs` with non-empty `remaining` (title, `#taskId`, `remaining`), `templates`, `labels`, `fields` (type, "required").
+   On a big board, don't put the whole list in context to count or filter: `node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-tasks.mjs"` prints counts (no flags), or a few rows with `--status`, `--priority`, `--milestone`, `--assignee`, `--q`, `--list`, `--limit`.
 
 3. **Ask** the user to pick a task or describe new work; suggest the highest-priority ready one. Do not start before the answer.
 

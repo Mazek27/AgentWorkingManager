@@ -1516,8 +1516,11 @@ pub const REVIEW_FINDING_KINDS: &[&str] = &[
     "orphaned",
     "old_question",
     "overdue_milestone",
+    "unassigned_in_progress",
 ];
 pub const DEFAULT_REVIEW_STALE_DAYS: u32 = 3;
+/// Days after which a todo task of a stale or removed agent is unassigned.
+pub const DEFAULT_UNASSIGN_DAYS: u32 = 3;
 pub const DEFAULT_REVIEW_QUESTION_DAYS: u32 = 2;
 pub const DEFAULT_REVIEW_MIN_STEPS: u32 = 2;
 pub const DEFAULT_REVIEW_DUPLICATE_THRESHOLD: f64 = 0.8;
@@ -1532,10 +1535,13 @@ pub mod review_limits {
 
 en! {
     #[serde(rename_all = "snake_case")]
-    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone }
+    pub enum ReviewFindingKind { StaleInProgress, ThinTodo, DuplicateTitle, Orphaned, OldQuestion, OverdueMilestone, UnassignedInProgress }
 }
 fn d_stale() -> u32 {
     DEFAULT_REVIEW_STALE_DAYS
+}
+fn d_unassign() -> u32 {
+    DEFAULT_UNASSIGN_DAYS
 }
 fn d_question() -> u32 {
     DEFAULT_REVIEW_QUESTION_DAYS
@@ -1619,6 +1625,9 @@ m! {
     pub struct SetReviewSettingsInput {
         #[serde(flatten)]
         pub thresholds: ReviewThresholds,
+        /// Unassign a todo task of an agent stale or removed for this many days (1..90; also with `enabled` false).
+        #[serde(default = "d_unassign")]
+        pub unassign_days: u32,
         pub enabled: bool,
         #[serde(default = "d_cron")]
         pub cron: String,
@@ -1639,6 +1648,7 @@ m! {
         pub min_steps: i64,
         #[serde(serialize_with = "crate::js_num::f64")]
         pub duplicate_threshold: f64,
+        pub unassign_days: i64,
         pub allow_proposals: bool,
         pub post_message: bool,
         pub last_run_at: Option<String>,
@@ -1721,6 +1731,7 @@ pub fn validate_review_query(v: &ReviewQuery) -> Check {
 pub fn validate_set_review_settings(v: &SetReviewSettingsInput) -> Check {
     let mut a = Acc::new();
     a.add_root(validate_review_thresholds(&v.thresholds));
+    a.add("unassignDays", num_range(v.unassign_days, 1, 90));
     a.add("cron", cron_expression_check(&v.cron));
     if let Some(t) = &v.timezone {
         a.add("timezone", time_zone_check(t));
@@ -3238,6 +3249,13 @@ mod tests {
         let s: SetReviewSettingsInput =
             serde_json::from_value(json!({"enabled": true, "staleDays": 5})).unwrap();
         assert_eq!((s.thresholds.stale_days, s.thresholds.min_steps), (5, 2));
+        assert_eq!(s.unassign_days, 3);
+        assert!(validate_set_review_settings(&s).is_ok());
+        for days in [0, 91] {
+            let mut bad = s.clone();
+            bad.unassign_days = days;
+            assert!(validate_set_review_settings(&bad).is_err());
+        }
         assert_eq!(
             (s.cron.as_str(), s.allow_proposals, s.post_message),
             ("0 8 * * 1-5", false, true)

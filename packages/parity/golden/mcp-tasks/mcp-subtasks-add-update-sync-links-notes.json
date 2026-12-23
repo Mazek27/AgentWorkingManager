@@ -471,7 +471,7 @@
     "res": {
       "content": [
         {
-          "text": "MCP error -32602: Input validation error: update_subtask: missing required argument \"subtaskId\". Example: {\"subtaskId\":\"...\",\"agentId\":\"...\"}",
+          "text": "update_subtask: missing required argument \"subtaskId\". Example: {\"subtaskId\":\"...\",\"agentId\":\"...\"}",
           "type": "text"
         }
       ],

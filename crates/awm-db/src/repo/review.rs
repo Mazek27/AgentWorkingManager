@@ -21,7 +21,7 @@ pub async fn get_row(
     sqlx::query_as(concat!(
         "SELECT project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, ",
         "allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, ",
-        "last_failed_at, created_at, updated_at FROM project_reviews WHERE project_id = ?"
+        "last_failed_at, created_at, updated_at, unassign_days FROM project_reviews WHERE project_id = ?"
     ))
     .bind(project_id)
     .fetch_optional(conn)
@@ -51,7 +51,31 @@ pub async fn stale_in_progress(
     .await
 }
 
-/// A todo with its live step count: `(id, title, description, created_at, steps)`, oldest first.
+/// In progress with no assignee or a removed one, since before `cutoff`: `(id, title, since)`, oldest first. `since` is
+/// the assignee's removal, else the last claim / release / status / assignee change (else the creation): notes and links
+/// do not reset it.
+pub async fn unassigned_in_progress(
+    conn: &mut SqliteConnection,
+    project_id: &str,
+    cutoff: &str,
+) -> R<Vec<(String, String, String)>> {
+    sqlx::query_as(concat!(
+        "SELECT id, title, since FROM (SELECT t.id, t.title, coalesce(g.removed_at, ",
+        "(SELECT max(a.created_at) FROM activity a WHERE a.task_id = t.id AND (a.type IN ",
+        "('task.claimed', 'task.released', 'task.status_changed') OR (a.type = 'task.updated' AND EXISTS ",
+        "(SELECT 1 FROM json_each(a.payload, '$.changed') c WHERE c.value = 'assignedAgentId')))), ",
+        "t.created_at) AS since FROM tasks t LEFT JOIN agents g ON g.id = t.assigned_agent_id WHERE ",
+        live!(),
+        " AND t.status = 'in_progress' AND (t.assigned_agent_id IS NULL OR g.removed_at IS NOT NULL)) ",
+        "WHERE since < ? ORDER BY since ASC, id ASC"
+    ))
+    .bind(project_id)
+    .bind(cutoff)
+    .fetch_all(conn)
+    .await
+}
+
+/// A todo (owner-action tasks left out: they are the human's one-liners) with its live step count: `(id, title, description, created_at, steps)`, oldest first.
 pub type TodoRow = (String, String, Option<String>, String, i64);
 
 pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoRow>> {
@@ -60,7 +84,7 @@ pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoR
         "(SELECT count(*) FROM subtasks s WHERE s.task_id = t.id AND s.deleted_at IS NULL) AS steps ",
         "FROM tasks t WHERE ",
         live!(),
-        " AND t.status = 'todo' ORDER BY t.created_at ASC, t.id ASC"
+        " AND t.status = 'todo' AND t.owner_action = 0 ORDER BY t.created_at ASC, t.id ASC"
     ))
     .bind(project_id)
     .fetch_all(conn)
@@ -172,6 +196,7 @@ pub struct SettingsFields<'a> {
     pub duplicate_threshold: f64,
     pub allow_proposals: bool,
     pub post_message: bool,
+    pub unassign_days: i64,
 }
 
 /// Inserts the settings, or on conflict replaces them (restarting the failure streak; the last run is kept).
@@ -184,12 +209,13 @@ pub async fn upsert_settings(
 ) -> R<()> {
     sqlx::query(
         "INSERT INTO project_reviews (project_id, enabled, cron, timezone, stale_days, question_days, min_steps, \
-         duplicate_threshold, allow_proposals, post_message, next_run_at, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         duplicate_threshold, allow_proposals, post_message, unassign_days, next_run_at, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
          ON CONFLICT(project_id) DO UPDATE SET enabled = excluded.enabled, cron = excluded.cron, \
          timezone = excluded.timezone, stale_days = excluded.stale_days, question_days = excluded.question_days, \
          min_steps = excluded.min_steps, duplicate_threshold = excluded.duplicate_threshold, \
          allow_proposals = excluded.allow_proposals, post_message = excluded.post_message, \
+         unassign_days = excluded.unassign_days, \
          next_run_at = excluded.next_run_at, consecutive_failures = 0, last_error = NULL, last_failed_at = NULL, \
          updated_at = excluded.updated_at",
     )
@@ -203,6 +229,7 @@ pub async fn upsert_settings(
     .bind(f.duplicate_threshold)
     .bind(f.allow_proposals)
     .bind(f.post_message)
+    .bind(f.unassign_days)
     .bind(next_run_at)
     .bind(ts)
     .bind(ts)
