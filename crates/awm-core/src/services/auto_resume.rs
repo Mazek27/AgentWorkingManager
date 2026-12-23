@@ -137,7 +137,7 @@ impl AutoResumeService {
             let cutoff = crate::util::iso(at - chrono::Duration::minutes(delay_min));
             let due = {
                 let mut c = self.ctx.db.pool().acquire().await?;
-                repo::due_tasks(&mut c, &project_id, &cutoff).await?
+                repo::due_tasks(&mut c, &project_id, &cutoff, &crate::util::iso(at)).await?
             };
             for (task_id, stale_agent_id, stale_at) in due {
                 let (handed_over, attempts, label) = {

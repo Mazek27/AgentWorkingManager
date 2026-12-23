@@ -12,19 +12,27 @@ pub async fn projects(conn: &mut SqliteConnection) -> R<Vec<(String, String)>> {
 }
 
 /// `(task_id, stale_agent_id, stale_at)` of the live `in_progress` tasks of the project whose assignee is stale since
-/// `<= cutoff`, oldest staleness first.
+/// `<= cutoff`, oldest staleness first. A task is left out while the assignee, its child or its grandchild agent is
+/// parked on it with a deadline after `now` (the wait may still be running); other agents' parks do not count.
 pub async fn due_tasks(
     conn: &mut SqliteConnection,
     project_id: &str,
     cutoff: &str,
+    now: &str,
 ) -> R<Vec<(String, String, String)>> {
     sqlx::query_as(
         "SELECT t.id, a.id, a.stale_at FROM tasks t INNER JOIN agents a ON a.id = t.assigned_agent_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status = 'in_progress' \
-         AND a.stale_at IS NOT NULL AND a.stale_at <= ? ORDER BY a.stale_at ASC, t.id ASC",
+         AND a.stale_at IS NOT NULL AND a.stale_at <= ? \
+         AND NOT EXISTS (SELECT 1 FROM agent_parks p INNER JOIN agents pa ON pa.id = p.agent_id \
+         LEFT JOIN agents pp ON pp.id = pa.parent_agent_id \
+         WHERE p.task_id = t.id AND julianday(p.deadline) > julianday(?) \
+         AND a.id IN (pa.id, pa.parent_agent_id, pp.parent_agent_id)) ORDER BY a.stale_at ASC, t.id ASC",
     )
     .bind(project_id)
     .bind(cutoff)
+    // julianday(), not text order: a client's deadline may omit the milliseconds `now` has.
+    .bind(now)
     .fetch_all(conn)
     .await
 }
