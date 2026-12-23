@@ -517,7 +517,7 @@
           "agent_id": "#23",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -1510,7 +1510,7 @@
           "agent_id": "#23",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -2061,7 +2061,7 @@
           "agent_id": "#6",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -2515,7 +2515,7 @@
           "agent_id": "#18",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -3317,7 +3317,7 @@
           "agent_id": "#13",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -3921,7 +3921,7 @@
           "agent_id": "#11",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -4332,7 +4332,7 @@
           "agent_id": "#6",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -4811,7 +4811,7 @@
           "agent_id": "#17",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -5213,7 +5213,7 @@
           "agent_id": "#6",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -5529,7 +5529,7 @@
           "agent_id": "#10",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -5806,7 +5806,7 @@
           "agent_id": "#10",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -6026,7 +6026,7 @@
           "agent_id": "#6",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -6914,7 +6914,7 @@
           "agent_id": "#39",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -8470,7 +8470,7 @@
           "agent_id": "#39",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -9625,7 +9625,7 @@
           "agent_id": "#28",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -10585,7 +10585,7 @@
           "agent_id": "#30",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -11958,7 +11958,7 @@
           "agent_id": "#30",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -13331,7 +13331,7 @@
           "agent_id": "#30",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
@@ -14213,7 +14213,7 @@
           "agent_id": "#6",
           "agent_name": "importer",
           "type": "agent.registered",
-          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\"}",
+          "payload": "{\"name\":\"importer\",\"clientProtocol\":null,\"protocolStatus\":\"outdated\",\"parentAgentId\":null}",
           "created_at": "T",
           "user_id": null,
           "user_name": null
