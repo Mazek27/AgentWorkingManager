@@ -10,8 +10,8 @@ use awm_core::services::agent_credentials::plain_agent_id;
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
 use axum::extract::{FromRequestParts, Request};
-use axum::http::HeaderMap;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, header};
 use std::sync::Arc;
 
 pub const AGENT_HEADER: &str = "x-awm-agent-id";
@@ -54,8 +54,7 @@ pub async fn verify_acting_agent(
     Ok(())
 }
 
-/// Whether the request names an agent, even an unknown one (`ActingAgent` turns that into the UI): the check for what
-/// only a human may do.
+/// Whether the request names an agent, even an unknown one (`ActingAgent` turns that into the UI).
 pub fn names_agent(headers: &HeaderMap) -> bool {
     headers
         .get(AGENT_HEADER)
@@ -63,15 +62,20 @@ pub fn names_agent(headers: &HeaderMap) -> bool {
         .is_some_and(|v| !v.trim().is_empty())
 }
 
-/// `names_agent`, or any agent credential on the request (also the Bearer suffix, which carries no header): the
-/// stricter check of the grant routes (CONTRACT "Standing grants").
-pub fn is_agent_request(req: &Request) -> bool {
+/// `names_agent`, or any agent credential on the request (also the Bearer suffix, which carries no header).
+fn is_agent_request(req: &Request) -> bool {
     names_agent(req.headers())
         || !presented_from(
             req.headers(),
             req.extensions().get::<BearerAgentCredential>(),
         )
         .is_empty()
+}
+
+/// The check for what only a human may do (CONTRACT "Human-only requests"): no agent identity, and the `Origin` every
+/// browser sends with a write (`origin_guard` has already refused a foreign one). A forged `Origin` passes.
+pub fn is_human_request(req: &Request) -> bool {
+    !is_agent_request(req) && req.headers().contains_key(header::ORIGIN)
 }
 
 /// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (`Actor::default()`); a known

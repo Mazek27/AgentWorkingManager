@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { headSha, isDirty, openReviewSubtasks, reviewState } from '../hooks/scripts/gates.mjs';
+import { headSha, isDirty, openReviewSubtasks, reviewGateState } from '../hooks/scripts/gates.mjs';
 // Collects what the /awm:awm-handoff skill needs to write a task summary: the task and its activity from AWM, and the
 // git changes since the agent claimed the task. Read-only: no agent needed, nothing is written to AWM or the repo.
 // Exit 0 = done (one JSON line on stdout), 1 = bad usage or input, 2 = server, network or git error.
@@ -48,7 +48,7 @@ async function readToolCalls(task) {
   }
 }
 
-/** `{required, state}` of the second-model review gate: required = gates.enabled && gates.review.enabled; state per reviewState (HEAD from the repo, null without one). */
+/** `{required, state, model?, problem?}` of the second-model review gate: required = gates.enabled && gates.review.enabled; the rest per reviewGateState (HEAD from the repo, null without one). */
 function reviewGate(project, task, cwd) {
   const gates = project?.gates;
   const required = Boolean(gates && gates.enabled === true && gates.review && gates.review.enabled === true);
@@ -60,10 +60,10 @@ function reviewGate(project, task, cwd) {
   } catch {
     sha = null;
   }
-  return {
-    required,
-    state: reviewState(task.gateCheck ? task.gateCheck.review : null, openReviewSubtasks(task), sha, dirty),
-  };
+  const record = task.gateCheck ? task.gateCheck.review : null;
+  // a forced model only binds when the gate is required
+  const review = required ? gates.review : null;
+  return { required, ...reviewGateState(review, record, openReviewSubtasks(task), sha, dirty) };
 }
 
 async function run(argv) {

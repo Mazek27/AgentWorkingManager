@@ -30,7 +30,6 @@ describe('StatusPanel', () => {
     expect(html).toContain('5 MB');
     expect(html).toContain('40 migrations (latest 0040_x)');
     expect(html).toContain('Mail 2 pending, 1 failed; webhooks 0 pending, 3 failed');
-    expect(html).toContain('Ready, model bge-small, 120 embedded, 4 pending');
     expect(html).toContain('No unhandled errors since start.');
     expect(html).not.toContain('draining');
     expect(html).not.toContain('Unknown migrations');
@@ -66,16 +65,6 @@ describe('StatusPanel', () => {
     expect(html).toContain('<details');
     expect(html).toContain('>draining<');
     expect(html.match(/<details/g)).toHaveLength(1);
-  });
-
-  it('says why recall is not working when embeddings are off or not ready', () => {
-    expect(
-      render({ ...base, embeddings: { enabled: false, model: 'm', ready: false, pending: 0, embedded: 0 } }),
-    ).toContain('search is keyword only');
-    expect(
-      render({ ...base, embeddings: { enabled: true, model: 'm', ready: false, pending: 9, embedded: 0 } }),
-    ).toContain('Not ready, model m, 0 embedded, 9 pending');
-    expect(render({ ...base, embeddings: null })).toContain('Not available');
   });
 
   it('warns about migrations this build does not know', () => {

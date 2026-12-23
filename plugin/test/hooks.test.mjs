@@ -2552,6 +2552,20 @@ describe('stop-reminder', () => {
       );
     });
 
+    it('names the forced model, and fails closed on one the plugin does not know', async () => {
+      const gates = (model) => ({ enabled: true, review: { ...on.review, model } });
+      const record = { review: { verdict: 'pass', sha: 'a'.repeat(40), dirty: false, model: 'sonnet' } };
+      routes['GET /api/tasks/t1'] = () => [200, task({ ...allDone, gateCheck: record })];
+      writeState('rg8', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', gates: gates('opus') });
+      expect((await stopAt('rg8')).json.reason).toContain(
+        'run /awm:awm-review on model opus first (state: wrong-model)',
+      );
+      writeState('rg9', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', gates: gates('next-1') });
+      const { reason } = (await stopAt('rg9')).json;
+      expect(reason).toContain('forces model next-1, which this plugin does not know');
+      expect(reason).not.toContain('run /awm:awm-review');
+    });
+
     it('state none without a recorded review; still once per task', async () => {
       writeState('rg2', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin', gates: on });
       routes['GET /api/tasks/t1'] = () => [200, task(allDone)];

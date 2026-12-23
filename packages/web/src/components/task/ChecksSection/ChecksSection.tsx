@@ -4,6 +4,7 @@ import { RelativeTime } from '@/components/common/RelativeTime';
 import { FlakyTestsList } from '@/components/task/FlakyTestsList';
 import { TaskSection } from '@/components/task/TaskSection';
 import { Badge } from '@/components/ui/Badge';
+import { Icon } from '@/components/ui/Icon';
 import { Tip } from '@/components/ui/Tooltip';
 import { useTick } from '@/hooks/useTick';
 
@@ -25,7 +26,7 @@ function CheckRow({ check, subtaskTitle, now }: { check: TaskCheck; subtaskTitle
   const retried = check.retriedPass.slice(0, CHECK_LIST_CAP);
   const hasDetail = check.failures.length > 0 || check.retriedPass.length > 0;
   const summary = (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <Badge tone="neutral" mono ring>
         {KIND_LABELS[check.kind]}
       </Badge>
@@ -33,32 +34,36 @@ function CheckRow({ check, subtaskTitle, now }: { check: TaskCheck; subtaskTitle
         {failed ? 'failed' : 'passed'}
       </Badge>
       <Tip content={check.command}>
-        <span className="min-w-0 max-w-[24rem] truncate font-mono text-xs">{check.command}</span>
+        <span className="min-w-0 max-w-[min(24rem,100%)] truncate font-mono text-xs">{check.command}</span>
       </Tip>
       {check.durationMs !== null && <span className="text-xs text-muted">{checkDuration(check.durationMs)}</span>}
       {check.total !== null && <span className="text-xs text-muted">{check.total} total</span>}
       {check.failures.length > 0 && <span className="text-xs text-red-text">{check.failures.length} failing</span>}
       {check.retriedPass.length > 0 && <Badge tone="amber">flaky ×{check.retriedPass.length}</Badge>}
-      {subtaskTitle && <span className="min-w-0 truncate text-xs text-muted">{subtaskTitle}</span>}
+      {subtaskTitle && <span className="min-w-0 max-w-full truncate text-xs text-muted">{subtaskTitle}</span>}
       <RelativeTime iso={check.createdAt} now={now} />
     </span>
   );
   if (!hasDetail) return <li className="py-1">{summary}</li>;
   return (
     <li className="py-1">
-      <details>
-        <summary className="cursor-pointer">{summary}</summary>
-        <div className="mt-1.5 flex flex-col gap-2 pl-3">
+      <details className="group">
+        {/* Own chevron: the list marker drops to a line of its own when the row is wider than the space beside it. */}
+        <summary className="flex cursor-pointer list-none items-start gap-1.5 rounded-seg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+          <Icon name="chevron-down" className="mt-[3px] size-3.5 shrink-0 -rotate-90 text-muted group-open:rotate-0" />
+          {summary}
+        </summary>
+        <div className="mt-1.5 flex flex-col gap-2 pl-5">
           {failures.length > 0 && (
             <ul className="flex flex-col gap-1.5" aria-label="Failures">
               {failures.map((f, i) => (
                 <li key={`${f.file ?? ''}-${f.name}-${i}`} className="text-xs">
-                  <span className="font-mono text-red-text">
+                  <span className="wrap-anywhere font-mono text-red-text">
                     {f.file ? `${f.file} › ` : ''}
                     {f.name}
                   </span>
                   {f.message && (
-                    <pre className="mt-0.5 whitespace-pre-wrap break-words font-mono text-muted">
+                    <pre className="mt-0.5 whitespace-pre-wrap wrap-anywhere font-mono text-muted">
                       {f.message.slice(0, MESSAGE_CAP)}
                     </pre>
                   )}
@@ -74,7 +79,7 @@ function CheckRow({ check, subtaskTitle, now }: { check: TaskCheck; subtaskTitle
               <span className="text-xs font-medium text-amber-text">Passed on retry (flaky)</span>
               <ul className="flex flex-col gap-1" aria-label="Passed on retry">
                 {retried.map((r, i) => (
-                  <li key={`${r.file}-${r.name}-${i}`} className="font-mono text-xs">
+                  <li key={`${r.file}-${r.name}-${i}`} className="wrap-anywhere font-mono text-xs">
                     {r.file} › {r.name}
                   </li>
                 ))}

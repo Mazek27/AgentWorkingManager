@@ -387,6 +387,9 @@ export const GATES = Object.freeze([
 // ---------------------------------------------------------------------------------------------------------------
 // Second-model review gate (`gates.review`, CONTRACT "Second-model review")
 
+/** The reviewer models the plugin knows (REVIEW_MODELS in @awm/shared). */
+export const REVIEW_MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+
 /** Number of the task's open `review:` subtasks (title starts with `review: `, status not done). */
 export function openReviewSubtasks(task) {
   const subtasks = Array.isArray(task?.subtasks) ? task.subtasks : [];
@@ -412,6 +415,20 @@ export function reviewState(record, openReviewCount, sha, dirty) {
 const short7 = (sha) => String(sha ?? '').slice(0, 7);
 
 /**
+ * `reviewState` plus the gate's forced model, as `{state, model?, problem?}`: a passing review that ran on another model
+ * is 'wrong-model'; `problem` names a forced model this plugin does not know, which no review it starts can satisfy.
+ */
+export function reviewGateState(review, record, openReviewCount, sha, dirty) {
+  let state = reviewState(record, openReviewCount, sha, dirty);
+  const model = review?.model;
+  if (model == null) return { state };
+  if (state === 'ok' && record.model !== model) state = 'wrong-model';
+  if (state === 'ok' || REVIEW_MODELS.includes(model)) return { state, model };
+  const problem = `the project's review gate forces model ${model}, which this plugin does not know (${REVIEW_MODELS.join(', ')}): update the awm plugin, do not review on another model`;
+  return { state, model, problem };
+}
+
+/**
  * The review gate's findings (strings starting `gate review:`) for `task` before `kind`: [] when the project's
  * `gates.review` is off or does not cover `kind`. `ahead` = commits ahead of the base: 0 (merge from main) skips the
  * sha / worktree checks, so only the verdict and the open `review:` subtasks count.
@@ -422,7 +439,7 @@ export function reviewGateFindings(gates, task, { sha = null, dirty = false, kin
   const record = task?.gateCheck?.review ?? null;
   const open = openReviewSubtasks(task);
   const head = ahead === 0 || typeof sha !== 'string' || sha === '' ? null : sha.toLowerCase();
-  switch (reviewState(record, open, head, dirty === true)) {
+  switch (reviewGateState(review, record, open, head, dirty === true).state) {
     case 'none':
       return [`gate review: no review recorded for HEAD ${short7(sha)} (run /awm:awm-review)`];
     case 'failed': {
@@ -435,12 +452,11 @@ export function reviewGateFindings(gates, task, { sha = null, dirty = false, kin
       return [`gate review: reviewed ${short7(record.sha)} but HEAD is ${short7(sha)} (run /awm:awm-review again)`];
     case 'open-findings':
       return [`gate review: ${open} open review: subtasks`];
+    case 'wrong-model':
+      return [
+        `gate review: the gate requires model ${review.model} but the review ran on ${record.model} (run /awm:awm-review again)`,
+      ];
     default:
-      // a forced model: a passing review on another one does not satisfy the gate
-      if (review.model != null && record.model !== review.model)
-        return [
-          `gate review: the gate requires model ${review.model} but the review ran on ${record.model} (run /awm:awm-review again)`,
-        ];
       return [];
   }
 }

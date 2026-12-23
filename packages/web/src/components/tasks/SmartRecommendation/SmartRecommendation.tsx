@@ -3,27 +3,11 @@ import { Button } from '@/components/ui/Button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/Collapsible';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
 import type { Recommendation, Recommendations, RelationChoice } from '@/lib/recommend/recommend';
-import { cn } from '@/lib/utils';
 
 /** The relation the form will create once the task exists (the new task has no id yet). */
 export interface PendingRelation {
   taskId: string;
   kind: RelationChoice;
-}
-
-/** Three confidence bars; `signal` of them are filled. */
-export function SignalBars({ signal }: { signal: number }) {
-  return (
-    <span role="img" aria-label={`Confidence ${signal} of 3`} className="inline-flex items-end gap-0.5">
-      {[1, 2, 3].map((n) => (
-        <span
-          key={n}
-          className={cn('w-1 rounded-sm', n <= signal ? 'bg-accent' : 'bg-line-input')}
-          style={{ height: 4 + n * 3 }}
-        />
-      ))}
-    </span>
-  );
 }
 
 export interface SmartRecommendationProps {
@@ -37,7 +21,7 @@ export interface SmartRecommendationProps {
 }
 
 /**
- * Collapsible card of the New task form: the most similar open task with confidence bars, an alternatives menu and the
+ * Collapsible card of the New task form: the most similar open task, an alternatives menu and the
  * actions "This is a duplicate" / "Relate" / "Use milestone and labels", each undoable. Renders nothing without hits.
  * The relations are only recorded here; the form creates them after the task is created (Undo = forget the choice).
  */
@@ -63,18 +47,13 @@ export function SmartRecommendation({
       className="rounded-ctl border border-line bg-surface p-3"
       data-testid="smart-recommendation"
     >
-      <div className="flex items-center justify-between gap-2">
-        <CollapsibleTrigger>Similar task found</CollapsibleTrigger>
-        <SignalBars signal={rec.signal} />
-      </div>
+      <CollapsibleTrigger>Similar task found</CollapsibleTrigger>
       <CollapsibleContent className="mt-2 space-y-2">
         <p className="text-sm text-fg">
           {rec.key && <span className="mr-1 font-mono text-xs text-muted">{rec.key}</span>}
           {rec.label}
         </p>
-        <p className="text-xs text-muted">
-          {rec.reason}, {rec.status.replace('_', ' ')}
-        </p>
+        <p className="text-xs text-muted">Some words in common, {rec.status.replace('_', ' ')}</p>
         <div className="flex flex-wrap items-center gap-2">
           {mine ? (
             <>
@@ -114,14 +93,13 @@ export function SmartRecommendation({
                       <button
                         type="button"
                         role="menuitem"
-                        className="flex w-full items-center justify-between gap-3 rounded-ctl px-2 py-1.5 text-left text-sm hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="flex w-full items-center rounded-ctl px-2 py-1.5 text-left text-sm hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                         onClick={() => {
                           setPickedId(o.taskId);
                           setMenuOpen(false);
                         }}
                       >
                         <span className="truncate">{o.label}</span>
-                        <SignalBars signal={o.signal} />
                       </button>
                     </li>
                   ))}

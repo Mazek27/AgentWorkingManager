@@ -58,4 +58,9 @@ describe('TipsReportList', () => {
     expect(html).toContain('>Beta</a>');
     expect(html).toContain('href="/projects/p2"');
   });
+
+  it('lets a long test path wrap inside its row', () => {
+    const html = renderStatic(<TipsReportList reports={[report('2026-10-01')]} />);
+    expect(html).toMatch(/<li class="[^"]*\bwrap-anywhere\b/);
+  });
 });

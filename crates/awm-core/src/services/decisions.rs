@@ -501,7 +501,7 @@ impl Service for DecisionsService {
 impl DecisionsService {
     /// Forbidden unless a human who may manage the project (its owner, an admin or the anonymous local owner) acts.
     /// Every write that creates, changes, replaces or revokes a grant passes here. `agent_request`: the REST request
-    /// named an agent, even an unknown one (which `actor` does not show).
+    /// is no human one (it named an agent, even an unknown one, or came from no browser), which `actor` does not show.
     async fn assert_grantor(
         &self,
         tx: &mut Tx<ServerEvent>,

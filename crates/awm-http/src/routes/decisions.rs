@@ -3,7 +3,7 @@
 
 use super::projects::no_check;
 use crate::AppState;
-use crate::actor::{ActingAgent, is_agent_request};
+use crate::actor::{ActingAgent, is_human_request};
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::services::decisions::DecisionsService;
@@ -38,7 +38,7 @@ async fn update(
     Path(id): Path<String>,
     req: Request,
 ) -> Result<Json<Decision>, ApiError> {
-    let agent_request = is_agent_request(&req);
+    let agent_request = !is_human_request(&req);
     let input: UpdateDecisionInput = parse_body(req, validate_update_decision_input).await?;
     Ok(Json(
         app.services
@@ -48,7 +48,7 @@ async fn update(
     ))
 }
 
-/// `POST /api/decisions/:id/revoke`: ends a standing grant; 403 for an agent.
+/// `POST /api/decisions/:id/revoke`: ends a standing grant; 403 unless a human request.
 async fn revoke(
     State(app): App,
     ActingAgent(actor): ActingAgent,
@@ -58,7 +58,7 @@ async fn revoke(
     Ok(Json(
         app.services
             .get::<DecisionsService>()
-            .revoke_grant(&id, &actor, is_agent_request(&req))
+            .revoke_grant(&id, &actor, !is_human_request(&req))
             .await?,
     ))
 }

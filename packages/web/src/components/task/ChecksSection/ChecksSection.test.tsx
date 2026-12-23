@@ -62,6 +62,35 @@ describe('ChecksSection', () => {
     expect(html).toContain('flaky ×1');
   });
 
+  it('keeps long commands, step titles and failure names inside the row', () => {
+    const html = renderStatic(
+      <ChecksSection
+        task={task([
+          check({
+            subtaskId: 's1',
+            status: 'failed',
+            failures: [{ file: 'a.test.ts', name: 'breaks', message: 'boom' }],
+            retriedPass: [{ file: 'b.test.ts', name: 'wobbles' }],
+          }),
+        ])}
+      />,
+    );
+    expect(html).toContain('inline-flex min-w-0 max-w-full');
+    expect(html).toContain('max-w-full truncate text-xs text-muted');
+    expect(html).toContain('wrap-anywhere font-mono text-red-text');
+    expect(html).toContain('wrap-anywhere font-mono text-xs');
+  });
+
+  it('draws its own chevron beside the row instead of the list marker', () => {
+    const html = renderStatic(
+      <ChecksSection task={task([check({ retriedPass: [{ file: 'b.test.ts', name: 'wobbles' }] })])} />,
+    );
+    const summary = html.slice(html.indexOf('<summary'), html.indexOf('</summary>'));
+    expect(summary).toContain('flex cursor-pointer list-none items-start');
+    expect(summary).toContain('focus-visible:ring-2');
+    expect(summary).toContain('<svg');
+  });
+
   it('shows the project flaky tests this task touched when a check has retried passes', () => {
     const flaky: FlakyTest = {
       id: 'f1',
