@@ -85,7 +85,7 @@
     "body": {
       "name": "rb-comment-agent",
       "project": "rb-comments",
-      "protocolVersion": 54
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -150,7 +150,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-comments",
       "projectNotes": null,
-      "protocolVersion": 54,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
