@@ -221,8 +221,9 @@ pub fn task_detail_text(d: &TaskDetail) -> String {
     if let Some(s) = &d.summary {
         lines.push(String::new());
         lines.push(format!("Handoff: {}", s.changed));
-        if !s.remaining.is_empty() {
-            lines.push(format!("Remaining: {}", s.remaining));
+        let remaining = s.remaining_text();
+        if !remaining.is_empty() {
+            lines.push(format!("Remaining: {remaining}"));
         }
     }
     format!("{}\n", lines.join("\n"))

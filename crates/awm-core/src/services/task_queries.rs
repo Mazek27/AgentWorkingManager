@@ -867,7 +867,7 @@ fn to_brief(
         user_name: s.user_name,
         created_at: s.created_at,
         changed: clip_utf16(&s.changed, HANDOFF_BRIEF_TEXT_MAX),
-        remaining: clip_utf16(&s.remaining, HANDOFF_BRIEF_TEXT_MAX),
+        remaining: clip_utf16(&s.remaining_text(), HANDOFF_BRIEF_TEXT_MAX),
     })
 }
 

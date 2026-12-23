@@ -2610,6 +2610,8 @@ m! {
         pub changed: String,
         pub remaining: String,
         #[serde(flatten)]
+        pub lists: crate::model_b::HandoffLists,
+        #[serde(flatten)]
         pub extra: Extra,
     }
     pub struct ExportLinks {

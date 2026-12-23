@@ -82,7 +82,7 @@ pub async fn to_recall_hits(
                 summary.map(|s| {
                     json!({
                         "changed": cut(&s.changed, context_chars),
-                        "remaining": cut(&s.remaining, context_chars),
+                        "remaining": cut(&s.remaining_text(), context_chars),
                     })
                 })
             }

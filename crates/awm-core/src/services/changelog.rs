@@ -490,7 +490,7 @@ impl ChangelogService {
                 completed_by: completion.and_then(|c| c.agent_name.clone()),
                 summary,
                 summary_source,
-                remaining: handoff.map(|h| h.remaining).unwrap_or_default(),
+                remaining: handoff.map(|h| h.remaining_text()).unwrap_or_default(),
                 commits: list(extra.map(|e| &e.commits), "commits")?,
                 files: list(extra.map(|e| &e.files), "files")?,
                 open_subtasks: (t.subtask_counts.total - t.subtask_counts.done).max(0) as u64,

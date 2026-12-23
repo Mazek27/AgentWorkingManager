@@ -14,11 +14,13 @@ use super::draft::{
 };
 use super::plan::{Wire, parse_enum};
 use crate::errors::AwmError;
+use awm_shared::check::parse_checked;
 use awm_shared::model_a::{
     ESTIMATE_MAX_MINUTES, ESTIMATE_SIZES, Estimate, FIELD_TYPES, LABEL_COLORS, LabelColor,
     PRIORITIES, Priority, STATUSES, SUBTASK_MODELS, SUBTASK_STATUSES, Status, SubtaskModel,
     SubtaskStatus, validate_due_date,
 };
+use awm_shared::model_b::validate_handoff_lists;
 use awm_shared::model_d::{EXPORT_FORMAT, EXPORT_VERSION, ImportOptions};
 use serde_json::{Map, Value};
 
@@ -341,6 +343,8 @@ fn validate_task(item: &Value) -> R<Task> {
                     .unwrap_or_default(),
                 remaining: string(o.get("remaining"), &at(&sp, "remaining"), false, false)?
                     .unwrap_or_default(),
+                lists: parse_checked(v.clone(), validate_handoff_lists)
+                    .map_err(|e| issue(&sp, e.to_string()))?,
             })
         }
     };

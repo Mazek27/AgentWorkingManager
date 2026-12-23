@@ -278,6 +278,9 @@ async fn tools_list_is_the_node_list() {
         serde_json::from_str(include_str!("../../contract/mcp-tools.json")).unwrap();
     assert_eq!(tools.len(), 74);
     assert_eq!(tools, &want);
+    // Claude Code client limit (CONTRACT "tools/list").
+    let size = serde_json::to_string(tools).unwrap().chars().count();
+    assert!(size <= 55_000, "{size}");
 }
 
 #[test]

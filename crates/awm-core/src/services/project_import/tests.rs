@@ -277,6 +277,23 @@ fn awm_json_rejects_unreadable_files() {
     assert!(matches!(e, AwmError::InvalidInput(_)));
 }
 
+#[test]
+fn awm_json_keeps_the_typed_handoff_lists() {
+    let task = |lists: Value| envelope(json!([{"title": "a", "status": "done", "summary": lists}]));
+    let read = |c: String| parse(&req("awm-json", c, true));
+    let lists = json!({"followUps": [], "ownerActions": [{"text": "pay"}]});
+    let mut summary = lists.clone();
+    summary["changed"] = json!("c");
+    summary["remaining"] = json!("");
+    let (d, _) = read(task(summary.clone())).unwrap();
+    assert_eq!(json!(d.tasks[0].summary.as_ref().unwrap().lists), lists);
+    summary["ownerActions"] = json!([{"text": 5}]);
+    match read(task(summary)) {
+        Err(_) => {}
+        Ok((d, _)) => assert!(!d.errors.is_empty()),
+    }
+}
+
 #[tokio::test]
 async fn plan_skips_empty_titles_and_counts_duplicates() {
     let plan = plan_of(envelope(json!([

@@ -966,6 +966,19 @@ fn build_export_task_and_csv_row_are_pure() {
     assert_eq!(row[0], "'-r1");
     assert_eq!(col(&row, "ref"), "-r1");
     assert_eq!(col(&row, "blocked_by"), "-r0");
+    let mut s = src("r2", None, &[]);
+    s.summary = Some(
+        json!({"changed": "c", "files": [], "remaining": "", "followUps": [], "ownerActions": [{"text": "pay"}],
+               "agentId": null, "agentName": null, "createdAt": "x"})
+        .to_string(),
+    );
+    let t = build_export_task(s);
+    assert_eq!(
+        t.to_json()["summary"],
+        json!({"changed": "c", "remaining": "", "followUps": [], "ownerActions": [{"text": "pay"}]})
+    );
+    let row = export_csv_row(&t, &ExportCsvExtras::default());
+    assert_eq!(col(&row, "summary_remaining"), "- Owner: pay");
 }
 
 // ---------------------------------------------------------------------------

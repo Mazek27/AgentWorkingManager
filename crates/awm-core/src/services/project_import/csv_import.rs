@@ -459,7 +459,11 @@ pub fn parse_csv_import(
         let changed = text(single.get("summary_changed").copied().unwrap_or(""));
         let remaining = text(single.get("summary_remaining").copied().unwrap_or(""));
         if !js_trim(&changed).is_empty() || !js_trim(&remaining).is_empty() {
-            task.summary = Some(super::draft::DraftSummary { changed, remaining });
+            task.summary = Some(super::draft::DraftSummary {
+                changed,
+                remaining,
+                lists: Default::default(),
+            });
         }
         let list = |k: &str| -> Vec<String> {
             uniq(

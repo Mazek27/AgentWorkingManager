@@ -23,7 +23,7 @@ use awm_shared::model_a::{
     ActivityType, CustomField, DEFAULT_PRIORITY, Estimate, FieldValue, LINK_LIMITS, Status,
     SubtaskModel, SubtaskStatus,
 };
-use awm_shared::model_b::{TaskDetail, TaskSummary};
+use awm_shared::model_b::{HandoffLists, TaskDetail, TaskSummary};
 use awm_shared::model_c::{
     CreateTaskFields, CreateTaskInput, CreateTasksInput, CreateTasksResult, CreatedTaskRef,
     MAX_BULK_TASKS, SubtaskSpec,
@@ -56,6 +56,7 @@ pub struct CreateOpts {
 pub struct ImportSummary {
     pub changed: String,
     pub remaining: String,
+    pub lists: HandoffLists,
 }
 
 /// Import data of one subtask (index-aligned with the item's subtasks).
@@ -164,6 +165,7 @@ impl TasksService {
                 files: Vec::new(),
                 remaining: s.remaining.trim().to_string(),
                 retro: None,
+                lists: s.lists.clone(),
                 agent_id: author.0.clone(),
                 agent_name: author.1.clone(),
                 user_id: author.2.clone(),

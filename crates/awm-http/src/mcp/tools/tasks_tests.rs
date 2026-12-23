@@ -236,6 +236,32 @@ async fn finishing_without_a_handoff_hints_and_warns() {
 }
 
 #[tokio::test]
+async fn typed_handoff_lists_come_back_from_get_task() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let summary = json!({"changed": "c", "followUps": [], "ownerActions": [{"text": "pay"}], "notVerified": ["n"]});
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "summary": summary, "agentId": agent}),
+    )
+    .await;
+    for view in ["brief", "full"] {
+        let t = ok(&s, "get_task", json!({"taskId": ids[0], "view": view})).await;
+        for k in ["followUps", "ownerActions", "notVerified"] {
+            assert_eq!(t["summary"][k], summary[k], "{view} {k}");
+        }
+    }
+    let r = call(
+        &s,
+        "update_task",
+        json!({"taskId": ids[0], "summary": {"changed": "c", "followUps": [{"title": "no why"}]}, "agentId": agent}),
+    )
+    .await;
+    assert!(r.error && r.text.contains("followUps"), "{}", r.text);
+}
+
+#[tokio::test]
 async fn claiming_a_held_task_answers_with_the_ready_ones() {
     let s = services().await;
     let (agent, project, ids) = board(&s).await;

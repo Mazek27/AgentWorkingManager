@@ -3832,6 +3832,28 @@ export const RetroSchema = z.object({
 });
 export type Retro = z.infer<typeof RetroSchema>;
 
+/** Limits of the typed handoff lists (`followUps`, `ownerActions`, `notVerified`). */
+export const HANDOFF_LIST_MAX = 20;
+export const HANDOFF_LIST_TITLE_MAX = 300;
+export const HANDOFF_LIST_TEXT_MAX = 500;
+/** Work left for a later task. */
+export const HandoffFollowUpSchema = z.object({
+  title: z.string().trim().min(1).max(HANDOFF_LIST_TITLE_MAX),
+  why: z.string().trim().min(1).max(HANDOFF_LIST_TEXT_MAX),
+});
+export type HandoffFollowUp = z.infer<typeof HandoffFollowUpSchema>;
+/** Something only the owner (a human) can do. */
+export const HandoffOwnerActionSchema = z.object({
+  text: z.string().trim().min(1).max(HANDOFF_LIST_TEXT_MAX),
+});
+export type HandoffOwnerAction = z.infer<typeof HandoffOwnerActionSchema>;
+/** Typed lists next to the free-text `remaining`. Absent = not stated, `[]` = stated as none. */
+const handoffLists = {
+  followUps: z.array(HandoffFollowUpSchema).max(HANDOFF_LIST_MAX).optional(),
+  ownerActions: z.array(HandoffOwnerActionSchema).max(HANDOFF_LIST_MAX).optional(),
+  notVerified: z.array(z.string().trim().min(1).max(HANDOFF_LIST_TEXT_MAX)).max(HANDOFF_LIST_MAX).optional(),
+};
+
 // Reported checks (test / lint / typecheck results) and flaky tests
 export const CheckKindSchema = z.enum(['test', 'lint', 'typecheck', 'check']);
 export type CheckKind = z.infer<typeof CheckKindSchema>;
@@ -3955,6 +3977,7 @@ export const SummaryInput = z.object({
   remaining: z.string().trim().max(SUMMARY_TEXT_MAX).default(''),
   /** Optional per-task retro (friction points, notes). */
   retro: RetroSchema.optional(),
+  ...handoffLists,
 });
 export type SummaryInput = z.infer<typeof SummaryInput>;
 
@@ -3978,6 +4001,7 @@ export const TaskSummarySchema = z.object({
   files: z.array(z.string()),
   remaining: z.string(),
   retro: RetroSchema.optional(),
+  ...handoffLists,
   /** Author agent; null = the human (UI). */
   agentId: Id.nullable(),
   agentName: z.string().nullable(),
@@ -4054,6 +4078,7 @@ export const TaskHandoffSchema = z.object({
   files: z.array(z.string()),
   remaining: z.string(),
   retro: RetroSchema.optional(),
+  ...handoffLists,
 });
 export type TaskHandoff = z.infer<typeof TaskHandoffSchema>;
 
@@ -6725,7 +6750,7 @@ export const ChangelogEntrySchema = z.object({
   summary: z.string().nullable(),
   /** Where `summary` came from; null when there is none. */
   summarySource: ChangelogSummarySourceSchema.nullable(),
-  /** Handoff `remaining` ('' = nothing left or no handoff). */
+  /** Handoff `remaining` plus its typed lists as Markdown lines ('' = nothing left or no handoff). */
   remaining: z.string(),
   /** Commit SHAs linked to the task itself (as stored). */
   commits: z.array(z.string()),
@@ -8781,7 +8806,11 @@ export const ExportTaskSchema = z
     comments: z
       .array(z.object({ body: z.string(), author: z.string().nullable(), createdAt: z.string() }).loose())
       .optional(),
-    summary: z.object({ changed: z.string(), remaining: z.string() }).loose().nullable().optional(),
+    summary: z
+      .object({ changed: z.string(), remaining: z.string(), ...handoffLists })
+      .loose()
+      .nullable()
+      .optional(),
     links: z
       .object({
         files: z.array(z.string()).optional(),

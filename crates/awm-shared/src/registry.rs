@@ -100,6 +100,8 @@ pub fn registry() -> Vec<(&'static str, Schema)> {
         ("HandoffFeedbackKind", schema_for!(crate::model_b::HandoffFeedbackKind)),
         ("HandoffFeedbackReason", schema_for!(crate::model_b::HandoffFeedbackReason)),
         ("HandoffFeedbackStats", schema_for!(crate::model_b::HandoffFeedbackStats)),
+        ("HandoffFollowUp", schema_for!(crate::model_b::HandoffFollowUp)),
+        ("HandoffOwnerAction", schema_for!(crate::model_b::HandoffOwnerAction)),
         ("Health", schema_for!(crate::model_a::Health)),
         ("HealthDetails", schema_for!(crate::model_a::HealthDetails)),
         ("ImportGithubIssuesResult", schema_for!(crate::model_d::ImportGithubIssuesResult)),
