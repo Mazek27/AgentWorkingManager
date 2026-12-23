@@ -33,6 +33,7 @@ import { HandoffDodSection } from '@/components/task/HandoffDodSection';
 import { LinksSection } from '@/components/task/LinksSection';
 import { NotesSection } from '@/components/task/NotesSection';
 import { OrphanedTaskBanner } from '@/components/task/OrphanedTaskBanner';
+import { ParkedLines } from '@/components/task/ParkedLines';
 import { PausedAgentBanner } from '@/components/task/PausedAgentBanner';
 import { PropertyCard } from '@/components/task/PropertyCard';
 import { parentCandidates } from '@/components/task/PropertyCard/ParentValue';
@@ -148,6 +149,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
                 onUnassign={() => patch({ assignedAgentId: null })}
               />
               <PausedAgentBanner task={task} now={now} />
+              <ParkedLines task={task} now={now} />
             </header>
 
             <TaskQuestions task={task} focus={search.get('focus') === 'question'} />

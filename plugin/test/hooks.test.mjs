@@ -182,6 +182,9 @@ function writeSubagentMeta(sid, agentId, meta) {
   return join(awmHome, `${sid}.jsonl`);
 }
 
+/** The requests without the reads (SubagentStop reads the task for a park record). */
+const writes = () => requests.filter((r) => r.method !== 'GET');
+
 const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
 
 const task = (over = {}) => ({
@@ -5710,7 +5713,7 @@ describe('subagent-lifecycle', () => {
 
     requests.length = 0;
     await stop('sd1', SUB, 'All done');
-    expect(requests).toHaveLength(0);
+    expect(writes()).toHaveLength(0);
     expect(existsSync(file)).toBe(false);
   });
 
@@ -6664,14 +6667,14 @@ describe('subagent-lifecycle', () => {
     routes['POST /api/tasks/t1/notes'] = () => [200, task()];
     routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
     await stopWith('hb1', handbackTranscript('hb1.jsonl'));
-    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+    expect(writes().map((r) => `${r.method} ${r.url}`)).toEqual([
       'POST /api/tasks/t1/notes',
       'PATCH /api/subtasks/st1',
       'PATCH /api/subtasks/st1',
     ]);
-    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nReport: all good');
-    expect(requests[1].body.effort).toMatchObject({ inputTokens: 12, outputTokens: 13, cacheReadTokens: 100 });
-    expect(requests[2].body).toEqual({ status: 'done' });
+    expect(writes()[0].body.text).toBe('Subagent report (general-purpose):\n\nReport: all good');
+    expect(writes()[1].body.effort).toMatchObject({ inputTokens: 12, outputTokens: 13, cacheReadTokens: 100 });
+    expect(writes()[2].body).toEqual({ status: 'done' });
   });
 
   it('SubagentStop: the hand-back beats closing text; without one the last assistant text of the transcript is the report', async () => {
@@ -6687,7 +6690,7 @@ describe('subagent-lifecycle', () => {
       startedAt: minutesAgo(2),
     });
     await stopWith('hb2', handbackTranscript('hb2.jsonl', { closing: 'Done.' }), 'Done.');
-    expect(requests[0].body.text).toContain('Report: all good');
+    expect(writes()[0].body.text).toContain('Report: all good');
 
     requests.length = 0;
     writeSubagent('hb2', SUB, {
@@ -6699,8 +6702,8 @@ describe('subagent-lifecycle', () => {
       startedAt: minutesAgo(2),
     });
     await stopWith('hb2', handbackTranscript('hb3.jsonl', { handback: '', closing: 'Plain final text' }), '');
-    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nPlain final text');
-    expect(requests.at(-1).body).toEqual({ status: 'done' });
+    expect(writes()[0].body.text).toBe('Subagent report (general-purpose):\n\nPlain final text');
+    expect(writes().at(-1).body).toEqual({ status: 'done' });
   });
 
   it('PreToolUse on SubagentHandback inside a known subagent saves the report; SubagentStop uses it (no transcript needed)', async () => {
@@ -6732,8 +6735,8 @@ describe('subagent-lifecycle', () => {
     routes['POST /api/tasks/t1/notes'] = () => [200, task()];
     routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
     await stopWith('hb4', join(awmHome, 'missing.jsonl'), 'closing words');
-    expect(requests[0].body.text).toBe('Subagent report (general-purpose):\n\nHanded back report');
-    expect(requests.at(-1).body).toEqual({ status: 'done' });
+    expect(writes()[0].body.text).toBe('Subagent report (general-purpose):\n\nHanded back report');
+    expect(writes().at(-1).body).toEqual({ status: 'done' });
   });
 
   it('two pending calls are matched by agent_type (case-insensitive); no pending -> "Subagent (<type>)"', async () => {
@@ -6831,19 +6834,101 @@ describe('subagent-lifecycle', () => {
     const report = `  ${'r'.repeat(2500)}  `;
     const res = await stop('sa7', SUB, report);
     expect(res.stdout).toBe('');
-    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+    expect(writes().map((r) => `${r.method} ${r.url}`)).toEqual([
       'POST /api/tasks/t1/notes',
       'PATCH /api/subtasks/st1',
       'PATCH /api/subtasks/st1',
     ]);
-    expect(requests.every((r) => r.headers['x-awm-agent-id'] === 'sub1')).toBe(true);
+    expect(writes().every((r) => r.headers['x-awm-agent-id'] === 'sub1')).toBe(true);
     // No transcript: the effort has seconds only.
-    expect(Object.keys(requests[1].body.effort)).toEqual(['seconds']);
-    const { text, subtaskId } = requests[0].body;
+    expect(Object.keys(writes()[1].body.effort)).toEqual(['seconds']);
+    const { text, subtaskId } = writes()[0].body;
     expect(subtaskId).toBe('st1');
     expect(text).toBe(`Subagent report (general-purpose):\n\n${'r'.repeat(1999)}…`);
-    expect(requests[2].body).toEqual({ status: 'done' });
+    expect(writes()[2].body).toEqual({ status: 'done' });
     expect(existsSync(join(awmHome, 'sessions', 'sa7.subagents', `${SUB}.json`))).toBe(false);
+  });
+
+  // docs/plans/park-and-wake.md section 3: park record or result line -> step status, mapping, note.
+  const parkRecord = { agentId: 'sub1', subtaskId: 'st1' };
+  it.each([
+    ['a park record wins over a done line', 'AWM-Result: done\nok', [parkRecord], null],
+    ['a park record covers a report without a line', 'waiting on its own background work', [parkRecord], null],
+    ['a park record covers a stop without a report', '', [parkRecord], null],
+    ['a parked line', '\n AWM-Result: parked kind=command until=2026-12-23T18:30:00Z\nWaiting', [], null],
+    ['a parked line, board unreadable', 'AWM-Result: parked kind=lease', 'down', null],
+    ['a blocked line', 'AWM-Result: blocked\nno disk', [], 'blocked'],
+    ['a done line', 'AWM-Result: done\nok', [], 'done'],
+    ['no line', 'ok', [], 'done'],
+    ['a line that is not the first', 'ok\nAWM-Result: blocked', [], 'done'],
+    ["another agent's park record", 'ok', [{ agentId: 'a1' }], 'done'],
+    ['no report', '', [], 'blocked'],
+  ])('SubagentStop, %s', async (_name, report, parked, status) => {
+    writeState('pk1', parentState);
+    writeSubagent('pk1', SUB, { subtaskId: 'st1', taskId: 't1', agentId: 'sub1', startedAt: minutesAgo(5) });
+    routes['GET /api/tasks/t1'] = () => (parked === 'down' ? [500, { error: 'boom' }] : [200, task({ parked })]);
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    expect((await stop('pk1', SUB, report)).code).toBe(0);
+    const sent = writes();
+    expect(existsSync(join(awmHome, 'sessions', 'pk1.subagents', `${SUB}.json`))).toBe(status === null);
+    if (status === null) {
+      expect(sent).toEqual([]);
+      return;
+    }
+    expect(sent.map((r) => r.method)).toEqual(['POST', 'PATCH', 'PATCH']);
+    expect(sent[2].body).toEqual({ status });
+  });
+
+  it('a parked own-task agent keeps its mapping; the wake shifts startedAt and the old hand-back is not read again', async () => {
+    writeState('pk2', parentState);
+    writeSubagent('pk2', SUB, { taskId: 't1', subtaskId: null, agentId: 'sub1', startedAt: minutesAgo(5) });
+    const file = join(awmHome, 'sessions', 'pk2.subagents', `${SUB}.json`);
+    const read = () => JSON.parse(readFileSync(file, 'utf8'));
+    routes['GET /api/tasks/t1'] = () => [200, task({ parked: [] })];
+    await stop('pk2', SUB, 'AWM-Result: parked kind=lease');
+    expect(read().parkedAt).toBeDefined();
+    requests.length = 0;
+    expect((await start('pk2', SUB, 'awm:implementer')).stdout).toBe('');
+    expect(read().parkedAt).toBeUndefined();
+    expect(requests).toEqual([]);
+    await stop('pk2', SUB, 'done now');
+    expect(existsSync(file)).toBe(false);
+    expect(writes()).toEqual([]);
+  });
+
+  it('a parked step: the stored and the transcript hand-back are not the next report, parked time is not effort', async () => {
+    writeState('pk3', parentState);
+    const handback = 'AWM-Result: parked kind=command\nWaiting';
+    writeSubagent('pk3', SUB, {
+      taskId: 't1',
+      subtaskId: 'st1',
+      agentId: 'sub1',
+      startedAt: minutesAgo(5),
+      handback,
+    });
+    const file = join(awmHome, 'sessions', 'pk3.subagents', `${SUB}.json`);
+    const read = () => JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(
+      join(awmHome, 'sub.jsonl'),
+      `${JSON.stringify({
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: handback } }] },
+      })}\n`,
+    );
+    routes['GET /api/tasks/t1'] = () => [200, task({ parked: [] })];
+    routes['POST /api/tasks/t1/notes'] = () => [200, task()];
+    routes['PATCH /api/subtasks/st1'] = () => [200, { id: 'st1' }];
+    await stop('pk3', SUB, '');
+    expect(read().handback).toBeUndefined();
+    // Parked for an hour after five minutes of work.
+    writeSubagent('pk3', SUB, { ...read(), startedAt: minutesAgo(65), parkedAt: minutesAgo(60) });
+    await start('pk3', SUB, 'general-purpose');
+    await stop('pk3', SUB, 'All done');
+    expect(writes()[0].body.text).toBe('Subagent report (general-purpose):\n\nAll done');
+    expect(writes()[1].body.effort.seconds).toBeGreaterThanOrEqual(299);
+    expect(writes()[1].body.effort.seconds).toBeLessThan(400);
+    expect(writes()[2].body).toEqual({ status: 'done' });
   });
 
   it('SubagentStop with an empty report -> "ended without a final report" + blocked; null agentId falls back to the parent', async () => {
@@ -7788,17 +7873,17 @@ syncBuiltinESMExports();
       agent_transcript_path: writeTranscript('agent-x.jsonl'),
       last_assistant_message: 'Done.',
     });
-    expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+    expect(writes().map((r) => `${r.method} ${r.url}`)).toEqual([
       'POST /api/tasks/t1/notes',
       'PATCH /api/subtasks/st1',
       'PATCH /api/subtasks/st1',
     ]);
-    const { effort } = requests[1].body;
+    const { effort } = writes()[1].body;
     expect(effort.seconds).toBeGreaterThanOrEqual(299);
     // The subagent's own transcript: its sidechain lines count too.
     expect(effort).toMatchObject({ inputTokens: 130 + 9999 + 77777, outputTokens: 58 + 7777, cacheReadTokens: 1500 });
-    expect(requests[1].headers['x-awm-agent-id']).toBe('sub1');
-    expect(requests[2].body).toEqual({ status: 'done' });
+    expect(writes()[1].headers['x-awm-agent-id']).toBe('sub1');
+    expect(writes()[2].body).toEqual({ status: 'done' });
   });
 });
 
