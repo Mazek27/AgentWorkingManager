@@ -60,7 +60,7 @@ export function SubtaskRow({
 
   return (
     <div className={inProgress ? 'bg-accent-row' : undefined}>
-      <div className="flex items-center gap-2.5 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2.5 px-4 py-2.5">
         <DragHandle className="-ml-2" />
         <Tip content={done ? 'Done - untick to reopen' : `${statusLabel(status)} - tick to mark done`}>
           <input
@@ -72,7 +72,7 @@ export function SubtaskRow({
             onChange={(e) => onStatusChange(e.target.checked ? 'done' : 'todo')}
           />
         </Tip>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-40">
           <InlineText
             value={subtask.title}
             required
@@ -88,33 +88,36 @@ export function SubtaskRow({
             inputClassName="py-0.5"
           />
         </div>
-        {inProgress && (
-          <Badge tone="accent" semantic dot="accent">
-            In progress
-          </Badge>
-        )}
-        {status === 'blocked' && (
-          <Badge tone="amber" semantic dot="amber">
-            Blocked
-          </Badge>
-        )}
-        <SubtaskModelChip model={subtask.model} />
-        <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
-        <SubtaskEffortChip effort={subtask.effort} plannedModel={subtask.model} />
-        <Tip content={detailsTip}>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            aria-controls={detailsId}
-            className={cn(
-              'shrink-0 text-xs hover:text-fg',
-              subtask.notes || contents ? 'text-accent-text' : 'text-muted',
-            )}
-          >
-            {expanded ? 'Hide' : 'Details'}
-          </button>
-        </Tip>
+        {/* One group, so a narrow page moves the chips under the title instead of squeezing it. */}
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2.5">
+          {inProgress && (
+            <Badge tone="accent" semantic dot="accent">
+              In progress
+            </Badge>
+          )}
+          {status === 'blocked' && (
+            <Badge tone="amber" semantic dot="amber">
+              Blocked
+            </Badge>
+          )}
+          <SubtaskModelChip model={subtask.model} />
+          <EstimateChip estimate={subtask.estimate} actualMinutes={actualMinutes} />
+          <SubtaskEffortChip effort={subtask.effort} plannedModel={subtask.model} />
+          <Tip content={detailsTip}>
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              className={cn(
+                'shrink-0 text-xs hover:text-fg',
+                subtask.notes || contents ? 'text-accent-text' : 'text-muted',
+              )}
+            >
+              {expanded ? 'Hide' : 'Details'}
+            </button>
+          </Tip>
+        </div>
       </div>
       {expanded && (
         <SubtaskDetails
