@@ -1018,7 +1018,7 @@
         "args": ["init", ".", "--check"],
         "env": {},
         "exit": 1,
-        "stdout": "{T}/CLAUDE.md: outdated (v3 → v53; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
+        "stdout": "{T}/CLAUDE.md: outdated (v3 → v58; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
         "stderr": "",
         "files": {
           "CLAUDE.md": {
@@ -1030,7 +1030,7 @@
         "args": ["init", "."],
         "env": {},
         "exit": 0,
-        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v3 -> v53\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
+        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v3 -> v58\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
         "stderr": "",
         "files": {
           ".claude/": null,
@@ -1083,7 +1083,7 @@
         "args": ["init", ".", "--check"],
         "env": {},
         "exit": 1,
-        "stdout": "{T}/CLAUDE.md: outdated (v0 → v53; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
+        "stdout": "{T}/CLAUDE.md: outdated (v0 → v58; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
         "stderr": "",
         "files": {
           "CLAUDE.md": {
@@ -1095,7 +1095,7 @@
         "args": ["init", "."],
         "env": {},
         "exit": 0,
-        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v0 -> v53\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
+        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v0 -> v58\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
         "stderr": "",
         "files": {
           ".claude/": null,
@@ -1126,7 +1126,7 @@
         "args": ["init", ".", "--check"],
         "env": {},
         "exit": 1,
-        "stdout": "{T}/CLAUDE.md: outdated (v52 → v53; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
+        "stdout": "{T}/CLAUDE.md: outdated (v52 → v58; run awm init to upgrade)\n{T}/.claude/settings.local.json: no AWM hooks (awm init --hooks adds them)\n{T}/.claude/settings.local.json: no AWM statusline (awm init --statusline adds it)\n{T}/.mcp.json: no mcpServers.awm (run awm init)\n{T}/.claude/awm.json: no repo settings (awm init creates .claude/awm.json)\n",
         "stderr": "",
         "files": {
           "CLAUDE.md": {
@@ -1138,7 +1138,7 @@
         "args": ["init", "."],
         "env": {},
         "exit": 0,
-        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v52 -> v53\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
+        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nUpgraded AWM block: protocol v52 -> v58\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
         "stderr": "",
         "files": {
           ".claude/": null,
@@ -1193,7 +1193,7 @@
         "args": ["init", ".", "--force"],
         "env": {},
         "exit": 0,
-        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nDowngraded AWM block (--force): protocol v9999 -> v53\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
+        "stdout": "Wrote {T}/.mcp.json (mcpServers.awm -> http://127.0.0.1:4000/mcp; sends no token (fine for a loopback server; awm init --token-env adds one))\nWrote (updated) {T}/CLAUDE.md\nDowngraded AWM block (--force): protocol v9999 -> v58\nWrote (created) {T}/.claude/awm.json (AWM plugin repo settings; commit it to share them)\nWrote (created) {T}/.claude/settings.json (permissions.allow: AWM board tools; commit it to share them)\n",
         "stderr": "",
         "files": {
           ".claude/": null,
