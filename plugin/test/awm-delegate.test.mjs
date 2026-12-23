@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
 import {
   AGENT_ROLES,
+  AGENT_RULES,
   buildBrief,
   delegateMarker,
   normalizeRole,
@@ -86,23 +87,38 @@ describe('delegation marker', () => {
 describe('buildBrief', () => {
   const task = { id: 't1', title: 'Agent roles' };
 
-  it('implementer: only the marker and the scope line (the awm:implementer agent carries the rules)', () => {
+  it('implementer: only the marker, the scope line and AGENT_RULES (the awm:implementer agent carries the rest)', () => {
     const own = buildBrief({ task, role: 'implementer', project: 'AgentWorkingManager' });
     expect(own).toBe(
-      'AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 role=implementer\n\nYou are the implementer for AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     const sub = buildBrief({ task, subtask: { id: 's2', title: 'Step' }, role: 'implementer' });
     expect(sub).toBe(
-      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" of AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     expect(parseDelegateMarker(sub)).toEqual({ taskId: 't1', subtaskId: 's2', role: 'implementer' });
+  });
+
+  it('every brief carries the short AGENT_RULES block: one ToolSearch with the tool names, and the three rules', () => {
+    expect(AGENT_RULES.length).toBeLessThan(600);
+    for (const s of [
+      'ONE ToolSearch',
+      'select:Monitor',
+      'claim_task',
+      'update_task',
+      'no heredocs',
+      'completion notice',
+    ])
+      expect(AGENT_RULES, s).toContain(s);
+    for (const role of AGENT_ROLES) expect(buildBrief({ task, role })).toContain(AGENT_RULES);
+    expect(buildBrief({ task, role: 'implementer', full: true })).toContain(AGENT_RULES);
   });
 
   it("names the subtask's model in the scope line (slim and full header) so the caller launches on it", () => {
     const subtask = { id: 's2', title: 'Step', model: 'haiku' };
     const slim = buildBrief({ task, subtask, role: 'implementer' });
     expect(slim).toBe(
-      'AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".',
+      `AWM-Delegate: task=t1 subtask=s2 role=implementer\n\nYou are the implementer for step subtask #s2 "Step" (model haiku) of AWM task #t1 "Agent roles".\n\n${AGENT_RULES}`,
     );
     expect(buildBrief({ task, subtask, role: 'reviewer' })).toContain(
       'step subtask #s2 "Step" (model haiku) of AWM task #t1',
@@ -140,7 +156,7 @@ describe('buildBrief', () => {
     expect(text).toContain('add_note (subtaskId s2)');
     expect(text).toContain('Do not change the status of task t1');
     expect(text).toContain('update_subtask s2 status "done"');
-    expect(text).not.toContain('claim_task');
+    expect(text).not.toContain('claim_task t1');
     expect(text).not.toContain('project "');
   });
 
@@ -249,9 +265,9 @@ describe('awm-delegate.mjs brief', () => {
       '',
       'You are the implementer for AWM task #t1 "Agent roles".',
     ]);
-    expect(slim.stdout).not.toContain('claim_task');
+    expect(slim.stdout).not.toContain('claim_task t1');
     const bare = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--bare']);
-    expect(bare.stdout.trim().split('\n')).toHaveLength(3);
+    expect(bare.stdout.trim().split('\n')).toHaveLength(3 + 1 + AGENT_RULES.split('\n').length);
     expect(bare.stdout).not.toContain('Context');
     const full = await runDelegate(['brief', '--task', 't1', '--role', 'implementer', '--full']);
     expect(full.code).toBe(0);
