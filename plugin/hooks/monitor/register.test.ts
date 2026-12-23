@@ -3,6 +3,7 @@ import type { Engine } from 'claude-code/testing';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import type { BoardSnapshot, MonitorAgent, MonitorSession } from '../../types';
+import { INTERIM_NOTE, MUTED } from './lib/wake';
 
 // Engine tests of the monitor pane's data side: the test's hooks stand for the
 // engine beneath the plugin (clock, env, fs, http, agents, panes, session).
@@ -210,6 +211,105 @@ describe('awm monitor', () => {
     expect(board?.error).toContain('ECONNREFUSED');
     expect(board?.task?.title).toBe('Acceptance criteria checklist');
     expect(board?.inboxUnread).toBe(3);
+  });
+
+  // ------------------------------------------------------------ lost waits
+
+  const DIR = `${HOME}/.awm/sessions/${SESSION}`;
+  const PARK = {
+    agentId: 'A9',
+    harnessAgentId: 'h9',
+    sessionId: SESSION,
+    kind: 'command',
+    target: 'tests',
+    resume: 'go on',
+    since: new Date(0).toISOString(),
+    deadline: new Date(9e6).toISOString(),
+    wakeClaimedAt: null,
+  };
+
+  function parkedWorld(on: On, isOn: boolean) {
+    const { w, clock } = world(on);
+    const sent: { to: string; text: string }[] = [];
+    const urls: string[] = [];
+    if (isOn) w.files['/repo/.claude/awm.json'] = '{"hooks":{"wake":true}}';
+    w.files[`${DIR}.subagents/h9.json`] = JSON.stringify({ agentId: 'A9', taskId: 'T9' });
+    w.fetch = (url) => {
+      urls.push(url);
+      if (url.endsWith('/park/wake')) return ok({ ...PARK, taskId: 'T9', wakeClaimedAt: new Date(1e6).toISOString() });
+      if (url.endsWith('/tasks/T9')) return ok({ id: 'T9', status: 'in_progress', parked: [PARK] });
+      if (url.endsWith('/agents/A9')) return ok({ id: 'A9', lastSeenAt: new Date(0).toISOString() });
+      return url.includes('/inbox') ? ok({ unread: 3 }) : ok(TASK_JSON);
+    };
+    on('session.root', () => ({ value: '/repo' }));
+    on('fs.exists', () => ({ value: true }));
+    on('fs.list', () => ({ value: [{ name: 'h9.json', kind: 'file', size: 1, mtimeMs: 0, isLink: false }] }));
+    return { clock, sent, urls };
+  }
+
+  test('hooks.wake: a refused wake is sent again after the next main-loop turn', async ($, on) => {
+    const { clock, sent } = parkedWorld(on, true);
+    on('turn.complete', () => ({ text: '' }));
+    on('session.send', (_$, e) => {
+      sent.push({ to: e.to, text: e.text });
+      return sent.length === 1
+        ? { isDelivered: false, reason: 'the session was stopped and nobody has sent input since' }
+        : { isDelivered: true };
+    });
+    await start($);
+    await clock.advance(11 * 60_000);
+    expect(sent.map((m) => m.to)).toEqual(['h9']);
+    expect(sent[0]?.text).toContain('> go on');
+    const done = { answer: 'a', durationMs: 5, turnId: 't1' } as const;
+    await $.turn.complete({ ...done, isAborted: true, reason: 'aborted' });
+    await $.turn.complete({ ...done, isAborted: false, reason: 'answer', agentId: 'ag-9' });
+    await clock.settle();
+    expect(sent).toHaveLength(1);
+    await $.turn.complete({ ...done, isAborted: false, reason: 'answer' });
+    await clock.settle();
+    expect(sent).toHaveLength(2);
+  });
+
+  test('without hooks.wake nothing is sent and the parked task is not asked for', async ($, on) => {
+    const { clock, sent, urls } = parkedWorld(on, false);
+    on('session.send', (_$, e) => {
+      sent.push({ to: e.to, text: e.text });
+      return { isDelivered: true };
+    });
+    await start($);
+    await clock.advance(11 * 60_000);
+    expect(sent).toEqual([]);
+    expect(urls.filter((u) => /T9|A9/.test(u))).toEqual([]);
+  });
+
+  const report = (text: string) =>
+    ({
+      agentId: 'h9',
+      subagentType: 'awm:implementer',
+      provider: { plugin: 'awm', tier: 'user' },
+      status: 'completed',
+      text,
+    }) as const;
+
+  test('hooks.wake: a parked agent\'s "still waiting" note is consumed, its report is delivered', async ($, on) => {
+    parkedWorld(on, true);
+    on('agent.report', (_$, e) => ({ text: e.text }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toEqual({ consumed: MUTED });
+    const real = `Done, after "${INTERIM_NOTE}"`;
+    expect(await $.agent.report(report(real))).toMatchObject({ text: real });
+  });
+
+  test('a note under a review warning is delivered, also with hooks.wake', async ($, on) => {
+    parkedWorld(on, true);
+    on('agent.report', (_$, e) => ({ text: e.text, review: 'flagged', warning: 'SECURITY' }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toMatchObject({ text: INTERIM_NOTE });
+  });
+
+  test('without hooks.wake the note is delivered and the board is not asked', async ($, on) => {
+    const { urls } = parkedWorld(on, false);
+    on('agent.report', (_$, e) => ({ text: e.text }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toMatchObject({ text: INTERIM_NOTE });
+    expect(urls).toEqual([]);
   });
 
   // ------------------------------------------------------------- the drawing

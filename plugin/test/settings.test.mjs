@@ -92,10 +92,17 @@ describe('validateSettings', () => {
       'subagents',
       'pauseGate',
       'keyLinks',
+      'wake',
     ]);
     expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
-    // subagents / pauseGate / keyLinks default to true but are not written by awm init (old default files stay "default" for --remove).
-    expect(HOOK_DEFAULTS).toEqual({ ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true, keyLinks: true });
+    // subagents / pauseGate / keyLinks default to true, wake to false (opt-in), but are not written by awm init (old default files stay "default" for --remove).
+    expect(HOOK_DEFAULTS).toEqual({
+      ...DEFAULT_SETTINGS.hooks,
+      subagents: true,
+      pauseGate: true,
+      keyLinks: true,
+      wake: false,
+    });
     expect(Object.keys(HOOK_DEFAULTS)).toEqual(HOOK_SWITCHES);
   });
 
@@ -128,6 +135,7 @@ describe('validateSettings', () => {
         subagents: true,
         pauseGate: true,
         keyLinks: true,
+        wake: false,
       },
       defaults: { template: 'feature', milestone: 'M1' },
     });
