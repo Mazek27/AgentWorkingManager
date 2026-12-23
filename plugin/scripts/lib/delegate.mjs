@@ -22,6 +22,13 @@ export const ROLE_DUTY = {
 /** The subtask models the board knows (SUBTASK_MODELS in @awm/shared). */
 export const SUBTASK_MODELS = ['opus', 'sonnet', 'haiku'];
 
+/** Fixed rules of every brief, the short implementer header included: paid in every subagent, keep it under 600 chars. */
+export const AGENT_RULES = [
+  'Tools: unless loaded, load them with ONE ToolSearch before your first call: `select:Monitor` plus claim_task, get_task, add_subtasks, update_subtask, add_note, add_links, ask_human, wait_for_answer, update_criterion, update_task, release_task, each AWM name with the prefix your deferred list shows (`mcp__plugin_awm_awm__` or `mcp__awm__`).',
+  'In a worktree: write files with Write / Edit (no heredocs), do not `cd`, one simple command per call.',
+  'To wait: start a background command and use its completion notice, not `sleep` or `pgrep -f`.',
+].join('\n');
+
 const clean = (text) =>
   String(text ?? '')
     .replace(/\s+/g, ' ')
@@ -46,7 +53,7 @@ export function buildBrief({ task, subtask = null, role, project = '', full = fa
     : `AWM task #${task.id} ${quoted(task.title)}`;
   if (r === 'implementer' && !full) {
     // The general rules live in the awm:implementer agent (plugin/agents/implementer.md): only the task part here.
-    return [marker, '', `You are the implementer for ${scope}.`].join('\n');
+    return [marker, '', `You are the implementer for ${scope}.`, '', AGENT_RULES].join('\n');
   }
   const lines = [
     marker,
@@ -71,6 +78,7 @@ export function buildBrief({ task, subtask = null, role, project = '', full = fa
       `- Finish: update_task ${task.id} status "done" (or "in_review" when the project requires review) with summary {changed, files, remaining}: that handoff is what the orchestrator reads. If you stop early, release_task ${task.id} with a note instead. End with a one-paragraph report.`,
     );
   }
+  lines.push('', AGENT_RULES);
   return lines.join('\n');
 }
 

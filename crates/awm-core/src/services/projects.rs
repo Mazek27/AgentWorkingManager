@@ -20,8 +20,8 @@ use awm_shared::helpers::repo_url::{canonical_repo_url, same_repo_url};
 use awm_shared::helpers::task_key::derive_project_key;
 use awm_shared::model_a::{
     ActivityType, AgentCleanup, AutoResumeSettings, DEFAULT_AGENT_CLEANUP, DEFAULT_AUTO_RESUME,
-    DodItem, PROJECT_NOTES_MAX, PrMergeAction, Project, ProjectGates, ProjectNotes, ROOT_PATHS_MAX,
-    SetProjectNotesInput, TaskCounts, default_project_gates,
+    DodItem, DodItemInput, DodPhase, PROJECT_NOTES_MAX, PrMergeAction, Project, ProjectGates,
+    ProjectNotes, ROOT_PATHS_MAX, SetProjectNotesInput, TaskCounts, default_project_gates,
 };
 use awm_shared::model_b::{CreateProjectInput, ProjectWithCounts, UpdateProjectInput};
 use awm_shared::model_d::{ServerEvent, ServerEventType, UserRole};
@@ -36,10 +36,16 @@ pub const GATE_COMMANDS_FORBIDDEN: &str = "Forbidden: only an admin can change g
 /// Length of the appended text kept as `excerpt` in the `project.notes_updated` payload.
 pub const NOTES_EXCERPT_MAX: usize = 120;
 /// The Definition of Done a new project starts with (and an existing project with an empty one is seeded with once).
-pub const DEFAULT_DEFINITION_OF_DONE: [&str; 3] = [
-    "Merged to the default branch via PR",
-    "Typecheck and tests green on the merged main",
-    "No commits left on an unpushed branch",
+pub const DEFAULT_DEFINITION_OF_DONE: [(&str, DodPhase); 3] = [
+    ("Merged to the default branch via PR", DodPhase::AfterMerge),
+    (
+        "Typecheck and tests green on the merged main",
+        DodPhase::AfterMerge,
+    ),
+    (
+        "No commits left on an unpushed branch",
+        DodPhase::BeforeMerge,
+    ),
 ];
 
 /// What `register_agent` / worker register resolve a project from (CONTRACT "Project identity").
@@ -109,23 +115,36 @@ fn slice_utf16(s: &str, n: usize) -> String {
     out
 }
 
-/// The new Definition of Done for `texts` (trimmed, in order): an item whose text equals an existing item's text keeps
-/// that item's id, every other text gets a new id.
-pub fn build_definition_of_done(current: &[DodItem], texts: &[String]) -> Vec<DodItem> {
-    let mut ids: HashMap<&str, &str> = current
+/// The new Definition of Done for `items` (texts trimmed, in order): an item whose text equals an existing item's text
+/// keeps that item's id, and its phase unless the input sets one; every other text gets a new id.
+pub fn build_definition_of_done(current: &[DodItem], items: &[DodItemInput]) -> Vec<DodItem> {
+    let mut existing: HashMap<&str, &DodItem> =
+        current.iter().map(|i| (i.text.as_str(), i)).collect();
+    items
         .iter()
-        .map(|i| (i.text.as_str(), i.id.as_str()))
-        .collect();
-    texts
-        .iter()
-        .map(|raw| {
-            let text = js_trim(raw).to_string();
-            let id = ids
-                .remove(text.as_str())
-                .map_or_else(new_id, str::to_string);
-            DodItem { id, text }
+        .map(|item| {
+            let text = js_trim(item.text()).to_string();
+            let old = existing.remove(text.as_str());
+            let phase = match item {
+                DodItemInput::Text(_) => old.and_then(|o| o.phase),
+                DodItemInput::Item { phase, .. } => Some(*phase),
+            };
+            DodItem {
+                id: old.map_or_else(new_id, |o| o.id.clone()),
+                text,
+                // Stored only when it is not the default, so an equal list stays a no-op.
+                phase: phase.filter(|p| *p != DodPhase::BeforeMerge),
+            }
         })
         .collect()
+}
+
+fn default_definition_of_done() -> Vec<DodItem> {
+    let items = DEFAULT_DEFINITION_OF_DONE.map(|(text, phase)| DodItemInput::Item {
+        text: text.into(),
+        phase,
+    });
+    build_definition_of_done(&[], &items)
 }
 
 /// The stored `rootPaths` for `input` (CONTRACT "Root paths"): trimmed, blank entries, duplicates and the primary
@@ -493,10 +512,6 @@ impl ProjectsService {
             .map(normalize_repo_url);
         Self::assert_repo_url_free(tx, repo_url.as_deref(), None).await?;
         let ts = now();
-        let dod: Vec<String> = DEFAULT_DEFINITION_OF_DONE
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
         let row = ProjectsRow {
             id: new_id(),
             name: input.name,
@@ -505,7 +520,7 @@ impl ProjectsService {
             created_at: ts.clone(),
             updated_at: ts,
             repo_url,
-            definition_of_done: to_json!(&build_definition_of_done(&[], &dod)),
+            definition_of_done: to_json!(&default_definition_of_done()),
             github_repo: input.github_repo,
             agent_cleanup: to_json!(&DEFAULT_AGENT_CLEANUP),
             review_required: false,
@@ -635,8 +650,8 @@ impl ProjectsService {
             next.description = d.clone();
             changed.push("description");
         }
-        if let Some(texts) = &input.definition_of_done {
-            let dod = build_definition_of_done(&cur.definition_of_done, texts);
+        if let Some(items) = &input.definition_of_done {
+            let dod = build_definition_of_done(&cur.definition_of_done, items);
             if dod != cur.definition_of_done {
                 next.definition_of_done = dod;
                 changed.push("definitionOfDone");
@@ -921,12 +936,8 @@ impl ProjectsService {
         if blocked {
             return Ok(project);
         }
-        let dod: Vec<String> = DEFAULT_DEFINITION_OF_DONE
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
         let mut seeded = project;
-        seeded.definition_of_done = build_definition_of_done(&[], &dod);
+        seeded.definition_of_done = default_definition_of_done();
         seeded.updated_at = now();
         let mut row = repo::get(tx.conn(), &seeded.id)
             .await?
