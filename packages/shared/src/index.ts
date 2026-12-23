@@ -4629,7 +4629,11 @@ export const ListTasksInput = z.object({
     .optional()
     .describe('{field: "none"|"any"|option(s)|bool|"min..max"}, ANDed.'),
   sprint: SprintRef.optional().describe('Name, "active" or "none".'),
-  limit: z.number().int().min(1).max(200).default(25).describe('Default 25.'),
+  assignee: z.string().trim().min(1).max(50).optional().describe('Agent id or "none".'),
+  orphaned: z.boolean().optional().describe('Only orphaned.'),
+  needsInput: z.boolean().optional().describe('Only with open questions.'),
+  updatedSince: z.string().trim().min(1).max(40).optional().describe('ISO datetime.'),
+  limit: z.number().int().min(1).max(200).default(25),
   cursor: z.string().max(1000).optional().describe('Previous nextCursor.'),
   compact: z.boolean().default(true).describe('false = fuller items.'),
 });

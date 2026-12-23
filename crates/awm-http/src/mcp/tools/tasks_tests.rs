@@ -176,6 +176,32 @@ async fn bulk_update_and_release_name_the_task_or_fail_all_or_nothing() {
 }
 
 #[tokio::test]
+async fn bulk_task_ids_refuse_an_agent_of_another_project() {
+    let s = services().await;
+    let (_, _, ids) = board(&s).await;
+    let other = ok(
+        &s,
+        "register_agent",
+        json!({"name": "b", "project": "Other Project"}),
+    )
+    .await;
+    let other = other["agentCredential"]
+        .as_str()
+        .or(other["agentId"].as_str())
+        .unwrap()
+        .to_owned();
+    for tool in ["update_task", "release_task"] {
+        let r = call(
+            &s,
+            tool,
+            json!({"taskIds": [ids[0]], "priority": "p1", "agentId": other}),
+        )
+        .await;
+        assert!(r.error, "{tool}: {}", r.text);
+    }
+}
+
+#[tokio::test]
 async fn finishing_without_a_handoff_hints_and_warns() {
     let s = services().await;
     let (agent, _, ids) = board(&s).await;

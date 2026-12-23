@@ -4,6 +4,8 @@
 // the project gates line, a warning on `awm init --hooks` entries with an outdated timeout, the plugin/server versions + the agent protocol, and show the user a one-line banner (systemMessage). The project is the git repository's main
 // checkout, so worktrees share it. Records the first start's versions as the baseline of the Stop hook's
 // version check (awm-update), and the project's gate settings (`gates`) for push-gate's fallback.
+// Inside a subagent (`input.agent_id`: its own context was compacted, Claude Code 2.1.323+) it only restores the
+// subagent's identity and task / step (subagentContext): the session context above belongs to the parent agent.
 
 import { inboxAdvice } from './agent-types.mjs';
 import { fetchReservations, reservationsLine } from './lib/path-reservations.mjs';
@@ -34,6 +36,7 @@ import {
   isStale,
   labelsLine,
   loadState,
+  loadSubagent,
   main,
   messagePreview,
   metaFromSettled,
@@ -45,6 +48,7 @@ import {
   protocolLines,
   protocolMismatchLine,
   pruneLocks,
+  pruneSessionState,
   pruneSubagentFiles,
   rememberControl,
   reviewGateLine,
@@ -52,8 +56,10 @@ import {
   settleBroadcasts,
   shortenNotes,
   templatesLine,
+  verifySubagent,
   versionsLine,
 } from './lib.mjs';
+import { failedWritesLine } from './outbox.mjs';
 import { autoClaimLine, inboxDigestMin, loadSettings, pickAutoClaimTask, settingsWarnings } from './settings.mjs';
 
 const MAX_TASKS = 15;
@@ -177,9 +183,43 @@ async function dirtyWorktreesLine(cwd, tasks) {
   }
 }
 
+/**
+ * Context of a subagent after its own compaction: who it is on the board and what it works on, from its saved mapping.
+ * '' for one without a mapping or a registration (light, tool-less and unbound agents): it must not be handed the
+ * parent's identity instead.
+ */
+function subagentContext(input) {
+  const loaded = loadSubagent(input.session_id, input.agent_id);
+  const sub = loaded && verifySubagent(input, loaded);
+  if (!sub || !sub.agentId) return '';
+  const lines = [
+    'Your context was compacted.',
+    registeredLine({
+      agentId: sub.agentId,
+      agentName: sub.agentName,
+      projectId: loadState(input.session_id).projectId,
+    }),
+  ];
+  if (sub.taskId && sub.subtaskId)
+    lines.push(
+      `Your step is subtask #${sub.subtaskId} of task #${sub.taskId}: use subtaskId ${sub.subtaskId} for add_note / add_links, leave statuses to the orchestrator; your final message is the report.`,
+    );
+  else if (sub.taskId)
+    lines.push(
+      `Your AWM task is #${sub.taskId}: read it with get_task and continue from its subtasks; finish with update_task and a summary.`,
+    );
+  return lines.join(' ');
+}
+
 await main(async (input) => {
+  if (input.agent_id) {
+    const additionalContext = subagentContext(input);
+    if (additionalContext) emit({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } });
+    return;
+  }
   pruneLocks();
   pruneSubagentFiles();
+  pruneSessionState();
   const cwd = input.cwd || process.cwd();
   const url = baseUrl();
   const state = loadState(input.session_id);
@@ -201,7 +241,7 @@ await main(async (input) => {
         hookEventName: 'SessionStart',
         additionalContext: needsToken
           ? `AWM server at ${url} requires a token — set AWM_TOKEN (see ~/.awm/token on the server).`
-          : `AWM server not reachable at ${url} — start it with \`pnpm serve\` in the AWM repo; MCP tools will fail until then.`,
+          : `AWM server not reachable at ${url} — the board host is down or unreachable. Tell the user; do not start a local instance (\`pnpm serve\`, Docker) in its place without asking. MCP tools will fail until it is up.`,
       },
     });
     return;
@@ -400,6 +440,8 @@ await main(async (input) => {
   const settingsWarn = settingsWarnings(cwd);
   if (settingsWarn.length > 0)
     lines.push(`AWM: .claude/awm.json has invalid values (defaults used): ${settingsWarn.join('; ')}.`);
+  const dropped = failedWritesLine();
+  if (dropped) lines.push(dropped);
   lines.push(...protocolLines(agentName(input.session_id), DOC_SCRIPT_PATH));
 
   // User-visible one-liner; neutral (no "registered") when the server could not register the agent.

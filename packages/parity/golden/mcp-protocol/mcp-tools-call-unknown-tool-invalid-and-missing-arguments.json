@@ -138,99 +138,11 @@
       "result": {
         "content": [
           {
-            "text": "{\"projects\":[{\"id\":\"<id:4>\",\"name\":\"Parity Res Project\",\"key\":\"PRP\",\"rootPath\":null,\"rootPaths\":[],\"repoUrl\":null,\"githubRepo\":null,\"description\":null,\"definitionOfDone\":[{\"id\":\"<id:1>\",\"text\":\"Merged to the default branch via PR\"},{\"id\":\"<id:2>\",\"text\":\"Typecheck and tests green on the merged main\"},{\"id\":\"<id:3>\",\"text\":\"No commits left on an unpushed branch\"}],\"agentCleanup\":{\"enabled\":true,\"idleMinutes\":10,\"onTaskDone\":true},\"autoResume\":{\"enabled\":false,\"delayMin\":30,\"maxAttempts\":2},\"wipLimit\":0,\"reviewRequired\":false,\"requireCriteria\":false,\"gates\":{\"enabled\":false,\"mode\":\"warn\",\"steps\":[\"push\",\"pr-create\",\"pr-merge\"],\"baseBranch\":null,\"maxLines\":null,\"maxFiles\":null,\"ignorePaths\":[\"**/pnpm-lock.yaml\",\"**/package-lock.json\",\"**/yarn.lock\"],\"protectedPaths\":[],\"requireTestChange\":false,\"testPathPatterns\":[\"**/*.test.*\",\"**/*.spec.*\",\"**/test/**\",\"**/tests/**\",\"**/__tests__/**\"],\"buildCommand\":null,\"testCommand\":null,\"commandTimeoutSec\":600},\"visibility\":\"open\",\"prMergeAction\":\"none\",\"prKeyMatch\":true,\"toolTrace\":false,\"budgetUsd\":null,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"memberCount\":1,\"taskCounts\":{\"total\":1,\"todo\":1,\"in_progress\":0,\"done\":0,\"blocked\":0,\"in_review\":0},\"archivedCount\":0,\"openQuestions\":0,\"orphanedCount\":0}]}",
+            "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_projects: Unrecognized key \"surprise\"",
             "type": "text"
           }
         ],
-        "structuredContent": {
-          "projects": [
-            {
-              "agentCleanup": {
-                "enabled": true,
-                "idleMinutes": 10,
-                "onTaskDone": true
-              },
-              "archivedCount": 0,
-              "autoResume": {
-                "delayMin": 30,
-                "enabled": false,
-                "maxAttempts": 2
-              },
-              "budgetUsd": null,
-              "createdAt": "<ts>",
-              "definitionOfDone": [
-                {
-                  "id": "<id:1>",
-                  "text": "Merged to the default branch via PR"
-                },
-                {
-                  "id": "<id:2>",
-                  "text": "Typecheck and tests green on the merged main"
-                },
-                {
-                  "id": "<id:3>",
-                  "text": "No commits left on an unpushed branch"
-                }
-              ],
-              "description": null,
-              "gates": {
-                "baseBranch": null,
-                "buildCommand": null,
-                "commandTimeoutSec": 600,
-                "enabled": false,
-                "ignorePaths": [
-                  "**/pnpm-lock.yaml",
-                  "**/package-lock.json",
-                  "**/yarn.lock"
-                ],
-                "maxFiles": null,
-                "maxLines": null,
-                "mode": "warn",
-                "protectedPaths": [],
-                "requireTestChange": false,
-                "steps": [
-                  "push",
-                  "pr-create",
-                  "pr-merge"
-                ],
-                "testCommand": null,
-                "testPathPatterns": [
-                  "**/*.test.*",
-                  "**/*.spec.*",
-                  "**/test/**",
-                  "**/tests/**",
-                  "**/__tests__/**"
-                ]
-              },
-              "githubRepo": null,
-              "id": "<id:4>",
-              "key": "PRP",
-              "memberCount": 1,
-              "name": "Parity Res Project",
-              "openQuestions": 0,
-              "orphanedCount": 0,
-              "prKeyMatch": true,
-              "prMergeAction": "none",
-              "repoUrl": null,
-              "requireCriteria": false,
-              "reviewRequired": false,
-              "rootPath": null,
-              "rootPaths": [],
-              "taskCounts": {
-                "blocked": 0,
-                "done": 0,
-                "in_progress": 0,
-                "in_review": 0,
-                "todo": 1,
-                "total": 1
-              },
-              "toolTrace": false,
-              "updatedAt": "<ts>",
-              "visibility": "open",
-              "wipLimit": 0
-            }
-          ]
-        }
+        "isError": true
       }
     },
     "rpc": "tools/call"

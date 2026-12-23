@@ -161,3 +161,15 @@ Open `http://localhost:9090` and check the target `awm` is `UP`.
 
 - Authentication: the server needs an API token only when it binds beyond loopback; this manifest turns it off with `AWM_AUTH=off` (see the Auth note above). Anything reaching the Service has full access, so do not expose it beyond your machine. See README "Security notes" and `docs/CONTRACT.md` "Authentication".
 - Multiple replicas: unsupported (SQLite). Scale with more AWM instances on different ports/projects.
+
+## Alerts: failed backup, board down
+
+- **Backup age.** `awm_backup_last_success_timestamp_seconds` (0 = no success seen yet by this instance). Alert when `time() - awm_backup_last_success_timestamp_seconds > 2 * 86400` (twice the daily schedule).
+- **Failed backup, push.** Create one webhook on a project (UI: Webhooks, or `POST /api/projects/:id/webhooks`) with `events: ["backup.failed"]` and `format: "ntfy"` (or `slack` / `discord`). A scheduled backup records the row in every project, so one webhook is enough.
+- **Board down or database broken.** `GET /api/health?ready=1` runs `SELECT 1` and answers 503 when it fails (it is also the deploy gate, the proxy probe and the Docker healthcheck). A host cron outside the board catches a dead container too:
+
+  ```cron
+  * * * * * curl -fsS -m 5 http://127.0.0.1:4000/api/health?ready=1 >/dev/null || curl -fsS -d "AWM board down" https://ntfy.sh/<your-topic>
+  ```
+
+  The plain `/api/health` stays a liveness probe (200 while draining).

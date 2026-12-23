@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    maxWorkers: 4, // several agents test on one machine; VITEST_MAX_WORKERS or --maxWorkers overrides
     // One retry: the live / rpc / notification / batching tests run on fake or real timers (setTimeout + waitFor),
     // which can miss a window on a loaded machine without any bug (AWM-487). Pure render tests are unaffected.
     retry: 1,

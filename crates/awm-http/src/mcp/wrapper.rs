@@ -237,6 +237,22 @@ fn first_issue(schema: &Value, v: &Value, path: &str) -> Option<String> {
     None
 }
 
+/// Levenshtein distance, for naming the nearest valid argument.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = std::mem::replace(&mut row[0], i + 1);
+        for (j, cb) in b.iter().enumerate() {
+            let cur = (prev + usize::from(ca != *cb))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            prev = std::mem::replace(&mut row[j + 1], cur);
+        }
+    }
+    row[b.len()]
+}
+
 /// The SDK's input check (`validateToolInput`) as far as the schema alone decides it: a missing required argument
 /// (named, with an example) and the first argument of a wrong type or outside an enum. Everything finer (lengths,
 /// ranges, formats) is the handler's serde input struct: it answers `ToolError::Invalid`.
@@ -268,6 +284,24 @@ pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
                 }
                 None => format!("Input validation error: {}", missing_arg_message(name, r)),
             });
+        }
+    }
+    // A misspelled argument is dropped otherwise: `summry` would finish a task without its handoff.
+    if let Some(props) = properties(spec) {
+        let aliases = arg_aliases(name);
+        if let Some(bad) = args
+            .keys()
+            .find(|k| !props.contains_key(*k) && !aliases.iter().any(|(a, _)| a == k))
+        {
+            let near = props
+                .keys()
+                .map(|p| (edit_distance(bad, p), p))
+                .min()
+                .filter(|(d, _)| *d <= 2.max(bad.len() / 4));
+            let hint = near.map_or(String::new(), |(_, p)| format!(" (did you mean \"{p}\"?)"));
+            return Err(format!(
+                "Input validation error: Invalid arguments for tool {name}: Unrecognized key \"{bad}\"{hint}"
+            ));
         }
     }
     for (key, field) in properties(spec).into_iter().flatten() {
@@ -388,10 +422,21 @@ async fn guard_agent_project(services: &Services, tool: &str, args: &Args) -> Re
     if agents.get(agent_id).await?.is_none() {
         return Ok(());
     }
-    for key in TASK_SCOPED_ARGS {
-        let (Some(value), Some(kind)) = (str_arg(args, key), kind_of(key)) else {
-            continue;
-        };
+    let mut targets: Vec<(AccessKind, String)> = TASK_SCOPED_ARGS
+        .iter()
+        .filter_map(|key| Some((kind_of(key)?, str_arg(args, key)?.to_owned())))
+        .collect();
+    // Bulk `taskIds` (update_task / release_task) get the same check per id; refs may be keys.
+    if let Some(refs) = args.get("taskIds").and_then(Value::as_array) {
+        let tasks = services.get::<TasksService>();
+        for r in refs.iter().filter_map(Value::as_str) {
+            if let Ok(id) = tasks.resolve_ref(r).await {
+                targets.push((AccessKind::Task, id));
+            }
+        }
+    }
+    for (kind, value) in targets {
+        let value = value.as_str();
         let project = {
             let mut c = services.ctx().db.pool().acquire().await?;
             access.project_of(&mut c, kind, value).await?

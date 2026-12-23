@@ -7,7 +7,13 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { parseArgs, parseLockPid, parseWorktreePorcelain, planCleanup } from './cleanup-worktrees.mjs';
+import {
+  parseArgs,
+  parseLockPid,
+  parseWorktreePorcelain,
+  planCleanup,
+  taskIdFromBranch,
+} from './cleanup-worktrees.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'cleanup-worktrees.mjs');
 const NOW = 1_000_000_000_000;
@@ -257,4 +263,11 @@ test('e2e: dry run changes nothing, --apply --remote removes exactly the merged 
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('taskIdFromBranch', () => {
+  assert.equal(taskIdFromBranch('feat/wUPkdPf6FZwu'), 'wUPkdPf6FZwu');
+  assert.equal(taskIdFromBranch('fix/8SqrAsCsNwe-actual-once'), null); // 11 chars: not an id
+  assert.equal(taskIdFromBranch('chore/Wup2cgRxthoK-remove-node'), 'Wup2cgRxthoK');
+  assert.equal(taskIdFromBranch('worktree-agent-abc'), null);
 });

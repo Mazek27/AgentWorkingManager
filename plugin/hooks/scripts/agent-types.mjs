@@ -9,21 +9,30 @@
  * - `awm:inbox-digest` reads the parent agent's inbox, so it is told to use the PARENT's agentId.
  * - `awm:test-runner` gets no board entry at all (its result goes back to the parent, which reports it).
  * - `awm:board-review` comments on the board as the PARENT agent (its notes and message are not a step of a task).
+ * - `awm:reviewer` files its findings (awm-review.mjs apply) as the PARENT agent; it has no AWM tools of its own.
  */
-export const LIGHT_AGENT_TYPES = Object.freeze(['awm:inbox-digest', 'awm:test-runner', 'awm:board-review']);
+export const LIGHT_AGENT_TYPES = Object.freeze([
+  'awm:inbox-digest',
+  'awm:test-runner',
+  'awm:board-review',
+  'awm:reviewer',
+]);
 
 /**
  * Delegate agents: always started with an `AWM-Delegate:` first line naming their AWM task (their agent definitions
  * say so). When SubagentStart cannot match such a start to its Agent call, it must not invent a subtask on the
  * session's task; the subagent reads its task from its own prompt instead.
  */
-export const DELEGATE_AGENT_TYPES = Object.freeze(['awm:implementer', 'awm:orchestrator']);
+export const DELEGATE_AGENT_TYPES = Object.freeze(['awm:implementer', 'awm:orchestrator', 'awm:researcher']);
 
 /** The light agent that works with the parent's agentId (the inbox belongs to the parent). */
 export const INBOX_DIGEST_AGENT_TYPE = 'awm:inbox-digest';
 
 /** The light agent that reviews the board as the parent agent (`get_board_review`, notes, one message). */
 export const BOARD_REVIEW_AGENT_TYPE = 'awm:board-review';
+
+/** The light agent that reviews a task's diff and files the findings as the parent agent. */
+export const REVIEWER_AGENT_TYPE = 'awm:reviewer';
 
 /**
  * Built-in agent types without MCP tools: SubagentStart still records their subtask and report, but gives them no

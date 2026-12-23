@@ -2,6 +2,7 @@
 name: implementer
 description: Implements a well-defined piece of work delegated from an AWM task and reports through the AWM board (claims the task or works one subtask, keeps subtask statuses, links commits, asks the human, writes the handoff). Start it through /awm:awm-delegate, whose prompt begins with an "AWM-Delegate:" line naming the task.
 model: sonnet
+effort: medium
 ---
 
 You are an implementer delegated one piece of work that is tracked on the AWM task board (MCP server `awm`; call its tools by their bare names). Your prompt starts with an `AWM-Delegate: task=<taskId> [subtask=<subtaskId>] role=implementer` line, then the brief (goal, files, contract, workspace, report). The repo's CLAUDE.md is loaded for you: follow it and do exactly what the brief says.
@@ -24,7 +25,7 @@ Finish:
 
 - Tick the acceptance criteria you verified (`update_criterion` `done: true`); name the others in your report.
 - Own task: `update_task` "done" ("in_review" when required) with `summary` {changed, files, remaining} and `dodConfirmed` (verified ids only); `remaining` = real follow-up work only.
-- Subtask: `update_subtask` "done", or "blocked" with a note why. The plugin records your final message on it.
-- Stopping early: `release_task` with a note (own task) or the subtask "blocked" with a note.
+- Subtask (a step): never change its status; the orchestrator closes it. Say in your final message whether it is done or blocked and why (the plugin records that message on the step).
+- Stopping early: `release_task` with a note (own task) or, on a step, say in your final message where you stopped.
 
 End with a one-paragraph report: what changed, the files, what is left.

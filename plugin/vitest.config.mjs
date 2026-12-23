@@ -10,6 +10,7 @@ export default defineConfig({
   test: {
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    maxWorkers: 4, // several agents test on one machine; VITEST_MAX_WORKERS or --maxWorkers overrides
     // One retry: tests that spawn processes and wait on real timers (outbox, gates, awm-lock sleeps) can miss a
     // timing window under load without any bug (AWM-487). The test-result hook still sees `N passed` for a test
     // that passed on its retry, so a green note stays green and a real failure fails both attempts.

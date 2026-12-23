@@ -72,11 +72,12 @@ async fn recall(c: ToolCtx, a: Args) -> ToolResult {
         mode: SearchMode::Hybrid,
         kinds: i.kinds.filter(|k| !k.is_empty()),
     };
-    let found = c
-        .services
-        .get::<SearchService>()
-        .search_hybrid(&q, &visible, false)
-        .await?;
+    let search = c.services.get::<SearchService>();
+    let mut found = search.search_hybrid(&q, &visible, false).await?;
+    // Natural-language queries rarely match every word: no hit for all words retries with any word.
+    if found.results.is_empty() {
+        found = search.search_hybrid(&q, &visible, true).await?;
+    }
     let hits = to_recall_hits(&c.services, found.results, RECALL_CONTEXT_CHARS).await;
     Ok(json!({ "mode": found.mode, "hits": hits }))
 }

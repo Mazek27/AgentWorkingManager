@@ -316,6 +316,21 @@ async fn unknown_tool_and_bad_arguments_are_is_error_results() {
         r["content"][0]["text"],
         "MCP error -32602: Input validation error: Invalid arguments for tool get_task: Invalid option: expected one of \"brief\"|\"full\" at view"
     );
+    let r = fx
+        .call("update_task", json!({"taskId": "x", "summry": {}}))
+        .await;
+    assert_eq!(
+        r["content"][0]["text"],
+        "MCP error -32602: Input validation error: Invalid arguments for tool update_task: Unrecognized key \"summry\" (did you mean \"summary\"?)"
+    );
+    // The `note` alias of add_note stays accepted.
+    let r = fx.call("add_note", json!({"note": "x"})).await;
+    assert!(
+        !r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Unrecognized")
+    );
 }
 
 /// A tool whose ticket has not landed is listed and answers an `isError` result (not a JSON-RPC error).
@@ -340,6 +355,8 @@ async fn register_agent_and_list_projects_end_to_end() {
     assert!(data["agentId"].as_str().is_some_and(|s| !s.is_empty()));
 
     let r = fx.call("list_projects", json!({"surprise": true})).await;
+    assert_eq!(r["isError"], true);
+    let r = fx.call("list_projects", json!({})).await;
     let projects = r["structuredContent"]["projects"].as_array().unwrap();
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0]["name"], "Mcp Project");

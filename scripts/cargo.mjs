@@ -12,7 +12,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,8 +48,23 @@ if (steps[0].length === 0) skip('usage: node scripts/cargo.mjs [--optional] <car
 const cargoBin = join(homedir(), '.cargo', 'bin');
 const env = { ...process.env, PATH: `${process.env.PATH}${win ? ';' : ':'}${cargoBin}` };
 
+// A linked git worktree builds into the main checkout's target/ (one 40 GB dir, not one per worktree); an explicit
+// CARGO_TARGET_DIR wins. Native cargo only: the Docker runner mounts just this checkout.
+function sharedTargetDir() {
+  const q = (a) => spawnSync('git', ['rev-parse', '--path-format=absolute', ...a], { cwd: root, encoding: 'utf8' });
+  const common = q(['--git-common-dir']);
+  const dir = q(['--git-dir']);
+  if (common.status !== 0 || dir.status !== 0 || resolve(common.stdout.trim()) === resolve(dir.stdout.trim()))
+    return null;
+  return join(dirname(common.stdout.trim()), 'target');
+}
+
 let runner;
 if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env))) {
+  if (!env.CARGO_TARGET_DIR) {
+    const shared = sharedTargetDir();
+    if (shared) env.CARGO_TARGET_DIR = shared;
+  }
   runner = (a) => run('cargo', a, { env });
 } else if (works('docker', ['version', '--format', '{{.Server.Version}}'])) {
   if (!works('docker', ['image', 'inspect', IMAGE])) {
@@ -73,10 +88,6 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
       'HOME=/tmp',
       '-e',
       'RUSTUP_TOOLCHAIN=1.99.1',
-      // Ignored tests that take a path (scripts/search-parity.mjs): paths relative to the repo root.
-      ...Object.keys(process.env)
-        .filter((k) => k.startsWith('AWM_SEARCH_PARITY_'))
-        .flatMap((k) => ['-e', `${k}=${process.env[k]}`]),
       '-v',
       `${cache}:/cargo`,
       '-v',

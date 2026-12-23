@@ -1,13 +1,14 @@
 import type { CounterState, NumberReservation } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useCounters, useMe, useReleaseReservation } from '@/api/queries';
+import { useCounters, useMe, useReleaseReservation, useSetCounterFloor } from '@/api/queries';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { Loading } from '@/components/common/Loading';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { SectionCard } from '@/components/common/SectionCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Switch } from '@/components/ui/Switch';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useTick } from '@/hooks/useTick';
@@ -77,17 +78,58 @@ function ReservationRow({
   );
 }
 
+/** Admin-only inline editor of a counter's floor (the only way to lower it, e.g. after a number that never merged). */
+function FloorEditor({ projectId, counter }: { projectId: string; counter: CounterState }) {
+  const [value, setValue] = useState<string | null>(null);
+  const set = useSetCounterFloor(projectId);
+  if (value === null) {
+    return (
+      <Button size="sm" variant="secondary" onClick={() => setValue(counter.floor ?? '')}>
+        Set floor
+      </Button>
+    );
+  }
+  return (
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        set.mutate({ name: counter.name, floor: value }, { onSuccess: () => setValue(null) });
+      }}
+    >
+      <Input
+        size="xs"
+        mono
+        inline
+        aria-label={`Floor of ${counter.name}`}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <Button size="sm" type="submit" disabled={set.isPending || !value.trim()}>
+        Save
+      </Button>
+      <Button size="sm" variant="secondary" type="button" onClick={() => setValue(null)}>
+        Cancel
+      </Button>
+      {set.error && <span className="text-xs text-red-text">{set.error.message}</span>}
+    </form>
+  );
+}
+
 /** Presentational list: per counter its name, kind, current and next value and a table of reservations. `onRelease` set = the viewer may release. */
 export function CounterList({
   counters,
   projectId,
   now,
   onRelease,
+  canSetFloor,
 }: {
   counters: readonly CounterState[];
   projectId: string;
   now: number;
   onRelease?: (r: NumberReservation) => void;
+  /** Admin: show the floor editor. */
+  canSetFloor?: boolean;
 }) {
   if (counters.length === 0) {
     return (
@@ -113,6 +155,10 @@ export function CounterList({
               <span className="font-mono">{c.current ?? '-'}</span>
             </span>
             <span>
+              <span className="text-muted">floor </span>
+              <span className="font-mono">{c.floor ?? '-'}</span>
+            </span>
+            <span>
               <span className="text-muted">next </span>
               {c.next ? (
                 <span className="font-mono">{c.next}</span>
@@ -120,6 +166,7 @@ export function CounterList({
                 <span className="text-muted">not seeded yet</span>
               )}
             </span>
+            {canSetFloor && <FloorEditor projectId={projectId} counter={c} />}
           </div>
           {c.reservations.length > 0 ? (
             <table className="w-full text-left text-xs" aria-label={`Reservations of ${c.name}`}>
@@ -189,6 +236,7 @@ export function CountersSection({ projectId }: { projectId: string }) {
           counters={counters.data?.counters ?? []}
           projectId={projectId}
           now={now}
+          canSetFloor={!!me.data?.canManageUsers}
           {...(canRelease ? { onRelease: (r: NumberReservation) => confirm.ask(r) } : {})}
         />
       )}

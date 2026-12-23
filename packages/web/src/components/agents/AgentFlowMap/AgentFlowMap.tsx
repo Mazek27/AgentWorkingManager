@@ -11,7 +11,6 @@ import {
 } from '@/components/agents/AgentFlowSignals';
 import type { AgentRowData } from '@/components/agents/AgentRow';
 import { STATE_UI } from '@/components/agents/AgentTreeCard';
-import { Button } from '@/components/ui/Button';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { agentPhase, showsWorkingPill } from '@/lib/agents/agentPhase';
 import {
@@ -30,10 +29,13 @@ import {
 } from '@/lib/agents/agentTree';
 import { type FlowBubbleSource, newBubbleTracker, stepBubbles } from '@/lib/agents/flowBubbles';
 import type { FlowHit } from '@/lib/agents/flowCanvas';
+import { isolationSet } from '@/lib/agents/flowIsolation';
 import { type FlowTreeNode, flowTreeFromAgents, layoutFlow } from '@/lib/agents/flowLayout';
+import { formatDuration } from '@/lib/format/duration';
 import { AgentFlowNodePreview } from './AgentFlowNodePreview';
 import type { FlowScene, FlowSceneNode } from './drawFlow';
 import { FlowCanvas } from './FlowCanvas';
+import { IsolationBanner } from './IsolationBanner';
 
 type RowAgent = AgentRowData['agent'];
 
@@ -60,6 +62,13 @@ function flatten(roots: readonly AgentTreeNode<RowAgent>[]): AgentTreeNode<RowAg
 function fallbackText(row: AgentRowData, now: number): string | null {
   if (!row.task) return null;
   return showsWorkingPill(row.agent, row.task, now) ? agentPhase(row.agent, row.task, now).label : row.task.title;
+}
+
+/** `up 42m · seen 3s`: how long the agent has run and when it last called in. */
+function metaLine(agent: RowAgent, now: number): string {
+  const seenMs = Math.max(0, now - Date.parse(agent.lastSeenAt));
+  const seen = seenMs < 60_000 ? `${Math.floor(seenMs / 1000)}s` : formatDuration(seenMs);
+  return `up ${formatDuration(now - Date.parse(agent.registeredAt))} · seen ${seen}`;
 }
 
 /**
@@ -103,6 +112,12 @@ export function AgentFlowMap({
 
   const [openParam, setOpen] = useSearchParamState('open', (raw) => raw ?? '', { default: '' });
   const [focusId, setFocusId] = useState<string | null>(null);
+  /** The node whose branch stays lit; the rest of the map is dimmed. Set when a node opens. */
+  const [isolatedId, setIsolatedId] = useState<string | null>(null);
+  const openAndIsolate = (id: string) => {
+    setOpen(id);
+    setIsolatedId(id === '' ? null : id);
+  };
   const list = useRef<HTMLUListElement>(null);
 
   // Every row, not the shown ones: a filter is not a change. `flashes` (fail / stale / unstale) are for the nodes.
@@ -174,6 +189,16 @@ export function AgentFlowMap({
     return project === undefined || project.toolTrace === true;
   };
 
+  const isolated =
+    isolatedId === null
+      ? null
+      : isolationSet(
+          layout.nodes.filter((n) => n.visible),
+          isolatedId,
+        );
+  const isolatedNode = isolated?.size ? isolatedId : null;
+  const lit = (id: string) => isolated === null || isolated.size === 0 || isolated.has(id);
+
   const place = (id: string) => {
     const at = layout.byId.get(id)!;
     return { x: at.x, y: at.y, width: at.width, height: at.height, parentId: at.parentId };
@@ -195,7 +220,7 @@ export function AgentFlowMap({
         foldable: true,
         folded: folded.has(pid),
         foldedCount: b.roots.length,
-        dimmed: false,
+        dimmed: !lit(pid),
         failing: false,
       });
     }
@@ -214,12 +239,13 @@ export function AgentFlowMap({
         role: n.agent.role,
         cost: formatCost(n.ownCostUsd),
         text: n.agent.description ?? fallbackText(row, now),
+        meta: metaLine(n.agent, now),
         textIsFallback: n.agent.description === null || n.agent.description === undefined,
         chips: hasChildren ? attentionChips(branchAttention(n, stateOf)) : [],
         foldable: hasChildren,
         folded: hasChildren && folded.has(n.agent.id),
         foldedCount: hasChildren ? n.rollup.agents - 1 : undefined,
-        dimmed: row.state === 'stale' || n.agent.removedAt !== null,
+        dimmed: row.state === 'stale' || n.agent.removedAt !== null || !lit(n.agent.id),
         failing: failing.has(n.agent.id),
       });
     }
@@ -245,16 +271,18 @@ export function AgentFlowMap({
 
   const close = (id: string) => {
     focusControl(id);
-    setOpen('');
+    openAndIsolate('');
   };
+  const clearIsolation = () => setIsolatedId(null);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // React events bubble out of portals too: Escape in a dialog opened from the preview is that dialog's.
-    if (e.key !== 'Escape' || openId === null || !e.currentTarget.contains(e.target as Node)) return;
-    close(openId);
+    if (e.key !== 'Escape' || !e.currentTarget.contains(e.target as Node)) return;
+    if (openId !== null) close(openId);
+    else clearIsolation();
   };
   const onHit = (hit: FlowHit) => {
     if (hit.kind === 'fold') onToggle(hit.id);
-    else if (hit.kind === 'agent') setOpen(hit.id === openId ? '' : hit.id);
+    else if (hit.kind === 'agent') openAndIsolate(hit.id === openId ? '' : hit.id);
     else navigate(`/projects/${hit.id.slice(PROJECT_PREFIX.length)}`);
   };
 
@@ -271,8 +299,13 @@ export function AgentFlowMap({
         openId={openId}
         focusId={focusId}
         onHit={onHit}
+        onBackground={clearIsolation}
         overlay={<AgentFlowSignals signals={signals} />}
       />
+
+      {isolatedNode !== null && (
+        <IsolationBanner name={nodes.find((n) => n.id === isolatedNode)?.name ?? ''} onClear={clearIsolation} />
+      )}
 
       <ul ref={list} aria-label="Agents on the map" className="sr-only">
         {nodes.map((n) => (
@@ -292,7 +325,7 @@ export function AgentFlowMap({
                 aria-label={`Preview ${n.name}`}
                 aria-expanded={n.id === openId}
                 aria-controls={PANEL_ID}
-                onClick={() => setOpen(n.id === openId ? '' : n.id)}
+                onClick={() => openAndIsolate(n.id === openId ? '' : n.id)}
                 onFocus={(e) => setFocusId(e.currentTarget.matches(':focus-visible') ? n.id : null)}
                 onBlur={() => setFocusId(null)}
               >
@@ -327,24 +360,18 @@ export function AgentFlowMap({
         className="absolute bottom-16 right-3 top-3 z-10 w-[380px] max-w-[calc(100%-24px)] overflow-auto rounded-board border border-line bg-surface"
       >
         {openNode && openId && (
-          <>
-            <div className="flex justify-end px-1 pt-1">
-              <Button variant="icon" aria-label="Close the preview" onClick={() => close(openId)}>
-                ×
-              </Button>
-            </div>
-            <AgentFlowNodePreview
-              node={openNode}
-              row={rowOf(openId)}
-              now={now}
-              traceOn={traceOn(openNode.agent.projectId)}
-              stateOf={stateOf}
-              onOpenChild={
-                // A folded branch has no child nodes to open.
-                folded.has(openId) ? undefined : (id) => setOpen(id)
-              }
-            />
-          </>
+          <AgentFlowNodePreview
+            node={openNode}
+            row={rowOf(openId)}
+            now={now}
+            traceOn={traceOn(openNode.agent.projectId)}
+            stateOf={stateOf}
+            onOpenChild={
+              // A folded branch has no child nodes to open.
+              folded.has(openId) ? undefined : openAndIsolate
+            }
+            onClose={() => close(openId)}
+          />
         )}
       </aside>
     </div>
