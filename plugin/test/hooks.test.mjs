@@ -924,7 +924,9 @@ describe('session-start', () => {
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('- [in_progress] Pick DB (1/3 subtasks) #q1 [needs input: 2]');
     expect(ctx).toMatch(/- \[todo\] Plain \(1\/3 subtasks\) #q2$/m);
-    expect(ctx).toContain('5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer');
+    expect(ctx).toContain(
+      '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer once',
+    );
   });
 
   it('marks tasks held by a live other agent', async () => {

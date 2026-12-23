@@ -597,7 +597,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 55,
         "version": "0.1.0"
       },
       "includeArchived": true,
@@ -701,7 +701,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 55,
         "version": "0.1.0"
       },
       "includeArchived": true,
@@ -773,7 +773,7 @@
       "format": "awm-export",
       "generator": {
         "name": "awm",
-        "protocolVersion": 52,
+        "protocolVersion": 55,
         "version": "0.1.0"
       },
       "includeArchived": true,

@@ -134,7 +134,7 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     assert_eq!(r.headers["cache-control"], "no-store");
     assert_eq!(
         r.json(),
-        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 52,
+        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 55,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})
     );

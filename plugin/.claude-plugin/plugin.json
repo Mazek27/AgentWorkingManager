@@ -1,6 +1,6 @@
 {
   "name": "awm",
-  "version": "0.107.0",
+  "version": "0.108.0",
   "description": "AgentWorkingManager (AWM) task board for Claude Code. Connects the AWM MCP server and keeps the board current through hooks: open tasks at session start, subtask statuses and effort, commit and PR links, test evidence, push / PR gates, subagents, an offline outbox. Skills: awm-start, awm-plan, awm-resume, awm-delegate, awm-orchestrate, awm-review, awm-ship, awm-handoff, awm-ask, awm-cleanup, awm-update. Agents: implementer, orchestrator, researcher, reviewer, test-runner, inbox-digest, board-review. Also a monitor pane (/awm:monitor), a statusline segment and per-repo settings in .claude/awm.json.",
   "author": {
     "name": "Mazek27"

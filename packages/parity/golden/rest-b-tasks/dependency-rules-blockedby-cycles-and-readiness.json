@@ -163,7 +163,7 @@
     "body": {
       "name": "rb-dep-a1",
       "project": "rb-deps",
-      "protocolVersion": 52
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -226,7 +226,7 @@
       "projectId": "<id:4>",
       "projectName": "rb-deps",
       "projectNotes": null,
-      "protocolVersion": 52,
+      "protocolVersion": 55,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": false,
