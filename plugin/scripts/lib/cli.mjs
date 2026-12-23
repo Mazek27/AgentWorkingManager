@@ -70,3 +70,7 @@ export const fetchProject = (id, timeoutMs = 10000) => api(`/api/projects/${enco
 /** `GET /api/tasks/:id/activity`: the task's and its subtasks' activity rows, newest first (limit 1..200). */
 export const fetchTaskActivity = (id, limit = 200) =>
   api(`/api/tasks/${encodeURIComponent(id)}/activity?limit=${limit}`, { timeoutMs: 10000 });
+
+/** `GET /api/agents/:id/tool-calls`: the agent's buffered tool-call trace (empty when the project has it off). */
+export const fetchToolCalls = (id, timeoutMs = 10000) =>
+  api(`/api/agents/${encodeURIComponent(id)}/tool-calls`, { timeoutMs });
