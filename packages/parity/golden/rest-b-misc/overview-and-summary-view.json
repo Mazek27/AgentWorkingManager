@@ -768,6 +768,7 @@
             "staleAt": null
           },
           "assignedAgentId": "<id:5>",
+          "claimedAt": "<ts>",
           "id": "<id:8>",
           "key": "RO-1",
           "openQuestions": 1,
