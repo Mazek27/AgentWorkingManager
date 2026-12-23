@@ -878,6 +878,34 @@ async fn sweep_removed_only_enabled_projects_past_idle() {
     assert!(f.no_events());
 }
 
+#[tokio::test]
+async fn sweep_removed_keeps_an_idle_agent_until_its_unfinished_task_is_gone() {
+    let f = fx().await;
+    let a = f.register("alice").await.agent;
+    let b = f.register("bob").await.agent;
+    f.enable(&a.project_id, json!({})).await;
+    f.task("open", &a.project_id, "in_progress", Some(&a.id))
+        .await;
+    f.task("review", &a.project_id, "in_review", Some(&b.id))
+        .await;
+    f.last_seen(&a.id, 600.0).await;
+    f.last_seen(&b.id, 600.0).await;
+    assert_eq!(
+        f.svc.sweep_removed(None).await.unwrap().agent_ids,
+        vec![b.id.clone()]
+    );
+    assert_eq!(
+        f.svc.sweep_stale(None, None).await.unwrap().task_ids,
+        vec!["open"]
+    );
+    f.sql("UPDATE tasks SET assigned_agent_id = NULL WHERE id = 'open'")
+        .await;
+    assert_eq!(
+        f.svc.sweep_removed(None).await.unwrap().agent_ids,
+        vec![a.id.clone()]
+    );
+}
+
 // Ported from agent-cleanup.test.ts "does nothing while no project has cleanup enabled"
 #[tokio::test]
 async fn sweep_removed_does_nothing_while_disabled() {
@@ -989,14 +1017,15 @@ async fn removed_agent_without_work_stays_removed() {
 }
 
 // Ported from agent-cleanup.test.ts "an idle-removed agent that still holds an open task is restored by its next call or heartbeat"
+// The sweep no longer removes a task holder (AWM-653), so the task is given after the removal.
 #[tokio::test]
 async fn removed_agent_with_open_task_is_restored_by_heartbeat() {
     let f = fx().await;
     let a = f.register("alice").await.agent;
-    f.task("t", &a.project_id, "in_progress", Some(&a.id)).await;
     f.enable(&a.project_id, json!({})).await;
     f.last_seen(&a.id, 31.0).await;
     f.svc.sweep_removed(None).await.unwrap();
+    f.task("t", &a.project_id, "in_progress", Some(&a.id)).await;
     let removed_at = f.get(&a.id).await.removed_at;
     assert!(removed_at.is_some());
     f.clear();

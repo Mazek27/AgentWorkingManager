@@ -216,7 +216,8 @@ pub async fn mark_stale(
     .await
 }
 
-/// Removes (marks) the project's listed agents last seen before `cutoff`.
+/// Removes (marks) the project's listed agents last seen before `cutoff`, except those holding a task that
+/// [`open_tasks`] would report: they have to stay listed to be seen going stale.
 pub async fn mark_removed_idle(
     conn: &mut SqliteConnection,
     project_id: &str,
@@ -224,7 +225,9 @@ pub async fn mark_removed_idle(
     cutoff: &str,
 ) -> R<Vec<AgentsRow>> {
     sqlx::query_as(
-        "UPDATE agents SET removed_at = ? WHERE project_id = ? AND removed_at IS NULL AND last_seen_at < ? RETURNING *",
+        "UPDATE agents SET removed_at = ? WHERE project_id = ? AND removed_at IS NULL AND last_seen_at < ? \
+         AND NOT EXISTS (SELECT 1 FROM tasks WHERE assigned_agent_id = agents.id \
+         AND status NOT IN ('done', 'in_review') AND deleted_at IS NULL) RETURNING *",
     )
     .bind(removed_at)
     .bind(project_id)
