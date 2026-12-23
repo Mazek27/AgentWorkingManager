@@ -7,6 +7,7 @@ import { MutationError } from '@/components/common/MutationError';
 import { RelativeTime } from '@/components/common/RelativeTime';
 import { OptionButtons } from '@/components/inbox/OptionButtons';
 import { DismissQuestionDialog } from '@/components/questions/DismissQuestionDialog';
+import { GrantOption } from '@/components/questions/GrantOption';
 import { ProvisionalBadge } from '@/components/questions/ProvisionalBadge';
 import { useQuestionActions } from '@/components/questions/useQuestionActions';
 import { Badge } from '@/components/ui/Badge';
@@ -108,6 +109,7 @@ export function QuestionCard({
           {answer.isPending ? 'Sending...' : pending ? provisionalButtonLabel(question.recommended, draft) : 'Send'}
         </Button>
       </form>
+      <GrantOption question={question} actions={actions} />
       <MutationError error={answer.error} conflict={QUESTION_CONFLICT_TEXT} />
       <div className="flex flex-wrap items-center gap-3 text-[13px]">
         {!pending && (
