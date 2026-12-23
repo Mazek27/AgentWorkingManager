@@ -16,7 +16,10 @@ export function TemplateParamFields({
   onChange: (values: Record<string, string>) => void;
 }) {
   return (
-    <fieldset className="space-y-3 rounded-md border border-line-input p-3" data-testid="run-playbook">
+    <fieldset
+      className="min-w-0 space-y-3 break-words rounded-md border border-line-input p-3"
+      data-testid="run-playbook"
+    >
       <legend className="px-1 text-xs font-medium">Run playbook</legend>
       {params.map((p) => (
         <FormField
