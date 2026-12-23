@@ -1166,7 +1166,8 @@
         "orphaned": 0,
         "overdue_milestone": 0,
         "stale_in_progress": 0,
-        "thin_todo": 1
+        "thin_todo": 1,
+        "unassigned_in_progress": 0
       },
       "findings": {
         "items": [

@@ -749,7 +749,8 @@
         "orphaned": 0,
         "overdue_milestone": 0,
         "stale_in_progress": 0,
-        "thin_todo": 2
+        "thin_todo": 2,
+        "unassigned_in_progress": 0
       },
       "findings": {
         "items": [
@@ -860,6 +861,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": null
     },
     "status": 200
@@ -908,6 +910,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -938,6 +941,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -962,6 +966,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -977,7 +982,8 @@
           "orphaned": 0,
           "overdue_milestone": 0,
           "stale_in_progress": 0,
-          "thin_todo": 2
+          "thin_todo": 2,
+          "unassigned_in_progress": 0
         },
         "findings": {
           "items": [
@@ -1044,7 +1050,8 @@
           "orphaned": 0,
           "overdue_milestone": 0,
           "stale_in_progress": 0,
-          "thin_todo": 2
+          "thin_todo": 2,
+          "unassigned_in_progress": 0
         },
         "findings": {
           "items": [
@@ -1098,6 +1105,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": "<ts>"
     },
     "status": 200
@@ -1127,6 +1135,7 @@
       "questionDays": 2,
       "staleDays": 3,
       "timezone": "UTC",
+      "unassignDays": 3,
       "updatedAt": null
     },
     "status": 200

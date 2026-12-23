@@ -15,6 +15,7 @@ const settings = (over: Partial<ReviewSettings> = {}): ReviewSettings => ({
   questionDays: 2,
   minSteps: 2,
   duplicateThreshold: 0.8,
+  unassignDays: 3,
   allowProposals: false,
   postMessage: true,
   lastRunAt: null,
@@ -42,6 +43,12 @@ describe('BoardReviewSection', () => {
     expect(html).not.toContain('Last result');
   });
 
+  it('shows the saved auto-unassign threshold', () => {
+    const html = render(settings({ unassignDays: 14, createdAt: '2026-10-01T00:00:00.000Z' }));
+    expect(html).toContain('Unassign after (days)');
+    expect(html).toContain('value="14"');
+  });
+
   it('shows Reset, the last result and the failure notice for a stored, auto-disabled review', () => {
     const html = render(
       settings({
@@ -61,6 +68,7 @@ describe('BoardReviewSection', () => {
             orphaned: 0,
             old_question: 0,
             overdue_milestone: 0,
+            unassigned_in_progress: 0,
           },
           total: 1,
           findings: {

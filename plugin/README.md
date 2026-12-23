@@ -204,6 +204,16 @@ node "<plugin>/scripts/awm-doc.mjs" --agent <agentId> --task <taskId> [--subtask
 - `--agent` falls back to `AWM_AGENT_ID` and is required (it attributes the upload). `--awm-url` (or `AWM_URL`, default `http://127.0.0.1:4000`) and `AWM_TOKEN` / `~/.awm/token` work as for the hooks; the timeout is 10 s.
 - Exit codes: 0 success; 1 usage or file error (missing file, NUL byte, empty, too large), nothing sent; 2 server or network error (the server's message on stderr).
 
+## Task overview script
+
+`scripts/awm-tasks.mjs` counts or filters a project's tasks without putting the list in an agent's context. Read only.
+
+```
+node "<plugin>/scripts/awm-tasks.mjs" [--project <name|id>] [--list] [--status <s,s>] [--priority <p,p>] [--milestone <name|id|none>] [--assignee <name|id|none>] [--q <text>] [--limit <n>] [--archived] [--agent <agentId>]
+```
+
+No filter prints counts by status, priority, milestone and assignee (top 8 per group); `--list`, a filter or `--limit` prints rows (default 20). Done tasks are included, archived ones only with `--archived`. The project defaults to the cwd's repository; the credential comes from the plugin state, as for the hooks.
+
 ## Scripts
 
 The skills `awm-handoff`, `awm-review`, `awm-resume`, `awm-ask`, `awm-delegate`, `awm-orchestrate` and `awm-ship` run small helper scripts from `scripts/` (next to `awm-doc.mjs`). They are not hooks and not in `hooks.json`. All are dependency-free Node ESM with the logic in `scripts/lib/{cli,git,handoff,review,resume,delegate,orchestrate}.mjs`, use the hooks' REST helpers (`--awm-url` or `AWM_URL`, default `http://localhost:4000`; `AWM_TOKEN` / `~/.awm/token`; 10 s timeout), accept `--flag value` and `--flag=value`, and print one JSON object (the resume digest, the delegate header and the orchestrate status, prompts and brief are text) on stdout. Exit codes: 0 success; 1 usage or input error, nothing sent; 2 server, network or git error (message on stderr). `awm-notify.mjs` exits 0 except on usage errors (exit 1): a toast that cannot be shown, a question it cannot find or a server it cannot reach still give exit 0.
