@@ -169,6 +169,12 @@ describe('running calls', () => {
     expect(startRecord({ ...pre, tool_use_id: undefined })).toBeNull();
   });
 
+  it('skips calls that would stay running: notes_names_ starts and SubagentHandback', () => {
+    expect(startRecord({ ...pre, tool_name: 'mcp__memory__memory_list', tool_use_id: 'notes_names_1' })).toBeNull();
+    expect(startRecord({ ...pre, tool_name: 'SubagentHandback' })).toBeNull();
+    expect(traceRecord({ ...pre, tool_name: 'SubagentHandback', hook_event_name: 'PostToolUse' })).toBeNull();
+  });
+
   it('sends the start at once with the trace on, nothing with it off', async () => {
     routes['POST /api/agents/a1/tool-calls/start'] = () => [200, { agentId: 'a1', enabled: true }];
     writeState('s1', { agentId: 'a1' });

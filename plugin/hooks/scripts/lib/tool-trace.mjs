@@ -91,8 +91,12 @@ export function statusOf(input) {
   return 'ok';
 }
 
-/** The trace record of one hook input (never the input's arguments or the response). */
+// Its PostToolUse fires after SubagentStop removed the subagent's mapping, so the end lands on the parent.
+const UNTRACED_TOOLS = new Set(['SubagentHandback']);
+
+/** The trace record of one hook input (never the input's arguments or the response); null for an untraced tool. */
 export function traceRecord(input, now = Date.now()) {
+  if (UNTRACED_TOOLS.has(input.tool_name)) return null;
   return {
     tool: clip(input.tool_name, 200) || 'unknown',
     summary: summarize(input.tool_name, input.tool_input),
@@ -109,10 +113,11 @@ export function toolUseIdOf(input) {
   return typeof id === 'string' && id.length > 0 && id.length <= 200 ? id : null;
 }
 
-/** What a PreToolUse hook sends for one call; null without a call id, as its end could never be paired. */
+/** What a PreToolUse hook sends for one call; null for an untraced tool or a call whose end could never be paired. */
 export function startRecord(input, now = Date.now()) {
   const toolUseId = toolUseIdOf(input);
-  if (!toolUseId) return null;
+  // `notes_names_*` (memory_list / memory_read at subagent start) never gets a PostToolUse.
+  if (!toolUseId || toolUseId.startsWith('notes_names_') || UNTRACED_TOOLS.has(input.tool_name)) return null;
   return {
     toolUseId,
     tool: clip(input.tool_name, 200) || 'unknown',

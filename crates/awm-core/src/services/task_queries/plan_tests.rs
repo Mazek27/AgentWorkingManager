@@ -219,6 +219,11 @@ async fn query_tasks_rollups_search_by_task() {
         ),
         ("effort", rollups::EFFORT_SQL.into(), "subtasks_task_idx"),
         (
+            "auto resumes",
+            rollups::AUTO_RESUMES_SQL.into(),
+            "activity_task_idx",
+        ),
+        (
             "field values",
             field_values_sql(&scope, ValuesMode::List),
             "sqlite_autoindex_tasks_1",
