@@ -631,6 +631,37 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     rmSync(join(dir, 'sessions', 'B.wait'));
   });
 
+  /** An acquire of agent A queued behind B, resolved once its park record is on the board. */
+  async function parkedAcquire() {
+    reset();
+    fake.holder = { agentId: 'B', acquiredAt: 'a', expiresAt: 'b', ttlSeconds: 60 };
+    let child;
+    const done = runL(['acquire', '--agent', 'A', '--task', 'T1', '--wait', '20'], { onChild: (c) => (child = c) });
+    for (let i = 0; i < 200 && !fake.requests.some((r) => r.method === 'PUT'); i++) await sleepMs(50);
+    return { child, done };
+  }
+  const parkMethods = () => fake.requests.filter((r) => r.path.endsWith('/park')).map((r) => r.method);
+
+  it('removes the lease park record when it acquires after waiting', async () => {
+    const { done } = await parkedAcquire();
+    fake.holder = null;
+    const r = await done;
+    expect(r.code, r.stderr).toBe(0);
+    expect(parkMethods()).toEqual(['PUT', 'DELETE']);
+  }, 30000);
+
+  it.runIf(process.platform !== 'win32')(
+    'removes the lease park record and leaves the queue on SIGTERM',
+    async () => {
+      const { child, done } = await parkedAcquire();
+      child.kill('SIGTERM');
+      expect((await done).code).toBe(130);
+      expect(parkMethods()).toEqual(['PUT', 'DELETE']);
+      expect(posts('release')).toHaveLength(1);
+    },
+    30000,
+  );
+
   it('acquire: lease token, wait body, agent header, then release frees it', async () => {
     reset();
     const a = await runL(['acquire', '--agent', 'A', '--task', 'AWM-1', '--owner', 'T', '--ttl', '60', '--json']);

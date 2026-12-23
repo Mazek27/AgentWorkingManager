@@ -7,6 +7,7 @@ import {
   agentHeaders,
   agentSecretFor,
   api,
+  authToken,
   plainAgentId,
   safeName,
   secretOfCredential,
@@ -73,18 +74,31 @@ export function findAgent(agent) {
   return { ...best, secrets: [...secrets] };
 }
 
-/** A function that blanks every known secret of this agent in a text. */
+// Text that only looks like a secret, in a --label, --resume or answer: the header, URL userinfo, `name=value`, `--name value`.
+const SECRET_NAME = '[\\w-]*(?:token|password|secret|key|auth)[\\w-]*';
+const VALUE = `(?:"[^"]*"|'[^']*'|[^\\s&'"]+)`;
+const PATTERNS = [
+  [/\b(authorization\s*:\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+/gi, '$1***'],
+  [/\b(bearer\s+)[^\s'"]+/gi, '$1***'],
+  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/'"]+@/gi, '$1***@'],
+  [new RegExp(`(${SECRET_NAME}=)${VALUE}`, 'gi'), '$1***'],
+  [new RegExp(`(--${SECRET_NAME}\\s+)(?!-)${VALUE}`, 'gi'), '$1***'],
+];
+
+/** A function that blanks the known secrets of this agent, the API token and secret-looking values in a text. */
 export function redactor(agent, mapping = {}) {
   const secrets = new Set([
     ...(mapping.secrets ?? []),
     secretOfCredential(agent),
     agent ? agentSecretFor(agent, mapping.sessionId) : '',
     (process.env.AWM_AGENT_SECRET || '').trim(),
+    authToken(),
   ]);
   secrets.delete('');
   return (text) => {
     let out = String(text);
     for (const s of secrets) out = out.replaceAll(s, '***');
+    for (const [pattern, to] of PATTERNS) out = out.replace(pattern, to);
     return out;
   };
 }

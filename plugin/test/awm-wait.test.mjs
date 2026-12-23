@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -269,7 +269,6 @@ describe('awm-wait on the board', () => {
 describe('awm-wait park record and heartbeats', () => {
   const SECRET = 'S3cretValue';
   const node = (code, ...args) => ['--', process.execPath, '-e', code, ...args];
-  const puts = () => calls.filter((c) => c.method === 'PUT');
   const methods = () => calls.map((c) => c.method);
   const reset = () => {
     calls = [];
@@ -310,8 +309,8 @@ describe('awm-wait park record and heartbeats', () => {
       sessionId: 'sess-1',
       harnessAgentId: 'harness-1',
     });
-    expect(body.target).toContain('--token ***');
-    expect(body.target).not.toContain('\n');
+    // the program's name only, never its arguments
+    expect(body.target).toBe(basename(process.execPath));
     expect(body.resume).toContain('continue task T1, subtask S1');
     expect(body.deadline.endsWith('Z')).toBe(true);
     expect(Date.parse(body.deadline)).toBeGreaterThanOrEqual(before + 30000);
@@ -328,6 +327,49 @@ describe('awm-wait park record and heartbeats', () => {
     expect(calls[0].headers['x-awm-agent-secret']).toBe(SECRET);
     expect(JSON.parse(calls[0].raw)).toMatchObject({ taskId: 'T2', kind: 'file', resume: 'call as AG2.***' });
     expect(r.stdout + r.stderr).not.toContain(SECRET);
+  });
+
+  it('blanks the API token in the record and the outcome', async () => {
+    reset();
+    const args = ['--agent', 'AG9', '--task', 'T9', '--timeout', '30', '--resume', 'call with tok-123'];
+    const r = await run([...args, ...node('', 'x', '--token', 'tok-123')], { AWM_TOKEN: 'tok-123' });
+    expect(r.code, r.stderr).toBe(0);
+    expect(calls[0].raw).not.toContain('tok-123');
+    expect(r.stdout + r.stderr).not.toContain('tok-123');
+  });
+
+  const LOOKALIKES = [
+    'Authorization: Bearer fake-hdr',
+    'Bearer fake-bare',
+    '--token=fake-eq',
+    '--api-key fake-space',
+    'DB_PASSWORD=fake-env',
+    'https://fake-user:fake-pass@host.invalid/',
+  ];
+
+  it('never sends the arguments of the command, or the directory of the status file', async () => {
+    reset();
+    const args = ['--agent', 'AG10', '--task', 'T10', '--timeout', '30'];
+    const r = await run([...args, ...node('', ...LOOKALIKES)]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(calls[0].raw + r.stdout + r.stderr).not.toContain('fake-');
+
+    reset();
+    const file = join(dir, 'status.done');
+    writeFileSync(file, '');
+    expect((await run([...args, '--status-file', file])).code).toBe(0);
+    expect(JSON.parse(calls[0].raw).target).toBe('status.done');
+    expect(calls[0].raw).not.toContain(dir);
+  });
+
+  it('masks secret-looking values in --label and --resume', async () => {
+    reset();
+    const text = LOOKALIKES.join(' ; ');
+    const args = ['--agent', 'AG11', '--task', 'T11', '--timeout', '30', '--label', `run ${text}`, '--resume', text];
+    const r = await run([...args, ...node('')]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(calls[0].raw + r.stdout + r.stderr).not.toContain('fake-');
+    expect(JSON.parse(calls[0].raw).target).toContain('run Authorization: ***');
   });
 
   it('makes no park record without a task or an agent', async () => {

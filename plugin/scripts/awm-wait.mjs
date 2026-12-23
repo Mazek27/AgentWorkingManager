@@ -8,11 +8,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { constants } from 'node:os';
+import { basename } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fetchTask, parseArgs, UsageError } from './lib/cli.mjs';
 import { beat, claimWait, findAgent, park, redactor, releaseWait } from './lib/park.mjs';
 
-const USAGE = `usage: awm-wait.mjs --timeout <sec> [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>
+const USAGE = `usage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>
   <what>: -- <command> [args...]
         | --status-file <path> [--pid <pid>]
         | --until-task <id> --status <s,...>
@@ -24,7 +25,18 @@ const KILL_GRACE_MS = 3000;
 
 function options(argv) {
   const cut = argv.indexOf('--');
-  const values = ['agent', 'task', 'subtask', 'timeout', 'resume', 'status-file', 'pid', 'until-task', 'status'];
+  const values = [
+    'agent',
+    'task',
+    'subtask',
+    'timeout',
+    'label',
+    'resume',
+    'status-file',
+    'pid',
+    'until-task',
+    'status',
+  ];
   const o = parseArgs(cut < 0 ? argv : argv.slice(0, cut), { values: [...values, 'question'] });
   o.command = cut < 0 ? null : argv.slice(cut + 1);
   if (o._.length) throw new UsageError(`unknown argument ${o._[0]}`);
@@ -87,7 +99,7 @@ let opts;
 let ended = false;
 const startedAt = Date.now();
 let parked = null;
-let redact = String;
+let redact;
 
 /** The one end of every wait: stops the command when asked, prints the outcome and the resume text, exits. */
 async function finish(code, outcome, { kill = false } = {}) {
@@ -113,12 +125,13 @@ function runCommand([cmd, ...args]) {
   });
 }
 
-/** The park record's `kind` and `target`. */
+/** The park record's `kind` and `target`. It is shown on the shared board: never the arguments or a directory. */
 function waited(o) {
-  if (o.command) return { kind: 'command', target: o.command.join(' ') };
-  if (o['status-file']) return { kind: 'file', target: o['status-file'] };
-  if (o['until-task']) return { kind: 'task', target: `task ${o['until-task']} is ${o.status.join(' or ')}` };
-  return { kind: 'question', target: `question ${o.question}` };
+  const as = (kind, target) => ({ kind, target: o.label || target });
+  if (o.command) return as('command', basename(o.command[0]));
+  if (o['status-file']) return as('file', basename(o['status-file']));
+  if (o['until-task']) return as('task', `task ${o['until-task']} is ${o.status.join(' or ')}`);
+  return as('question', `question ${o.question}`);
 }
 
 function heartbeats() {
@@ -177,8 +190,8 @@ async function main() {
       process.exitCode = 2;
       return;
     }
-    redact = redactor(opts.agent, opts.mapping);
   }
+  redact = redactor(opts.agent, opts.mapping);
 
   process.on('SIGINT', () => finish(130, `interrupted (SIGINT) ${after()}`, { kill: true }));
   process.on('SIGTERM', () => finish(143, `terminated (SIGTERM) ${after()}`, { kill: true }));
