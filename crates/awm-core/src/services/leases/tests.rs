@@ -64,7 +64,10 @@ fn input(v: Value) -> AcquireLeaseInput {
 }
 
 fn rel() -> ReleaseLeaseInput {
-    ReleaseLeaseInput { name: NAME.into() }
+    ReleaseLeaseInput {
+        name: NAME.into(),
+        acquired_at: None,
+    }
 }
 
 fn type_of(a: &Activity) -> String {
@@ -688,7 +691,13 @@ async fn a_lease_held_by_a_live_run_survives_agent_cleanup_and_staleness() {
     let (holder, next) = run_outlives_its_agent(&f).await;
     let r = f
         .leases
-        .release(&holder.id, ReleaseLeaseInput { name: "run".into() })
+        .release(
+            &holder.id,
+            ReleaseLeaseInput {
+                name: "run".into(),
+                acquired_at: None,
+            },
+        )
         .await
         .unwrap();
     assert!(r.released);
@@ -740,6 +749,58 @@ async fn a_plain_renewal_clears_the_process_mark() {
     assert_eq!(s.holder, None);
 }
 
+// AWM-673: a renewer left over from an earlier acquisition changes nothing of a later one, not even a queue place.
+#[tokio::test]
+async fn a_stale_acquired_at_is_a_conflict_and_changes_nothing() {
+    let f = fx().await;
+    let a = f.agent("alice").await;
+    let b = f.agent("bob").await;
+    let old = f.acq(&a.id, json!({"name": NAME})).await;
+    let old = old.state.holder.unwrap().acquired_at;
+    let renew = async |at: &str| {
+        let input =
+            json!({"name": NAME, "ttlSeconds": 180, "processBound": true, "acquiredAt": at});
+        f.leases
+            .renew(&a.id, serde_json::from_value(input).unwrap())
+            .await
+    };
+    let release = async |at: &str| {
+        let input = json!({"name": NAME, "acquiredAt": at});
+        f.leases
+            .release(&a.id, serde_json::from_value(input).unwrap())
+            .await
+    };
+    let state = async || f.leases.get(&a.project_id, NAME).await.unwrap();
+    assert!(renew(&old).await.is_ok());
+
+    // Queued behind bob: the old renewer's release keeps the place.
+    f.leases.release(&a.id, rel()).await.unwrap();
+    f.acq(&b.id, json!({"name": NAME})).await;
+    f.acq(&a.id, json!({"name": NAME, "wait": true})).await;
+    assert!(matches!(release(&old).await, Err(AwmError::Conflict(_))));
+    let s = state().await;
+    assert_eq!(s.queue.len(), 1);
+    let own = json!({"name": NAME, "acquiredAt": s.holder.unwrap().acquired_at});
+    let own = serde_json::from_value(own).unwrap();
+    assert!(f.leases.release(&b.id, own).await.unwrap().released);
+
+    f.advance(1_000);
+    f.acq(&a.id, json!({"name": NAME, "ttlSeconds": 7200}))
+        .await;
+    f.advance(1_000);
+    let before = state().await;
+    f.clear();
+    assert!(matches!(renew(&old).await, Err(AwmError::Conflict(_))));
+    assert!(matches!(release(&old).await, Err(AwmError::Conflict(_))));
+    assert_eq!(state().await, before);
+    assert_eq!(f.lease_events().len(), 0);
+    // Not marked process-bound either: staleness still releases it.
+    f.advance(16 * 60_000);
+    let agents = f.services.get::<AgentsService>();
+    agents.sweep_stale(None, Some(f.now())).await.unwrap();
+    assert_eq!(state().await.holder, None);
+}
+
 // --- leases: renew, release, forceRelease, list
 
 // Ported from leases.test.ts "renew: holder only; an expired lease cannot be renewed"
@@ -757,6 +818,7 @@ async fn renew_holder_only() {
                     name: NAME.into(),
                     ttl_seconds: ttl,
                     process_bound: None,
+                    acquired_at: None,
                 },
             )
             .await
@@ -927,6 +989,7 @@ async fn long_poll_ignores_another_lease_name() {
             &a.id,
             ReleaseLeaseInput {
                 name: "other".into(),
+                acquired_at: None,
             },
         )
         .await

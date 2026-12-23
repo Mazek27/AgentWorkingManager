@@ -131,9 +131,11 @@ export function authToken() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  /** `retryAfter`: the raw Retry-After header, or null. */
+  constructor(status, message, retryAfter = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -176,6 +178,7 @@ export async function api(path, init = {}) {
       throw new ApiError(
         res.status,
         `${opts.method || 'GET'} ${path} -> HTTP ${res.status}${detail ? `: ${detail}` : ''}`,
+        res.headers.get('retry-after'),
       );
     }
     if (res.status === 204) return null;

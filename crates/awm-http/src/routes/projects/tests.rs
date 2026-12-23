@@ -182,6 +182,23 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
         );
         assert_eq!(seen().await != before, touches);
     }
+    // another acquisition is a 409 on both; a bad `acquiredAt` never releases
+    for (action, at, status) in [
+        ("renew", json!("2020-01-01T00:00:00.000Z"), 409),
+        ("release", json!("2020-01-01T00:00:00.000Z"), 409),
+        ("release", json!(1), 400),
+        ("renew", acq["state"]["holder"]["acquiredAt"].clone(), 200),
+    ] {
+        let (s, r) = f
+            .call(
+                Method::POST,
+                &format!("{base}/merge-deploy/{action}"),
+                Some(&agent),
+                Some(json!({"acquiredAt": at})),
+            )
+            .await;
+        assert_eq!(s, status, "{action} {r}");
+    }
     let (_, rel) = f
         .call(
             Method::POST,

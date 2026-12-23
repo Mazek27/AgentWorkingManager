@@ -26,6 +26,7 @@ fn agent(c: &ToolCtx) -> Result<&str, ToolError> {
 
 fn strip(mut a: Args) -> Args {
     a.remove("agentId");
+    a.remove("acquiredAt"); // REST only, like processBound
     a
 }
 

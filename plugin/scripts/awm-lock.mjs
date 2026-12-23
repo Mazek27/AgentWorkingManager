@@ -7,7 +7,8 @@
 //    state file. acquire starts no renewer (a renew is a heartbeat: it would keep a crashed orchestrator's lease).
 //    hold --token <t> --pid <pid> binds the lease to a host process instead (a long run that outlives its agent):
 //    it renews once, then leaves a detached renewer that renews every 60 s (env AWM_LOCK_HOLD_MS) with ttl 180 and
-//    `processBound` (no agent heartbeat), releases the lease when the pid is gone and stops on 409.
+//    `processBound` (no agent heartbeat), releases the lease when the pid is gone and stops on 409 / 404. Other
+//    failures are retried and logged to $AWM_HOME/lock-renewer.log.
 //  - file mode (--local, no agent, or the board is unreachable / has no leases): `flock` on a lock file (default
 //    /tmp/awm-merge-deploy.lock) that is never removed; plain `flock <lock> <cmd>` users share the same lock.
 //      acquire  queue up (a ticket in <lock>.queue/), and when it is this ticket's turn start a detached holder
@@ -31,6 +32,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -42,7 +44,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { ApiError, agentHeaders, api, plainAgentId } from '../hooks/scripts/lib.mjs';
+import { ApiError, agentHeaders, api, awmHome, plainAgentId } from '../hooks/scripts/lib.mjs';
 import { parseArgs, UsageError } from './lib/cli.mjs';
 import {
   clampLeaseTtl,
@@ -71,6 +73,7 @@ import {
   parseLeaseToken,
   parseOwner,
   parseTicket,
+  renewRetryMs,
   TICKET_RE,
   ticketName,
   ticketState,
@@ -582,46 +585,92 @@ async function leaseStatus(args, agent) {
 const HOLD_TTL_SEC = 180;
 const holdMs = () => Number(process.env.AWM_LOCK_HOLD_MS) || 60000;
 
-/** One process-bound renewal; returns the holder. */
-async function renewBound(tok, agent) {
+/** One process-bound renewal of the acquisition `acquiredAt` (409 when it ended); returns the holder. */
+async function renewBound(tok, agent, acquiredAt) {
   const r = await api(leasePath(tok.projectId, tok.name, 'renew'), {
     method: 'POST',
     headers: leaseHeaders(agent),
-    body: { ttlSeconds: HOLD_TTL_SEC, processBound: true },
+    body: { ttlSeconds: HOLD_TTL_SEC, processBound: true, acquiredAt },
     timeoutMs: 15000,
   });
+  // A board older than `acquiredAt` renews whatever acquisition it finds.
+  if (r.state.holder.acquiredAt !== acquiredAt) throw new ApiError(409, 'the lease was acquired again since');
   return r.state.holder;
+}
+
+const holderOf = (leases, tok) => {
+  const holder = leases.find((l) => l.name === tok.name)?.holder;
+  return holder?.agentId === tok.agentId ? holder : null;
+};
+
+/** The renewer has no terminal: its failures go to this file (one older file is kept above 64 KB). */
+const renewerLog = () => join(awmHome(), 'lock-renewer.log');
+
+function logRenewer(tok, pid, msg) {
+  const file = renewerLog();
+  try {
+    mkdirSync(awmHome(), { recursive: true });
+    if (existsSync(file) && statSync(file).size > 65536) renameSync(file, `${file}.1`);
+    const line = `lease ${tok.name} (project ${tok.projectId}, agent ${tok.agentId}, pid ${pid}): ${msg}`;
+    appendFileSync(file, `${new Date().toISOString()} ${line.replace(/\s+/g, ' ')}\n`, { mode: 0o600 });
+  } catch {}
 }
 
 // shortcut: the pid may be reused by another process, and a second `hold` on the same acquisition does not stop the
 // first (the first pid to exit releases). Track pid start time / one renewer per lease if that ever bites.
 /**
  * The detached renewer. `acquiredAt` marks the acquisition it serves: a later one under the same token (release, then
- * acquire again) is left alone. Network errors and 5xx are retried until the server says 409.
+ * acquire again) is left alone. It ends on 409 / 404 (the lease is lost); every other failure is retried with backoff
+ * and logged, after the pid exited only until the ttl has ended the lease anyway.
  */
 async function renewLoop(tok, agent, pid, acquiredAt) {
   const interval = holdMs();
-  let next = Date.now() + interval;
+  let renewedAt = Date.now();
+  let next = renewedAt + interval;
+  let failures = 0;
   for (;;) {
     await sleep(Math.min(interval, 1000));
     const gone = !pidAlive(pid);
-    if (!gone && Date.now() < next) continue;
+    const start = Date.now();
+    if (start < next && (!gone || failures)) continue;
     try {
-      const holder = await renewBound(tok, agent);
-      if (holder.acquiredAt !== acquiredAt) return;
       if (gone) {
+        // Read first: a board older than `acquiredAt` would release a later acquisition.
+        const { leases } = await api(leasesPath(tok.projectId), { timeoutMs: 15000 });
+        if (holderOf(leases, tok)?.acquiredAt !== acquiredAt) return;
         await api(leasePath(tok.projectId, tok.name, 'release'), {
           method: 'POST',
           headers: leaseHeaders(agent),
+          body: { acquiredAt },
           timeoutMs: 15000,
         });
         return;
       }
+      await renewBound(tok, agent, acquiredAt);
+      if (failures) logRenewer(tok, pid, `renewed again after ${failures} failed call(s)`);
+      renewedAt = start;
       next = Date.now() + interval;
+      failures = 0;
     } catch (err) {
-      if (err instanceof ApiError && err.status < 500) return; // 409: released or expired
-      next = Date.now() + Math.min(interval, 5000);
-      if (gone) await sleep(Math.min(interval, 5000));
+      const what = gone ? 'release' : 'renewal';
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+        if (!gone) logRenewer(tok, pid, `lease lost while the process runs, renewer ends: ${err.message}`);
+        return;
+      }
+      failures++;
+      const now = Date.now();
+      const leftMs = renewedAt + HOLD_TTL_SEC * 1000 - now;
+      if (gone && leftMs <= 0) {
+        logRenewer(tok, pid, `release failed until the ttl ended the lease, renewer ends: ${err.message}`);
+        return;
+      }
+      const waitMs = renewRetryMs({ failures, retryAfter: err.retryAfter, leftMs, now });
+      next = now + waitMs;
+      logRenewer(
+        tok,
+        pid,
+        `${what} failed (${failures} in a row), retry in ${Math.ceil(waitMs / 1000)}s: ${err.message}`,
+      );
     }
   }
 }
@@ -637,9 +686,10 @@ async function leaseHold(args) {
   const agent = agentForToken(args, tok);
   if (args.renewer) return renewLoop(tok, agent, pid, args.renewer);
   if (!pidAlive(pid)) throw new UsageError(`--pid ${pid}: no such process`);
-  let holder;
+  const holder = holderOf(await listLeases(tok.projectId), tok);
+  if (!holder) throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired)`);
   try {
-    holder = await call(() => renewBound(tok, agent));
+    await call(() => renewBound(tok, agent, holder.acquiredAt));
   } catch (err) {
     if (err instanceof ApiError && err.status === 409)
       throw new NotHeld(`lease ${tok.name} not held by token ${args.token} (released or expired): ${err.message}`);
@@ -652,7 +702,15 @@ async function leaseHold(args) {
     { detached: true, stdio: 'ignore', env: { ...process.env, AWM_AGENT_ID: agent } },
   );
   child.unref();
-  return { holding: true, mode: 'lease', name: tok.name, token: args.token, pid, renewerPid: child.pid };
+  return {
+    holding: true,
+    mode: 'lease',
+    name: tok.name,
+    token: args.token,
+    pid,
+    renewerPid: child.pid,
+    log: renewerLog(),
+  };
 }
 
 /** The `age=` suffix of a held status line and the caller's own place. */
@@ -667,7 +725,7 @@ function render(cmd, r) {
     if (cmd === 'renew') return `renewed lease ${r.name} token=${r.token} ttl=${r.ttl}s expires=${r.expiresAt}`;
     if (cmd === 'release') return `released lease ${r.name} (token ${r.token})`;
     if (cmd === 'hold')
-      return `holding lease ${r.name} while pid ${r.pid} runs (renewer pid ${r.renewerPid}); released when it exits`;
+      return `holding lease ${r.name} while pid ${r.pid} runs (renewer pid ${r.renewerPid}); released when it exits; renewal failures: ${r.log}`;
     const head = r.free
       ? `free lease ${r.name}`
       : `held lease ${r.name} by ${describeLeaseHolder(r.holder)}${ageOf(r.holder.acquiredAt)}`;

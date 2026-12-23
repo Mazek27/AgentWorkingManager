@@ -255,3 +255,15 @@ export function describeLeaseBusy(state, position, waitSec) {
   const place = position ? `queue position ${position} of ${(state.queue || []).length}` : 'not queued';
   return `not acquired within ${waitSec}s: lease ${state.name} held by ${describeLeaseHolder(state.holder)}; ${place}; run acquire again within ${LEASE_WAITER_TTL_SEC}s to keep your place`;
 }
+
+/**
+ * How long the `hold` renewer waits after its `failures`-th failed call in a row: 5 s doubling up to 60 s, or the
+ * server's Retry-After (seconds or an HTTP date) when longer. Never more than half of the lease time left (`leftMs`),
+ * so one long header cannot lose the lease; once it ran out, at most 60 s.
+ */
+export function renewRetryMs({ failures, retryAfter = null, leftMs, now = Date.now() }) {
+  const backoff = Math.min(60000, 5000 * 2 ** (failures - 1));
+  const sec = Number(retryAfter);
+  const asked = retryAfter === null ? 0 : Number.isFinite(sec) ? sec * 1000 : Date.parse(retryAfter) - now || 0;
+  return Math.min(Math.max(backoff, asked), leftMs > 0 ? Math.max(1000, leftMs / 2) : 60000);
+}

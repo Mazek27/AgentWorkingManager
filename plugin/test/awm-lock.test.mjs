@@ -31,6 +31,7 @@ import {
   parseOwner,
   parseTicket,
   QUEUE_STALE_SEC,
+  renewRetryMs,
   TICKET_RE,
   ticketName,
   ticketState,
@@ -407,6 +408,18 @@ describe('lock.mjs lease helpers (pure)', () => {
     for (const junk of ['abc', undefined, NaN, Infinity]) expect(clampLeaseTtl(junk), String(junk)).toBe(1800);
   });
 
+  it('renewRetryMs: backoff, Retry-After, never past half of the lease time left', () => {
+    const at = (o) => renewRetryMs({ failures: 1, leftMs: 180000, ...o });
+    expect([1, 2, 3, 4, 5, 9].map((failures) => at({ failures }))).toEqual([5000, 10000, 20000, 40000, 60000, 60000]);
+    expect(at({ retryAfter: '30' })).toBe(30000);
+    expect(at({ retryAfter: '1' })).toBe(5000);
+    expect(at({ retryAfter: 'Thu, 01 Jan 2026 00:00:20 GMT', now: Date.parse('2026-01-01T00:00:00Z') })).toBe(20000);
+    expect(at({ retryAfter: 'junk' })).toBe(5000);
+    expect(at({ retryAfter: '3600' })).toBe(90000);
+    expect(at({ retryAfter: '3600', leftMs: 1000 })).toBe(1000);
+    expect(at({ retryAfter: '3600', leftMs: -5 })).toBe(60000);
+  });
+
   it('describeLeaseHolder / describeLeaseQueue / describeLeaseBusy', () => {
     expect(describeLeaseHolder(null)).toBe('nobody');
     const holder = {
@@ -454,6 +467,8 @@ function startFake() {
     leases502: false,
     all502: false,
     acquireDelayMs: 200,
+    fail: [], // {status, headers?} answers for the next renew / release calls
+    oldBoard: false, // ignores `acquiredAt`
     port: 0,
     server: null,
   };
@@ -510,6 +525,13 @@ function startFake() {
             fake.acquireDelayMs,
           );
         }
+        const f = fake.fail.shift();
+        if (f) {
+          res.writeHead(f.status, { 'content-type': 'application/json', ...f.headers });
+          return res.end('{"error":"injected"}');
+        }
+        if (body?.acquiredAt && !fake.oldBoard && !(mine && fake.holder.acquiredAt === body.acquiredAt))
+          return send(409, { error: 'the acquisition ended' });
         if (lm[2] === 'renew') {
           if (!mine) return send(409, { error: 'lease not held by you' });
           fake.holder = { ...fake.holder, ttlSeconds: body.ttlSeconds || fake.holder.ttlSeconds };
@@ -563,8 +585,12 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     fake.leases502 = false;
     fake.all502 = false;
     fake.acquireDelayMs = 200;
+    fake.fail = [];
+    fake.oldBoard = false;
+    rmSync(LOG, { force: true });
   };
   const posts = (action) => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/${action}`));
+  const LOG = join(dir, 'lock-renewer.log');
   const TOKEN = formatLeaseToken({ projectId: PID, agentId: 'A', name: 'merge-deploy' });
 
   it('acquire: lease token, wait body, agent header, then release frees it', async () => {
@@ -640,7 +666,7 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
 
   /** A renewer's requests arrive after `hold` returned: wait for them. */
   async function until(pred) {
-    for (let i = 0; i < 200 && !pred(); i++) await sleepMs(50);
+    for (let i = 0; i < 300 && !pred(); i++) await sleepMs(50);
     expect(pred()).toBe(true);
   }
   const mine = () => ({ agentId: 'A', agent: { name: 'a' }, acquiredAt: 'first', expiresAt: 'b', ttlSeconds: 1800 });
@@ -657,14 +683,19 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
       const r = await hold(p.pid);
       expect(r.code, r.stderr).toBe(0);
       expect(JSON.parse(r.stdout)).toMatchObject({ holding: true, pid: p.pid });
-      expect(posts('renew')[0]).toMatchObject({ agent: 'A', body: { ttlSeconds: 180, processBound: true } });
+      expect(posts('renew')[0]).toMatchObject({
+        agent: 'A',
+        body: { ttlSeconds: 180, processBound: true, acquiredAt: 'first' },
+      });
       await until(() => posts('renew').length >= 3);
       expect(posts('release')).toHaveLength(0);
     } finally {
       p.kill('SIGKILL');
     }
     await until(() => posts('release').length === 1);
+    expect(posts('release')[0].body).toEqual({ acquiredAt: 'first' });
     expect(fake.holder).toBeNull();
+    expect(existsSync(LOG)).toBe(false);
   }, 20000);
 
   it('hold: the renewer stops on 409 and leaves a later acquisition alone', async () => {
@@ -681,6 +712,8 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
         const after = posts('renew').length;
         await sleepMs(500);
         expect(posts('renew')).toHaveLength(after);
+        expect(readFileSync(LOG, 'utf8')).toContain('lease lost while the process runs');
+        expect(fake.holder?.ttlSeconds).toBe(lost?.ttlSeconds); // a later acquisition is not renewed
       } finally {
         p.kill('SIGKILL');
       }
@@ -688,6 +721,48 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
       expect(posts('release')).toHaveLength(0);
     }
   }, 30000);
+
+  it('hold: a pid that exits after the lease was acquired again releases nothing, also on an older board', async () => {
+    reset();
+    fake.oldBoard = true;
+    fake.holder = mine();
+    const p = sleeper();
+    const child = runL(['hold', '--agent', 'A', '--token', TOKEN, '--pid', String(p.pid)], {
+      env: { AWM_LOCK_HOLD_MS: '3000' },
+    });
+    expect((await child).code).toBe(0);
+    const later = { ...mine(), acquiredAt: 'second' };
+    fake.holder = later;
+    const seen = fake.requests.length;
+    p.kill('SIGKILL');
+    await until(() => fake.requests.length > seen);
+    await sleepMs(500);
+    expect(posts('release')).toHaveLength(0);
+    expect(posts('renew')).toHaveLength(1);
+    expect(fake.holder).toBe(later);
+  }, 20000);
+
+  it('hold: 429 / 408 / 403 on a renewal and on the release are retried and logged', async () => {
+    reset();
+    fake.holder = mine();
+    const p = sleeper();
+    try {
+      expect((await hold(p.pid)).code).toBe(0);
+      const seen = posts('renew').length;
+      fake.fail = [{ status: 429, headers: { 'retry-after': '7' } }];
+      await until(() => existsSync(LOG));
+      expect(readFileSync(LOG, 'utf8')).toMatch(/renewal failed \(1 in a row\), retry in 7s: .*HTTP 429: injected/);
+      await until(() => posts('renew').length > seen + 1);
+      await until(() => readFileSync(LOG, 'utf8').includes('renewed again after 1 failed'));
+      fake.fail = [{ status: 408 }];
+      await until(() => /retry in 5s: .*HTTP 408/.test(readFileSync(LOG, 'utf8')));
+    } finally {
+      p.kill('SIGKILL');
+    }
+    fake.fail = [{ status: 403 }];
+    await until(() => /release failed .*HTTP 403/.test(readFileSync(LOG, 'utf8')));
+    await until(() => fake.holder === null);
+  }, 60000);
 
   it('hold fails loudly: dead pid, lost lease, file token, no pid', async () => {
     reset();
