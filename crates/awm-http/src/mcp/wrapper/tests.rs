@@ -149,6 +149,51 @@ async fn aliases_are_mapped_and_a_missing_canonical_field_is_named() {
     );
 }
 
+#[test]
+fn body_is_text_and_a_summary_files_string_becomes_an_array() {
+    let map = |v: Value| v.as_object().unwrap().clone();
+    for tool in ["add_note", "post_message"] {
+        let out = normalize_args(&shape(tool), map(json!({"body": "hi"})));
+        assert_eq!(Value::Object(out), json!({"text": "hi"}), "{tool}");
+    }
+    let update = shape("update_task");
+    for (given, want) in [
+        (json!("a.rs"), json!(["a.rs"])),
+        (json!("a.rs, b.rs\nc.rs"), json!(["a.rs", "b.rs", "c.rs"])),
+        (json!("[\"a.rs\"]"), json!(["a.rs"])),
+        (json!(""), json!([])),
+    ] {
+        let out = normalize_args(&update, map(json!({"summary": {"files": given}})));
+        assert_eq!(out["summary"]["files"], want);
+    }
+}
+
+#[tokio::test]
+async fn a_misnamed_argument_is_answered_with_the_right_field() {
+    let s = services().await;
+    let r = registry::registry();
+    for (tool, args, want) in [
+        (
+            "add_links",
+            json!({"taskId": "t", "links": ["a"]}),
+            "add_links takes commits, files or prs; got links",
+        ),
+        (
+            "attach_document",
+            json!({"taskId": "t", "title": "a.md", "content": "x"}),
+            "takes name (a file name ending in .md); got title",
+        ),
+        (
+            "wait_for_answer",
+            json!({"taskId": "t"}),
+            "takes questionId (returned by ask_human); got taskId",
+        ),
+    ] {
+        let out = call(&s, r, tool, args).await;
+        assert!(text(&out).contains(want), "{}", text(&out));
+    }
+}
+
 #[tokio::test]
 async fn project_id_defaults_to_the_project_of_the_agent() {
     let (s, r) = (services().await, echo_registry());

@@ -14,7 +14,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 55,
+        "protocolVersion": 56,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -53,7 +53,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 55,
+        "protocolVersion": 56,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
@@ -92,7 +92,7 @@
           "wsReads": true
         },
         "name": "awm",
-        "protocolVersion": 55,
+        "protocolVersion": 56,
         "serverVersion": "0.1.0",
         "status": "ok"
       },
