@@ -109,14 +109,14 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:6>\",\"key\":\"PTP-1\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"status\":\"todo\",\"subtaskIds\":[\"<id:7>\",\"<id:8>\"],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"id\":\"<id:6>\",\"key\":\"PTP-1\",\"projectId\":\"<id:2>\",\"title\":\"First task\",\"status\":\"todo\",\"subtaskIds\":[\"<id:7>\",\"<id:8>\"],\"modelWarning\":\"1 subtask(s) have no model (fable|opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "id": "<id:6>",
         "key": "PTP-1",
-        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): Step one. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "projectId": "<id:2>",
         "status": "todo",
         "subtaskIds": [

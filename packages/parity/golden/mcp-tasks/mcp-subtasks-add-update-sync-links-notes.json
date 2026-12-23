@@ -124,12 +124,12 @@
     "res": {
       "content": [
         {
-          "text": "{\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"subtasks\":[{\"id\":\"<id:7>\",\"taskId\":\"<id:6>\",\"title\":\"Plan\",\"status\":\"todo\",\"notes\":null,\"position\":1,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]},{\"id\":\"<id:8>\",\"taskId\":\"<id:6>\",\"title\":\"Build\",\"status\":\"todo\",\"notes\":null,\"position\":2,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[],\"estimate\":\"S\",\"model\":\"haiku\"}],\"modelWarning\":\"1 subtask(s) have no model (fable|opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): Plan. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "subtasks": [
           {
             "commits": [],
@@ -173,12 +173,12 @@
     "res": {
       "content": [
         {
-          "text": "{\"subtasks\":[{\"id\":\"<id:9>\",\"taskId\":\"<id:6>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"subtasks\":[{\"id\":\"<id:9>\",\"taskId\":\"<id:6>\",\"title\":\"Ship\",\"status\":\"todo\",\"notes\":null,\"position\":3,\"createdAt\":\"<ts>\",\"updatedAt\":\"<ts>\",\"files\":[],\"commits\":[]}],\"modelWarning\":\"1 subtask(s) have no model (fable|opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): Ship. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "subtasks": [
           {
             "commits": [],

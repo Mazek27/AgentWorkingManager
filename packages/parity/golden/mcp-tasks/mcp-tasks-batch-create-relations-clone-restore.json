@@ -115,12 +115,12 @@
     "res": {
       "content": [
         {
-          "text": "{\"tasks\":[{\"key\":\"a\",\"id\":\"<id:6>\",\"taskKey\":\"PBP-1\",\"title\":\"Batch A\",\"status\":\"todo\",\"position\":1,\"blockedBy\":[],\"isReady\":true,\"subtaskIds\":[\"<id:7>\",\"<id:8>\"]},{\"key\":\"b\",\"id\":\"<id:9>\",\"taskKey\":\"PBP-2\",\"title\":\"Batch B\",\"status\":\"todo\",\"position\":2,\"blockedBy\":[\"<id:6>\"],\"isReady\":false,\"subtaskIds\":[]},{\"key\":\"c\",\"id\":\"<id:10>\",\"taskKey\":\"PBP-3\",\"title\":\"Batch C\",\"status\":\"todo\",\"position\":3,\"blockedBy\":[],\"isReady\":true,\"subtaskIds\":[]}],\"modelWarning\":\"2 subtask(s) have no model (opus|sonnet|haiku): A1; A2. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"tasks\":[{\"key\":\"a\",\"id\":\"<id:6>\",\"taskKey\":\"PBP-1\",\"title\":\"Batch A\",\"status\":\"todo\",\"position\":1,\"blockedBy\":[],\"isReady\":true,\"subtaskIds\":[\"<id:7>\",\"<id:8>\"]},{\"key\":\"b\",\"id\":\"<id:9>\",\"taskKey\":\"PBP-2\",\"title\":\"Batch B\",\"status\":\"todo\",\"position\":2,\"blockedBy\":[\"<id:6>\"],\"isReady\":false,\"subtaskIds\":[]},{\"key\":\"c\",\"id\":\"<id:10>\",\"taskKey\":\"PBP-3\",\"title\":\"Batch C\",\"status\":\"todo\",\"position\":3,\"blockedBy\":[],\"isReady\":true,\"subtaskIds\":[]}],\"modelWarning\":\"2 subtask(s) have no model (fable|opus|sonnet|haiku): A1; A2. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
-        "modelWarning": "2 subtask(s) have no model (opus|sonnet|haiku): A1; A2. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "2 subtask(s) have no model (fable|opus|sonnet|haiku): A1; A2. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "tasks": [
           {
             "blockedBy": [],

@@ -182,14 +182,14 @@
     "res": {
       "content": [
         {
-          "text": "{\"id\":\"<id:7>\",\"key\":\"PLP-1\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task\",\"status\":\"todo\",\"subtaskIds\":[\"<id:8>\"],\"modelWarning\":\"1 subtask(s) have no model (opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
+          "text": "{\"id\":\"<id:7>\",\"key\":\"PLP-1\",\"projectId\":\"<id:2>\",\"title\":\"Lifecycle task\",\"status\":\"todo\",\"subtaskIds\":[\"<id:8>\"],\"modelWarning\":\"1 subtask(s) have no model (fable|opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.\"}",
           "type": "text"
         }
       ],
       "structuredContent": {
         "id": "<id:7>",
         "key": "PLP-1",
-        "modelWarning": "1 subtask(s) have no model (opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.",
+        "modelWarning": "1 subtask(s) have no model (fable|opus|sonnet|haiku): One. Set it with update_subtask model so an orchestrator knows which model executes each step.",
         "projectId": "<id:2>",
         "status": "todo",
         "subtaskIds": [
