@@ -48,6 +48,7 @@ import {
   NOTES_SHORT_MAX,
   normalizePath,
   PROTOCOL_VERSION,
+  pluginBehindLine,
   pluginVersion,
   priorityRank,
   prNumberFrom,
@@ -1769,9 +1770,7 @@ describe('prompt-context', () => {
     // Only broadcasts, a newer one: the digest line once, then they are marked read up to it.
     routes['GET /api/agents/a1/inbox'] = () => [200, box({ unread: 1, latestBroadcast: bc('b4', 'deployed') })];
     const only = (await runHook('prompt-context.mjs', prompt('s1'))).json.hookSpecificOutput.additionalContext;
-    expect(only).toBe(
-      `AWM: you are agent (agentId a1, projectId p1).\nAWM: 1 broadcast(s), informational: claude-code-b: "deployed"`,
-    );
+    expect(only).toBe(`AWM: 1 broadcast(s), informational: claude-code-b: "deployed"`);
     const mark = requests.find((r) => r.url === '/api/agents/a1/inbox/read');
     expect(mark.method).toBe('POST');
     expect(mark.body).toEqual({ upTo: 'b4' });
@@ -1830,6 +1829,31 @@ describe('prompt-context', () => {
     expect(readState('s1').agentId).toBe('aNew');
   });
 
+  it('sends the identity again only after a step / task change or a compaction', async () => {
+    writeState('id1', { agentId: 'a1', projectId: 'p1', taskId: 't1' });
+    routes['POST /api/agents/a1/heartbeat'] = () => [204, undefined];
+    routes['GET /api/agents/a1/inbox'] = () => [200, { unread: 0, latest: null }];
+    const step = (id) => () => [200, task({ subtasks: [{ id, title: id, status: 'in_progress' }] })];
+    const run = async () =>
+      (await runHook('prompt-context.mjs', prompt('id1'))).json?.hookSpecificOutput.additionalContext;
+
+    routes['GET /api/tasks/t1'] = step('x1');
+    expect(await run()).toContain('you are agent');
+    expect(await run()).toMatch(/^AWM: Current task #t1 .*step in progress: 'x1'/);
+    routes['GET /api/tasks/t1'] = step('x2');
+    expect(await run()).toContain('you are agent');
+    expect(await run()).not.toContain('you are agent');
+
+    await runHook('session-start.mjs', { session_id: 'id1', cwd, source: 'compact' });
+    expect(await run()).toContain('you are agent');
+
+    // No task: the identity once, then nothing at all.
+    writeState('id2', { agentId: 'a1', projectId: 'p1' });
+    const idle = () => runHook('prompt-context.mjs', prompt('id2'));
+    expect((await idle()).stdout).toContain('you are agent');
+    expect((await idle()).stdout).toBe('');
+  });
+
   it('dedupe: the same prompt twice runs once, another prompt runs again', async () => {
     const DEDUPE = { env: { AWM_DEDUPE_MS: '5000' } };
     writeState('s1', { agentId: 'a1', projectId: 'p1' });
@@ -1839,8 +1863,9 @@ describe('prompt-context', () => {
       runHook('prompt-context.mjs', prompt('s1'), DEDUPE),
     ]);
     expect([a.stdout, b.stdout].filter(Boolean)).toHaveLength(1);
-    const c = await runHook('prompt-context.mjs', prompt('s1', 'next question'), DEDUPE);
-    expect(c.json.hookSpecificOutput.additionalContext).toContain('agentId a1');
+    requests.length = 0;
+    await runHook('prompt-context.mjs', prompt('s1', 'next question'), DEDUPE);
+    expect(requests.some((r) => r.url === '/api/agents/a1/heartbeat')).toBe(true);
   });
 });
 
@@ -3198,7 +3223,7 @@ describe('follow-up tasks', () => {
   const stop = (sid, over = {}) =>
     runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, ...over });
   const REASON =
-    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
+    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: pass your agentId and assign: false (your project; unassigned and claimable), give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
 
   it('capture-state records followUpsDue for update_task done with a non-empty remaining (result, else the call)', async () => {
     writeState('f1', { agentId: 'a1', taskId: 't1' });
@@ -3718,7 +3743,7 @@ describe('pretool-reminder', () => {
     tool_input: { command },
   });
 
-  it('git commit with a current task -> additionalContext, then quiet for 10 min', async () => {
+  it('git commit with a current task -> additionalContext, once per session', async () => {
     writeState('p1', { agentId: 'a1', taskId: 't1', taskTitle: 'Build plugin' });
     const first = await runHook('pretool-reminder.mjs', commit('p1'));
     const ctx = first.json.hookSpecificOutput.additionalContext;
@@ -3731,8 +3756,7 @@ describe('pretool-reminder', () => {
     expect(second.stdout).toBe('');
 
     writeState('p1', { agentId: 'a1', taskId: 't1', lastCommitRemindedAt: minutesAgo(11) });
-    const later = await runHook('pretool-reminder.mjs', commit('p1'));
-    expect(later.json.hookSpecificOutput.additionalContext).toContain('#t1');
+    expect((await runHook('pretool-reminder.mjs', commit('p1'))).stdout).toBe('');
     expect(requests).toHaveLength(0);
   });
 
@@ -3834,20 +3858,17 @@ describe('pretool-reminder', () => {
       startedAt: minutesAgo(1),
     });
     const before = readFileSync(statePath('p6'), 'utf8');
-    for (let i = 0; i < 2; i++) {
-      const res = await runHook('pretool-reminder.mjs', {
-        ...commit('p6'),
-        agent_id: 'agent-1',
-        agent_type: 'general-purpose',
-      });
-      expect(res.json).toEqual({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          additionalContext:
-            "AWM: the plugin links this commit to subtask #st1 of task #t1 unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId st1 for this step) and leave this task's status to the orchestrator.",
-        },
-      });
-    }
+    const inSub = () =>
+      runHook('pretool-reminder.mjs', { ...commit('p6'), agent_id: 'agent-1', agent_type: 'general-purpose' });
+    expect((await inSub()).json).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        additionalContext:
+          "AWM: the plugin links this commit to subtask #st1 of task #t1 unless your prompt gave you another AWM task (then put [awm:<thatTaskId>] in the commit message); record progress with add_note (subtaskId st1 for this step) and leave this task's status to the orchestrator.",
+      },
+    });
+    // Once per subagent.
+    expect((await inSub()).stdout).toBe('');
     expect(readFileSync(statePath('p6'), 'utf8')).toBe(before);
   });
 
@@ -5535,12 +5556,7 @@ describe('subagent-lifecycle', () => {
 
   it('PreToolUse on the older Task tool writes a pending file; TaskCreate (a todo tool) writes nothing', async () => {
     writeState('sa1d', parentState);
-    await preTool(
-      'sa1d',
-      'toolu_t',
-      { prompt: 'Old name', description: 'd', subagent_type: 'Explore' },
-      { tool_name: 'Task' },
-    );
+    await preTool('sa1d', 'toolu_t', { prompt: 'Old name', subagent_type: 'Explore' }, { tool_name: 'Task' });
     expect(JSON.parse(readFileSync(pendingPath('sa1d', 'toolu_t'), 'utf8'))).toMatchObject({
       toolUseId: 'toolu_t',
       prompt: 'Old name',
@@ -5576,7 +5592,7 @@ describe('subagent-lifecycle', () => {
       'PATCH /api/subtasks/st1',
     ]);
     const [create, register, patch] = requests;
-    expect(create.body).toEqual({ titles: ['Fix the login bug'] });
+    expect(create.body).toEqual({ titles: ['Fix login (general-purpose)'] });
     expect(create.headers['x-awm-agent-id']).toBe('a1');
     expect(register.body).toMatchObject({
       name: 'claude-code-sa0001/sub-01234567',
@@ -5592,7 +5608,7 @@ describe('subagent-lifecycle', () => {
       /^You are registered on the AWM board as agent "claude-code-sa0001\/sub-01234567" \(agentId sub1, projectId p1\) by the AWM plugin: reuse this agentId \(pass it to every AWM call\) and skip register_agent\. /,
     );
     expect(ctx).toContain(
-      "Your step is subtask #st1 'Fix the login bug' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links.",
+      "Your step is subtask #st1 'Fix login (general-purpose)' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links.",
     );
     expect(ctx).toContain('awm://guide');
 
@@ -5602,7 +5618,7 @@ describe('subagent-lifecycle', () => {
       taskId: 't1',
       agentId: 'sub1',
       agentName: 'claude-code-sa0001/sub-01234567',
-      title: 'Fix the login bug',
+      title: 'Fix login (general-purpose)',
       autoSubtask: true,
     });
     expect(Number.isNaN(Date.parse(saved.startedAt))).toBe(false);
@@ -5615,7 +5631,6 @@ describe('subagent-lifecycle', () => {
     routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub9', projectId: 'p1' })];
     await preTool('sd1', 'toolu_d', {
       prompt: 'AWM-Delegate: task=t9 role=Implementer\nImplement the role filter\nmore',
-      description: 'Delegate',
       subagent_type: 'general-purpose',
     });
     expect(existsSync(pendingPath('sd1', 'toolu_d'))).toBe(true);
@@ -5653,7 +5668,6 @@ describe('subagent-lifecycle', () => {
     routes['PATCH /api/subtasks/st7'] = () => [200, { id: 'st7', taskId: 't1', status: 'in_progress' }];
     await preTool('sd2', 'toolu_s', {
       prompt: '  AWM-Delegate: task=t1 subtask=st7 role=reviewer\n\nReview the diff',
-      description: 'd',
       subagent_type: 'Explore',
     });
     const res = await start('sd2', SUB, 'Explore');
@@ -5682,7 +5696,6 @@ describe('subagent-lifecycle', () => {
     routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'sub3', projectId: 'p1' })];
     await preTool('sd3', 'toolu_r', {
       prompt: 'AWM-Delegate: task=t3 role=boss\nGo',
-      description: 'd',
       subagent_type: 'Explore',
     });
     await start('sd3', SUB, 'Explore');
@@ -5693,7 +5706,6 @@ describe('subagent-lifecycle', () => {
     writeState('sd4', { agentId: 'a1' });
     await preTool('sd4', 'toolu_x', {
       prompt: 'AWM-Delegate: task=bad/id\nGo',
-      description: 'd',
       subagent_type: 'Explore',
     });
     expect(existsSync(pendingPath('sd4', 'toolu_x'))).toBe(false);
@@ -5705,7 +5717,7 @@ describe('subagent-lifecycle', () => {
     const repo = join(awmHome, 'nosub');
     mkdirSync(join(repo, '.claude'), { recursive: true });
     writeFileSync(join(repo, '.claude', 'awm.json'), JSON.stringify({ hooks: { subagents: false } }));
-    await preTool('sa2x', 'toolu_off', { prompt: 'Off', description: 'd', subagent_type: 'Explore' }, { cwd: repo });
+    await preTool('sa2x', 'toolu_off', { prompt: 'Off', subagent_type: 'Explore' }, { cwd: repo });
     expect(existsSync(pendingPath('sa2x', 'toolu_off'))).toBe(false);
     const res = await runHook('subagent-lifecycle.mjs', {
       session_id: 'sa2x',
@@ -5760,11 +5772,28 @@ describe('subagent-lifecycle', () => {
     ]);
   });
 
+  it('titles the subtask after the Agent description and type, distinct per agent', async () => {
+    writeState('sa2t', parentState);
+    startRoutes();
+    for (const [n, description] of [
+      [1, 'Owner voice analysis'],
+      [2, 'API friction analysis'],
+    ])
+      await preTool('sa2t', `toolu_${n}`, {
+        prompt: 'You are one of five analysts.',
+        description,
+        subagent_type: 'Explore',
+      });
+    await start('sa2t', 'agent-t1', 'Explore');
+    await start('sa2t', 'agent-t2', 'Explore');
+    const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
+    expect(titles.sort()).toEqual(['API friction analysis (Explore)', 'Owner voice analysis (Explore)']);
+  });
+
   it('parallel starts claim each pending call once (a file another start took first is skipped)', async () => {
     writeState('sa2d', parentState);
     startRoutes();
-    for (const n of [1, 2, 3])
-      await preTool('sa2d', `toolu_${n}`, { prompt: `Step ${n}`, description: 'd', subagent_type: 'Explore' });
+    for (const n of [1, 2, 3]) await preTool('sa2d', `toolu_${n}`, { prompt: `Step ${n}`, subagent_type: 'Explore' });
     await Promise.all(['agent-p1', 'agent-p2', 'agent-p3', 'agent-p4'].map((id) => start('sa2d', id, 'Explore')));
     const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
     expect(titles.sort()).toEqual(['Step 1', 'Step 2', 'Step 3', 'Subagent (Explore)']);
@@ -5788,7 +5817,6 @@ describe('subagent-lifecycle', () => {
       for (const n of ns) {
         await preTool('pb1', `toolu_${n}`, {
           prompt: `AWM-Delegate: task=task${n} role=planner\nPlan ${n}`,
-          description: 'd',
           subagent_type: 'general-purpose',
         });
       }
@@ -5816,12 +5844,10 @@ describe('subagent-lifecycle', () => {
       routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
       await preTool('pb2', 'toolu_1', {
         prompt: 'AWM-Delegate: task=t1 role=planner\nA',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       await preTool('pb2', 'toolu_2', {
         prompt: 'AWM-Delegate: task=t2 role=reviewer\nB',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       const results = await Promise.all(['agent-m1', 'agent-m2'].map((id) => start('pb2', id, 'general-purpose')));
@@ -5840,7 +5866,6 @@ describe('subagent-lifecycle', () => {
       routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
       await preTool('pb3', 'toolu_1', {
         prompt: 'AWM-Delegate: task=t77 role=planner\nSolo',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       const res = await start('pb3', SUB, 'general-purpose');
@@ -5855,10 +5880,9 @@ describe('subagent-lifecycle', () => {
       routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
       await preTool('pb4', 'toolu_1', {
         prompt: 'AWM-Delegate: task=t9 role=implementer\nImplement',
-        description: 'd',
         subagent_type: 'awm:implementer',
       });
-      await preTool('pb4', 'toolu_2', { prompt: 'Look around', description: 'd', subagent_type: 'Explore' });
+      await preTool('pb4', 'toolu_2', { prompt: 'Look around', subagent_type: 'Explore' });
       const [impl] = await Promise.all([
         start('pb4', 'agent-i1', 'awm:implementer'),
         start('pb4', 'agent-e1', 'Explore'),
@@ -5873,7 +5897,6 @@ describe('subagent-lifecycle', () => {
       routes['POST /api/agents/register'] = () => [200, regResult({ agentId: 'subX', projectId: 'p1' })];
       await preTool('pb5', 'toolu_1', {
         prompt: 'AWM-Delegate: task=t1 role=planner\nFirst',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       await start('pb5', 'agent-o1', 'general-purpose');
@@ -5882,7 +5905,6 @@ describe('subagent-lifecycle', () => {
       for (const f of readdirSync(dir).filter((f) => f.endsWith('.claimed'))) utimesSync(join(dir, f), old, old);
       await preTool('pb5', 'toolu_2', {
         prompt: 'AWM-Delegate: task=t2 role=planner\nSecond',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       const res = await start('pb5', 'agent-o2', 'general-purpose');
@@ -5895,10 +5917,9 @@ describe('subagent-lifecycle', () => {
       writeState('pb6', parentState);
       startRoutes();
       // The unmarked call is the oldest, so the first start (maybe the delegate) guesses it.
-      await preTool('pb6', 'toolu_1', { prompt: 'Look around', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb6', 'toolu_1', { prompt: 'Look around', subagent_type: 'general-purpose' });
       await preTool('pb6', 'toolu_2', {
         prompt: 'AWM-Delegate: task=t2 role=planner\nPlan',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       const res = await start('pb6', 'agent-x1', 'general-purpose');
@@ -5923,12 +5944,11 @@ describe('subagent-lifecycle', () => {
       await preTool(
         'pb7',
         'toolu_1',
-        { prompt: 'Look around', description: 'd', subagent_type: 'general-purpose' },
+        { prompt: 'Look around', subagent_type: 'general-purpose' },
         { agent_id: 'aunknown9' },
       );
       await preTool('pb7', 'toolu_2', {
         prompt: 'AWM-Delegate: task=t2 role=planner\nPlan',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
       const res = await start('pb7', 'agent-y1', 'general-purpose');
@@ -5946,8 +5966,8 @@ describe('subagent-lifecycle', () => {
     it('a burst of unmarked calls only keeps the plain step text', async () => {
       writeState('pb8', parentState);
       startRoutes();
-      await preTool('pb8', 'toolu_1', { prompt: 'Look here', description: 'd', subagent_type: 'general-purpose' });
-      await preTool('pb8', 'toolu_2', { prompt: 'Look there', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb8', 'toolu_1', { prompt: 'Look here', subagent_type: 'general-purpose' });
+      await preTool('pb8', 'toolu_2', { prompt: 'Look there', subagent_type: 'general-purpose' });
       const res = await start('pb8', 'agent-z1', 'general-purpose');
       const ctx = res.json.hookSpecificOutput.additionalContext;
       expect(ctx).toContain("Your step is subtask #st1 'Look here' of task #t1");
@@ -6010,7 +6030,6 @@ describe('subagent-lifecycle', () => {
       for (const n of ns)
         await preTool('pb9', `toolu_${n}`, {
           prompt: promptOf(n),
-          description: `d${n}`,
           subagent_type: 'general-purpose',
         });
       const ids = ns.map((n) => `agent-mx${n}`);
@@ -6082,7 +6101,7 @@ describe('subagent-lifecycle', () => {
       for (const n of [1, 2, 3, 11, 4, 5, 6, 12, 7, 8, 9, 13, 10]) {
         await preTool('pb10', `toolu_${n}`, {
           prompt: promptOf(n),
-          description: n <= 10 ? `Orchestrate ticket tk${n}` : `Search ${n}`,
+          ...(n <= 10 ? { description: `Orchestrate ticket tk${n}` } : {}),
           subagent_type: n <= 10 ? 'awm:orchestrator' : 'Explore',
         });
       }
@@ -6140,12 +6159,10 @@ describe('subagent-lifecycle', () => {
         };
         await preTool(sid, 'toolu_1', {
           prompt: prompts['agent-un1'],
-          description: 'd',
           subagent_type: 'general-purpose',
         });
         await preTool(sid, 'toolu_2', {
           prompt: prompts['agent-dl1'],
-          description: 'd',
           subagent_type: 'general-purpose',
         });
         // The delegate starts first, so it guesses the oldest call: the unmarked one.
@@ -6202,10 +6219,9 @@ describe('subagent-lifecycle', () => {
       routes['POST /api/tasks/t1/notes'] = () => [200, task({ id: 't1' })];
       await preTool('pb13', 'toolu_1', {
         prompt: 'AWM-Delegate: task=t2 role=implementer\nPlan',
-        description: 'd',
         subagent_type: 'general-purpose',
       });
-      await preTool('pb13', 'toolu_2', { prompt: 'Search docs', description: 'd', subagent_type: 'general-purpose' });
+      await preTool('pb13', 'toolu_2', { prompt: 'Search docs', subagent_type: 'general-purpose' });
       // The unmarked subagent starts first and takes the (older) delegated call.
       await start('pb13', 'agent-un2', 'general-purpose');
       expect(mapping('pb13', 'agent-un2')).toMatchObject({ taskId: 't2', delegated: true });
@@ -6275,7 +6291,6 @@ describe('subagent-lifecycle', () => {
       regOk();
       await preTool('dg3', 'toolu_x', {
         prompt: 'Look around',
-        description: 'Find the code',
         subagent_type: 'Explore',
       });
       const res = await start('dg3', 'agent-impl1', 'awm:implementer');
@@ -6353,7 +6368,7 @@ describe('subagent-lifecycle', () => {
       await preTool(
         'dg5',
         'toolu_e',
-        { prompt: 'Find the callers of foo', description: 'd', subagent_type: 'Explore' },
+        { prompt: 'Find the callers of foo', subagent_type: 'Explore' },
         { agent_id: 'aimpl0001' },
       );
       const res = await start('dg5', 'agent-exp5', 'Explore');
@@ -6368,7 +6383,7 @@ describe('subagent-lifecycle', () => {
       await preTool(
         'dg5',
         'toolu_f',
-        { prompt: 'Look elsewhere', description: 'd', subagent_type: 'Explore' },
+        { prompt: 'Look elsewhere', subagent_type: 'Explore' },
         { agent_id: 'aunknown9' },
       );
       await start('dg5', 'agent-exp6', 'Explore');
@@ -6381,7 +6396,6 @@ describe('subagent-lifecycle', () => {
     startRoutes();
     await preTool('tl1', 'toolu_g', {
       prompt: 'How do plugin agents work?',
-      description: 'd',
       subagent_type: 'claude-code-guide',
     });
     const res = await start('tl1', SUB, 'claude-code-guide');
@@ -6414,7 +6428,6 @@ describe('subagent-lifecycle', () => {
     writeState('li1', { agentId: 'a1', agentSecret: 's1', projectId: 'p1', agentName: 'claude-code-li0001' });
     await preTool('li1', 'toolu_i', {
       prompt: 'AWM-Delegate: task=t1\nDigest the inbox',
-      description: 'd',
       subagent_type: 'awm:inbox-digest',
     });
     const res = await start('li1', SUB, 'awm:inbox-digest');
@@ -6501,7 +6514,7 @@ describe('subagent-lifecycle', () => {
     await preTool(
       'li5',
       'toolu_c',
-      { prompt: 'Digest the inbox', description: 'd', subagent_type: 'awm:inbox-digest' },
+      { prompt: 'Digest the inbox', subagent_type: 'awm:inbox-digest' },
       { agent_id: 'aparent05' },
     );
     expect(JSON.parse(readFileSync(pendingPath('li5', 'toolu_c'), 'utf8')).callerAgentId).toBe('aparent05');
@@ -6529,7 +6542,6 @@ describe('subagent-lifecycle', () => {
     expect(res.stdout).toBe('');
     await preTool('lt1', 'toolu_t', {
       prompt: 'Run the tests',
-      description: 'd',
       subagent_type: 'plugin:awm:test-runner',
     });
     const res2 = await start('lt1', 'agent-other', 'whatever');
@@ -6682,13 +6694,23 @@ describe('subagent-lifecycle', () => {
     await start('sa3', 'agent-a', 'explore');
     await start('sa3', 'agent-c', 'Plan');
     const titles = requests.filter((r) => r.url === '/api/tasks/t1/subtasks').map((r) => r.body.titles[0]);
-    expect(titles).toEqual(['Write the tests', 'Search the code', 'Subagent (Plan)']);
+    expect(titles).toEqual(['Write the tests (general-purpose)', 'search (explore)', 'Subagent (Plan)']);
+  });
+
+  it('a long description is clipped so the agent type suffix stays', async () => {
+    writeState('sa3c', parentState);
+    startRoutes();
+    await preTool('sa3c', 'toolu_1', { prompt: 'p', description: 'd'.repeat(300), subagent_type: 'Explore' });
+    await start('sa3c', SUB, 'Explore');
+    const title = requests[0].body.titles[0];
+    expect(title).toHaveLength(120);
+    expect(title).toMatch(/d… \(Explore\)$/);
   });
 
   it('a long first line is clipped to 120 chars', async () => {
     writeState('sa3b', parentState);
     startRoutes();
-    await preTool('sa3b', 'toolu_1', { prompt: 'y'.repeat(300), description: 'd', subagent_type: 'Explore' });
+    await preTool('sa3b', 'toolu_1', { prompt: 'y'.repeat(300), subagent_type: 'Explore' });
     await start('sa3b', SUB, 'Explore');
     const title = requests[0].body.titles[0];
     expect(title).toHaveLength(120);
@@ -7026,6 +7048,15 @@ describe('version helpers', () => {
     }
   });
 
+  it('pluginBehindLine asks to update, to reload, or stays silent', () => {
+    expect(pluginBehindLine('0.97.0', '0.97.0', '0.99.0')).toContain('claude plugin update awm@awm');
+    expect(pluginBehindLine('0.97.0', '0.99.0', '0.99.0')).toContain('this session runs v0.97.0: run /reload-plugins');
+    expect(pluginBehindLine('0.97.0', '', '0.99.0')).toContain('claude plugin update awm@awm');
+    expect(pluginBehindLine('0.99.0', '', '0.99.0')).toBe('');
+    expect(pluginBehindLine('0.100.0', '', '0.99.0')).toBe('');
+    expect(pluginBehindLine('0.97.0', '', undefined)).toBe('');
+  });
+
   it('versionsLine shows plugin and server versions', () => {
     expect(versionsLine('0.19.0', { serverVersion: '0.1.0', protocolVersion: 13 }, 13)).toBe(
       'AWM plugin v0.19.0 (protocol 13); server v0.1.0 (protocol 13).',
@@ -7093,6 +7124,19 @@ describe('awm-update hooks', () => {
     routes['GET /api/meta'] = meta(PROTOCOL_VERSION, '0.2.0');
     await runHook('session-start.mjs', { session_id: 'v1', cwd, source: 'compact' });
     expect(readState('v1').versionBaseline.serverVersion).toBe('0.1.0');
+  });
+
+  it('session-start warns when the plugin is behind the latest release on the same protocol', async () => {
+    routes['GET /api/projects'] = () => [200, []];
+    const latest = bump(running);
+    routes['GET /api/meta'] = () => [
+      200,
+      { name: 'awm', serverVersion: '0.1.0', protocolVersion: PROTOCOL_VERSION, latestPluginVersion: latest },
+    ];
+    const { json } = await runHook('session-start.mjs', { session_id: 'v4', cwd });
+    const warning = `AWM plugin v${running} is older than the latest release v${latest}`;
+    expect(json.hookSpecificOutput.additionalContext).toContain(warning);
+    expect(json.systemMessage).toContain(warning);
   });
 
   it('capture-state flags a version check when update_task finishes a task, not when a done task is read', async () => {

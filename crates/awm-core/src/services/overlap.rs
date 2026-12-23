@@ -65,7 +65,8 @@ fn status_of(s: &str) -> Result<Status, AwmError> {
         .map_err(|e| AwmError::Internal(format!("tasks: bad status {s}: {e}")))
 }
 
-/// Open tasks (in_progress / in_review, live, not archived) of the project that share linked files with `task_id`.
+/// Open tasks (in_progress / in_review, live, not archived) of the project that share linked files with `task_id`;
+/// epics and in_progress tasks without a live assignee are left out ([`repo::OpenTask`] `source`).
 /// The files of a task are its own `files` plus those of its live subtasks (stored paths are already normalised, so
 /// they are compared exactly). Commit metadata holds no file list, so commits are not a source. Sorted by the other
 /// task's number, then id; files sorted. At most four queries regardless of the project size.
@@ -98,7 +99,10 @@ pub async fn find_file_overlaps(
     }
     let project_key = repo::project_key(conn, project_id).await?;
     let mut out = vec![];
-    for (id, number, title, status, files) in open {
+    for (id, number, title, status, files, source) in open {
+        if !source {
+            continue;
+        }
         let mut shared: HashSet<String> = HashSet::new();
         shared.extend(files_of(&files).into_iter().filter(|f| mine.contains(f)));
         for files in sub_files.get(&id).into_iter().flatten() {
@@ -236,7 +240,7 @@ pub async fn overlap_refs_for(
             }
             let refs = open
                 .iter()
-                .filter(|t| others.contains(t.0.as_str()))
+                .filter(|t| t.5 && others.contains(t.0.as_str()))
                 .map(|t| {
                     Ok(TaskOverlapRef {
                         other_task_id: t.0.clone(),
@@ -245,7 +249,9 @@ pub async fn overlap_refs_for(
                     })
                 })
                 .collect::<Result<Vec<_>, AwmError>>()?;
-            out.insert(id.to_string(), refs);
+            if !refs.is_empty() {
+                out.insert(id.to_string(), refs);
+            }
         }
     }
     Ok(out)
@@ -329,8 +335,9 @@ impl OverlapService {
     /// then `task.changed` for both. Never asks a human, pauses an agent or changes a status; `updatedAt` is left
     /// alone.
     ///
-    /// Eligibility: the linking task warns unless it is done (or archived / trashed). The OTHER side is only an open
-    /// (in_progress / in_review) task, see [`find_file_overlaps`].
+    /// Eligibility: the linking task warns unless it is done (or archived / trashed) or has child tasks (an epic
+    /// would be named on the other side). The OTHER side is only an open (in_progress / in_review) task, see
+    /// [`find_file_overlaps`].
     pub async fn warn_file_overlaps(
         &self,
         tx: &mut Tx<ServerEvent>,
@@ -348,6 +355,9 @@ impl OverlapService {
         match repo::live_state(tx.conn(), &task.id).await? {
             Some((None, None)) => {}
             _ => return Ok(vec![]),
+        }
+        if repo::has_children(tx.conn(), &task.id).await? {
+            return Ok(vec![]);
         }
         let find = FindFileOverlapsInput {
             project_id: task.project_id.clone(),

@@ -1035,8 +1035,9 @@ export async function removeStraySubtask(input, sub) {
 const SUBTASK_TITLE_MAX = 120;
 
 /**
- * Title of a subagent's step subtask: first non-empty line of `pending.prompt` (a delegation marker line skipped),
- * else `pending.description`, else `Subagent (<type>)`; one line, max 120 chars.
+ * Title of a subagent's step subtask: `pending.description` of the Agent call with the agent type as a suffix (short and
+ * distinct per call, unlike the prompts), else the first non-empty line of `pending.prompt` (a delegation marker line
+ * skipped), else `Subagent (<type>)`; one line, max 120 chars.
  */
 export function subtaskTitle(pending, agentType) {
   const firstLine = String((pending && pending.prompt) || '')
@@ -1044,10 +1045,12 @@ export function subtaskTitle(pending, agentType) {
     .map((l) => l.trim())
     .find((l) => l && !isDelegateMarkerLine(l));
   const description = String((pending && pending.description) || '').trim();
-  const raw = (firstLine || description || (agentType ? `Subagent (${agentType})` : 'Subagent'))
+  const suffix = description && agentType ? ` (${agentType})` : '';
+  const raw = (description || firstLine || (agentType ? `Subagent (${agentType})` : 'Subagent'))
     .replace(/\s+/g, ' ')
     .trim();
-  return raw.length > SUBTASK_TITLE_MAX ? `${raw.slice(0, SUBTASK_TITLE_MAX - 1)}…` : raw;
+  const max = SUBTASK_TITLE_MAX - suffix.length;
+  return (raw.length > max ? `${raw.slice(0, max - 1)}…` : raw) + suffix;
 }
 
 /** How long a hook waits for another hook of the same subagent that is creating its step subtask. */
@@ -1536,7 +1539,20 @@ export function protocolMismatchLine(serverProtocol, pluginProtocol = PROTOCOL_V
 }
 
 /**
- * Server meta from a settled `GET /api/meta`: `{serverVersion, protocolVersion}`, `{serverVersion: '',
+ * Warning when the running plugin is older than the server's `latestPluginVersion` (a release without a protocol
+ * bump says nothing otherwise); empty string when it is not, or either version is unknown.
+ */
+export function pluginBehindLine(running, installed, latest) {
+  if (compareVersions(latest, running) <= 0) return '';
+  // An unknown installed version compares as 0 to anything: it must also be newer than the running one.
+  if (compareVersions(installed, running) > 0 && compareVersions(installed, latest) >= 0) {
+    return `AWM plugin v${installed} is installed but this session runs v${running}: run /reload-plugins (or restart Claude Code).`;
+  }
+  return `AWM plugin v${running} is older than the latest release v${latest}, so newer hooks, skills and tools are missing: run \`claude plugin marketplace update awm && claude plugin update awm@awm\`, then /reload-plugins.`;
+}
+
+/**
+ * Server meta from a settled `GET /api/meta`: `{serverVersion, protocolVersion, latestPluginVersion?}`, `{serverVersion: '',
  * protocolVersion: 0}` for a pre-versioning server (404), or null when unknown (network error, odd payload).
  */
 export function metaFromSettled(settled) {
@@ -1546,6 +1562,7 @@ export function metaFromSettled(settled) {
     return {
       serverVersion: typeof v.serverVersion === 'string' ? v.serverVersion : '',
       protocolVersion: v.protocolVersion,
+      ...(typeof v.latestPluginVersion === 'string' && { latestPluginVersion: v.latestPluginVersion }),
     };
   }
   return settled.reason instanceof ApiError && settled.reason.status === 404

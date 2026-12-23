@@ -1787,11 +1787,12 @@ pub struct ProjectReviewsRow {
     pub last_failed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub unassign_days: i64,
 }
 
 impl ProjectReviewsRow {
     pub const TABLE: &str = "project_reviews";
-    pub const COLS: &str = "project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, last_failed_at, created_at, updated_at";
+    pub const COLS: &str = "project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, last_failed_at, created_at, updated_at, unassign_days";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for ProjectReviewsRow {
@@ -1815,6 +1816,7 @@ impl<'r> FromRow<'r, SqliteRow> for ProjectReviewsRow {
             last_failed_at: row.try_get("last_failed_at")?,
             created_at: row.try_get("created_at")?,
             updated_at: row.try_get("updated_at")?,
+            unassign_days: row.try_get("unassign_days")?,
         })
     }
 }
