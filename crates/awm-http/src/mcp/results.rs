@@ -23,6 +23,8 @@ pub const MCP_TASK_NOTE_ENTRIES_LIMIT: usize = 20;
 pub const MCP_BRIEF_NOTE_ENTRIES: usize = 5;
 /// MCP task list items cut `description` to this many characters (UTF-16 code units, as JavaScript counts them).
 pub const MCP_LIST_DESCRIPTION_CHARS: usize = 300;
+/// The default `claim_task` result cuts each note entry body and subtask `notes` to this many characters (UTF-16).
+pub const MCP_CLAIM_NOTE_CHARS: usize = 500;
 
 /// Fields dropped from MCP results while null (REST always includes them).
 const NULLABLE_LEAN: [&str; 13] = [
@@ -315,7 +317,7 @@ pub enum Brief {
 use Brief::{Drop, Keep, NonNull};
 
 /// What the brief task view does with each TaskDetail field. An allow-list on purpose: the brief is the default answer
-/// of get_task / claim_task / update_task and must stay small, so a new TaskDetail field must not grow it unnoticed
+/// of get_task / claim_task and must stay small, so a new TaskDetail field must not grow it unnoticed
 /// (a test lists every serialised TaskDetail field and fails on one that is not classified here).
 pub const BRIEF_FIELDS: &[(&str, Brief)] = &[
     ("id", Keep),
@@ -423,6 +425,57 @@ pub fn brief_task(trimmed: &Obj) -> Obj {
             "noteEntries".into(),
             Value::Array(last_n(n, MCP_BRIEF_NOTE_ENTRIES)),
         );
+    }
+    out
+}
+
+/// `status_view`: the task of a write or wait result, just enough to see where it stands. `detail` is a task or
+/// TaskDetail as JSON; `assignee` is the agent's name or null.
+pub fn status_view(detail: &Obj) -> Obj {
+    let get = |k: &str| detail.get(k).cloned().unwrap_or(Value::Null);
+    let mut out = Obj::new();
+    for k in ["id", "key", "projectId", "title", "status"] {
+        out.insert(k.into(), get(k));
+    }
+    let assignee = detail.get("assignedAgent").and_then(|a| a.get("name"));
+    out.insert("assignee".into(), json!(assignee));
+    for k in [
+        "subtaskCounts",
+        "criteriaCounts",
+        "openQuestions",
+        "updatedAt",
+    ] {
+        out.insert(k.into(), get(k));
+    }
+    out
+}
+
+/// Cuts the text at `k` to MCP_CLAIM_NOTE_CHARS and sets `<k>Truncated: true` when it was longer.
+fn clip_text(row: &mut Obj, k: &str) {
+    if let Some(Value::String(s)) = row.get(k)
+        && js_len(s) > MCP_CLAIM_NOTE_CHARS
+    {
+        let cut = js_cut(s, MCP_CLAIM_NOTE_CHARS).to_owned();
+        row.insert(k.into(), Value::String(cut));
+        row.insert(format!("{k}Truncated"), Value::Bool(true));
+    }
+}
+
+/// The default `claim_task` view: `brief_task` with note entry bodies and subtask `notes` clipped and without the
+/// subtasks' `files` / `commits`.
+pub fn claim_view(trimmed: &Obj) -> Obj {
+    let mut out = brief_task(trimmed);
+    if let Some(Value::Array(notes)) = out.get_mut("noteEntries") {
+        for n in notes.iter_mut().filter_map(Value::as_object_mut) {
+            clip_text(n, "body");
+        }
+    }
+    if let Some(Value::Array(subtasks)) = out.get_mut("subtasks") {
+        for s in subtasks.iter_mut().filter_map(Value::as_object_mut) {
+            clip_text(s, "notes");
+            s.shift_remove("files");
+            s.shift_remove("commits");
+        }
     }
     out
 }

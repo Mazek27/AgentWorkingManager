@@ -462,3 +462,127 @@ async fn a_missing_enum_or_untyped_required_argument_is_worded_like_zod() {
         o.text
     );
 }
+
+/// Task `t` with 10 subtasks (the first with long notes and links) and 5 long note entries.
+async fn heavy(s: &Arc<Services>, agent: &str, t: &str) {
+    let titles: Vec<String> = (0..10).map(|i| format!("Step {i}")).collect();
+    ok(
+        s,
+        "add_subtasks",
+        json!({"taskId": t, "subtasks": titles, "agentId": agent}),
+    )
+    .await;
+    let sub = ok(s, "get_task", json!({"taskId": t})).await["subtasks"][0]["id"].clone();
+    ok(
+        s,
+        "update_subtask",
+        json!({"subtaskId": sub, "notes": "n".repeat(3000), "agentId": agent}),
+    )
+    .await;
+    ok(
+        s,
+        "add_links",
+        json!({"taskId": t, "subtaskId": sub, "files": ["src/x.ts"], "commits": ["abc1234"], "agentId": agent}),
+    )
+    .await;
+    for _ in 0..5 {
+        ok(
+            s,
+            "add_note",
+            json!({"taskId": t, "text": "x".repeat(5000), "agentId": agent}),
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn update_task_answers_with_a_status_view_unless_full() {
+    let s = services().await;
+    let (agent, project, ids) = board(&s).await;
+    let t = &ids[2];
+    heavy(&s, &agent, t).await;
+    ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    let done = call(
+        &s,
+        "update_task",
+        json!({"taskId": t, "status": "done", "agentId": agent}),
+    )
+    .await;
+    assert!(!done.error, "{}", done.text);
+    assert!(done.text.len() < 1500, "{}: {}", done.text.len(), done.text);
+    let task = done.data["task"].as_object().unwrap();
+    assert_eq!(
+        task.keys().collect::<Vec<_>>(),
+        [
+            "id",
+            "key",
+            "projectId",
+            "title",
+            "status",
+            "assignee",
+            "subtaskCounts",
+            "criteriaCounts",
+            "openQuestions",
+            "updatedAt"
+        ]
+    );
+    assert_eq!(task["id"], *t);
+    assert_eq!(task["projectId"], project);
+    assert_eq!(task["status"], "done");
+    assert_eq!(task["assignee"], "a");
+    assert_eq!(task["subtaskCounts"]["total"], 10);
+    assert!(done.data["hint"].is_string());
+
+    let full = ok(
+        &s,
+        "update_task",
+        json!({"taskId": t, "priority": "p1", "view": "full", "agentId": agent}),
+    )
+    .await;
+    // The previous shape: the brief task, as get_task returns it (minus its Definition of Done).
+    let mut want = ok(&s, "get_task", json!({"taskId": t})).await;
+    want.as_object_mut().unwrap().remove("definitionOfDone");
+    assert_eq!(full["task"], want);
+    assert_eq!(
+        full["task"]["noteEntries"][0]["body"]
+            .as_str()
+            .unwrap()
+            .len(),
+        5000
+    );
+}
+
+#[tokio::test]
+async fn claim_task_clips_long_notes_unless_full() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let t = &ids[2];
+    heavy(&s, &agent, t).await;
+    let brief = ok(&s, "claim_task", json!({"taskId": t, "agentId": agent})).await;
+    assert_eq!(brief["subtasks"].as_array().unwrap().len(), 10);
+    let notes = brief["noteEntries"].as_array().unwrap();
+    assert_eq!(notes.len(), 5);
+    for n in notes {
+        assert_eq!(n["body"].as_str().unwrap().len(), 500);
+        assert_eq!(n["bodyTruncated"], true);
+    }
+    let sub = &brief["subtasks"][0];
+    assert_eq!(sub["notes"].as_str().unwrap().len(), 500);
+    assert_eq!(sub["notesTruncated"], true);
+    assert!(sub.get("files").is_none() && sub.get("commits").is_none());
+    assert!(brief["subtasks"][1].get("notesTruncated").is_none());
+
+    let full = ok(
+        &s,
+        "claim_task",
+        json!({"taskId": t, "view": "full", "agentId": agent}),
+    )
+    .await;
+    assert_eq!(full["noteEntries"][0]["body"].as_str().unwrap().len(), 5000);
+    assert!(full["noteEntries"][0].get("bodyTruncated").is_none());
+    let sub = &full["subtasks"][0];
+    assert_eq!(sub["notes"].as_str().unwrap().len(), 3000);
+    assert_eq!(sub["files"], json!(["src/x.ts"]));
+    assert_eq!(sub["commits"], json!(["abc1234"]));
+    assert!(full["activity"].is_array());
+}

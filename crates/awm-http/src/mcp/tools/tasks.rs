@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
-    trim,
+    Obj, brief_task, brief_task_result, claim_view, compact_list_item, js_cut, js_len, list_item,
+    status_view, task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -668,6 +668,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     a.remove("taskId");
     a.remove("appTypeId");
+    let full = a.remove("view").is_some_and(|v| v == "full");
     let unassign = a.remove("unassign") == Some(Value::Bool(true));
     // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
     let word =
@@ -711,7 +712,11 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
     let raw = obj(&updated);
-    let detail = trim_task(&c, &raw).await?;
+    let task = if full {
+        brief_task(&trim_task(&c, &raw).await?)
+    } else {
+        status_view(&raw)
+    };
     // Soft enforcement (CONTRACT "Handoff summary"): done / in_review without any handoff succeeds with a hint.
     let finishing = status.is_some_and(is_dod_status);
     let missing = finishing && !has_summary_input && raw.get("summary").is_none_or(Value::is_null);
@@ -740,7 +745,7 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     // STAND-IN (GitHub client): no `branchWarning`.
     let mut out = Obj::new();
     out.insert("ok".into(), json!(true));
-    out.insert("task".into(), Value::Object(brief_task(&detail)));
+    out.insert("task".into(), Value::Object(task));
     if let Some(o) = overflow {
         out.insert("summaryOverflow".into(), json!(o));
     }
@@ -804,7 +809,7 @@ async fn claim_task(c: ToolCtx, a: Args) -> ToolResult {
     // After the claim committed: the WIP limit only warns (CONTRACT "Priority and WIP limit").
     let warning = tasks.wip_warning(&i.agent_id).await?;
     let dependency = tasks.dependency_handoffs(&task_id, None).await?;
-    let mut out = if full { detail } else { brief_task(&detail) };
+    let mut out = if full { detail } else { claim_view(&detail) };
     out.insert("dependencyHandoffs".into(), json!(dependency));
     if let Some(w) = warning {
         out.insert("wipWarning".into(), json!(w));
