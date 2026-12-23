@@ -1,4 +1,4 @@
-import type { TaskHandoff } from '@awm/shared';
+import type { TaskHandoff, TaskHandoffEvent } from '@awm/shared';
 
 /** The part of a handoff the relay compares. */
 export type RelayHandoff = Pick<TaskHandoff, 'changed' | 'remaining' | 'followUps' | 'ownerActions'>;
@@ -60,4 +60,20 @@ export function relaySteps(handoffs: readonly RelayHandoff[]): RelayStep[] {
   const steps: RelayStep[] = [];
   for (let i = 1; i < handoffs.length; i++) steps.push(relayStep(handoffs[i - 1]!, handoffs[i]!));
   return steps;
+}
+
+/**
+ * The claim / release events in the gaps of the relay: `result[i]` holds those up to handoff `i` (after `i - 1`), the
+ * extra last entry those after the newest handoff (`handoffs.length + 1` entries). Both inputs are oldest first.
+ */
+export function relayGaps(
+  handoffs: readonly Pick<TaskHandoff, 'createdAt'>[],
+  events: readonly TaskHandoffEvent[],
+): TaskHandoffEvent[][] {
+  const gaps: TaskHandoffEvent[][] = Array.from({ length: handoffs.length + 1 }, () => []);
+  for (const event of events) {
+    const at = handoffs.findIndex((h) => Date.parse(event.createdAt) <= Date.parse(h.createdAt));
+    gaps[at === -1 ? handoffs.length : at]!.push(event);
+  }
+  return gaps;
 }

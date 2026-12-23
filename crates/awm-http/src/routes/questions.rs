@@ -7,12 +7,12 @@ use crate::actor::ActingAgent;
 use crate::errors::ApiError;
 use crate::validate::parse_body;
 use awm_core::errors::AwmError;
-use awm_core::services::access::AccessService;
+use awm_core::services::access::{AccessService, VisibleProjects};
 use awm_core::services::questions::{CancelReason, QuestionsService};
 use awm_shared::model_a::{Question, QuestionStatus};
 use awm_shared::model_c::{
     AllQuestionsQuery, AllQuestionsStatus, AnswerQuestionInput, CancelQuestionInput,
-    QuestionWithProject, validate_all_questions_query, validate_answer_question_input,
+    QuestionWithProject, WaitingItem, validate_all_questions_query, validate_answer_question_input,
     validate_cancel_question_input,
 };
 use axum::extract::{Path, RawQuery, Request, State};
@@ -33,24 +33,36 @@ async fn list(
         AllQuestionsStatus::Open => QuestionStatus::Open,
         AllQuestionsStatus::Answered => QuestionStatus::Answered,
     };
-    let visible = {
-        let mut c = app
-            .services
-            .ctx()
-            .db
-            .pool()
-            .acquire()
-            .await
-            .map_err(AwmError::from)?;
-        app.services
-            .get::<AccessService>()
-            .visible_project_ids(&mut c, None)
-            .await?
-    };
     Ok(Json(
         app.services
             .get::<QuestionsService>()
-            .list_across(status, q.limit, &visible)
+            .list_across(status, q.limit, &visible(&app).await?)
+            .await?,
+    ))
+}
+
+async fn visible(app: &AppState) -> Result<VisibleProjects, ApiError> {
+    let mut c = app
+        .services
+        .ctx()
+        .db
+        .pool()
+        .acquire()
+        .await
+        .map_err(AwmError::from)?;
+    Ok(app
+        .services
+        .get::<AccessService>()
+        .visible_project_ids(&mut c, None)
+        .await?)
+}
+
+/// `GET /api/waiting`: what waits for the human in every project the caller sees.
+async fn waiting(State(app): App) -> Result<Json<Vec<WaitingItem>>, ApiError> {
+    Ok(Json(
+        app.services
+            .get::<QuestionsService>()
+            .waiting(&visible(&app).await?)
             .await?,
     ))
 }
@@ -114,6 +126,7 @@ async fn cancel(
 pub fn routes() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/questions", get(list))
+        .route("/api/waiting", get(waiting))
         .route("/api/questions/{id}/answer", post(answer))
         .route("/api/questions/{id}/cancel", post(cancel))
 }

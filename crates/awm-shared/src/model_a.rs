@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 59;
+pub const AWM_PROTOCOL_VERSION: i64 = 54;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -1872,6 +1872,9 @@ pub struct Task {
     pub sprint_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_type_id: Option<String>,
+    /// Only the human can do it (CONTRACT "Owner inbox").
+    #[serde(default)]
+    pub owner_action: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -2636,6 +2639,8 @@ macro_rules! task_item {
             pub sprint_id: Option<String>,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub app_type_id: Option<String>,
+            #[serde(default)]
+            pub owner_action: bool,
             /// Task key (`AWM-12`); absent while the task has no number yet.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub key: Option<String>,
@@ -3137,7 +3142,7 @@ mod tests {
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":59,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":54,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);

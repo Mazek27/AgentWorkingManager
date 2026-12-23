@@ -394,6 +394,7 @@ impl TasksService {
             gate_check: None,
             budget_usd: input.budget_usd,
             app_type_id: app_type_id.clone(),
+            owner_action: input.owner_action.unwrap_or(false),
         };
         if let (Some(e), Some(a)) = (extras, &author) {
             Self::apply_imported_columns(&mut row, e, &root, a, &ts)?;

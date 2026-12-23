@@ -202,6 +202,7 @@ export function TaskDetail({ task }: { task: TaskDetailData }) {
               onEstimateChange={(estimate) => patch({ estimate })}
               onDueDateChange={(dueDate) => patch({ dueDate })}
               onBudgetChange={(budgetUsd) => patch({ budgetUsd })}
+              onOwnerActionChange={(ownerAction) => patch({ ownerAction })}
               onUnassign={() => patch({ assignedAgentId: null })}
               onAddDependency={(id) => patch({ blockedBy: [...task.blockedBy, id] })}
               onRemoveDependency={(id) => patch({ blockedBy: task.blockedBy.filter((x) => x !== id) })}

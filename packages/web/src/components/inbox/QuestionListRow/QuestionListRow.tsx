@@ -1,3 +1,4 @@
+import type { TaskRef } from '@awm/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { QuestionWithProject } from '@/api/queries';
@@ -13,7 +14,7 @@ import { selectedRowClass } from '@/components/ui/Card';
 import { useFoldAway } from '@/hooks/useFoldAway';
 import { useScrollIntoViewWhen } from '@/hooks/useScrollIntoViewWhen';
 import type { AgentState } from '@/lib/agents/agents';
-import { answerMayBeMoot } from '@/lib/inbox/inbox';
+import { answerMayBeMoot, blocksText } from '@/lib/inbox/inbox';
 import { FOLD_DELAY_MS, quickAnswers } from '@/lib/inbox/quickAnswers';
 import { QUESTION_KIND_LABELS, QUESTION_KIND_TONES, questionKind } from '@/lib/questions/kind';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,7 @@ export function QuestionListRow({
   task,
   askerState,
   now,
+  blocks = [],
   answeredLabel = null,
   onAnswered,
   onFold,
@@ -44,6 +46,8 @@ export function QuestionListRow({
   /** Null when the asker is unknown or the row is on the Answered tab (no chip). */
   askerState: AgentState | null;
   now: number;
+  /** Tasks waiting for this question's task. */
+  blocks?: readonly TaskRef[];
   /** The label of the inline answer just sent (held by the page so the row outlives the refetch); null = not answered here. */
   answeredLabel?: string | null;
   /** Called with the chosen label once the inline answer was accepted. */
@@ -58,7 +62,8 @@ export function QuestionListRow({
   const kind = questionKind(question);
   const at = open ? question.createdAt : (question.answeredAt ?? question.updatedAt);
   const actions = useQuestionActions(question);
-  const quick = open ? quickAnswers(question) : null;
+  const choices = quickAnswers(question);
+  const quick = choices.length > 0;
   const [picked, setPicked] = useState<string | null>(null);
   const done = answeredLabel ?? picked;
   const { gone, reduced } = useFoldAway(answeredLabel !== null, FOLD_DELAY_MS, onFold, onGone);
@@ -68,7 +73,6 @@ export function QuestionListRow({
       onAnswered?.(question, label);
     });
   };
-  const choices = quick ? [quick.primary, quick.secondary].filter((c): c is string => c !== null) : [];
   return (
     <FoldRow gone={gone} reduced={reduced} className="border-t border-line last:border-b">
       <div className={cn('hover:bg-surface', selected && ['bg-surface', selectedRowClass])}>
@@ -111,6 +115,7 @@ export function QuestionListRow({
             <span className="max-w-[40%] shrink-0 truncate text-muted">{question.projectName}</span>
             {answerMayBeMoot(askerState) && <Badge className="shrink-0">answer may be moot</Badge>}
           </span>
+          {blocks.length > 0 && <span className="break-words text-xs text-amber-text">{blocksText(blocks)}</span>}
         </Link>
         {quick && (
           <div className="flex flex-wrap items-center gap-2 px-5 pb-3.5">
@@ -123,20 +128,18 @@ export function QuestionListRow({
                 {done}
               </span>
             ) : (
-              <>
-                {choices.map((c, i) => (
-                  <Button
-                    key={c}
-                    size="xs"
-                    variant={i === 0 ? 'primary' : 'secondary'}
-                    disabled={actions.busy}
-                    onClick={() => answer(c)}
-                  >
-                    {c}
-                  </Button>
-                ))}
-                {quick.more > 0 && <span className="text-xs text-muted">+{quick.more} more in details</span>}
-              </>
+              choices.map((c, i) => (
+                <Button
+                  key={c}
+                  size="xs"
+                  variant={i === 0 ? 'primary' : 'secondary'}
+                  disabled={actions.busy}
+                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                  onClick={() => answer(c)}
+                >
+                  {c}
+                </Button>
+              ))
             )}
             <MutationError error={actions.answer.error} size="xs" conflict="Already answered or closed." />
           </div>

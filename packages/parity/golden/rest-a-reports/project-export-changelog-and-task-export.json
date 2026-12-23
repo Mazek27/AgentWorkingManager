@@ -206,6 +206,7 @@
       "number": 1,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 1,
       "prChecks": null,
@@ -357,6 +358,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -474,6 +476,7 @@
       "number": 3,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 3,
       "prChecks": null,
@@ -686,6 +689,7 @@
       "number": 2,
       "openQuestions": 0,
       "orphaned": false,
+      "ownerAction": false,
       "parentId": null,
       "position": 2,
       "prChecks": null,
@@ -883,7 +887,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 59,
+          "protocolVersion": 54,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1044,7 +1048,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 59,
+          "protocolVersion": 54,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1160,7 +1164,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 59,
+          "protocolVersion": 54,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1231,7 +1235,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 59,
+          "protocolVersion": 54,
           "version": "0.1.0"
         },
         "includeArchived": false,

@@ -3457,6 +3457,8 @@ pub struct ProjectWithCounts {
     pub archived_count: i64,
     pub open_questions: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_count: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orphaned_count: Option<i64>,
 }
 

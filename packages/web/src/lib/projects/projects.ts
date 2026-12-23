@@ -9,12 +9,12 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** Header subline: `3 projects · 2 agents live · 3 questions waiting` (singulars at 1). */
-export function projectsSubline(counts: { projects: number; agentsLive: number; questionsWaiting: number }): string {
+/** Header subline: `3 projects · 2 agents live · 3 waiting` (singulars at 1). */
+export function projectsSubline(counts: { projects: number; agentsLive: number; waiting: number }): string {
   return [
     plural(counts.projects, 'project'),
     `${plural(counts.agentsLive, 'agent')} live`,
-    `${plural(counts.questionsWaiting, 'question')} waiting`,
+    `${counts.waiting} waiting`,
   ].join(' · ');
 }
 

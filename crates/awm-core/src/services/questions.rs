@@ -14,6 +14,7 @@ use super::context::{Actor, ServiceContext};
 use super::projects::ProjectsService;
 use super::request_user::current_user;
 use super::task_events::emit_task_changed;
+use super::task_queries::task_ref;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
 use awm_db::Tx;
@@ -21,10 +22,11 @@ use awm_db::repo::questions::{self as repo, Filter, QuestionView};
 use awm_db::rows::QuestionsRow;
 use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
-    ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionStatus,
+    ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionStatus, TaskRef,
 };
 use awm_shared::model_c::{
-    AGENT_ANSWERS_LIMIT, AnswerQuestionInput, AskHumanInput, QuestionWithProject,
+    AGENT_ANSWERS_LIMIT, AnswerQuestionInput, AskHumanInput, QuestionWithProject, WaitingItem,
+    WaitingKind,
 };
 use awm_shared::model_d::{ServerEvent, ServerEventType};
 use serde_json::{Map, Value, json};
@@ -40,6 +42,49 @@ pub const PROJECT_QUESTIONS_LIMIT: i64 = 100;
 /// How often `wait_for_answer` re-reads the row besides the bus wake-up: catches answers written by another process on
 /// the same DB file (the other blue/green colour, an `awm` CLI), which never reach this process's bus.
 pub const WAIT_FOR_ANSWER_POLL: Duration = Duration::from_millis(2_000);
+
+/// The `project_ids` filter of `visible` (`Some(None)` = every project); `None` = the caller sees no project.
+fn project_filter(visible: &VisibleProjects) -> Option<Option<Vec<String>>> {
+    match visible {
+        VisibleProjects::All => Some(None),
+        VisibleProjects::Some(set) if set.is_empty() => None,
+        VisibleProjects::Some(set) => Some(Some(set.iter().cloned().collect())),
+    }
+}
+
+/// Adds `project_name`, `task_key` and `task_title` to the questions, keeping their order.
+async fn with_project(
+    conn: &mut SqliteConnection,
+    rows: Vec<Question>,
+) -> Result<Vec<QuestionWithProject>, AwmError> {
+    let mut pids: Vec<String> = rows.iter().map(|q| q.project_id.clone()).collect();
+    pids.sort();
+    pids.dedup();
+    let names: HashMap<String, String> = repo::project_names(conn, &pids)
+        .await?
+        .into_iter()
+        .collect();
+    let mut tids: Vec<String> = rows.iter().map(|q| q.task_id.clone()).collect();
+    tids.sort();
+    tids.dedup();
+    let refs: HashMap<String, (Option<String>, String)> = repo::task_refs(conn, &tids)
+        .await?
+        .into_iter()
+        .map(|(id, key, title)| (id, (key, title)))
+        .collect();
+    Ok(rows
+        .into_iter()
+        .map(|q| {
+            let r = refs.get(&q.task_id);
+            QuestionWithProject {
+                project_name: names.get(&q.project_id).cloned().unwrap_or_default(),
+                task_key: r.and_then(|r| r.0.clone()),
+                task_title: r.map(|r| r.1.clone()).unwrap_or_default(),
+                question: q,
+            }
+        })
+        .collect())
+}
 
 /// Why a question was cancelled: withdrawn by an agent / the human, or closed because its task became done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -589,10 +634,8 @@ impl QuestionsService {
         limit: i64,
         visible: &VisibleProjects,
     ) -> Result<Vec<QuestionWithProject>, AwmError> {
-        let ids: Option<Vec<String>> = match visible {
-            VisibleProjects::All => None,
-            VisibleProjects::Some(set) if set.is_empty() => return Ok(Vec::new()),
-            VisibleProjects::Some(set) => Some(set.iter().cloned().collect()),
+        let Some(ids) = project_filter(visible) else {
+            return Ok(Vec::new());
         };
         let status = str_of!(status);
         let mut c = self.ctx.db.pool().acquire().await?;
@@ -604,39 +647,112 @@ impl QuestionsService {
             ..Filter::default()
         };
         let rows = query(&mut c, &f).await?;
-        let mut pids: Vec<String> = rows.iter().map(|q| q.project_id.clone()).collect();
-        pids.sort();
-        pids.dedup();
-        let names: HashMap<String, String> = repo::project_names(&mut c, &pids)
-            .await?
-            .into_iter()
-            .collect();
-        let mut tids: Vec<String> = rows.iter().map(|q| q.task_id.clone()).collect();
-        tids.sort();
-        tids.dedup();
-        let refs: HashMap<String, (Option<String>, String)> = repo::task_refs(&mut c, &tids)
-            .await?
-            .into_iter()
-            .map(|(id, key, title)| (id, (key, title)))
-            .collect();
-        let mut out: Vec<QuestionWithProject> = rows
-            .into_iter()
-            .map(|q| {
-                let r = refs.get(&q.task_id);
-                QuestionWithProject {
-                    project_name: names.get(&q.project_id).cloned().unwrap_or_default(),
-                    task_key: r.and_then(|r| r.0.clone()),
-                    task_title: r.map(|r| r.1.clone()).unwrap_or_default(),
-                    question: q,
-                }
-            })
-            .collect();
+        let mut out = with_project(&mut c, rows).await?;
         out.sort_by(|a, b| {
             b.question
                 .created_at
                 .cmp(&a.question.created_at)
                 .then_with(|| a.question.id.cmp(&b.question.id))
         });
+        Ok(out)
+    }
+
+    /// `GET /api/waiting` (CONTRACT "Owner inbox"): every open question, owner-action task and handoff owner action
+    /// of the projects in `visible`, oldest first, then id. No limit: the oldest rows are the ones that matter.
+    pub async fn waiting(&self, visible: &VisibleProjects) -> Result<Vec<WaitingItem>, AwmError> {
+        let Some(ids) = project_filter(visible) else {
+            return Ok(Vec::new());
+        };
+        let mut c = self.ctx.db.pool().acquire().await?;
+        let f = Filter {
+            status: Some("open"),
+            project_ids: ids.as_deref(),
+            live_task: true,
+            ..Filter::default()
+        };
+        let rows = query(&mut c, &f).await?;
+        let questions = with_project(&mut c, rows).await?;
+        let tasks = repo::owner_tasks(&mut c, ids.as_deref()).await?;
+
+        let actions = repo::handoff_actions(&mut c, ids.as_deref()).await?;
+
+        let mut pids: Vec<String> = tasks.iter().map(|t| t.1.clone()).collect();
+        pids.extend(actions.iter().map(|a| a.1.clone()));
+        pids.sort();
+        pids.dedup();
+        let names: HashMap<String, String> = repo::project_names(&mut c, &pids)
+            .await?
+            .into_iter()
+            .collect();
+        let owner_ids: Vec<String> = tasks.iter().map(|t| t.0.clone()).collect();
+        let refs: HashMap<String, (Option<String>, String)> = repo::task_refs(&mut c, &owner_ids)
+            .await?
+            .into_iter()
+            .map(|(id, key, title)| (id, (key, title)))
+            .collect();
+
+        let mut tids = owner_ids;
+        tids.extend(questions.iter().map(|q| q.question.task_id.clone()));
+        tids.sort();
+        tids.dedup();
+        let mut blocks: HashMap<String, Vec<TaskRef>> = HashMap::new();
+        for (of, id, key, title, status) in repo::open_dependents(&mut c, &tids).await? {
+            blocks
+                .entry(of)
+                .or_default()
+                .push(task_ref((id, key, title, status))?);
+        }
+        let blocked = |task_id: &str| blocks.get(task_id).cloned().unwrap_or_default();
+
+        let mut out: Vec<WaitingItem> = questions
+            .into_iter()
+            .map(|q| WaitingItem {
+                kind: WaitingKind::Question,
+                id: q.question.id.clone(),
+                project_id: q.question.project_id.clone(),
+                project_name: q.project_name.clone(),
+                task_id: q.question.task_id.clone(),
+                task_key: q.task_key.clone(),
+                task_title: q.task_title.clone(),
+                since: q.question.created_at.clone(),
+                blocks: blocked(&q.question.task_id),
+                question: Some(q),
+                text: None,
+            })
+            .collect();
+        out.extend(tasks.into_iter().map(|(id, project_id, since)| {
+            let r = refs.get(&id);
+            WaitingItem {
+                kind: WaitingKind::Task,
+                id: id.clone(),
+                project_name: names.get(&project_id).cloned().unwrap_or_default(),
+                project_id,
+                task_key: r.and_then(|r| r.0.clone()),
+                task_title: r.map(|r| r.1.clone()).unwrap_or_default(),
+                since,
+                blocks: blocked(&id),
+                question: None,
+                text: None,
+                task_id: id,
+            }
+        }));
+        // A done task blocks nothing, so `blocks` stays empty.
+        out.extend(actions.into_iter().map(
+            |(task_id, project_id, task_key, task_title, since, index, text)| WaitingItem {
+                kind: WaitingKind::Handoff,
+                id: format!("{task_id}:{index}"),
+                project_name: names.get(&project_id).cloned().unwrap_or_default(),
+                project_id,
+                task_id,
+                task_key,
+                task_title,
+                since,
+                blocks: Vec::new(),
+                question: None,
+                text: Some(text),
+            },
+        ));
+        out.sort_by(|a, b| a.since.cmp(&b.since).then_with(|| a.id.cmp(&b.id)));
         Ok(out)
     }
 
