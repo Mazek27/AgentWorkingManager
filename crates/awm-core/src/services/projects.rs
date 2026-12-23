@@ -10,6 +10,7 @@ use super::access::AccessService;
 use super::activity::{ActivityService, RecordActivityInput};
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::decisions::has_grant_line;
 use super::links::{is_absolute_path, is_under_root, normalize_repo_url, same_path};
 use super::request_user::current_user;
 use crate::errors::AwmError;
@@ -1067,6 +1068,11 @@ impl ProjectsService {
                 "Project notes changed (now v{}, you sent baseVersion {base}); re-read with get_project_notes",
                 current.version
             )));
+        }
+        if has_grant_line(&input.text) {
+            return Err(AwmError::InvalidInput(
+                "Lines starting with OWNER-GRANT are reserved for the server".into(),
+            ));
         }
         let append = input.mode == Some(awm_shared::model_a::NotesMode::Append);
         let cur = current.notes.clone().unwrap_or_default();

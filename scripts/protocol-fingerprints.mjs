@@ -280,9 +280,9 @@ export const FINGERPRINTS = {
     pluginProtocolLines: 'a1c698fbd11a115e7ce1c498cf51dca27e2caeb4bfeaf0ef43dcf06893933827',
   },
   61: {
-    claudeMdBlock: 'ea1dc7cf7aab067577b6a3a05af13a1a750595662703a280181440c62f84146d',
-    mcpInstructions: 'fc584b41e9ca0ef8b54b52d9d67c84382abb0649fa0471605f9648f94db4ad8f',
-    mcpGuide: '78ad27b3c0854930a0150207e463286616d40b0c914a43e05b4cee7096aebba3',
+    claudeMdBlock: '0fcbb99ebb3c03d4dc11d90e4bba4a4f98076effd8c3609ea383a909a9290ca2',
+    mcpInstructions: '89590abcd74bd3e7bd6d73f2e2d087dc04259b0e96edccacc776636995171721',
+    mcpGuide: '117936d8cc4c1e224c7a7e94c1c377477c89141622a85f553ba0d59a7e37746a',
     pluginProtocolLines: '87bcd950d082a58dff61713e0042429e19bbdd679929dffc93381a3be948090e',
   },
 };

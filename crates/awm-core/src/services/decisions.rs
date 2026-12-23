@@ -58,12 +58,54 @@ pub fn decision_line(number: i64, title: &str, decision: &str) -> String {
 }
 
 fn one_line(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    clip_utf16(&line, DECISION_LINE_MAX)
+    clip_utf16(&collapse(text), DECISION_LINE_MAX)
+}
+
+fn collapse(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Start of a live grant's register_agent line. No other line can have it: those begin `ADR-<n> `.
 pub const GRANT_MARKER: &str = "OWNER-GRANT";
+
+const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+
+/// Whether `line` could read as a grant line: the marker after any punctuation, spaces or invisible characters.
+fn looks_like_grant(line: &str) -> bool {
+    line.trim_start_matches(|c: char| !c.is_alphanumeric())
+        .get(..GRANT_MARKER.len())
+        .is_some_and(|s| s.eq_ignore_ascii_case(GRANT_MARKER))
+}
+
+/// Whether agent-written `text` has a line that imitates a grant line.
+pub fn has_grant_line(text: &str) -> bool {
+    text.split(LINE_BREAKS).any(looks_like_grant)
+}
+
+/// Quotes (`> `) such lines of agent-written text that is shown next to the decisions.
+pub fn quote_grant_lines(text: &str) -> String {
+    text.split_inclusive(LINE_BREAKS)
+        .map(|l| {
+            let quote = if looks_like_grant(l) { "> " } else { "" };
+            format!("{quote}{l}")
+        })
+        .collect()
+}
+
+/// A live grant's register_agent line, from its structured fields only. The limits are whole or the line says that they
+/// are missing: a clipped limit would read as a wider consent.
+fn grant_line(number: i64, topic: &str, until: &str, limits: Option<&str>) -> String {
+    let head = collapse(&format!(
+        "{GRANT_MARKER} topic={topic} until {until} {}",
+        decision_label(number)
+    ));
+    let full = collapse(&format!("{head} limits: {}", limits.unwrap_or("none")));
+    if full.encode_utf16().count() <= DECISION_LINE_MAX {
+        full
+    } else {
+        format!("{head} LIMITS TRUNCATED: call ask_human with this topic before acting")
+    }
+}
 
 /// The title prefix of the grants the server writes; agents and ordinary decisions may not use it.
 fn assert_title_not_reserved(title: &str) -> Result<(), AwmError> {
@@ -1182,18 +1224,16 @@ impl DecisionsService {
             .await?
             .into_iter()
             .filter(|r| r.topic.is_none() || is_live_grant(r, &ts))
-            .map(|r| {
-                let line = decision_line(r.number, &r.title, &r.decision);
-                match (&r.topic, &r.valid_until) {
-                    (Some(topic), Some(until)) => one_line(&format!(
-                        "{GRANT_MARKER} topic={topic} until {until}: {line}"
-                    )),
-                    _ => line,
+            .map(|r| match (&r.topic, &r.valid_until) {
+                (Some(topic), Some(until)) => {
+                    grant_line(r.number, topic, until, r.limits.as_deref())
                 }
+                _ => decision_line(r.number, &r.title, &r.decision),
             })
             .collect();
-        let short =
-            shorten_notes_and_decisions(notes.notes.as_deref(), &lines, PROJECT_NOTES_SHORT_MAX);
+        // Agents write the notes; rows from before `set_notes` refused such lines are quoted here.
+        let quoted = notes.notes.as_deref().map(quote_grant_lines);
+        let short = shorten_notes_and_decisions(quoted.as_deref(), &lines, PROJECT_NOTES_SHORT_MAX);
         Ok((
             short.notes.map(|(text, truncated)| ProjectNotesShort {
                 text,

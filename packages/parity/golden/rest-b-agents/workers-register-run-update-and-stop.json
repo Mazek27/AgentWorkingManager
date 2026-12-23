@@ -101,7 +101,7 @@
       "host": "testhost",
       "label": "worker-ok",
       "project": "rb-workers",
-      "protocolVersion": 55,
+      "protocolVersion": 61,
       "slot": 1,
       "version": "1.0.0"
     },

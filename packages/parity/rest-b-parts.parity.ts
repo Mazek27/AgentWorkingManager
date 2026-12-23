@@ -13,7 +13,7 @@ const task = async (s: Scenario, projectId: string, title: string, extra: Record
   id(await s.rest('POST', '/api/tasks', { projectId, title, ...extra }, { schema: TaskDetailSchema }));
 const agent = async (s: Scenario, name: string, projectName: string) =>
   (
-    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 55 })).body as {
+    (await s.rest('POST', '/api/agents/register', { name, project: projectName, protocolVersion: 61 })).body as {
       agentId: string;
     }
   ).agentId;
