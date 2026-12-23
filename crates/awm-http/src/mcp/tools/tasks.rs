@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, claim_view, compact_list_item, js_cut, js_len, list_item,
-    status_view, task_result, trim,
+    Obj, brief_task, brief_task_result, claim_view, compact_list_item, items_within_cap, js_cut,
+    js_len, list_item, status_view, task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -447,7 +447,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
             p.clone()
         }
     });
-    let query = TaskPageQuery {
+    let mut query = TaskPageQuery {
         filter,
         limit: i.limit,
         cursor: i.cursor.clone(),
@@ -462,7 +462,7 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
         awm_core::services::task_queries::TaskListItems::Full(v) => v.iter().map(obj).collect(),
         _ => Vec::new(),
     };
-    let items: Vec<Value> = if i.compact {
+    let mut items: Vec<Value> = if i.compact {
         let milestone_names: HashMap<String, String> = s
             .get::<MilestonesService>()
             .list(&i.project_id)
@@ -506,12 +506,20 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     } else {
         rows.iter().map(|t| Value::Object(list_item(t))).collect()
     };
-    let truncated = page.next_cursor.is_some();
+    let mut next_cursor = page.next_cursor;
+    let kept = items_within_cap(&items);
+    if kept < items.len() {
+        // The same page with only the items that fit, for the cursor right after the last kept one.
+        query.limit = kept as i64;
+        next_cursor = tasks.page(&i.project_id, &query).await?.next_cursor;
+        items.truncate(kept);
+    }
+    let truncated = next_cursor.is_some();
     let shown = items.len() as i64;
     let mut out = Obj::new();
     out.insert("tasks".into(), Value::Array(items));
     out.insert("total".into(), json!(page.total));
-    out.insert("nextCursor".into(), json!(page.next_cursor));
+    out.insert("nextCursor".into(), json!(next_cursor));
     out.insert("truncated".into(), json!(truncated));
     if truncated {
         let more = if i.cursor.is_some() {

@@ -4,6 +4,7 @@
 
 use crate::mcp::McpCaller;
 use crate::mcp::registry::registry;
+use crate::mcp::results::MCP_RESULT_CHARS;
 use crate::mcp::wrapper::call_tool;
 use awm_core::events::EventBus;
 use awm_core::services::Services;
@@ -655,4 +656,56 @@ async fn create_tools_answer_slim_unless_full() {
     )
     .await;
     assert!(full["tasks"][0]["related"].is_array());
+}
+
+#[tokio::test]
+async fn list_tasks_and_register_agent_results_are_capped() {
+    let s = services().await;
+    let (agent, project, _) = board(&s).await;
+    let tasks: Vec<Value> = (0..150)
+        .map(|i| json!({"title": format!("{i} {}", "t".repeat(250)), "description": "d".repeat(2_000)}))
+        .collect();
+    for chunk in tasks.chunks(50) {
+        ok(
+            &s,
+            "create_tasks",
+            json!({"agentId": agent, "tasks": chunk}),
+        )
+        .await;
+    }
+
+    for compact in [true, false] {
+        let mut seen = std::collections::HashSet::new();
+        let mut cursor = Value::Null;
+        loop {
+            let mut args = json!({"projectId": project, "limit": 200, "compact": compact});
+            if !cursor.is_null() {
+                args["cursor"] = cursor;
+            }
+            let page = ok(&s, "list_tasks", args).await;
+            assert!(page.to_string().len() <= MCP_RESULT_CHARS);
+            assert_eq!(page["truncated"], !page["nextCursor"].is_null());
+            for t in page["tasks"].as_array().unwrap() {
+                assert!(seen.insert(t["id"].as_str().unwrap().to_owned()));
+            }
+            cursor = page["nextCursor"].clone();
+            if cursor.is_null() {
+                break;
+            }
+            assert!(page["hint"].as_str().unwrap().contains("cursor=nextCursor"));
+        }
+        assert_eq!(seen.len(), 153);
+    }
+
+    let reg = ok(
+        &s,
+        "register_agent",
+        json!({"name": "a", "project": "Tools Project"}),
+    )
+    .await;
+    assert!(reg.to_string().len() <= MCP_RESULT_CHARS);
+    assert_eq!(reg["truncated"], true);
+    assert!(reg["hint"].as_str().unwrap().contains("list_tasks"));
+    assert!(reg["agentId"].is_string() && reg["gates"].is_object());
+    assert!(!reg["claimableTasks"].as_array().unwrap().is_empty());
 }

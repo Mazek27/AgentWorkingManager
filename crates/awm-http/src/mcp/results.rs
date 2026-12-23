@@ -25,6 +25,8 @@ pub const MCP_BRIEF_NOTE_ENTRIES: usize = 5;
 pub const MCP_LIST_DESCRIPTION_CHARS: usize = 300;
 /// The default `claim_task` result cuts each note entry body and subtask `notes` to this many characters (UTF-16).
 pub const MCP_CLAIM_NOTE_CHARS: usize = 500;
+/// `list_tasks` and `register_agent` results are at most this many characters of JSON.
+pub const MCP_RESULT_CHARS: usize = 30_000;
 
 /// Fields dropped from MCP results while null (REST always includes them).
 const NULLABLE_LEAN: [&str; 13] = [
@@ -73,6 +75,80 @@ pub fn js_cut(s: &str, max: usize) -> &str {
 
 pub fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
+}
+
+fn json_len<T: serde::Serialize>(v: &T) -> usize {
+    serde_json::to_string(v).map_or(0, |s| js_len(&s))
+}
+
+/// How many leading `list_tasks` items fit in MCP_RESULT_CHARS (at least one).
+pub fn items_within_cap(items: &[Value]) -> usize {
+    // Room for total, nextCursor, truncated and hint.
+    let mut used = 1_000;
+    items
+        .iter()
+        .take_while(|i| {
+            used += json_len(i) + 1;
+            used <= MCP_RESULT_CHARS
+        })
+        .count()
+        .max(1)
+}
+
+/// The lists of a `register_agent` result that may lose their tail.
+const REGISTER_CUT_LISTS: [&str; 9] = [
+    "claimableTasks",
+    "recentHandoffs",
+    "liveAgents",
+    "templates",
+    "milestones",
+    "labels",
+    "appTypes",
+    "fields",
+    "users",
+];
+
+/// Cuts a `register_agent` result over MCP_RESULT_CHARS: `claimableTasks` become list items, then the biggest list
+/// loses its last entry until the result fits; `truncated: true` and a `hint` say so.
+pub fn cap_register_result(result: &mut Obj) {
+    if json_len(result) <= MCP_RESULT_CHARS {
+        return;
+    }
+    if let Some(Value::Array(tasks)) = result.get_mut("claimableTasks") {
+        for t in tasks {
+            if let Value::Object(o) = t {
+                *o = list_item(o);
+            }
+        }
+    }
+    result.insert("truncated".into(), json!(true));
+    result.insert(
+        "hint".into(),
+        json!("Result cut to fit: claimableTasks and other lists may miss their last entries. Call list_tasks (paged) for all open tasks."),
+    );
+    let mut len = json_len(result);
+    let mut sizes: Vec<(&str, Vec<usize>, usize)> = REGISTER_CUT_LISTS
+        .iter()
+        .map(|k| {
+            let each: Vec<usize> = array_of(result, k)
+                .iter()
+                .map(|v| json_len(v) + 1)
+                .collect();
+            let sum = each.iter().sum();
+            (*k, each, sum)
+        })
+        .collect();
+    while len > MCP_RESULT_CHARS {
+        let Some((k, each, sum)) = sizes.iter_mut().max_by_key(|s| s.2) else {
+            break;
+        };
+        let Some(n) = each.pop() else { break };
+        *sum -= n;
+        len = len.saturating_sub(n);
+        if let Some(Value::Array(a)) = result.get_mut(*k) {
+            a.pop();
+        }
+    }
 }
 
 fn total(row: &Obj, k: &str) -> i64 {
