@@ -22,6 +22,7 @@ use awm_core::services::labels::LabelsService;
 use awm_core::services::milestones::MilestonesService;
 use awm_core::services::model_warning::{model_warning, unmodelled};
 use awm_core::services::projects::ProjectsService;
+use awm_core::services::questions::WAIT_FOR_ANSWER_POLL;
 use awm_core::services::relations::RelationsService;
 use awm_core::services::sprints::SprintsService;
 use awm_core::services::subtasks::SubtasksService;
@@ -29,7 +30,10 @@ use awm_core::services::task_fields::named_field_values;
 use awm_core::services::tasks::CreateOpts;
 use awm_core::services::tasks::GetTaskOptions;
 use awm_core::services::tasks::{TasksService, is_dod_status};
-use awm_shared::model_a::{Status, validate_commit_sha, validate_file_path, validate_pr_url};
+use awm_shared::model_a::{
+    Status, WAIT_FOR_ANSWER_DEFAULT_SEC, WAIT_FOR_ANSWER_MAX_SEC, validate_commit_sha,
+    validate_file_path, validate_pr_url,
+};
 use awm_shared::model_b::{
     ClaimTaskInput, LinkTasksInput, ListTasksInput, NoneOrIds, NoneTag, ReleaseTaskInput,
     RestoreTaskInput, UnlinkTasksInput, validate_link_tasks_input, validate_list_tasks_input,
@@ -40,9 +44,10 @@ use awm_shared::model_c::{
     validate_clone_task_input, validate_create_task_input, validate_create_tasks_input,
     validate_update_task_input,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::time::Duration;
 
 /// Max ids of one `taskIds` call (CONTRACT "Bulk edits over MCP").
 const MCP_BULK_TASK_IDS_MAX: usize = 50;
@@ -532,12 +537,53 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     Ok(Value::Object(out))
 }
 
-/// The status objects of `ids` (resolved, access-checked). Writes nothing, so a waiter can call it again.
-async fn read_status(c: &ToolCtx, ids: &[String]) -> Result<Vec<Value>, ToolError> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WaitForChange {
+    since: String,
+    timeout_sec: Option<i64>,
+}
+
+/// `get_task` view "status" of `ids` (resolved, access-checked), after the `waitForChange` long-poll when given.
+async fn status_view(
+    c: &ToolCtx,
+    ids: &[String],
+    bulk: bool,
+    wait: Option<WaitForChange>,
+) -> ToolResult {
     let tasks = c.services.get::<TasksService>();
-    let mut out = Vec::with_capacity(ids.len());
-    for id in ids {
-        out.push(Value::Object(status_task(&obj(&tasks.status(id).await?))));
+    // Without a wait: one read, and no `timedOut` in the answer.
+    let (list, timed_out) = match wait {
+        None => (tasks.statuses(ids).await?, None),
+        Some(w) => {
+            let secs = w
+                .timeout_sec
+                .unwrap_or(WAIT_FOR_ANSWER_DEFAULT_SEC)
+                .clamp(0, WAIT_FOR_ANSWER_MAX_SEC);
+            let (list, timed_out) = tasks
+                .wait_for_change(
+                    ids,
+                    &w.since,
+                    Duration::from_secs(secs as u64),
+                    c.cancel.cancelled(),
+                    WAIT_FOR_ANSWER_POLL,
+                )
+                .await?;
+            touch(c).await?;
+            (list, Some(timed_out))
+        }
+    };
+    let mut list: Vec<Value> = list
+        .iter()
+        .map(|t| Value::Object(status_task(&obj(t))))
+        .collect();
+    let mut out = if bulk {
+        json!({ "tasks": list })
+    } else {
+        list.remove(0)
+    };
+    if let Some(t) = timed_out {
+        out["timedOut"] = json!(t);
     }
     Ok(out)
 }
@@ -547,7 +593,22 @@ async fn get_task(c: ToolCtx, mut a: Args) -> ToolResult {
         None | Some(Value::Null) => None,
         Some(v) => Some(serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?),
     };
-    let view = a.get("view").and_then(Value::as_str);
+    let wait: Option<WaitForChange> = match a.remove("waitForChange") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            Some(serde_json::from_value(v).map_err(|e| invalid(format!("{e} at waitForChange")))?)
+        }
+    };
+    let view = match a.get("view").and_then(Value::as_str) {
+        None if wait.is_some() => Some("status"),
+        v => v,
+    };
+    if wait.is_some() && view != Some("status") {
+        return Err(AwmError::InvalidInput(
+            "get_task: waitForChange answers in view \"status\"; omit view".into(),
+        )
+        .into());
+    }
     if task_ids.is_some() && view != Some("status") {
         return Err(
             AwmError::InvalidInput("get_task: taskIds needs view \"status\"".into()).into(),
@@ -564,12 +625,10 @@ async fn get_task(c: ToolCtx, mut a: Args) -> ToolResult {
     .await?;
     if view == Some("status") {
         touch(&c).await?;
-        return Ok(match bulk {
-            Some(ids) => json!({"tasks": read_status(&c, &ids).await?}),
-            None => read_status(&c, &[require_task_id(&a, "get_task")?])
-                .await?
-                .remove(0),
-        });
+        return match bulk {
+            Some(ids) => status_view(&c, &ids, true, wait).await,
+            None => status_view(&c, &[require_task_id(&a, "get_task")?], false, wait).await,
+        };
     }
     let task_id = require_task_id(&a, "get_task")?;
     let full = view == Some("full");

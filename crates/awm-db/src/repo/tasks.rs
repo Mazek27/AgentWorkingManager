@@ -389,6 +389,19 @@ pub async fn subtasks_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Su
     .await
 }
 
+/// When a subtask of the task was last written, by its `subtask.*` activity (`recordedAt` of a replayed row). Unlike
+/// the rows' `updated_at` it also covers pruned subtasks and replayed writes, which are dated in the past.
+pub async fn subtasks_written_at(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
+    // -- dialect: sqlite (json_extract of the payload)
+    sqlx::query_scalar(
+        "SELECT max(coalesce(json_extract(payload, '$.recordedAt'), created_at)) FROM activity \
+         WHERE task_id = ? AND type LIKE 'subtask.%'",
+    )
+    .bind(task_id)
+    .fetch_one(conn)
+    .await
+}
+
 /// The task's acceptance criteria in checklist order (`criteriaOf`).
 pub async fn criteria_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<TaskCriteriaRow>> {
     sqlx::query_as(

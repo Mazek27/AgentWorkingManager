@@ -175,6 +175,80 @@ async fn get_task_status_view_and_task_ids() {
 }
 
 #[tokio::test]
+async fn get_task_wait_for_change() {
+    let s = services().await;
+    let (agent, _, ids) = board(&s).await;
+    let id = &ids[2];
+    let before = ok(&s, "get_task", json!({"taskId": id, "view": "status"})).await;
+    assert!(before.get("timedOut").is_none());
+    let since = &before["updatedAt"];
+
+    // No change: the current status with timedOut (view omitted = status).
+    let r = ok(
+        &s,
+        "get_task",
+        json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": 0}, "agentId": agent}),
+    )
+    .await;
+    let mut want = before.clone();
+    want["timedOut"] = json!(true);
+    assert_eq!(r, want);
+
+    // taskIds: one of them changes while the call waits.
+    let (s2, id2) = (s.clone(), id.clone());
+    let all = ok(&s, "get_task", json!({"taskIds": ids, "view": "status"})).await;
+    let newest = all["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["updatedAt"].as_str().unwrap().to_owned())
+        .max();
+    let args = json!({"taskIds": ids, "view": "status", "waitForChange": {"since": newest}});
+    let wait = tokio::spawn(async move { ok(&s2, "get_task", args).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!wait.is_finished());
+    ok(
+        &s,
+        "update_task",
+        json!({"taskId": id2, "status": "in_progress", "agentId": agent}),
+    )
+    .await;
+    let r = tokio::time::timeout(std::time::Duration::from_secs(1), wait)
+        .await
+        .expect("woke within a second")
+        .unwrap();
+    assert_eq!(r["timedOut"], false);
+    assert_eq!(r["tasks"].as_array().unwrap().len(), 3);
+    assert_eq!(r["tasks"][2]["status"], "in_progress");
+
+    for (args, want) in [
+        (
+            json!({"taskId": id, "view": "brief", "waitForChange": {"since": since}}),
+            "omit view",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": "soon"}}),
+            "ISO timestamp",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {}}),
+            "missing field `since`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeout": 1}}),
+            "unknown field `timeout`",
+        ),
+        (
+            json!({"taskId": id, "waitForChange": {"since": since, "timeoutSec": "x"}}),
+            "expected int, received string at waitForChange.timeoutSec",
+        ),
+    ] {
+        let o = call(&s, "get_task", args).await;
+        assert!(o.error && o.text.contains(want), "{want}: {}", o.text);
+    }
+}
+
+#[tokio::test]
 async fn relations_clone_and_subtask_restore() {
     let s = services().await;
     let (agent, _, ids) = board(&s).await;

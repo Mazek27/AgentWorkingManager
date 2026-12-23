@@ -1,13 +1,15 @@
 //! Reads of the tasks service: `get` / `must_get` (TaskDetail), `index`, `counts`, `trash`, `open_children`,
-//! `list_open_refs`, `activity`.
+//! `list_open_refs`, `activity`, and the MCP status view (`status`, `wait_for_change`).
 
 use super::TasksService;
 use super::standins::{self as si, task_ref};
 use crate::errors::AwmError;
 use crate::services::budget::task_budget_of;
 use crate::services::handoff_feedback::current_handoff_feedback;
+use crate::services::questions::Unsubscribe;
 use crate::services::request_user::current_user;
 use crate::services::task_queries as tq;
+use crate::util::iso;
 use awm_db::repo::task_fields::ValuesMode;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
@@ -17,7 +19,13 @@ use awm_shared::model_b::{
     TrashCounts,
 };
 use awm_shared::model_c::{TaskActivityQuery, TaskIndex, TaskIndexCounts, TaskIndexEntry};
+use awm_shared::model_d::ServerEventType;
+use chrono::DateTime;
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Notify;
 
 /// Options of `get`.
 #[derive(Debug, Clone, Default)]
@@ -175,18 +183,75 @@ impl TasksService {
         Err(Self::not_found(&mut conn, id).await?)
     }
 
-    /// The live task with its counts, for the MCP status view. `updatedAt` is the newest of the task's and its live
-    /// subtasks': most subtask writes do not bump the task row. NotFound like `must_get`.
+    /// The live task with its counts, for the MCP status view. `updatedAt` is the newest of the task's, its live
+    /// subtasks' and the last subtask write: most subtask writes do not bump the task row. NotFound like `must_get`.
     pub async fn status(&self, id: &str) -> Result<TaskWithCounts, AwmError> {
         let mut conn = self.ctx.db.pool().acquire().await?;
         let row = Self::must_get_task(&mut conn, id).await?;
         let mut task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
-        for s in repo::subtasks_of(&mut conn, id).await? {
-            if s.updated_at > task.updated_at {
-                task.updated_at = s.updated_at;
+        let subtasks = repo::subtasks_of(&mut conn, id).await?;
+        let written = repo::subtasks_written_at(&mut conn, id).await?;
+        for at in subtasks.into_iter().map(|s| s.updated_at).chain(written) {
+            if at > task.updated_at {
+                task.updated_at = at;
             }
         }
         Ok(task)
+    }
+
+    /// `status` of each of `ids`, in order.
+    pub async fn statuses(&self, ids: &[String]) -> Result<Vec<TaskWithCounts>, AwmError> {
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            out.push(self.status(id).await?);
+        }
+        Ok(out)
+    }
+
+    /// Waits until the `status` `updatedAt` of a task of `ids` is after `since` (ISO), `timeout` passes or `abort`
+    /// completes; returns the current statuses and whether the wait ended without a change. Same pattern as
+    /// `QuestionsService::wait_for_answer`: subscribed before the first read, `poll` catches writes of another
+    /// process, no connection held while asleep. NotFound when a task is gone or trashed.
+    pub async fn wait_for_change(
+        &self,
+        ids: &[String],
+        since: &str,
+        timeout: Duration,
+        abort: impl Future<Output = ()>,
+        poll: Duration,
+    ) -> Result<(Vec<TaskWithCounts>, bool), AwmError> {
+        // Normalised to the stored form, so the text comparison below is a time comparison.
+        let since = DateTime::parse_from_rfc3339(since)
+            .map(|d| iso(d.to_utc()))
+            .map_err(|_| AwmError::InvalidInput("since must be an ISO timestamp".into()))?;
+        let notify = Arc::new(Notify::new());
+        let (n, watched) = (notify.clone(), ids.to_vec());
+        let _sub = Unsubscribe(Some(self.ctx.subscribe(move |e| {
+            if matches!(
+                e.r#type,
+                ServerEventType::TaskChanged | ServerEventType::SubtaskChanged
+            ) && e.task_id.as_ref().is_none_or(|id| watched.contains(id))
+            {
+                n.notify_one();
+            }
+        })));
+        let deadline = tokio::time::sleep(timeout);
+        tokio::pin!(deadline, abort);
+        let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + poll, poll);
+        let mut last = timeout.is_zero();
+        loop {
+            let tasks = self.statuses(ids).await?;
+            let changed = tasks.iter().any(|t| t.updated_at > since);
+            if changed || last {
+                return Ok((tasks, !changed));
+            }
+            last = tokio::select! {
+                () = &mut deadline => true,
+                () = &mut abort => true,
+                () = notify.notified() => false,
+                _ = ticker.tick() => false,
+            };
+        }
     }
 
     /// The task's activity (subtasks' included), newest first (`activity`). NotFound for an unknown task, and for a

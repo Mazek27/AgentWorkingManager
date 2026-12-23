@@ -1831,3 +1831,191 @@ async fn create_with_field_values_writes_rows_and_payload() {
             .unwrap();
     assert_eq!(n, 1);
 }
+
+// --- wait_for_change (get_task waitForChange)
+
+const NO_POLL: std::time::Duration = std::time::Duration::from_secs(3600);
+const WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// Two tasks (the first with subtasks a, b) and the newest `updatedAt` of both.
+async fn wait_setup(f: &Fx) -> (Vec<String>, Vec<String>) {
+    let p = f.project("wait").await;
+    let mut ids = Vec::new();
+    let mut subs = Vec::new();
+    for v in [
+        json!({"projectId": p.id, "title": "A", "subtasks": ["a", "b"]}),
+        json!({"projectId": p.id, "title": "B"}),
+    ] {
+        let t = f
+            .svc
+            .create(
+                serde_json::from_value(v).unwrap(),
+                &ui(),
+                CreateOpts::default(),
+            )
+            .await
+            .unwrap();
+        subs.extend(t.subtasks.iter().map(|s| s.id.clone()));
+        ids.push(t.task.id);
+    }
+    (ids, subs)
+}
+
+async fn newest(f: &Fx, ids: &[String]) -> String {
+    let all = f.svc.statuses(ids).await.unwrap();
+    all.into_iter().map(|t| t.updated_at).max().unwrap()
+}
+
+#[tokio::test]
+async fn wait_for_change_wakes_on_each_kind_of_change() {
+    use crate::services::subtasks::{SubtaskOpts, SubtasksService};
+    let f = fx().await;
+    let (ids, subs) = wait_setup(&f).await;
+    let baseline = f.ctx.bus.listener_count();
+    let subtasks = f.services.get::<SubtasksService>();
+    let replayed = || SubtaskOpts { at: Some(now()) };
+    for step in [
+        "status", "summary", "add", "subtask", "replayed", "prune", "delete",
+    ] {
+        let at_past = replayed();
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let since = newest(&f, &ids).await;
+        // Writes of the same millisecond as `since` do not count as later.
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let (svc, watched, s) = (f.svc.clone(), ids.clone(), since.clone());
+        let wait = tokio::spawn(async move {
+            svc.wait_for_change(&watched, &s, WAIT, std::future::pending(), NO_POLL)
+                .await
+        });
+        while f.ctx.bus.listener_count() == baseline {
+            tokio::task::yield_now().await;
+        }
+        let update = |id: usize, v: Value| {
+            let (svc, id) = (f.svc.clone(), ids[id].clone());
+            async move {
+                svc.update(&id, serde_json::from_value(v).unwrap(), &ui())
+                    .await
+                    .unwrap()
+            }
+        };
+        let sub_status = |v: Value, o: SubtaskOpts| {
+            let (svc, id) = (subtasks.clone(), subs[0].clone());
+            async move {
+                svc.update(&id, serde_json::from_value(v).unwrap(), &ui(), o)
+                    .await
+                    .unwrap();
+            }
+        };
+        let sync = |v: Value| {
+            let (svc, id) = (subtasks.clone(), ids[0].clone());
+            async move {
+                svc.sync(
+                    &id,
+                    serde_json::from_value(v).unwrap(),
+                    &ui(),
+                    SubtaskOpts::default(),
+                )
+                .await
+                .unwrap();
+            }
+        };
+        match step {
+            "status" => drop(update(1, json!({"status": "in_progress"})).await),
+            "summary" => drop(update(1, json!({"summary": {"changed": "x"}})).await),
+            "add" => sync(json!({"items": [{"title": "c", "status": "todo"}]})).await,
+            "subtask" => sub_status(json!({"status": "in_progress"}), replayed()).await,
+            "replayed" => sub_status(json!({"status": "done"}), at_past).await,
+            "prune" => {
+                sync(json!({"items": [{"title": "a", "status": "done"}], "prune": true})).await
+            }
+            _ => subtasks.delete(&subs[0], &ui()).await.unwrap(),
+        }
+        let (tasks, timed_out) = tokio::time::timeout(std::time::Duration::from_secs(1), wait)
+            .await
+            .unwrap_or_else(|_| panic!("{step}: no wake within a second"))
+            .unwrap()
+            .unwrap();
+        assert!(!timed_out, "{step}");
+        assert_eq!(tasks.len(), 2);
+        assert!(tasks.iter().any(|t| t.updated_at > since), "{step}");
+        // Already changed: at once.
+        let r = f
+            .svc
+            .wait_for_change(&ids, &since, WAIT, std::future::pending(), NO_POLL)
+            .await
+            .unwrap();
+        assert_eq!(r, (tasks, false), "{step}");
+        assert_eq!(f.ctx.bus.listener_count(), baseline, "{step}");
+    }
+}
+
+#[tokio::test]
+async fn wait_for_change_times_out_aborts_and_polls() {
+    let f = fx().await;
+    let (ids, _) = wait_setup(&f).await;
+    let since = newest(&f, &ids).await;
+    // Any ISO spelling of the same instant.
+    let offset = since.replace('Z', "+00:00");
+    let baseline = f.ctx.bus.listener_count();
+
+    // Fake clock, stepped by hand. `real` lets the SQLite thread work for real; the running blocking task also keeps
+    // the paused clock from advancing on its own.
+    let real = || {
+        tokio::task::spawn_blocking(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        })
+    };
+    tokio::time::pause();
+    let (svc, watched) = (f.svc.clone(), ids.clone());
+    let wait = tokio::spawn(async move {
+        svc.wait_for_change(&watched, &offset, WAIT, std::future::pending(), WAIT / 20)
+            .await
+    });
+    real().await.unwrap();
+    tokio::time::advance(WAIT - std::time::Duration::from_secs(1)).await;
+    real().await.unwrap();
+    assert!(!wait.is_finished());
+    tokio::time::advance(std::time::Duration::from_secs(2)).await;
+    real().await.unwrap();
+    assert!(wait.is_finished());
+    let (tasks, timed_out) = wait.await.unwrap().unwrap();
+    assert!(timed_out);
+    assert_eq!(tasks.len(), 2);
+    tokio::time::resume();
+
+    let (_, timed_out) = f
+        .svc
+        .wait_for_change(&ids, &since, WAIT, std::future::ready(()), NO_POLL)
+        .await
+        .unwrap();
+    assert!(timed_out);
+
+    // Written by another process: no bus event, the poll sees it.
+    let (svc, watched, s) = (f.svc.clone(), ids.clone(), since.clone());
+    let wait = tokio::spawn(async move {
+        let poll = std::time::Duration::from_millis(50);
+        svc.wait_for_change(&watched, &s, WAIT, std::future::pending(), poll)
+            .await
+    });
+    while f.ctx.bus.listener_count() == baseline {
+        tokio::task::yield_now().await;
+    }
+    let mut c = f.ctx.db.pool().acquire().await.unwrap();
+    repo::set_updated_at(&mut c, &ids[1], "2999-01-01T00:00:00.000Z")
+        .await
+        .unwrap();
+    drop(c);
+    let r = tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!r.1);
+    assert_eq!(f.ctx.bus.listener_count(), baseline);
+
+    let bad = f
+        .svc
+        .wait_for_change(&ids, "yesterday", WAIT, std::future::pending(), NO_POLL)
+        .await;
+    assert!(matches!(bad, Err(AwmError::InvalidInput(_))));
+}
