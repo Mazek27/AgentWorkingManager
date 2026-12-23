@@ -89,9 +89,12 @@ function describe(a: Activity): string {
     case 'task.paths_reserved':
       return `reserved paths ${patternList(p.patterns)}`;
     case 'task.paths_released': {
-      const why = { task_done: 'task done', task_released: 'task released', task_deleted: 'task deleted' }[
-        str(p.reason)
-      ];
+      const why = {
+        task_done: 'task done',
+        task_released: 'task released',
+        task_unassigned: 'task unassigned',
+        task_deleted: 'task deleted',
+      }[str(p.reason)];
       return `released paths ${patternList(p.patterns)}${why ? ` (${why})` : ''}`;
     }
     case 'task.path_conflict':

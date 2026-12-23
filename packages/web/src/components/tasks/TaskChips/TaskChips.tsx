@@ -2,6 +2,7 @@ import type { TaskAgentRef, TaskRef, TaskWithCounts } from '@awm/shared';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useContext, useState } from 'react';
 import { FieldChips } from '@/components/fields/FieldValue';
 import { LabelChips } from '@/components/labels/LabelChips';
+import { AutoResumeChip } from '@/components/task/AutoResumeBadge';
 import { OverlapChipList } from '@/components/task/OverlapChips';
 import { AgentIdleBadge } from '@/components/tasks/AgentIdleBadge';
 import { CriteriaChip } from '@/components/tasks/CriteriaChip';
@@ -82,7 +83,7 @@ interface AlertChip {
  * 4. **Data**: `est S · 2h12` (estimate · actual time, amber when overrun; only with an estimate), the subtask model
  *    mix (ModelMixChip: a meter + count per model used by the subtasks; not for done tasks), the due date while
  *    not overdue (`Due today` amber while due soon, `Due Oct 20` ring), `2/3` acceptance-criteria progress (only with
- *    criteria), `waiting on N: ...`, `#142` (the linked GitHub issue), a pull-request icon with the number of linked PRs,
+ *    criteria), `auto-resumed n` (not done, after an orphan auto-resume), `waiting on N: ...`, `#142` (the linked GitHub issue), a pull-request icon with the number of linked PRs,
  *    a notes icon (`hasNotes`), `DoD checked` / `DoD c/t` (done tasks).
  * 5. **Meta**: `Epic d/t` (a task with child tasks, CONTRACT "Parent tasks (epics)"), `↑ <parent title>` (a child task
  *    whose parent is in `taskIndex`), the milestone (flag), labels (at most LABEL_CHIPS_SHOWN, then `+N`), custom field
@@ -174,6 +175,9 @@ export function TaskChips({
       <ModelMixChip models={task.subtaskModels} status={task.status} />
       <DueChip task={task} only="data" />
       <CriteriaChip counts={task.criteriaCounts} status={task.status} />
+      {task.status !== 'done' && !!task.autoResumeAttempts && (
+        <AutoResumeChip state={{ attempt: task.autoResumeAttempts, maxAttempts: 0, gaveUp: false }} />
+      )}
       {waiting && (
         <Badge tone="neutral" mono ring className="min-w-0 max-w-[min(100%,16rem)] overflow-hidden" tip={waiting.title}>
           <span className="min-w-0 truncate">{waiting.text}</span>
