@@ -2,14 +2,14 @@
 //! write handler takes to get the `Actor` of the request.
 
 use crate::AppState;
-use crate::agent_credentials::Verified;
+use crate::agent_credentials::{BearerAgentCredential, Verified, presented_from};
 use crate::errors::ApiError;
 use crate::original_time::ORIGINAL_TIMESTAMP_HEADER;
 use awm_core::services::agent_auth::{AgentAuthService, AgentAuthWhere, Transport};
 use awm_core::services::agent_credentials::plain_agent_id;
 use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, Request};
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use std::sync::Arc;
@@ -63,6 +63,17 @@ pub fn names_agent(headers: &HeaderMap) -> bool {
         .is_some_and(|v| !v.trim().is_empty())
 }
 
+/// `names_agent`, or any agent credential on the request (also the Bearer suffix, which carries no header): the
+/// stricter check of the grant routes (CONTRACT "Standing grants").
+pub fn is_agent_request(req: &Request) -> bool {
+    names_agent(req.headers())
+        || !presented_from(
+            req.headers(),
+            req.extensions().get::<BearerAgentCredential>(),
+        )
+        .is_empty()
+}
+
 /// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (`Actor::default()`); a known
 /// agent is verified. A request that also carries `x-awm-original-timestamp` (valid or not) is a replayed hook write:
 /// `replayed`, so task and subtask writes do not refresh the agent's liveness.
@@ -97,6 +108,26 @@ impl FromRequestParts<Arc<AppState>> for ActingAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn any_agent_credential_makes_an_agent_request() {
+        let req = |name: &'static str, value: &str| {
+            Request::builder()
+                .header(name, value)
+                .body(axum::body::Body::empty())
+                .unwrap()
+        };
+        assert!(!is_agent_request(&req("x-other", "1")));
+        assert!(!is_agent_request(&req(AGENT_HEADER, " ")));
+        assert!(is_agent_request(&req(AGENT_HEADER, "unknown")));
+        assert!(is_agent_request(&req("x-awm-agent-secret", "s")));
+        let mut bearer = req("x-other", "1");
+        bearer.extensions_mut().insert(BearerAgentCredential {
+            agent_id: "a".into(),
+            secret: "s".into(),
+        });
+        assert!(is_agent_request(&bearer));
+    }
 
     #[test]
     fn compound_header_is_reduced_to_the_id() {

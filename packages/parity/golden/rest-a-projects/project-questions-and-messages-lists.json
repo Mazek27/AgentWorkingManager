@@ -308,6 +308,7 @@
         "taskId": "<id:6>",
         "toUserId": null,
         "toUserName": null,
+        "topic": null,
         "updatedAt": "<ts>"
       }
     ],
@@ -342,6 +343,7 @@
         "taskId": "<id:6>",
         "toUserId": null,
         "toUserName": null,
+        "topic": null,
         "updatedAt": "<ts>"
       }
     ],

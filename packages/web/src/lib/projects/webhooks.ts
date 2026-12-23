@@ -360,6 +360,7 @@ const SHORT_EVENT_LABELS: Partial<Record<WebhookEventType, string>> = {
   'decision.superseded': 'superseded decisions',
   'decision.updated': 'decision edits',
   'decision.voted': 'decision votes',
+  'decision.revoked': 'revoked grants',
   'lease.acquired': 'lease acquisitions',
   'lease.released': 'lease releases',
   'lease.queued': 'lease queue entries',

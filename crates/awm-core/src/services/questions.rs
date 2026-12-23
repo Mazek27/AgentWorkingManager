@@ -11,6 +11,7 @@ use super::activity::{ActivityService, RecordActivityInput};
 use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::decisions::live_grant_in;
 use super::projects::{ProjectsService, owner_away_active};
 use super::request_user::current_user;
 use super::task_events::emit_task_changed;
@@ -25,6 +26,7 @@ use awm_shared::model_a::{
     ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionProvisional,
     QuestionStatus, TaskRef,
 };
+use awm_shared::model_b::Decision;
 use awm_shared::model_c::{
     AGENT_ANSWERS_LIMIT, AllQuestionsStatus, AskHumanInput, QuestionWithProject, WaitingItem,
     WaitingKind,
@@ -154,8 +156,8 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// `input` repeats `q`: same words, and no subtask, addressee or option list that tells them apart (one that only
-/// one side names does not).
+/// `input` repeats `q`: same words, and no subtask, addressee, option list or topic that tells them apart (one that
+/// only one side names does not).
 fn repeats(q: &Question, input: &AskHumanInput, to_user_id: Option<&str>) -> bool {
     fn differ<T: PartialEq>(a: Option<T>, b: Option<T>) -> bool {
         matches!((a, b), (Some(a), Some(b)) if a != b)
@@ -165,6 +167,14 @@ fn repeats(q: &Question, input: &AskHumanInput, to_user_id: Option<&str>) -> boo
         && !differ(q.subtask_id.as_deref(), input.subtask_id.as_deref())
         && !differ(q.to_user_id.as_deref(), to_user_id)
         && !differ(q.options.as_ref().map(set), input.options.as_ref().map(set))
+        && !differ(q.topic.as_deref(), input.topic.as_deref().map(str::trim))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AskOutcome {
+    Asked(Box<AskResult>),
+    /// A live standing grant covers the topic: nothing was asked.
+    Granted(Box<Decision>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -250,6 +260,7 @@ fn to_question(v: QuestionView) -> Result<Question, AwmError> {
             .map(|p| serde_json::from_value(Value::String(p)))
             .transpose()
             .map_err(bad)?,
+        topic: r.topic.clone(),
         created_at: r.created_at.clone(),
         updated_at: r.updated_at.clone(),
     })
@@ -448,23 +459,41 @@ impl QuestionsService {
     /// `info` with a `recommended` option is answered with it at once, provisionally (CONTRACT "Owner away"); it is
     /// never open, so the limit does not apply. A repeat of an open question of the task creates nothing and returns it
     /// (`duplicate`); so does a repeat, with the same advice, of a pending provisional one when it would proceed again.
+    pub async fn ask_or_grant(
+        &self,
+        task_id: &str,
+        input: AskHumanInput,
+        actor: &Actor,
+    ) -> Result<AskOutcome, AwmError> {
+        let (this, task_id, actor_c) = (self.clone(), task_id.to_string(), actor.clone());
+        let asked = self
+            .ctx
+            .mutate(|tx| Box::pin(async move { this.ask_in(tx, &task_id, input, &actor_c).await }))
+            .await?;
+        self.touch(actor).await?;
+        Ok(match asked {
+            Ok((id, away, duplicate)) => AskOutcome::Asked(Box::new(AskResult {
+                question: self.must_get(&id).await?,
+                away,
+                duplicate,
+            })),
+            Err(grant) => AskOutcome::Granted(grant),
+        })
+    }
+
+    /// `ask_or_grant` for a caller that needs a question: Conflict when a grant covers the topic.
     pub async fn ask(
         &self,
         task_id: &str,
         input: AskHumanInput,
         actor: &Actor,
     ) -> Result<AskResult, AwmError> {
-        let (this, task_id, actor_c) = (self.clone(), task_id.to_string(), actor.clone());
-        let (id, away, duplicate) = self
-            .ctx
-            .mutate(|tx| Box::pin(async move { this.ask_in(tx, &task_id, input, &actor_c).await }))
-            .await?;
-        self.touch(actor).await?;
-        Ok(AskResult {
-            question: self.must_get(&id).await?,
-            away,
-            duplicate,
-        })
+        match self.ask_or_grant(task_id, input, actor).await? {
+            AskOutcome::Asked(r) => Ok(*r),
+            AskOutcome::Granted(_) => Err(AwmError::Conflict(
+                "A standing grant covers this topic".into(),
+            )),
+        }
     }
 
     async fn ask_in(
@@ -473,7 +502,7 @@ impl QuestionsService {
         task_id: &str,
         input: AskHumanInput,
         actor: &Actor,
-    ) -> Result<(String, bool, bool), AwmError> {
+    ) -> Result<Result<(String, bool, bool), Box<Decision>>, AwmError> {
         let task = awm_db::repo::tasks::get(tx.conn(), task_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Task", task_id, None))?;
@@ -500,6 +529,11 @@ impl QuestionsService {
         }
         if task.status == "done" {
             return Err(AwmError::Conflict("Task is done".into()));
+        }
+        if let Some(topic) = &input.topic
+            && let Some(grant) = live_grant_in(tx.conn(), &task.project_id, topic).await?
+        {
+            return Ok(Err(Box::new(grant)));
         }
         let project = ProjectsService::must_get_in(tx, &task.project_id).await?;
         let away = owner_away_active(&project, &now());
@@ -531,7 +565,7 @@ impl QuestionsService {
             );
         }
         if let Some(q) = earlier.iter().find(|q| repeats(q, &input, to_user_id)) {
-            return Ok((q.id.clone(), away, true));
+            return Ok(Ok((q.id.clone(), away, true)));
         }
         if !proceeds
             && repo::count_open(tx.conn(), task_id).await? >= MAX_OPEN_QUESTIONS_PER_TASK as i64
@@ -580,6 +614,7 @@ impl QuestionsService {
             recommended: input.recommended.clone(),
             if_no_answer: input.if_no_answer.as_deref().map(|s| s.trim().to_string()),
             provisional: proceeds.then(|| str_of!(QuestionProvisional::Pending)),
+            topic: input.topic.as_deref().map(|s| s.trim().to_string()),
         };
         repo::insert(tx.conn(), &row).await?;
         awm_db::repo::tasks::set_updated_at(tx.conn(), task_id, &ts).await?;
@@ -601,6 +636,9 @@ impl QuestionsService {
         if let Some(t) = &row.if_no_answer {
             payload.insert("ifNoAnswer".into(), json!(t));
         }
+        if let Some(t) = &row.topic {
+            payload.insert("topic".into(), json!(t));
+        }
         if proceeds {
             payload.insert("provisional".into(), json!(true));
         }
@@ -620,7 +658,7 @@ impl QuestionsService {
         self.activity.record(tx, rec, Default::default()).await?;
         tx.emit(changed_event(&row.project_id, task_id, &row.id));
         emit_task_changed(tx, &row.project_id, task_id, None, None).await?;
-        Ok((row.id, away, false))
+        Ok(Ok((row.id, away, false)))
     }
 
     /// Answers an open question, or confirms / overturns a pending provisional one, inside the caller's transaction

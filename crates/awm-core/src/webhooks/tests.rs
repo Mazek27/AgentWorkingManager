@@ -608,6 +608,10 @@ fn summary_decisions() {
         "awm: claude-code updated decision ADR-3 \"Use SQLite\""
     );
     assert_eq!(
+        d("decision.revoked", json!({})),
+        "awm: claude-code revoked decision ADR-3 \"Use SQLite\""
+    );
+    assert_eq!(
         d("decision.voted", json!({"vote": "for"})),
         "awm: claude-code voted for decision ADR-3 \"Use SQLite\""
     );

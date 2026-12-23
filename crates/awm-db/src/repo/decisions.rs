@@ -56,8 +56,9 @@ pub async fn id_by_number(
 pub async fn insert(conn: &mut SqliteConnection, r: &DecisionsRow) -> R<()> {
     sqlx::query(
         "INSERT INTO decisions (id, project_id, number, title, context, decision, consequences, status, supersedes_id, \
-         task_id, agent_id, agent_name, user_id, user_name, created_at, updated_at, decided_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         task_id, agent_id, agent_name, user_id, user_name, created_at, updated_at, decided_at, \
+         topic, limits, valid_until, revoked_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -76,6 +77,10 @@ pub async fn insert(conn: &mut SqliteConnection, r: &DecisionsRow) -> R<()> {
     .bind(&r.created_at)
     .bind(&r.updated_at)
     .bind(&r.decided_at)
+    .bind(&r.topic)
+    .bind(&r.limits)
+    .bind(&r.valid_until)
+    .bind(&r.revoked_at)
     .execute(conn)
     .await
     .map(|_| ())
@@ -110,13 +115,20 @@ pub async fn set_superseded(conn: &mut SqliteConnection, id: &str, ts: &str) -> 
         .map(|_| ())
 }
 
-/// `(number, title, decision)` of the accepted decisions, newest (highest number) first (register_agent lines).
-pub async fn accepted(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<(i64, String, String)>> {
+pub async fn set_revoked(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
+    sqlx::query("UPDATE decisions SET revoked_at = ?, updated_at = ? WHERE id = ?")
+        .bind(ts)
+        .bind(ts)
+        .bind(id)
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
+/// The accepted decisions, newest (highest number) first; revoked and expired grants are among them.
+pub async fn accepted(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<DecisionsRow>> {
     sqlx::query_as(
-        "SELECT number, title, decision FROM decisions WHERE project_id = ? AND status = 'accepted' ORDER BY number DESC",
+        "SELECT * FROM decisions WHERE project_id = ? AND status = 'accepted' ORDER BY number DESC",
     )
     .bind(project_id)
     .fetch_all(conn)

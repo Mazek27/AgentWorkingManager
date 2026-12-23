@@ -1012,11 +1012,16 @@ pub struct DecisionsRow {
     pub decided_at: Option<String>,
     pub user_id: Option<String>,
     pub user_name: Option<String>,
+    /// Set on a standing grant only.
+    pub topic: Option<String>,
+    pub limits: Option<String>,
+    pub valid_until: Option<String>,
+    pub revoked_at: Option<String>,
 }
 
 impl DecisionsRow {
     pub const TABLE: &str = "decisions";
-    pub const COLS: &str = "id, project_id, number, title, context, decision, consequences, status, supersedes_id, task_id, agent_id, agent_name, created_at, updated_at, decided_at, user_id, user_name";
+    pub const COLS: &str = "id, project_id, number, title, context, decision, consequences, status, supersedes_id, task_id, agent_id, agent_name, created_at, updated_at, decided_at, user_id, user_name, topic, limits, valid_until, revoked_at";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for DecisionsRow {
@@ -1039,6 +1044,10 @@ impl<'r> FromRow<'r, SqliteRow> for DecisionsRow {
             decided_at: row.try_get("decided_at")?,
             user_id: row.try_get("user_id")?,
             user_name: row.try_get("user_name")?,
+            topic: row.try_get("topic")?,
+            limits: row.try_get("limits")?,
+            valid_until: row.try_get("valid_until")?,
+            revoked_at: row.try_get("revoked_at")?,
         })
     }
 }
@@ -1204,11 +1213,12 @@ pub struct QuestionsRow {
     pub if_no_answer: Option<String>,
     /// NULL | `pending` | `confirmed` | `overturned`.
     pub provisional: Option<String>,
+    pub topic: Option<String>,
 }
 
 impl QuestionsRow {
     pub const TABLE: &str = "questions";
-    pub const COLS: &str = "id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, recommended, if_no_answer, provisional";
+    pub const COLS: &str = "id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, recommended, if_no_answer, provisional, topic";
 }
 
 impl<'r> FromRow<'r, SqliteRow> for QuestionsRow {
@@ -1234,6 +1244,7 @@ impl<'r> FromRow<'r, SqliteRow> for QuestionsRow {
             recommended: row.try_get("recommended")?,
             if_no_answer: row.try_get("if_no_answer")?,
             provisional: row.try_get("provisional")?,
+            topic: row.try_get("topic")?,
         })
     }
 }

@@ -1,7 +1,8 @@
 import type { Question, QuestionStatus, QuestionWithProject, WaitingItem } from '@awm/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, jsonBody } from '@/api/client';
 import { keys } from '@/api/keys';
+import { type GrantFromAnswer, grantFromAnswer } from '@/api/queries/decisions';
 import { invalidateQuestion } from '@/api/queries/invalidation';
 
 /**
@@ -58,16 +59,24 @@ export function useWaiting() {
   return { data: q.data ?? NOTHING_WAITING, isPending: q.isPending, error: q.error };
 }
 
-export function useAnswerQuestion() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ question, answer }: { question: Question; answer: string }) =>
+/** The answer; with `grant`, a standing grant is created once the answer was accepted (`grantFromAnswer`). */
+export function answerQuestionOptions(qc: QueryClient) {
+  return {
+    mutationFn: ({ question, answer }: { question: Question; answer: string; grant?: GrantFromAnswer }) =>
       apiFetch<Question>(`/api/questions/${encodeURIComponent(question.id)}/answer`, {
         method: 'POST',
         ...jsonBody({ answer }),
       }),
-    onSettled: (_data, _err, vars) => invalidateQuestion(qc, vars.question),
-  });
+    onSuccess: (_data: unknown, { question, grant }: { question: Question; grant?: GrantFromAnswer }) => {
+      if (grant) void grantFromAnswer(qc, question.projectId, grant);
+    },
+    onSettled: (_data: unknown, _err: Error | null, vars: { question: Question }) =>
+      invalidateQuestion(qc, vars.question),
+  };
+}
+
+export function useAnswerQuestion() {
+  return useMutation(answerQuestionOptions(useQueryClient()));
 }
 
 export function useCancelQuestion() {

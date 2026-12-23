@@ -1992,7 +1992,7 @@
             "name": "get_document"
           },
           {
-            "description": "Asks the human a question about a task. Returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
+            "description": "Asks the human a question about a task. granted: true (grant on topic): go on within its limits, nothing asked. Else returns {questionId}; then wait_for_answer, or keep working. If it returns proceedWith (owner away), do that now, do not wait. Fails on a done task or with 5 open questions.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -2037,6 +2037,10 @@
                 },
                 "toUser": {
                   "description": "User name from register_agent users; omitted = anyone.",
+                  "type": "string"
+                },
+                "topic": {
+                  "description": "Consent key, e.g. run-budget; a live grant answers it.",
                   "type": "string"
                 }
               },

@@ -28,6 +28,7 @@ const q = {
   recommended: null,
   ifNoAnswer: null,
   provisional: null,
+  topic: null,
   createdAt: '2026-10-13T09:56:00.000Z',
   updatedAt: '2026-10-13T09:56:00.000Z',
 } as QuestionWithProject;

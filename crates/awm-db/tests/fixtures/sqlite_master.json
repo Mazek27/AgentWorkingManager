@@ -609,7 +609,7 @@
     "type": "table",
     "name": "decisions",
     "tbl_name": "decisions",
-    "sql": "CREATE TABLE decisions (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  number INTEGER NOT NULL,\n  title TEXT NOT NULL,\n  context TEXT,\n  decision TEXT NOT NULL,\n  consequences TEXT,\n  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'accepted', 'rejected', 'superseded')),\n  supersedes_id TEXT REFERENCES decisions(id) ON DELETE SET NULL,\n  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  decided_at TEXT\n, user_id TEXT, user_name TEXT)"
+    "sql": "CREATE TABLE decisions (\n  id TEXT PRIMARY KEY,\n  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,\n  number INTEGER NOT NULL,\n  title TEXT NOT NULL,\n  context TEXT,\n  decision TEXT NOT NULL,\n  consequences TEXT,\n  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'accepted', 'rejected', 'superseded')),\n  supersedes_id TEXT REFERENCES decisions(id) ON DELETE SET NULL,\n  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,\n  agent_id TEXT,\n  agent_name TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  decided_at TEXT\n, user_id TEXT, user_name TEXT, topic TEXT, limits TEXT, valid_until TEXT, revoked_at TEXT)"
   },
   {
     "type": "table",
@@ -783,7 +783,7 @@
     "type": "table",
     "name": "questions",
     "tbl_name": "questions",
-    "sql": "CREATE TABLE questions (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE SET NULL,\n  asked_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  question TEXT NOT NULL,\n  options TEXT,\n  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered', 'cancelled')),\n  answer TEXT,\n  answered_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  answered_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, to_user_id TEXT REFERENCES users(id), answered_by_user_id TEXT REFERENCES users(id), kind TEXT, cancel_reason TEXT, recommended TEXT, if_no_answer TEXT, provisional TEXT)"
+    "sql": "CREATE TABLE questions (\n  id TEXT PRIMARY KEY NOT NULL,\n  project_id TEXT NOT NULL REFERENCES projects(id),\n  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n  subtask_id TEXT REFERENCES subtasks(id) ON DELETE SET NULL,\n  asked_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  question TEXT NOT NULL,\n  options TEXT,\n  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered', 'cancelled')),\n  answer TEXT,\n  answered_by_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,\n  answered_at TEXT,\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL\n, to_user_id TEXT REFERENCES users(id), answered_by_user_id TEXT REFERENCES users(id), kind TEXT, cancel_reason TEXT, recommended TEXT, if_no_answer TEXT, provisional TEXT, topic TEXT)"
   },
   {
     "type": "table",

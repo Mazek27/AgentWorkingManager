@@ -169,7 +169,7 @@ pub fn validate_due_date(s: &str) -> Check {
 // ---------------------------------------------------------------------------
 
 /// Version of the agent-facing protocol; unversioned (legacy) clients count as protocol 0.
-pub const AWM_PROTOCOL_VERSION: i64 = 57;
+pub const AWM_PROTOCOL_VERSION: i64 = 58;
 
 str_enum!(ProtocolStatus, PROTOCOL_STATUSES { Current = "current", Outdated = "outdated", Newer = "newer" });
 
@@ -2821,6 +2821,9 @@ pub struct Question {
     pub if_no_answer: Option<String>,
     #[serde(default)]
     pub provisional: Option<QuestionProvisional>,
+    /// Topic a standing grant can answer.
+    #[serde(default)]
+    pub topic: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     // Serialised last, in Node's order (row columns, then the joined names): the MCP text is compared as text.
@@ -3073,6 +3076,7 @@ str_enum!(
         DecisionSuperseded = "decision.superseded",
         DecisionUpdated = "decision.updated",
         DecisionVoted = "decision.voted",
+        DecisionRevoked = "decision.revoked",
         LeaseAcquired = "lease.acquired",
         LeaseReleased = "lease.released",
         LeaseQueued = "lease.queued",
@@ -3165,14 +3169,14 @@ mod tests {
         assert_eq!(
             keys.join(","),
             "id,projectId,taskId,subtaskId,askedByAgentId,question,options,kind,status,answer,answeredByAgentId,\
-             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
+             toUserId,answeredByUserId,answeredAt,cancelReason,recommended,ifNoAnswer,provisional,topic,createdAt,updatedAt,askedByName,toUserName,answeredByUserName"
         );
     }
 
     #[test]
     fn meta_health_round_trip() {
         let h: Health = rt(
-            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":57,
+            json!({"name":"awm","serverVersion":"1.2.3","protocolVersion":58,
             "features":{"ws":true,"agentAuth":"warn"},"embeddings":{"enabled":true,"ready":false},"status":"ok"}),
         );
         assert_eq!(h.protocol_version, AWM_PROTOCOL_VERSION);
@@ -3201,7 +3205,7 @@ mod tests {
             json!("in_review")
         );
         assert_eq!(STATUSES.len(), 5);
-        assert_eq!(ACTIVITY_TYPES.len(), 127);
+        assert_eq!(ACTIVITY_TYPES.len(), 128);
         assert_eq!(
             serde_json::to_value(ActivityType::TaskDueSoon).unwrap(),
             json!("task.due_soon")

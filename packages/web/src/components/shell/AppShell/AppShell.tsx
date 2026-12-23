@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import { useAgents, useDevices, useMe, useProjects, useSignOut, useViews } from '@/api/queries';
 import { useUnreadNotificationCount } from '@/api/queries/notifications';
 import { NotificationStack, useNotificationStack } from '@/components/common/NotificationStack';
+import { GrantFailures } from '@/components/questions/GrantFailures';
 import { AccountFooter } from '@/components/shell/AccountFooter';
 import { CommandPalette, SearchButton } from '@/components/shell/CommandPalette';
 import { MobileNavSheet } from '@/components/shell/MobileNavSheet';
@@ -115,6 +116,7 @@ export function AppShell() {
         <OfflineBanner />
         <Outlet />
       </main>
+      <GrantFailures />
       {inNotificationsView ? null : <NotificationStack notices={notices} onDismiss={dismissNotice} />}
       <CommandPalette {...palette.dialogProps} />
     </div>

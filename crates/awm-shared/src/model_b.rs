@@ -1404,6 +1404,21 @@ pub struct DecisionVoteCounts {
     pub mine: Option<DecisionVote>,
 }
 
+pub const GRANT_TOPIC_MAX: usize = 80;
+pub const GRANT_LIMITS_MAX: usize = 1000;
+
+/// `Decision.grant`: the owner's standing consent to ask nothing about `topic`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionGrant {
+    pub topic: String,
+    pub limits: Option<String>,
+    pub valid_until: Timestamp,
+    pub revoked_at: Option<Timestamp>,
+    /// Accepted, not revoked and not expired when read.
+    pub live: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Decision {
@@ -1429,6 +1444,8 @@ pub struct Decision {
     pub updated_at: Timestamp,
     pub decided_at: Option<Timestamp>,
     pub votes: DecisionVoteCounts,
+    #[serde(default)]
+    pub grant: Option<DecisionGrant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1563,6 +1580,42 @@ pub fn validate_create_decision_input(v: &CreateDecisionInput) -> Check {
     a.finish()
 }
 
+/// `POST /api/projects/:id/grants`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGrantInput {
+    /// Default: the topic of `question_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<String>,
+    pub valid_until: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<Id>,
+}
+
+pub fn validate_create_grant_input(v: &CreateGrantInput) -> Check {
+    let mut a = Acc::new();
+    a.add(
+        "topic",
+        v.topic
+            .as_deref()
+            .map_or(Ok(()), |s| chk(s, 1, GRANT_TOPIC_MAX, true)),
+    );
+    a.add(
+        "limits",
+        v.limits
+            .as_deref()
+            .map_or(Ok(()), |s| chk(s, 0, GRANT_LIMITS_MAX, true)),
+    );
+    a.add(
+        "validUntil",
+        crate::model_c::iso_datetime(&v.valid_until, false),
+    );
+    a.add("questionId", chk_id_o(&v.question_id));
+    a.finish()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionVerdict {
@@ -1625,7 +1678,14 @@ pub fn validate_update_decision_input(v: &UpdateDecisionInput) -> Check {
     a.finish()
 }
 
-/// `GET /api/projects/:id/decisions?status=&taskId=` (empty values = absent).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantFilter {
+    All,
+    Live,
+}
+
+/// `GET /api/projects/:id/decisions?status=&taskId=&grants=` (empty values = absent).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ListDecisionsQuery {
@@ -1633,6 +1693,9 @@ pub struct ListDecisionsQuery {
     pub status: Option<DecisionStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_id: Option<Id>,
+    /// Only standing grants: all of them, or the live ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grants: Option<GrantFilter>,
 }
 
 /// Short form of the accepted decisions (`register_agent` decisions).
@@ -3754,7 +3817,7 @@ mod tests {
             "id":"d","projectId":"p","number":1,"title":"t","context":null,"decision":"x","consequences":null,
             "status":"proposed","supersedesId":null,"supersedesNumber":null,"supersededById":null,"supersededByNumber":null,
             "taskId":null,"taskTitle":null,"agentId":null,"agentName":null,"userId":null,"userName":null,
-            "createdAt":"c","updatedAt":"u","decidedAt":null,"votes":{"for":2,"against":0,"mine":"for"}
+            "createdAt":"c","updatedAt":"u","decidedAt":null,"votes":{"for":2,"against":0,"mine":"for"},"grant":null
         }));
         assert_eq!(d.votes.for_, 2);
         let v: VoteDecisionInput =

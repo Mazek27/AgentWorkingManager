@@ -27,6 +27,7 @@ const question = (id: string, createdAt: string, extra: Partial<Question> = {}):
   recommended: null,
   ifNoAnswer: null,
   provisional: null,
+  topic: null,
   createdAt,
   updatedAt: createdAt,
   ...extra,

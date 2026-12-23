@@ -7,8 +7,10 @@ use crate::mcp::wrapper::call_tool;
 use awm_core::services::Services;
 use awm_core::services::agents::{AgentsService, RegisterOptions};
 use awm_core::services::context::{Actor, ServiceContext};
+use awm_core::services::decisions::DecisionsService;
 use awm_core::services::documents::DocumentsService;
 use awm_core::services::projects::ProjectsService;
+use awm_core::services::questions::QuestionsService;
 use awm_core::services::tasks::{CreateOpts, TasksService};
 use awm_db::Db;
 use awm_shared::model_b::RegisterAgentInput;
@@ -134,6 +136,91 @@ async fn question_ask_wait_cancel() {
         (w["status"].as_str(), w["timedOut"].as_bool()),
         (Some("cancelled"), Some(false))
     );
+}
+
+#[tokio::test]
+async fn a_live_grant_answers_ask_human_without_a_question() {
+    let f = fx().await;
+    let decisions = f.s.get::<DecisionsService>();
+    let grant = async |project: &str, topic: &str| {
+        let input = serde_json::from_value(
+            json!({"topic": topic, "limits": "max 5 USD", "validUntil": "2999-01-01T00:00:00Z"}),
+        )
+        .unwrap();
+        decisions
+            .create_grant(project, input, &Actor::default(), false)
+            .await
+            .unwrap()
+    };
+    let ask_text = async |text: &str, topic: Option<&str>| {
+        let mut args = json!({"taskId": f.task, "question": text});
+        if let Some(t) = topic {
+            args["topic"] = json!(t);
+        }
+        let (err, out) = f.call("ask_human", args).await;
+        assert!(!err, "{out}");
+        out
+    };
+    // A new text each time: a repeat of an open question is answered as a duplicate.
+    let n = std::cell::Cell::new(0);
+    let ask = async |topic: Option<&str>| {
+        n.set(n.get() + 1);
+        ask_text(&format!("may I, part {}?", n.get()), topic).await
+    };
+    let questions = async || {
+        f.s.get::<QuestionsService>()
+            .list_for_task(&f.task)
+            .await
+            .unwrap()
+            .len()
+    };
+    let other: RegisterAgentInput =
+        serde_json::from_value(json!({"name": "b", "project": "q"})).unwrap();
+    let other =
+        f.s.get::<AgentsService>()
+            .register(other, RegisterOptions::default())
+            .await
+            .unwrap()
+            .agent
+            .project_id;
+
+    // Already open before the grant exists: the granted repeat below is not answered as a duplicate of it.
+    let open = ask_text("may I?", Some("run-budget")).await;
+    assert_eq!(open["status"], "open");
+    let live = grant(&f.project, "run-budget").await;
+    grant(&other, "elsewhere").await;
+    let out = ask_text("may I?", Some(" run-budget ")).await;
+    assert_eq!(out["granted"], true, "{out}");
+    assert_eq!(out["grant"]["limits"], "max 5 USD");
+    assert_eq!(out.get("questionId"), None);
+    assert_eq!(out.get("duplicateOf"), None);
+    assert_eq!(questions().await, 1);
+    // Out of the way of the 5 open questions limit below.
+    let args = json!({"questionId": open["questionId"], "reason": "settled"});
+    assert!(!f.call("cancel_question", args).await.0);
+
+    // Another topic, no topic and another project's grant ask as before.
+    for topic in [Some("Run-Budget"), None, Some("elsewhere")] {
+        assert_eq!(ask(topic).await["status"], "open");
+    }
+    assert_eq!(questions().await, 4);
+
+    decisions
+        .revoke_grant(&live.id, &Actor::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(ask(Some("run-budget")).await["status"], "open");
+
+    let expired = grant(&f.project, "deploy").await;
+    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(format!(
+        "UPDATE decisions SET valid_until = '2020-01-01T00:00:00Z' WHERE id = '{}'",
+        expired.id
+    )))
+    .execute(f.s.ctx().db.pool())
+    .await
+    .unwrap();
+    assert_eq!(ask(Some("deploy")).await["status"], "open");
+    assert_eq!(questions().await, 6);
 }
 
 /// Owner away: the project setting is the only input, so a subagent gets the same result as its parent.
