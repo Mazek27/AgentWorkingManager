@@ -36,6 +36,6 @@ Arguments: `[taskId] [--no-deploy]`. Ship only what is committed: uncommitted fi
 ## Notes
 
 - Steps 3 and 6 apply to a lease you hold; without one there is nothing to release.
-- The lease frees itself when the holder goes stale or after 30 minutes; keep it as short as possible (related tests only inside it).
+- The lease frees itself when the holder goes stale or after 30 minutes; keep it as short as possible (related tests only inside it). A parked agent's wait does not extend it: a detached run that needs the lease takes `node "<dir>/awm-lock.mjs" hold --token <token> --pid <pid> --agent <agentId>` (renews while `<pid>` lives, releases when it exits).
 - `awm-lock.mjs status --agent <agentId>` shows the holder and the queue. Fallback flock file `/tmp/awm-merge-deploy.lock` (no agent, `--local` or board unreachable): never delete it.
 - The script and this skill never change settings, `.env` or other agents' branches and worktrees.
