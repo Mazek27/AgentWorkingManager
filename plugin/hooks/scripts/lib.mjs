@@ -47,7 +47,7 @@ export const DEFAULT_AGENT_NAME = 'claude-code';
  * (enforced by the server's protocol.test.ts; the plugin is zero-dependency so it cannot import it).
  * Bump together with the plugin's minor version.
  */
-export const PROTOCOL_VERSION = 53;
+export const PROTOCOL_VERSION = 54;
 /** Script path in protocolLines' default (machine-independent; the protocol fingerprint is taken with it). */
 export const DOC_SCRIPT_TEMPLATE = '${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs';
 /** Absolute path of this plugin's awm-doc.mjs with `/` separators (works in bash and PowerShell); shown at session start. */
@@ -582,10 +582,19 @@ export async function undeliveredAnswers(sessionId, state) {
       fresh.map((q) => q.id),
     ),
   });
+<<<<<<< HEAD
   if (fresh.length === 0) return '';
   const items = fresh.map(
     (q) => `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`,
   );
+=======
+  const items = fresh.map((q) => {
+    const item = `questionId ${q.id} ('${clipText(q.question, 80)}') answered: "${clipText(q.answer, 600)}"`;
+    return q.provisional === 'overturned'
+      ? `${item} (overturns your provisional "${clipText(q.recommended, 80)}")`
+      : item;
+  });
+>>>>>>> origin/main
   return `AWM: the human answered your question${fresh.length > 1 ? 's' : ''} on the board: ${items.join('; ')}. No wait_for_answer needed for ${fresh.length > 1 ? 'them' : 'it'}; act on the answer.`;
 }
 
@@ -1505,7 +1514,7 @@ export function protocolLines(name, docScript = DOC_SCRIPT_TEMPLATE) {
     '2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task that your task is still yours.',
     '3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several tasks: one create_tasks call with blockedBy). Read summary, recentHandoffs and dependencyHandoffs and call recall before planning. An "AWM-Delegate:" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you will touch; a warning means another open task holds them: coordinate (post_message / add_note); reservations clear when it is done or released. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).',
     '4. Subtasks: update_subtask -> in_progress before each step, -> done right after it; add_subtasks when the plan grows. Stuck on something external: blocked + add_note why.',
-    '5. Need a human decision: ask_human (taskId, question, options?), then wait_for_answer (repeat on timeout); never blocked for questions.',
+    '5. Need a human decision: ask_human (taskId, question, options?; with options also recommended + ifNoAnswer; kind decision|info proceeds while the owner is away, approval for sign-offs), then wait_for_answer (repeat on timeout); on proceedWith do it, no wait, no re-ask; never blocked for questions.',
     '6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its own commits and gh PRs.',
     '7. Finished: update_task status "done" (review gate: "in_review" instead) + summary {changed, files, remaining} + dodConfirmed (Definition-of-Done ids you verified); tick verified acceptance criteria with update_criterion; never confirm or tick what you did not check. Stopping unfinished: release_task with a note.',
     '8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind "direct" (page with cursor while nextCursor is set); agent broadcasts are informational. post_message (no toAgentId = everyone) what you change or finish when it affects others.',

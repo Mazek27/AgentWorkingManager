@@ -26,13 +26,14 @@ type Obj = BTreeMap<String, Value>;
 use crate::model_a::{
     Agent, CommitMetaInput, DodNotApplicable, EffortInput, Estimate, FieldValue, LINK_LIMITS,
     MAX_DEPENDENCIES, MAX_DOD_ITEMS, MAX_QUESTION_OPTION_LENGTH, MAX_QUESTION_OPTIONS,
-    MESSAGE_TEXT_MAX, Priority, Question, QuestionKind, QuestionStatus, READ_MESSAGES_MAX_LIMIT,
-    Status, SubtaskCounts, SubtaskModel, SubtaskStatus, TaskAgentRef, TaskCard, TaskGraphNode,
-    TaskLabelRef, TaskPageSort, TaskRef, TaskSort, TaskWithCounts, TaskWithoutDescription,
-    USER_NAME_MAX, validate_app_type_name, validate_budget_usd, validate_commit_meta_input,
-    validate_commit_sha, validate_criteria_texts, validate_due_date, validate_effort_input,
-    validate_field_values_by_id, validate_field_values_by_name, validate_file_path,
-    validate_label_ids, validate_label_name, validate_label_names, validate_pr_url,
+    MESSAGE_TEXT_MAX, Priority, QUESTION_IF_NO_ANSWER_MAX, Question, QuestionKind, QuestionStatus,
+    READ_MESSAGES_MAX_LIMIT, Status, SubtaskCounts, SubtaskModel, SubtaskStatus, TaskAgentRef,
+    TaskCard, TaskGraphNode, TaskLabelRef, TaskPageSort, TaskRef, TaskSort, TaskWithCounts,
+    TaskWithoutDescription, USER_NAME_MAX, validate_app_type_name, validate_budget_usd,
+    validate_commit_meta_input, validate_commit_sha, validate_criteria_texts, validate_due_date,
+    validate_effort_input, validate_field_values_by_id, validate_field_values_by_name,
+    validate_file_path, validate_label_ids, validate_label_name, validate_label_names,
+    validate_pr_url,
 };
 use crate::model_b::{
     AgentCredentialFields, HandoffFeedbackStats, MilestoneForecastSummary, MilestoneWithCounts,
@@ -223,7 +224,7 @@ static DATETIME_RX: LazyLock<[(String, Regex); 2]> = LazyLock::new(|| {
     })
 });
 /// `z.iso.datetime({ offset })`.
-fn iso_datetime(s: &str, offset: bool) -> Check {
+pub(crate) fn iso_datetime(s: &str, offset: bool) -> Check {
     let (source, rx) = &DATETIME_RX[usize::from(!offset)];
     if rx.is_match(s) {
         Ok(())
@@ -672,12 +673,13 @@ pub enum ReadMessagesKind {
     All,
 }
 
-/// `status` of `GET /api/questions`: `open` (default) | `answered`.
+/// `status` of `GET /api/questions`: `open` (default) | `answered` | `provisional` (provisional answers to review).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AllQuestionsStatus {
     Open,
     Answered,
+    Provisional,
 }
 
 fn d_open() -> AllQuestionsStatus {
@@ -1085,6 +1087,12 @@ structs! {
         /// Question kind.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub kind: Option<QuestionKind>,
+        /// The advised option; must be one of `options`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub recommended: Option<String>,
+        /// What the agent does meanwhile.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub if_no_answer: Option<String>,
     }
     pub struct AnswerQuestionInput {
         pub answer: String,
@@ -1554,6 +1562,27 @@ pub fn validate_ask_human_input(v: &AskHumanInput) -> Check {
         "toUser",
         opt(&v.to_user, |s| s_len(trimmed(s), 1, USER_NAME_MAX)),
     );
+    acc.add(
+        "recommended",
+        opt(&v.recommended, |s| {
+            s_len(chars(s), 1, MAX_QUESTION_OPTION_LENGTH)
+        }),
+    );
+    acc.add(
+        "ifNoAnswer",
+        opt(&v.if_no_answer, |s| {
+            s_len(trimmed(s), 1, QUESTION_IF_NO_ANSWER_MAX)
+        }),
+    );
+    if acc.is_empty()
+        && let Some(r) = &v.recommended
+        && !v.options.iter().flatten().any(|o| o == r)
+    {
+        acc.add(
+            "recommended",
+            Err(custom("recommended must be one of options")),
+        );
+    }
     acc.finish()
 }
 pub fn validate_answer_question_input(v: &AnswerQuestionInput) -> Check {

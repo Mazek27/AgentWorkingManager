@@ -11,6 +11,7 @@ use crate::services::tasks::{CreateOpts, GetTaskOptions, TasksService};
 use crate::services::users::UsersService;
 use awm_db::Db;
 use awm_shared::model_a::Status;
+use awm_shared::model_c::AnswerQuestionInput;
 use awm_shared::model_d::UserRole;
 use std::future::pending;
 use std::sync::Mutex;
@@ -110,6 +111,7 @@ impl Fx {
             .ask(&self.task_id, ask_input(v), &self.actor)
             .await
             .unwrap()
+            .question
     }
 
     async fn activity(&self) -> Vec<Activity> {
@@ -278,7 +280,11 @@ async fn answer_stores_and_rejects_a_second_answer() {
     let f = fx().await;
     let q = f.ask(json!({"question": "Go?"})).await;
     f.clear();
-    let a = f.svc.answer(&q.id, ans("yes"), &ui()).await.unwrap();
+    let a = f
+        .tasks()
+        .answer_question(&q.id, ans("yes"), &ui(), false)
+        .await
+        .unwrap();
     assert_eq!(a.status, QuestionStatus::Answered);
     assert_eq!(a.answer.as_deref(), Some("yes"));
     assert_eq!(a.answered_by_agent_id, None);
@@ -291,20 +297,26 @@ async fn answer_stores_and_rejects_a_second_answer() {
         serde_json::to_string(&act.payload).unwrap(),
         serde_json::to_string(&json!({"questionId": q.id, "answer": "yes"})).unwrap()
     );
-    let r = f.svc.answer(&q.id, ans("again"), &ui()).await;
+    let r = f
+        .tasks()
+        .answer_question(&q.id, ans("again"), &ui(), false)
+        .await;
     assert_eq!(
         msg(r),
         AwmError::Conflict("Question already answered".into())
     );
     let q2 = f.ask(json!({"question": "Other?"})).await;
     let a2 = f
-        .svc
-        .answer(&q2.id, ans("by agent"), &f.actor)
+        .tasks()
+        .answer_question(&q2.id, ans("by agent"), &f.actor, false)
         .await
         .unwrap();
     assert_eq!(a2.answered_by_agent_id, f.actor.agent_id);
     assert!(matches!(
-        msg(f.svc.answer("nope", ans("x"), &ui()).await),
+        msg(f
+            .tasks()
+            .answer_question("nope", ans("x"), &ui(), false)
+            .await),
         AwmError::NotFound(_)
     ));
 }
@@ -365,7 +377,10 @@ async fn cancel_marks_cancelled() {
     assert_eq!(act.payload["reason"], "cancelled");
     assert!(!act.payload.contains_key("cancelReason"));
     let q2 = f.ask(json!({"question": "Again?"})).await;
-    f.svc.answer(&q2.id, ans("ok"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q2.id, ans("ok"), &ui(), false)
+        .await
+        .unwrap();
     let r = f
         .svc
         .cancel(&q2.id, &ui(), CancelReason::Cancelled, None)
@@ -383,7 +398,10 @@ async fn open_questions_count_and_lists() {
     let f = fx().await;
     let q = f.ask(json!({"question": "a"})).await;
     f.ask(json!({"question": "b"})).await;
-    f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     assert_eq!(f.detail(&f.task_id).await["openQuestions"], 1);
     let texts = |v: Vec<Question>| v.into_iter().map(|q| q.question).collect::<Vec<_>>();
     assert_eq!(
@@ -416,7 +434,10 @@ async fn task_done_cancels_open_questions() {
     let f = fx().await;
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
-    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q1.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     f.clear();
     let done = f
         .tasks()
@@ -467,7 +488,10 @@ async fn cancel_open_for_task_in_the_callers_transaction() {
         .ask(json!({"question": "a", "subtaskId": f.subtask_id}))
         .await;
     let q2 = f.ask(json!({"question": "b"})).await;
-    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q1.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     let q3 = f.ask(json!({"question": "c"})).await;
     f.clear();
     let (svc, tid, actor) = (f.svc.clone(), f.task_id.clone(), f.actor.clone());
@@ -527,7 +551,10 @@ async fn deleting_the_task_hides_its_questions() {
         f.task_id
     );
     assert_eq!(
-        msg(f.svc.answer(&q.id, ans("x"), &ui()).await),
+        msg(f
+            .tasks()
+            .answer_question(&q.id, ans("x"), &ui(), false)
+            .await),
         AwmError::NotFound(deleted.clone())
     );
     assert_eq!(
@@ -553,7 +580,11 @@ async fn deleting_the_task_hides_its_questions() {
         .collect();
     assert_eq!(ids, [q.id.as_str()]);
     assert_eq!(
-        f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap().status,
+        f.tasks()
+            .answer_question(&q.id, ans("x"), &ui(), false)
+            .await
+            .unwrap()
+            .status,
         QuestionStatus::Answered
     );
 }
@@ -564,7 +595,10 @@ async fn emit_open_for_task_queues_question_changed_for_open_ones() {
     let f = fx().await;
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
-    f.svc.answer(&q1.id, ans("x"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q1.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     f.clear();
     let (svc, tid, pid) = (f.svc.clone(), f.task_id.clone(), f.project_id.clone());
     f.ctx
@@ -617,7 +651,10 @@ async fn wait_resolves_immediately() {
     let r = f.wait(&q.id, 0).await.unwrap();
     assert!(r.timed_out);
     assert_eq!(r.question.status, QuestionStatus::Open);
-    f.svc.answer(&q.id, ans("x"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     let r = f.wait(&q.id, 60_000).await.unwrap();
     assert!(!r.timed_out);
     assert_eq!(r.question.answer.as_deref(), Some("x"));
@@ -656,7 +693,10 @@ async fn wait_resolves_on_answer_times_out_and_unsubscribes() {
         tokio::task::yield_now().await;
     }
     assert_eq!(f.ctx.bus.listener_count(), baseline + 1);
-    f.svc.answer(&q.id, ans("go"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q.id, ans("go"), &ui(), false)
+        .await
+        .unwrap();
     let r = pending_wait.await.unwrap().unwrap();
     assert!(!r.timed_out);
     assert_eq!(r.question.answer.as_deref(), Some("go"));
@@ -835,9 +875,12 @@ async fn to_user_and_the_answering_user() {
         role: UserRole::Member,
         project_scope: None,
     };
-    let answered = run_as_user(Some(ola), f.svc.answer(&q.id, ans("A"), &ui()))
-        .await
-        .unwrap();
+    let answered = run_as_user(
+        Some(ola),
+        f.tasks().answer_question(&q.id, ans("A"), &ui(), false),
+    )
+    .await
+    .unwrap();
     assert_eq!(answered.answered_by_agent_id, None);
     assert_eq!(
         answered.answered_by_user_id.as_deref(),
@@ -879,19 +922,22 @@ async fn list_across_projects() {
     let tb = task(&b.id, "tb").await;
     let ask = |tid: String, text: &str| {
         let (svc, input) = (f.svc.clone(), ask_input(json!({ "question": text })));
-        async move { svc.ask(&tid, input, &ui()).await.unwrap() }
+        async move { svc.ask(&tid, input, &ui()).await.unwrap().question }
     };
     let q1 = ask(ta.task.id.clone(), "one").await;
     tokio::time::sleep(Duration::from_millis(5)).await;
     let q2 = ask(tb.task.id.clone(), "two").await;
     tokio::time::sleep(Duration::from_millis(5)).await;
     let q3 = ask(tb.task.id.clone(), "three").await;
-    f.svc.answer(&q3.id, ans("yes"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q3.id, ans("yes"), &ui(), false)
+        .await
+        .unwrap();
 
     let all = VisibleProjects::All;
     let open = f
         .svc
-        .list_across(QuestionStatus::Open, 100, &all)
+        .list_across(AllQuestionsStatus::Open, 100, &all)
         .await
         .unwrap();
     let ids =
@@ -913,13 +959,13 @@ async fn list_across_projects() {
     assert_eq!(open[1].task_key, ta.task.key);
     let answered = f
         .svc
-        .list_across(QuestionStatus::Answered, 100, &all)
+        .list_across(AllQuestionsStatus::Answered, 100, &all)
         .await
         .unwrap();
     assert_eq!(ids(&answered), [q3.id.as_str()]);
     let limited = f
         .svc
-        .list_across(QuestionStatus::Open, 1, &all)
+        .list_across(AllQuestionsStatus::Open, 1, &all)
         .await
         .unwrap();
     assert_eq!(ids(&limited), [q2.id.as_str()]);
@@ -927,7 +973,7 @@ async fn list_across_projects() {
     assert_eq!(
         ids(&f
             .svc
-            .list_across(QuestionStatus::Open, 100, &only_a)
+            .list_across(AllQuestionsStatus::Open, 100, &only_a)
             .await
             .unwrap()),
         [q1.id.as_str()]
@@ -935,7 +981,7 @@ async fn list_across_projects() {
     let none = VisibleProjects::Some(Default::default());
     assert!(
         f.svc
-            .list_across(QuestionStatus::Open, 100, &none)
+            .list_across(AllQuestionsStatus::Open, 100, &none)
             .await
             .unwrap()
             .is_empty()
@@ -945,7 +991,7 @@ async fn list_across_projects() {
     assert_eq!(
         ids(&f
             .svc
-            .list_across(QuestionStatus::Open, 100, &all)
+            .list_across(AllQuestionsStatus::Open, 100, &all)
             .await
             .unwrap()),
         [q1.id.as_str()]
@@ -960,9 +1006,16 @@ async fn list_answered_by() {
     let q1 = f.ask(json!({"question": "a"})).await;
     let q2 = f.ask(json!({"question": "b"})).await;
     f.ask(json!({"question": "c"})).await;
-    let a2 = f.svc.answer(&q2.id, ans("x"), &ui()).await.unwrap();
+    let a2 = f
+        .tasks()
+        .answer_question(&q2.id, ans("x"), &ui(), false)
+        .await
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(5)).await;
-    f.svc.answer(&q1.id, ans("y"), &ui()).await.unwrap();
+    f.tasks()
+        .answer_question(&q1.id, ans("y"), &ui(), false)
+        .await
+        .unwrap();
     let ids = |v: Vec<Question>| v.into_iter().map(|q| q.id).collect::<Vec<_>>();
     assert_eq!(
         ids(f.svc.list_answered_by(&agent, None).await.unwrap()),
@@ -981,6 +1034,281 @@ async fn list_answered_by() {
             .unwrap()
             .is_empty()
     );
+}
+
+// --- owner away (CONTRACT "Owner away")
+
+impl Fx {
+    async fn away(&self, v: Value) {
+        self.services
+            .get::<ProjectsService>()
+            .update(
+                &self.project_id,
+                serde_json::from_value(json!({ "ownerAway": v })).unwrap(),
+                &ui(),
+                Default::default(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn ask_away(&self, v: Value) -> AskResult {
+        self.svc
+            .ask(&self.task_id, ask_input(v), &self.actor)
+            .await
+            .unwrap()
+    }
+
+    async fn answer(&self, id: &str, a: &str) -> Question {
+        self.tasks()
+            .answer_question(id, ans(a), &ui(), false)
+            .await
+            .unwrap()
+    }
+}
+
+fn decision() -> Value {
+    json!({"question": "Which DB?", "options": ["sqlite", "pg"], "kind": "decision", "recommended": "sqlite",
+        "ifNoAnswer": " start with sqlite "})
+}
+
+#[tokio::test]
+async fn away_answers_with_the_recommended_option() {
+    let f = fx().await;
+    // Present: an ordinary open question that carries the advice.
+    let r = f.ask_away(decision()).await;
+    assert!(!r.away);
+    assert_eq!(
+        (r.question.status, r.question.provisional),
+        (QuestionStatus::Open, None)
+    );
+    assert_eq!(r.question.recommended.as_deref(), Some("sqlite"));
+    assert_eq!(
+        r.question.if_no_answer.as_deref(),
+        Some("start with sqlite")
+    );
+
+    f.away(json!({"until": null})).await;
+    f.clear();
+    let r = f.ask_away(decision()).await;
+    let q = r.question;
+    assert!(r.away);
+    assert_eq!(q.status, QuestionStatus::Answered);
+    assert_eq!(q.answer.as_deref(), Some("sqlite"));
+    assert_eq!(q.provisional, Some(QuestionProvisional::Pending));
+    assert_eq!(q.answered_at, None);
+    // Still one open question (the first), the wait ends at once, and the asker gets no "answer" yet.
+    assert_eq!(f.detail(&f.task_id).await["openQuestions"], 1);
+    let w = f.wait(&q.id, 5_000).await.unwrap();
+    assert!(!w.timed_out);
+    let answers = |s: Option<&'static str>| {
+        let (svc, a) = (f.svc.clone(), f.actor.agent_id.clone().unwrap());
+        async move { svc.list_answered_by(&a, s).await.unwrap() }
+    };
+    assert!(answers(None).await.is_empty());
+    // Activity says so, and the hint keeps notifications quiet.
+    let act = f.activity().await;
+    let p = &act[0].payload;
+    assert_eq!(
+        (&p["provisional"], &p["recommended"], &p["ifNoAnswer"]),
+        (&json!(true), &json!("sqlite"), &json!("start with sqlite"))
+    );
+    let hints: Vec<_> = f
+        .events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e.activity.clone())
+        .map(|h| h.provisional)
+        .collect();
+    assert_eq!(hints, [Some(true)]);
+
+    let across = |s| {
+        let svc = f.svc.clone();
+        async move {
+            let rows = svc.list_across(s, 100, &VisibleProjects::All).await;
+            rows.unwrap()
+                .into_iter()
+                .map(|r| r.question.id)
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(
+        across(AllQuestionsStatus::Provisional).await,
+        std::slice::from_ref(&q.id)
+    );
+    f.answer(&q.id, "sqlite").await;
+    assert!(across(AllQuestionsStatus::Provisional).await.is_empty());
+    assert_eq!(answers(None).await.len(), 1);
+}
+
+#[tokio::test]
+async fn away_does_not_proceed_without_an_explicit_kind_and_advice() {
+    let f = fx().await;
+    f.away(json!({"until": "2999-01-01T00:00:00Z"})).await;
+    let without = |key: &str| {
+        let mut v = decision();
+        v.as_object_mut().unwrap().remove(key);
+        v
+    };
+    let with_kind = |k: &str| {
+        let mut v = decision();
+        v["kind"] = json!(k);
+        v
+    };
+    let mut n = 0;
+    for v in [
+        without("kind"),
+        without("recommended"),
+        with_kind("approval"),
+        with_kind("blocker"),
+    ] {
+        let r = f.ask_away(v.clone()).await;
+        assert!(r.away);
+        assert_eq!(r.question.status, QuestionStatus::Open, "{v}");
+        n += 1;
+    }
+    assert_eq!(n, 4);
+    f.ask_away(without("kind")).await;
+    // Five open: the limit holds for open questions, not for ones that proceed.
+    let r = f
+        .svc
+        .ask(&f.task_id, ask_input(without("kind")), &f.actor)
+        .await;
+    assert!(matches!(r, Err(AwmError::Conflict(_))));
+    let r = f.ask_away(with_kind("info")).await;
+    assert_eq!(r.question.provisional, Some(QuestionProvisional::Pending));
+
+    // An expired setting means nothing.
+    f.away(json!({"until": "2020-01-01T00:00:00Z"})).await;
+    f.sql("DELETE FROM questions").await;
+    let r = f.ask_away(decision()).await;
+    assert_eq!((r.away, r.question.status), (false, QuestionStatus::Open));
+}
+
+#[tokio::test]
+async fn confirming_a_provisional_decision_changes_nothing_on_the_task() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let q1 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision()).await.question;
+    let r = f
+        .svc
+        .cancel(&q1.id, &ui(), CancelReason::Cancelled, None)
+        .await;
+    assert_eq!(
+        msg(r),
+        AwmError::Conflict("Question already answered".into())
+    );
+    // It survives the task becoming done.
+    f.tasks()
+        .update(
+            &f.task_id,
+            serde_json::from_value(json!({"status": "done"})).unwrap(),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    let a = f.answer(&q1.id, "sqlite").await;
+    assert_eq!(a.provisional, Some(QuestionProvisional::Confirmed));
+    assert!(a.answered_at.is_some());
+    let act = &f.activity().await[0];
+    assert_eq!(act.payload["provisional"], "confirmed");
+    let a = f.answer(&q2.id, "sqlite\n\nfine for now").await;
+    assert_eq!(a.provisional, Some(QuestionProvisional::Confirmed));
+    assert_eq!(a.answer.as_deref(), Some("sqlite\n\nfine for now"));
+    let r = f
+        .tasks()
+        .answer_question(&q1.id, ans("pg"), &ui(), false)
+        .await;
+    assert_eq!(
+        msg(r),
+        AwmError::Conflict("Question already answered".into())
+    );
+    let t = f.detail(&f.task_id).await;
+    assert_eq!(t["status"], "done");
+    assert_eq!(t["subtasks"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_human_settles_a_provisional_decision() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let q = f.ask_away(decision()).await.question;
+    // The asking agent, another agent, and a request naming an unknown agent (the UI actor plus the flag).
+    for (actor, agent_request) in [
+        (f.actor.clone(), false),
+        (Actor::agent("someone-else"), false),
+        (ui(), true),
+    ] {
+        for a in ["sqlite", "pg"] {
+            let r = f
+                .tasks()
+                .answer_question(&q.id, ans(a), &actor, agent_request)
+                .await;
+            assert_eq!(msg(r), AwmError::Forbidden(PROVISIONAL_FORBIDDEN.into()));
+        }
+    }
+    let r = f
+        .svc
+        .cancel(&q.id, &f.actor, CancelReason::Cancelled, None)
+        .await;
+    assert!(matches!(msg(r), AwmError::Conflict(_)));
+    assert_eq!(f.svc.must_get(&q.id).await.unwrap(), q);
+    // An ordinary open question keeps its rule: an agent may answer it.
+    f.away(Value::Null).await;
+    let open = f.ask_away(decision()).await.question;
+    let r = f
+        .tasks()
+        .answer_question(&open.id, ans("pg"), &f.actor, false)
+        .await;
+    assert_eq!(r.unwrap().provisional, None);
+}
+
+#[tokio::test]
+async fn overturning_puts_the_work_back_on_the_task() {
+    let f = fx().await;
+    f.away(json!({"until": null})).await;
+    let q1 = f.ask_away(decision()).await.question;
+    let q2 = f.ask_away(decision()).await.question;
+    f.clear();
+    // "sqlite3" is another answer, not the recommended option with a note.
+    let a = f.answer(&q1.id, "sqlite3").await;
+    assert_eq!(a.provisional, Some(QuestionProvisional::Overturned));
+    let t = f.detail(&f.task_id).await;
+    assert_eq!(t["status"], "in_progress");
+    let sub = &t["subtasks"][1];
+    assert_eq!(
+        sub["title"],
+        "Owner overturned: do \"sqlite3\" instead of \"sqlite\""
+    );
+    assert_eq!(sub["status"], "todo");
+    let mut e = ServerEvent::new(ServerEventType::SubtaskChanged, f.project_id.clone());
+    e.task_id = Some(f.task_id.clone());
+    e.subtask_id = Some(sub["id"].as_str().unwrap().into());
+    assert!(f.has(&e));
+
+    // An archived done task comes back as todo.
+    f.tasks()
+        .update(
+            &f.task_id,
+            serde_json::from_value(json!({"status": "done", "archived": true})).unwrap(),
+            &ui(),
+        )
+        .await
+        .unwrap();
+    f.answer(&q2.id, &format!("pg\n\n{}", "x".repeat(300)))
+        .await;
+    let t = f.detail(&f.task_id).await;
+    assert_eq!(
+        (&t["status"], &t["archivedAt"]),
+        (&json!("todo"), &Value::Null)
+    );
+    let sub = &t["subtasks"][2];
+    assert!(sub["title"].as_str().unwrap().chars().count() <= 300);
+    assert!(!sub["title"].as_str().unwrap().contains('\n'));
+    let notes = sub["notes"].as_str().unwrap();
+    assert!(notes.contains(&q2.id) && notes.contains(&"x".repeat(300)));
 }
 
 // Owner inbox (CONTRACT "Owner inbox"): `GET /api/waiting`, the `ownerAction` flag and `waitingCount`.
@@ -1017,7 +1345,7 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
     update(shelved, json!({"archived": true})).await;
     let q = f.ask(json!({"question": "which?"})).await;
     let answered = f.ask(json!({"question": "old"})).await;
-    f.svc.answer(&answered.id, ans("x"), &ui()).await.unwrap();
+    f.answer(&answered.id, "x").await;
     // Fixed ages: the question is the oldest.
     f.sql("UPDATE questions SET created_at = '2026-01-01T00:00:00.000Z'")
         .await;

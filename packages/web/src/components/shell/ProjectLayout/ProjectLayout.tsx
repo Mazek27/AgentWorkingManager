@@ -4,6 +4,7 @@ import { useOverview, useProject, useProjectAgents, useTaskIndex, useViews } fro
 import { EmptyState } from '@/components/common/EmptyState';
 import { Loading } from '@/components/common/Loading';
 import { LeasePanel } from '@/components/leases/LeasePanel';
+import { OwnerAwayBanner } from '@/components/projects/OwnerAwayBanner';
 import { ProjectHeader } from '@/components/shell/ProjectHeader';
 import { ProjectTabs } from '@/components/shell/ProjectTabs';
 import { TabBarInlineSlotContext, TabBarSlotContext } from '@/components/shell/TabBarSlot';
@@ -86,6 +87,7 @@ export function ProjectLayout() {
         orphanedCount={orphanedCount}
         atRiskMilestones={atRiskMilestones}
       />
+      <OwnerAwayBanner project={ctx.project} />
       <LeasePanel projectId={projectId} />
       <TabBarSlotContext.Provider value={slotEl}>
         <TabBarInlineSlotContext.Provider value={inlineSlotEl}>
