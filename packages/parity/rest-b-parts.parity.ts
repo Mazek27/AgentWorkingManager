@@ -432,6 +432,8 @@ parity(
     const t2 = await task(s, p, 'Holder two');
     await s.rest('POST', `/api/tasks/${t1}/paths`, { paths: ['src/a/**', 'README.md'] });
     await s.rest('POST', `/api/tasks/${t1}/paths`, { paths: ['src/a/**'] }); // idempotent
+    // Only a holder with a live assignee warns.
+    await s.tool('claim_task', { agentId: await agent(s, 'rb-paths-agent', 'rb-paths'), taskId: t1 });
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: ['src/a/x.ts'] }); // overlap warning
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: [] }); // 400
     await s.rest('POST', `/api/tasks/${t2}/paths`, { paths: ['/abs/path'] }); // 400?
