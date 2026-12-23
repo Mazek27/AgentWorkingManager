@@ -2,10 +2,11 @@
 
 Status: spec. While the owner is away, `ask_human` does not stall an agent: it answers at once with the option the agent recommended, and the owner confirms or overturns that provisional decision later.
 
-## Open points (asked, defaults assumed)
+## Decisions
 
-1. A question without `recommended` in away mode stays a normal open question; the result carries a `hint`.
-2. `kind: approval` and `kind: blocker` are never auto-proceeded. `decision`, `info` and an omitted `kind` are (an omitted `kind` cannot be told apart, so the texts tell agents to set `approval` for sign-offs).
+1. Owner: a question without `recommended` in away mode stays a normal open question; the result carries a `hint`.
+2. Owner: `kind: approval` and `kind: blocker` are never auto-proceeded.
+3. Not ruled yet (asked on the board): a question with no `kind`. Until then the cautious behaviour: **only an explicit `kind: decision` or `kind: info` proceeds**.
 
 ## 1. Data (one expand-only migration, number from `reserve_number`)
 
@@ -35,7 +36,7 @@ ALTER TABLE projects ADD COLUMN owner_away TEXT;    -- NULL = present, else JSON
 
 `AskHumanInput` adds `recommended?` (1..80 chars, must equal one of `options`, else 400 / `isError` `recommended must be one of options`) and `ifNoAnswer?` (trimmed, 1..500). Checked in the zod schema (`superRefine`) and in `validate_ask_human_input`.
 
-`QuestionsService::ask_in`, after the task / subtask / done checks: `proceed = owner_away_active && recommended.is_some() && kind not in (approval, blocker)`. With `proceed` skip the 5-open check and insert the row as in section 1. The project flag is the only input: agent, role and parent are not looked at, so subagents behave the same and no brief mentions it.
+`QuestionsService::ask_in`, after the task / subtask / done checks: `proceed = owner_away_active && recommended.is_some() && the input's `kind` is explicitly `decision` or `info`` (test the input, before any default). With `proceed` skip the 5-open check and insert the row as in section 1. The project flag is the only input: agent, role and parent are not looked at, so subagents behave the same and no brief mentions it.
 
 MCP result (`question_result` plus):
 
@@ -84,11 +85,11 @@ and pay for it (result: 54889 characters by the same count that gives 54964 toda
 - `wait_for_answer`: `Waits up to timeoutSec for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.`; `timeoutSec`: `0-50, default 45; larger is clamped.`
 - `cancel_question`: `Withdraws an open question. reason = the decision or why it is moot, who decided and where.` (the example stays in the skill)
 
-**Protocol bump 52 -> 53, plugin minor (0.108.0)**, both from `reserve_number`: agents must act on a new result field and always give `recommended`. Rule text everywhere: "with `options` always give `recommended` and `ifNoAnswer`; `kind: approval` for sign-offs; if the result has `proceedWith`, go on with it, do not wait and do not ask again". Places: `mcp-instructions.txt` rule 5, `mcp-guide.txt` step 5 and the `ask_human` / `wait_for_answer` reference, `claude-md-block.txt` step 5, `protocolLines()` line 5, `awm-ask` (step 2; on `proceedWith` skip toast and wait, say what you go on with; `--recommended`), `agents/implementer.md`, `agents/orchestrator.md`, README "Agent protocol", the three version constants + `PROTOCOL_VERSION`, `scripts/protocol-fingerprints.mjs`, plugin version files. `docs/CONTRACT.md`: Questions, project PATCH row, `GET /api/questions`, hints, protocol table row 53.
+**Protocol bump 52 -> 53, plugin minor (0.108.0)**, both from `reserve_number`: agents must act on a new result field and always give `recommended`. Rule text everywhere: "with `options` always give `recommended` and `ifNoAnswer`; set `kind: decision` or `info` (only these proceed), `approval` for sign-offs; if the result has `proceedWith`, go on with it, do not wait and do not ask again". Places: `mcp-instructions.txt` rule 5, `mcp-guide.txt` step 5 and the `ask_human` / `wait_for_answer` reference, `claude-md-block.txt` step 5, `protocolLines()` line 5, `awm-ask` (step 2; on `proceedWith` skip toast and wait, say what you go on with; `--recommended`), `agents/implementer.md`, `agents/orchestrator.md`, README "Agent protocol", the three version constants + `PROTOCOL_VERSION`, `scripts/protocol-fingerprints.mjs`, plugin version files. `docs/CONTRACT.md`: Questions, project PATCH row, `GET /api/questions`, hints, protocol table row 53.
 
 ## 7. Steps, files and tests
 
-1. **Server**: migration + `list.rs`, `rows.rs`, `sqlite_master.json`; `repo/{questions,projects,timeline}.rs`; `services/{questions,projects,activity,task_queries}.rs` (`questions_of` in `task_queries.rs` is a second row-to-`Question` mapping), `services/tasks/update.rs`; `awm-shared` `model_{a,b,c,d}.rs`, `helpers/notify.rs`; `packages/shared/src/{index,notify}.ts`, then `export-contract.mjs`; `mcp/tools/questions.rs`, `routes/questions.rs`, `mcp-tools.json`; CONTRACT. Tests: proceed / not (present, expired, no `recommended`, `approval`, 5 open); confirm; overturn on `in_progress` and on an archived `done` task; pending survives `done`; no push; agent PATCH 403; **MCP: a parent and a subagent (own `register_agent`, `subtaskId`) get the same result apart from ids**. Re-record the question, `tools/list` and protocol goldens.
+1. **Server**: migration + `list.rs`, `rows.rs`, `sqlite_master.json`; `repo/{questions,projects,timeline}.rs`; `services/{questions,projects,activity,task_queries}.rs` (`questions_of` in `task_queries.rs` is a second row-to-`Question` mapping), `services/tasks/update.rs`; `awm-shared` `model_{a,b,c,d}.rs`, `helpers/notify.rs`; `packages/shared/src/{index,notify}.ts`, then `export-contract.mjs`; `mcp/tools/questions.rs`, `routes/questions.rs`, `mcp-tools.json`; CONTRACT. Tests: proceed / not (present, expired, no `recommended`, `approval`, no `kind`, 5 open); confirm; overturn on `in_progress` and on an archived `done` task; pending survives `done`; no push; agent PATCH 403; **MCP: a parent and a subagent (own `register_agent`, `subtaskId`) get the same result apart from ids**. Re-record the question, `tools/list` and protocol goldens.
 2. **Web**: section 5 + `api/queries/questions.ts`, `api/keys.ts`. Tests for the banner, the control, Confirm / Overturn and the Inbox tab.
 3. **Texts and plugin**: section 6 + `lib.mjs` `undeliveredAnswers`; plugin tests that pin protocol lines and answers.
 
