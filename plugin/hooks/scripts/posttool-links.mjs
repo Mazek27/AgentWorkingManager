@@ -10,7 +10,8 @@
 //   current task. Inside a subagent with a subtask (subagent-lifecycle), linked to that subtask unless a marker names
 //   another task.
 // - `gh pr create`: the PR URL printed by gh, as `prs` on the task (task-level only, also inside a subagent).
-//   Task = marker in the command, else the current task.
+//   Task (create and merge) = marker in the command, else the task named by a key or id in the PR's head branch or
+//   title (`gh pr view`), else the current task. Another task than the current one is named in the hook message.
 // - `gh pr merge` (not `--auto` / `--disable-auto`): `gh pr view` resolves the PR; only when it is MERGED its URL and
 //   merge commit are linked and a note `Merged PR #<n> (<sha7>)` is added. gh failing -> the note only, and only when
 //   the output names the merged PR (gh prints that line only to a terminal). A re-run on an already merged PR (gh
@@ -20,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { findTaskKeys } from '../../scripts/lib/taskKey.mjs';
 import {
   ApiError,
+  api,
   commitMarker,
   commitShaFrom,
   debug,
@@ -46,6 +48,11 @@ const MAX_AUTHOR = 200;
 const GIT_TIMEOUT_MS = 3000;
 // gh 3 s + links 3 s + note 3 s stay inside the hook's 15 s timeout (hooks.json).
 const GH_TIMEOUT_MS = 3000;
+const LOOKUP_TIMEOUT_MS = 2000;
+/** Candidates checked against the board when there is a current task to override. */
+const MAX_LOOKUPS = 3;
+/** A token that may be a task id (nanoid, 12 chars): not a plain word; the board confirms it. */
+const TASK_ID_RE = /^(?=.+[A-Z]|.*[0-9_])[A-Za-z0-9_-]{12}$/;
 /** `owner/repo` or `host/owner/repo`, the only `--repo` values passed on to gh. */
 const REPO_RE = /^[\w.-]+(\/[\w.-]+){1,2}$/;
 
@@ -102,15 +109,15 @@ function gitCommit(sha, cwd) {
 }
 
 /**
- * `gh pr view [<arg>] [--repo <repo>] --json number,url,state,mergeCommit` in the hook cwd, or null when gh fails
+ * `gh pr view [<arg>] [--repo <repo>] --json <fields>` in the hook cwd, or null when gh fails
  * (missing, not authenticated, timeout, bad JSON). `AWM_GH_BIN` overrides the gh executable (a `.mjs` / `.js` path
  * runs with node; used by the tests).
  */
-function ghPrView(arg, repo, cwd) {
+function ghPrView(arg, repo, cwd, fields) {
   const bin = process.env.AWM_GH_BIN || 'gh';
   const [file, pre] = /\.[cm]?js$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
   const repoArg = REPO_RE.test(repo) ? [`--repo=${repo}`] : [];
-  const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...repoArg, '--json', 'number,url,state,mergeCommit'];
+  const args = [...pre, 'pr', 'view', ...(arg ? [arg] : []), ...repoArg, '--json', fields];
   try {
     const out = execFileSync(file, args, {
       cwd,
@@ -127,17 +134,16 @@ function ghPrView(arg, repo, cwd) {
   }
 }
 
-/** First task key in the current git branch of `cwd`, or '' (not a repo, detached HEAD, git missing, timeout). */
-function branchKey(cwd) {
+/** Current git branch of `cwd`, or '' (not a repo, git missing, timeout). */
+function currentBranch(cwd) {
   try {
-    const out = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd,
       encoding: 'utf8',
       timeout: GIT_TIMEOUT_MS,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return findTaskKeys(out)[0] || '';
+    }).trim();
   } catch (err) {
     debug(`git rev-parse failed: ${err && err.message ? err.message : String(err)}`);
     return '';
@@ -151,22 +157,71 @@ function ghFlagEntries(command) {
 }
 
 /**
- * Fallback task for a commit / PR when there is no marker and no session task: the first task key in the current
- * branch and, for `gh pr create`, in the `--title` / `--head` values. '' when `hooks.keyLinks` is off or nothing
- * matches. Returns `{ key, matchedIn }` (`branch`: the branch or `--head`; `title`: `--title`) or null. The server
- * resolves the key; an unknown key answers 404, which the step swallows.
+ * Fallback task for a commit when there is no marker and no session task: the first task key in the current branch.
+ * null when `hooks.keyLinks` is off or nothing matches. The server resolves the key; an unknown key answers 404,
+ * which the step swallows.
  */
-function keyFromContext(input, command, { pr = false } = {}) {
-  const cwd = input.cwd || process.cwd();
-  if (!hookEnabled(cwd, 'keyLinks')) return null;
-  const fromBranch = branchKey(cwd);
-  if (fromBranch) return { key: fromBranch, matchedIn: 'branch' };
-  if (!pr) return null;
-  for (const { flag, value } of ghFlagEntries(command)) {
-    const key = findTaskKeys(value)[0];
-    if (key) return { key, matchedIn: flag === '--title' || flag === '-t' ? 'title' : 'branch' };
+function branchKey(cwd) {
+  return hookEnabled(cwd, 'keyLinks') ? findTaskKeys(currentBranch(cwd))[0] || null : null;
+}
+
+/** Task keys and ids named by a PR's head branch, then by its title. */
+function refCandidates(branch, title) {
+  const out = [];
+  for (const [text, matchedIn, separator] of [
+    [branch, 'branch', /[/:]/],
+    [title, 'title', /[^A-Za-z0-9_-]+/],
+  ]) {
+    for (const ref of findTaskKeys(text)) out.push({ ref, matchedIn, isKey: true });
+    for (const part of String(text ?? '').split(separator)) {
+      // A second branch of the same task is `<taskId>-2`.
+      const ref = part.replace(/(?<=^[A-Za-z0-9_-]{12})-\d{1,2}$/, '');
+      if (TASK_ID_RE.test(ref)) out.push({ ref, matchedIn, isKey: false });
+    }
   }
-  return null;
+  return out;
+}
+
+/** The board's task for an id or key, or null (unknown, server unreachable). */
+const findTask = (ref) =>
+  api(`/api/tasks/${encodeURIComponent(ref)}`, { timeoutMs: LOOKUP_TIMEOUT_MS }).catch((err) => {
+    debug(`task lookup ${ref} failed: ${err && err.message ? err.message : String(err)}`);
+    return null;
+  });
+
+/**
+ * The task of a PR: the command's marker, else a task named by the branch or title, else the current task.
+ * Returns `{ taskId, prSource?, why }`; `why` (a sentence for the hook message) is set when the branch or title
+ * overrides the current task. A candidate overrides it only when the board knows it (`fix/utf-8` is no task).
+ */
+async function prTask(marker, actor, candidates) {
+  const current = actor.taskId;
+  const done = (taskId, prSource, why = '') => ({ taskId: taskId || '', prSource, why });
+  if (marker.ref) return done(marker.ref, marker.prSource);
+  const match = ({ ref, matchedIn, isKey }, task) => {
+    const key = isKey ? ref : task && task.key;
+    const where = matchedIn === 'branch' ? 'branch name' : 'title';
+    return done(
+      ref,
+      key ? { source: 'plugin', matchedKey: key, matchedIn } : undefined,
+      current ? ` ${ref} is in the PR's ${where}, so it is not linked to your current ${taskLabel(current)}.` : '',
+    );
+  };
+  if (!current) {
+    for (const c of candidates) {
+      // A key is sent unverified: an unknown one answers 404, and an unreachable server queues it.
+      if (c.isKey) return match(c);
+      const task = await findTask(c.ref);
+      if (task) return match(c, task);
+    }
+    return done('');
+  }
+  if (candidates.some((c) => c.ref === current)) return done(current);
+  const checked = candidates.slice(0, MAX_LOOKUPS);
+  const tasks = await Promise.all(checked.map((c) => findTask(c.ref)));
+  if (tasks.some((t) => t && (t.id === current || t.key === current))) return done(current);
+  const i = tasks.findIndex(Boolean);
+  return i < 0 ? done(current) : match(checked[i], tasks[i]);
 }
 
 /** Task ref of a `[AWM-12]` / `[awm:<id>]` marker in `text`; `prSource` only for a key marker (not for an id). */
@@ -175,8 +230,6 @@ function markerRef(text) {
   if (!ref || String(text).includes(`[awm:${ref}]`)) return { ref };
   return { ref, prSource: { source: 'plugin', matchedKey: ref.toUpperCase(), matchedIn: 'marker' } };
 }
-
-const keySource = (ctx) => ({ source: 'plugin', matchedKey: ctx.key.toUpperCase(), matchedIn: ctx.matchedIn });
 
 /** "task #id" for an id, "task AWM-12" for a key. */
 const taskLabel = (ref) => (/^[A-Za-z][A-Za-z0-9]{1,9}-[1-9][0-9]{0,8}$/.test(ref) ? `task ${ref}` : `task #${ref}`);
@@ -216,7 +269,7 @@ async function linkCommit(input, command, actor) {
     commitMarker(commit && commit.message) ||
     commitMarker(command) ||
     actor.taskId ||
-    keyFromContext(input, command)?.key;
+    branchKey(input.cwd || process.cwd());
   if (!taskId) return '';
   // The subagent's subtask only when the commit goes to its task (a marker for another task drops it).
   const subtaskId = actor.subtaskId && taskId === actor.taskId ? actor.subtaskId : null;
@@ -254,11 +307,22 @@ async function linkCommit(input, command, actor) {
 /** Links the PR printed by `gh pr create` to the task (task-level); returns the context line or ''. */
 async function linkCreatedPr(input, command, actor) {
   const url = prUrlFrom(mainOutput(input)) || prUrlFrom(allOutput(input));
+  if (!url) return '';
+  const cwd = input.cwd || process.cwd();
   const marker = markerRef(command);
-  const ctx = marker.ref || actor.taskId || !url ? null : keyFromContext(input, command, { pr: true });
-  const taskId = marker.ref || actor.taskId || (ctx ? ctx.key : '');
-  if (!url || !taskId) return '';
-  const prSource = marker.ref ? marker.prSource : ctx ? keySource(ctx) : undefined;
+  let candidates = [];
+  if (!marker.ref && hookEnabled(cwd, 'keyLinks')) {
+    // gh knows the real head branch and title (`--fill`, `cd <worktree> && ...`); without it, the flags and the cwd.
+    const view = ghPrView(url, '', cwd, 'headRefName,title');
+    const flags = ghFlagEntries(command);
+    const flag = (long, short) => flags.find((f) => f.flag === long || f.flag === short)?.value;
+    candidates = refCandidates(
+      view?.headRefName || flag('--head', '-H') || currentBranch(cwd),
+      view?.title || flag('--title', '-t'),
+    );
+  }
+  const { taskId, prSource, why } = await prTask(marker, actor, candidates);
+  if (!taskId) return '';
   const n = prNumberFrom(url);
   const sent = await sendOrQueue(`/api/tasks/${encodeURIComponent(taskId)}/links`, {
     method: 'POST',
@@ -266,8 +330,16 @@ async function linkCreatedPr(input, command, actor) {
     agentId: actor.agentId,
     sessionId: input.session_id,
   });
-  if (sent.status === 'queued') return queuedText(`PR #${n} link`, sent.reason === 'behind');
-  return `AWM: linked PR #${n} to ${taskLabel(taskId)}.`;
+  if (sent.status === 'queued') return `${queuedText(`PR #${n} link`, sent.reason === 'behind')}${why}`;
+  return `AWM: linked PR #${n} to ${taskLabel(taskId)}.${why}`;
+}
+
+/** True when the task (a TaskDetail) already has a note entry for this merge (`Merged PR #12`, `Merged PR #12 (abc1234)`). */
+function hasMergeNote(detail, label) {
+  const entries = detail && Array.isArray(detail.noteEntries) ? detail.noteEntries : [];
+  return entries.some(
+    (e) => e && typeof e.body === 'string' && (e.body === `Merged ${label}` || e.body.startsWith(`Merged ${label} (`)),
+  );
 }
 
 /**
@@ -277,27 +349,27 @@ async function linkCreatedPr(input, command, actor) {
  * fails, a merge line in the output still gives the note (without SHA); otherwise nothing. Returns the context
  * line or ''.
  */
-/** True when the task (a TaskDetail) already has a note entry for this merge (`Merged PR #12`, `Merged PR #12 (abc1234)`). */
-function hasMergeNote(detail, label) {
-  const entries = detail && Array.isArray(detail.noteEntries) ? detail.noteEntries : [];
-  return entries.some(
-    (e) => e && typeof e.body === 'string' && (e.body === `Merged ${label}` || e.body.startsWith(`Merged ${label} (`)),
-  );
-}
-
 async function recordMergedPr(input, command, actor) {
   const target = ghPrMergeTarget(command);
   if (!target || target.auto) return '';
+  const cwd = input.cwd || process.cwd();
   const marker = markerRef(command);
-  const ctx = marker.ref || actor.taskId ? null : keyFromContext(input, command);
-  const taskId = marker.ref || actor.taskId || (ctx ? ctx.key : '');
-  if (!taskId) return '';
-  const keySrc = marker.ref ? marker.prSource : ctx ? keySource(ctx) : undefined;
+  const keyLinks = hookEnabled(cwd, 'keyLinks');
+  if (!marker.ref && !actor.taskId && !keyLinks) return '';
   const output = allOutput(input);
   const outputNumber = /merged pull request/i.test(output) ? prNumberFrom(output) : '';
   // No argument: the number from the output, else the current branch's PR.
-  const view = ghPrView(target.arg || outputNumber, target.repo, input.cwd || process.cwd());
+  const view = ghPrView(target.arg || outputNumber, target.repo, cwd, 'number,url,state,mergeCommit,headRefName,title');
   if (view ? view.state !== 'MERGED' : !outputNumber) return '';
+
+  let candidates = [];
+  if (!marker.ref && keyLinks) {
+    // The current branch says something about this PR only without its head from gh, and not for a named PR.
+    const local = !target.arg || !actor.taskId ? currentBranch(cwd) : '';
+    candidates = refCandidates(view?.headRefName || local, view?.title);
+  }
+  const { taskId, prSource, why } = await prTask(marker, actor, candidates);
+  if (!taskId) return '';
 
   const n = (view && Number.isInteger(view.number) && String(view.number)) || outputNumber;
   const url = (view && typeof view.url === 'string' && prUrlFrom(view.url)) || prUrlFrom(target.arg);
@@ -312,7 +384,7 @@ async function recordMergedPr(input, command, actor) {
     ...(url ? { prs: [url] } : {}),
     ...(sha ? { commits: [sha] } : {}),
     ...(meta && meta.sha === sha ? { commitMeta: [meta] } : {}),
-    ...(url && keySrc ? { prSource: keySrc } : {}),
+    ...(url && prSource ? { prSource } : {}),
   };
   // Reasons of the queued writes: all 'behind' -> "queued behind earlier writes", else "server unreachable".
   const queued = [];
@@ -333,18 +405,17 @@ async function recordMergedPr(input, command, actor) {
   }
   // Already noted (gh pr merge re-run on a merged PR): the links are idempotent, the note is not.
   if (n && hasMergeNote(linked, label)) {
-    return `AWM: ${label} was already recorded as merged on ${taskLabel(taskId)}.`;
+    return `AWM: ${label} was already recorded as merged on ${taskLabel(taskId)}.${why}`;
   }
   const note = `Merged ${label}${sha ? ` (${sha.slice(0, 7)})` : ''}`;
   track(await sendOrQueue(`${base}/notes`, { ...opts, body: { text: note } }));
-  if (queued.length > 0)
-    return queuedText(
-      `the merge of ${label}`,
-      queued.every((r) => r === 'behind'),
-    );
+  if (queued.length > 0) {
+    const behind = queued.every((r) => r === 'behind');
+    return `${queuedText(`the merge of ${label}`, behind)}${why}`;
+  }
   return sha
-    ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to ${taskLabel(taskId)}.`
-    : `AWM: noted the merge of ${label} on ${taskLabel(taskId)}.`;
+    ? `AWM: linked merged ${label} and its merge commit ${sha.slice(0, 7)} to ${taskLabel(taskId)}.${why}`
+    : `AWM: noted the merge of ${label} on ${taskLabel(taskId)}.${why}`;
 }
 
 await main(async (input) => {

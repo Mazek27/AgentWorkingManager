@@ -1,5 +1,6 @@
 import type { TaskSummary } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { keys } from '@/api/keys';
 import { renderStatic } from '@/test/renderStatic';
 import { HandoffCard } from './HandoffCard';
 
@@ -30,5 +31,21 @@ describe('HandoffCard', () => {
     const human = { ...summary, agentId: null, agentName: null, userId: 'u1', userName: 'Karol' };
     expect(renderStatic(<HandoffCard summary={human} />)).toContain('by Karol');
     expect(renderStatic(<HandoffCard summary={{ ...human, userId: null, userName: null }} />)).toContain('by you (UI)');
+  });
+
+  it('offers the versions of a task with earlier handoffs and starts on the latest', () => {
+    const row = (id: string) => ({ ...summary, id, agentId: null, userName: null, changed: `old ${id}` });
+    const html = renderStatic(
+      <HandoffCard
+        summary={summary}
+        taskId="t"
+        footer={({ earlier, versions }) => (
+          <b>{`${versions?.index}/${versions?.count}/${earlier ? 'earlier' : 'latest'}`}</b>
+        )}
+      />,
+      { data: [[keys.taskHandoffs('t'), { handoffs: [row('1'), row('2')], events: [] }]] },
+    );
+    expect(html).toContain('<b>1/2/latest</b>');
+    expect(html).toContain('Did it.');
   });
 });

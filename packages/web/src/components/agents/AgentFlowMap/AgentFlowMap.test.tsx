@@ -117,6 +117,12 @@ describe('AgentFlowMap', () => {
     expect(count(folded, /1 waiting/g)).toBe(3);
   });
 
+  it('shows how many finished agents a node has folded away', () => {
+    const gone = [rows[0]!, rowOf(agent('c1', 'orchestrator/sub-aaa', 'm', 1_800_000, { removedAt: at(0) }))];
+    const out = renderStatic(<AgentFlowMap rows={gone} {...props} isShown={(a) => a.removedAt === null} />);
+    expect(out).toContain('1 finished');
+  });
+
   it('folds a project tile (project:<id> in ?folded=)', () => {
     const f = renderStatic(<AgentFlowMap rows={rows} {...props} />, { route: '/agents?folded=project:p1' });
     expect(f).not.toContain('sub-aaa');

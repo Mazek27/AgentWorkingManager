@@ -640,7 +640,10 @@ async fn update_sets_the_dod_and_keeps_ids_for_unchanged_texts() {
         .iter()
         .map(|i| i.text.as_str())
         .collect();
-    assert_eq!(texts, DEFAULT_DEFINITION_OF_DONE);
+    assert_eq!(texts, DEFAULT_DEFINITION_OF_DONE.map(|(text, _)| text));
+    let phases: Vec<_> = p.definition_of_done.iter().map(|i| i.phase).collect();
+    let after = Some(DodPhase::AfterMerge);
+    assert_eq!(phases, [after, after, None]); // before-merge is the absent default
     f.clear();
     let a = f
         .update(
@@ -713,6 +716,36 @@ async fn update_with_an_identical_dod_is_a_no_op() {
     assert_eq!(same, p);
     assert_eq!(f.types(&p.id).await.len(), before);
     assert!(f.no_events());
+}
+
+#[tokio::test]
+async fn dod_phase_is_set_by_an_object_and_kept_by_a_plain_text() {
+    let f = fx().await;
+    let p = f.create("demo").await;
+    let set = async |items: Value| {
+        let dod = f
+            .update(&p.id, json!({"definitionOfDone": items}))
+            .await
+            .unwrap()
+            .definition_of_done;
+        dod.into_iter().map(|i| i.phase).collect::<Vec<_>>()
+    };
+    let after = Some(DodPhase::AfterMerge);
+    assert_eq!(
+        set(json!(["Tests pass", {"text": "Deployed", "phase": "after-merge"}])).await,
+        [None, after]
+    );
+    assert_eq!(
+        set(json!(["Deployed", "Tests pass", "New"])).await,
+        [after, None, None]
+    );
+    f.clear();
+    set(json!(["Deployed", {"text": "Tests pass", "phase": "before-merge"}, "New"])).await;
+    assert!(f.no_events()); // before-merge equals no phase
+    assert_eq!(
+        set(json!([{"text": "Deployed", "phase": "before-merge"}])).await,
+        [None]
+    );
 }
 
 // Ported from gates.test.ts "merges a patch (arrays replace), records project.updated [gates]; the same values are a no-op"
