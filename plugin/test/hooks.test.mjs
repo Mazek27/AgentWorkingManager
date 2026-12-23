@@ -2235,7 +2235,7 @@ describe('capture-state', () => {
       tool_input: { questionId: 'q9', agentId: 'a1' },
       tool_response: mcpResult({ questionId: 'q9', taskId: 't8', status: 'answered', answer: 'yes', timedOut: false }),
     });
-    expect(readState('c5')).toMatchObject({ taskId: 't8' });
+    expect(readState('c5')).toMatchObject({ taskId: 't8', answersDelivered: ['q9'] });
 
     await runHook('capture-state.mjs', {
       session_id: 'c5',
