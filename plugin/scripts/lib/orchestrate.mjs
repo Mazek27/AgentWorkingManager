@@ -227,7 +227,7 @@ function ticketLine(task, key, byId, kindOf) {
     const open = openBlockers(task, byId);
     if (open.length) parts.push(`waits on ${open.map((id) => `\`${id}\``).join(', ')}`);
   }
-  if (key !== 'finished' && (task.openQuestions || 0) > 0) parts.push(`${task.openQuestions} open question(s)`);
+  if ((task.openQuestions || 0) > 0) parts.push(`${task.openQuestions} open question(s)`);
   if (key === 'epics') parts.push(`${task.childCounts.done}/${task.childCounts.total} children done`);
   if (key === 'finished') parts.push(task.status);
   return parts.join(' · ');
@@ -243,16 +243,16 @@ export function questionAge(createdAt, now = Date.now()) {
 
 /**
  * The open questions (`Question[]` of `GET /api/projects/:id/questions?status=open`) that belong to the tickets of
- * the plan which are not finished, oldest first.
+ * the plan, finished ones included (closing a task keeps its questions open), oldest first.
  */
 export function scopeQuestions(plan, questions) {
-  const open = new Set(
-    Object.entries(plan.groups)
-      .filter(([key]) => key !== 'finished')
-      .flatMap(([, list]) => list.map((t) => t.id)),
+  const scope = new Set(
+    Object.values(plan.groups)
+      .flat()
+      .map((t) => t.id),
   );
   return (Array.isArray(questions) ? questions : [])
-    .filter((q) => q && q.status === 'open' && open.has(q.taskId))
+    .filter((q) => q && q.status === 'open' && scope.has(q.taskId))
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
 

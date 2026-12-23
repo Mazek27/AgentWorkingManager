@@ -111,12 +111,12 @@ describe('groupOf / planWave', () => {
     expect(renderStatus(planWave([t('d', { status: 'done' })]), 's')).toContain('run the consolidation step');
   });
 
-  it('lists the open questions of running (nested) and other unfinished tickets with their age, oldest first', () => {
+  it('lists the open questions of running (nested), waiting and finished tickets with their age, oldest first', () => {
     const now = Date.parse('2026-10-28T13:30:00.000Z');
     const tasks = [
       t('run', { status: 'in_progress', assignedAgentId: 'a', openQuestions: 1 }),
       t('q', { openQuestions: 1 }),
-      t('d', { status: 'done' }),
+      t('d', { status: 'done', openQuestions: 1 }),
     ];
     const plan = planWave(tasks);
     const q = (id, taskId, createdAt, extra = {}) => ({
@@ -135,14 +135,15 @@ describe('groupOf / planWave', () => {
       q('qd', 'd', '2026-10-28T10:00:00.000Z'),
       q('qx', 'outside', '2026-10-28T10:00:00.000Z'),
     ]);
-    expect(questions.map((x) => x.id)).toEqual(['q2', 'q1']);
+    expect(questions.map((x) => x.id)).toEqual(['qd', 'q2', 'q1']);
     const text = renderStatus(plan, 's', { questions, now });
     expect(text).toContain('## Open questions (show every one to the user now)');
     expect(text).toContain('`run` "Task run": question `q1` open 15 min');
     expect(text).toContain('`q` "Task q": question `q2` open 2 h 30 min · asked by sub-1');
     expect(text).toContain('"Question q2?" (options: yes | no)');
     expect(text.indexOf('`q2`')).toBeLessThan(text.indexOf('`q1`'));
-    expect(text).not.toContain('qd');
+    expect(text).toContain('question `qd` open 3 h 30 min');
+    expect(text).not.toContain('qx');
     // The running ticket's line carries its count too.
     expect(text).toMatch(/`run` "Task run".* · 1 open question\(s\)/);
     expect(renderStatus(plan, 's', { questions: [] })).not.toContain('## Open questions');

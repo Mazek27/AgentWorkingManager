@@ -154,34 +154,6 @@ pub async fn field_by_id(conn: &mut SqliteConnection, id: &str) -> R<Option<Cust
         .await
 }
 
-// --- questions (STAND-IN, questions.ts cancelOpenForTask)
-
-/// `(id, subtask_id)` of the task's open questions, newest first (`questionsOf(db, id, 'open')`).
-pub async fn open_questions(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<(String, Option<String>)>> {
-    // -- dialect: sqlite (rowid breaks ties of equal created_at)
-    sqlx::query_as(
-        "SELECT id, subtask_id FROM questions WHERE task_id = ? AND status = 'open' ORDER BY created_at DESC, rowid DESC",
-    )
-    .bind(task_id)
-    .fetch_all(conn)
-    .await
-}
-
-pub async fn cancel_question(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
-    sqlx::query(
-        "UPDATE questions SET status = 'cancelled', answered_at = ?, updated_at = ? WHERE id = ?",
-    )
-    .bind(ts)
-    .bind(ts)
-    .bind(id)
-    .execute(conn)
-    .await
-    .map(|_| ())
-}
-
 // --- counters (STAND-IN, counters.ts releaseForTask)
 
 pub async fn active_reservations(

@@ -114,6 +114,24 @@ pub async fn count_open(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
         .await
 }
 
+/// When each open question of the agent for the same addressee was asked, oldest first; provisional and trashed-task
+/// ones are left out (the owner was not asked about them).
+pub async fn open_asked_at(
+    conn: &mut SqliteConnection,
+    agent_id: &str,
+    to_user_id: Option<&str>,
+) -> R<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT q.created_at FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.asked_by_agent_id = ? \
+         AND q.to_user_id IS ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
+         ORDER BY q.created_at",
+    )
+    .bind(agent_id)
+    .bind(to_user_id)
+    .fetch_all(conn)
+    .await
+}
+
 /// `(task_id, deleted_at)` of a subtask.
 pub async fn subtask_owner(
     conn: &mut SqliteConnection,

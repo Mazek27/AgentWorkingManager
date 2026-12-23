@@ -3,7 +3,7 @@
 // orchestrators (one awm:orchestrator subagent per ticket). It reads AWM and writes nothing there; its only write is the
 // wave state file (wave-state.json next to the shared brief) that lets a new session resume the wave.
 //   status  the tickets of the scope in launch groups (running, ready, needs input, waiting, ...), the free slots and
-//           every open question of the tickets not finished, with its age
+//           every open question of the tickets, with its age
 //   next    the prompts of the ready tickets that fit the free slots (all in one message; --batch <n> limits them),
 //           each flat or nested with the reason (kindDecision)
 //   brief   the shared-brief skeleton every ticket orchestrator reads first
@@ -106,13 +106,13 @@ async function loadScope(args) {
 }
 
 /**
- * The open questions of the scope's unfinished tickets (scopeQuestions), read with one request only when a ticket
+ * The open questions of the scope's tickets (scopeQuestions), read with one request only when a ticket
  * counts any (`openQuestions`); null when the request fails, so the status still prints and says so.
  */
 async function loadQuestions(project, plan) {
-  const any = Object.entries(plan.groups).some(
-    ([key, list]) => key !== 'finished' && list.some((t) => (t.openQuestions || 0) > 0),
-  );
+  const any = Object.values(plan.groups)
+    .flat()
+    .some((t) => (t.openQuestions || 0) > 0);
   if (!any) return [];
   try {
     return scopeQuestions(plan, await get(`/api/projects/${enc(project.id)}/questions?status=open`));

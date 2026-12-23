@@ -1010,6 +1010,10 @@ pub fn notification_from_activity(
     lookup: &NotificationLookup,
 ) -> Option<NotificationDraft> {
     let payload = &row.payload;
+    // A question that follows another of the same agent: one notification for the lot.
+    if payload.get("followUp").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
     let to = as_status(payload.get("to"));
     let mut h = ActivityHint {
         id: row.id.clone(),

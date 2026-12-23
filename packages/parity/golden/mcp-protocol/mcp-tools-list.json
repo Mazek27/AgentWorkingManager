@@ -728,6 +728,13 @@
                   },
                   "type": "array"
                 },
+                "criteriaDone": {
+                  "description": "Criterion ids to tick.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "description": {
                   "anyOf": [
                     {
@@ -1290,7 +1297,7 @@
             "name": "add_subtasks"
           },
           {
-            "description": "Updates a subtask: set status \"in_progress\" before working on it and \"done\" right after. notes, files, commits REPLACE (add_note / add_links with subtaskId append). Moves a todo task to in_progress.",
+            "description": "Updates subtasks: status \"in_progress\" before work, \"done\" after. notes, files, commits REPLACE (add_note / add_links append). Moves a todo task to in_progress.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1301,6 +1308,7 @@
                     "pattern": "^[0-9a-fA-F]{7,40}$",
                     "type": "string"
                   },
+                  "maxItems": 100,
                   "type": "array"
                 },
                 "effort": {
@@ -1332,7 +1340,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Measured time; sent by the AWM plugin, leave it out."
+                  "description": "Sent by the plugin; omit."
                 },
                 "estimate": {
                   "anyOf": [
@@ -1362,6 +1370,7 @@
                   "items": {
                     "type": "string"
                   },
+                  "maxItems": 200,
                   "type": "array"
                 },
                 "model": {
@@ -1390,10 +1399,14 @@
                       "type": "null"
                     }
                   ],
-                  "description": "REPLACES the notes scratchpad. Max 20000 chars. Markdown (GFM)."
+                  "description": "REPLACES notes. Markdown (GFM)."
                 },
                 "position": {
                   "type": "integer"
+                },
+                "startNext": {
+                  "description": "With done: starts next todo.",
+                  "type": "boolean"
                 },
                 "status": {
                   "enum": [
@@ -1407,14 +1420,17 @@
                 "subtaskId": {
                   "type": "string"
                 },
+                "subtaskIds": {
+                  "description": "Status only.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "title": {
-                  "description": "Max 300 chars.",
                   "type": "string"
                 }
               },
-              "required": [
-                "subtaskId"
-              ],
               "type": "object"
             },
             "name": "update_subtask"
@@ -1584,6 +1600,13 @@
                 "criterionId": {
                   "type": "string"
                 },
+                "criterionIds": {
+                  "description": "Done only.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "done": {
                   "description": "true ticks, false unticks.",
                   "type": "boolean"
@@ -1596,9 +1619,6 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "criterionId"
-              ],
               "type": "object"
             },
             "name": "update_criterion"

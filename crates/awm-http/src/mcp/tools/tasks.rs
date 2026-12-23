@@ -17,6 +17,7 @@ use awm_core::services::access::{AccessKind, AccessService};
 use awm_core::services::agents::AgentsService;
 use awm_core::services::app_types::AppTypesService;
 use awm_core::services::context::Actor;
+use awm_core::services::criteria::CriteriaService;
 use awm_core::services::fields::FieldsService;
 use awm_core::services::labels::LabelsService;
 use awm_core::services::milestones::MilestonesService;
@@ -356,6 +357,25 @@ fn children_warning(open: &[Obj]) -> Option<String> {
         "{} child task(s) still open: {}{more}; the epic is done anyway.",
         open.len(),
         shown.join(", ")
+    ))
+}
+
+/// `questionsWarning`: questions a done task leaves open (CONTRACT "Questions", "Task done").
+fn questions_warning(detail: &Obj) -> Option<String> {
+    let open: Vec<&str> = detail
+        .get("questions")?
+        .as_array()?
+        .iter()
+        .filter(|q| q.get("status").is_some_and(|s| s == "open"))
+        .filter_map(|q| q.get("id").and_then(Value::as_str))
+        .collect();
+    if open.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} question(s) still open: {}. They stay in the owner's inbox; cancel_question any that is moot.",
+        open.len(),
+        open.join(", ")
     ))
 }
 
@@ -803,6 +823,22 @@ async fn create_tasks(c: ToolCtx, mut a: Args) -> ToolResult {
 
 // --- update
 
+/// Max ids of one `criterionIds` / `criteriaDone` list.
+const CRITERION_IDS_MAX: usize = 50;
+
+/// A bulk criterion id list: at most `CRITERION_IDS_MAX`, duplicates dropped.
+pub(super) fn unique_ids(v: Value, name: &str) -> Result<Vec<String>, ToolError> {
+    let mut ids: Vec<String> = serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?;
+    if ids.len() > CRITERION_IDS_MAX {
+        return Err(invalid(format!(
+            "{name} must hold at most {CRITERION_IDS_MAX} ids at {name}"
+        )));
+    }
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    Ok(ids)
+}
+
 async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     let task_id = task_id_of(&a);
     let task_ids: Option<Vec<String>> = match a.remove("taskIds") {
@@ -811,6 +847,10 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     a.remove("taskId");
     a.remove("appTypeId");
+    let criteria_done = a
+        .remove("criteriaDone")
+        .map(|v| unique_ids(v, "criteriaDone"))
+        .transpose()?;
     let full = a.remove("view").is_some_and(|v| v == "full");
     let unassign = a.remove("unassign") == Some(Value::Bool(true));
     // "null" and "" mean null: agents often send the word (CONTRACT "Unassign").
@@ -835,6 +875,13 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     .await?;
     let tasks = c.services.get::<TasksService>();
     let actor = actor(&c);
+    let finishes_done = i.status == Some(Status::Done);
+    if ids.is_some() && criteria_done.is_some() {
+        return Err(AwmError::InvalidInput(
+            "update_task: criteriaDone needs a single taskId".into(),
+        )
+        .into());
+    }
     if let Some(ids) = ids {
         // One change on many tasks, one transaction (CONTRACT "Bulk edits over MCP"): lean per-task results.
         let results = tasks
@@ -849,6 +896,9 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
                     r.insert("key".into(), json!(k));
                 }
                 r.insert("status".into(), json!(d.task.status));
+                if finishes_done && let Some(w) = questions_warning(&obj(d)) {
+                    r.insert("questionsWarning".into(), json!(w));
+                }
                 Value::Object(r)
             })
             .collect();
@@ -858,6 +908,13 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     let status = i.status;
     let has_summary_input = i.summary.is_some();
     let has_dod_input = i.dod_confirmed.is_some() || i.dod_not_applicable.is_some();
+    // shortcut: ticks commit before the update, so they stay if it fails; one transaction if that ever matters.
+    if let Some(done) = criteria_done.filter(|d| !d.is_empty()) {
+        c.services
+            .get::<CriteriaService>()
+            .set_done_many(&done, true, Some(&task_id), &actor)
+            .await?;
+    }
     let (updated, overflow) = tasks
         .update_with_handoff_overflow(&task_id, i, &actor)
         .await?;
@@ -924,6 +981,9 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     }
     if let Some(w) = c_warning {
         out.insert("criteriaWarning".into(), json!(w));
+    }
+    if finishes_done && let Some(w) = questions_warning(&raw) {
+        out.insert("questionsWarning".into(), json!(w));
     }
     Ok(Value::Object(out))
 }
