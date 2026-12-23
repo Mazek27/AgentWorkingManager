@@ -157,6 +157,9 @@ function describe(a: Activity): string {
     case 'task.claimed':
       return `claimed the task${p.stale === true ? ' from a stale agent' : ''}`;
     case 'task.released':
+      // `reason` = the automatic release of a todo held by a gone agent (the row's actor is that agent).
+      if (p.reason === 'removed' || p.reason === 'stale')
+        return `was unassigned automatically (agent ${p.reason} for over ${countLabel(Number(p.unassignDays), 'day')})`;
       return 'released the task';
     case 'task.dependencies_changed': {
       const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);

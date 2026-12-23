@@ -596,3 +596,12 @@ describe('describeActivity (backups)', () => {
     expect(actorLabel(row('backup.failed', { stage: 'backup', error: 'x' }))).toBe('AWM');
   });
 });
+
+describe('describeActivity (release)', () => {
+  it('says why an automatic release happened', () => {
+    expect(describeActivity(row('task.released', {}))).toBe('released the task');
+    expect(describeActivity(row('task.released', { reason: 'stale', unassignDays: 3 }))).toBe(
+      'was unassigned automatically (agent stale for over 3 days)',
+    );
+  });
+});

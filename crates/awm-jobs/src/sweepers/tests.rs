@@ -79,6 +79,28 @@ async fn stale_tick_does_not_mark_a_recently_seen_agent() {
 }
 
 #[tokio::test]
+async fn stale_tick_unassigns_the_todo_of_an_agent_gone_for_more_than_three_days() {
+    let f = fx().await;
+    let (agent, project) = f.register("alice", "demo").await;
+    let at = "2020-01-01T00:00:00.000Z";
+    open_task(&f, "todo", &project, "todo", Some(&agent), at).await;
+    open_task(&f, "busy", &project, "in_progress", Some(&agent), at).await;
+    let t0 = now_ms() + DAY;
+    let held = "SELECT count(*) FROM tasks WHERE assigned_agent_id IS NOT NULL";
+    stale_tick(&f.services, &f.metrics, t0).await; // marks the agent stale
+    stale_tick(&f.services, &f.metrics, t0 + 3 * DAY).await;
+    assert_eq!(f.count(held).await, 2);
+    let r = stale_tick(&f.services, &f.metrics, t0 + 3 * DAY + MIN).await;
+    assert!(!r.failed);
+    assert_eq!(f.count(held).await, 1);
+    assert_eq!(
+        f.count("SELECT count(*) FROM activity WHERE type = 'task.released' AND task_id = 'todo'")
+            .await,
+        1
+    );
+}
+
+#[tokio::test]
 async fn stale_tick_reports_a_failing_step_and_still_counts_the_tick() {
     let f = fx().await;
     f.sql("DROP TABLE agents").await;
