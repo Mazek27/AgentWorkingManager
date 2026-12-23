@@ -2211,7 +2211,7 @@ describe('capture-state', () => {
       tool_input: { questionId: 'q9', agentId: 'a1' },
       tool_response: mcpResult({ questionId: 'q9', taskId: 't8', status: 'answered', answer: 'yes', timedOut: false }),
     });
-    expect(readState('c5')).toMatchObject({ taskId: 't8' });
+    expect(readState('c5')).toMatchObject({ taskId: 't8', answersDelivered: ['q9'] });
 
     await runHook('capture-state.mjs', {
       session_id: 'c5',
@@ -3198,7 +3198,7 @@ describe('follow-up tasks', () => {
   const stop = (sid, over = {}) =>
     runHook('stop-reminder.mjs', { session_id: sid, hook_event_name: 'Stop', stop_hook_active: false, ...over });
   const REASON =
-    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: omit agentId so they stay unassigned and claimable, give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
+    "AWM: Task #t1 'Build plugin' was finished with open follow-ups in its handoff (remaining). Before stopping, put the ones that need work on the AWM board with ONE create_tasks call: pass your agentId and assign: false (your project; unassigned and claimable), give each a short description that references #t1, a few subtasks, and blockedBy keys where order matters; skip items that already have a task (list_tasks; max 25 compact items per page, limit + cursor = nextCursor) or need no work, and tell the user which tasks you created (ids). Then stop.";
 
   it('capture-state records followUpsDue for update_task done with a non-empty remaining (result, else the call)', async () => {
     writeState('f1', { agentId: 'a1', taskId: 't1' });

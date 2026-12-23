@@ -318,7 +318,7 @@ async fn emit_changed(tx: &mut Tx<ServerEvent>, q: &Question) -> Result<(), AwmE
 }
 
 /// Unsubscribes when dropped, so a wait that is cancelled (its future dropped) leaves no listener behind.
-struct Unsubscribe(Option<crate::events::Subscription>);
+pub(crate) struct Unsubscribe(pub(crate) Option<crate::events::Subscription>);
 
 impl Drop for Unsubscribe {
     fn drop(&mut self) {
@@ -763,7 +763,7 @@ impl QuestionsService {
         query(&mut c, &f).await
     }
 
-    /// The questions `agent_id` asked that were answered after `since` (ISO, exclusive; `None` = all), oldest answer
+    /// The questions `agent_id` or one of its subagents (any depth) asked that were answered after `since` (ISO, exclusive; `None` = all), oldest answer
     /// first, at most AGENT_ANSWERS_LIMIT; questions of deleted tasks are left out. Read-only.
     pub async fn list_answered_by(
         &self,
@@ -772,7 +772,7 @@ impl QuestionsService {
     ) -> Result<Vec<Question>, AwmError> {
         let mut c = self.ctx.db.pool().acquire().await?;
         let f = Filter {
-            asked_by_agent_id: Some(agent_id),
+            asked_by_or_under: Some(agent_id),
             status: Some("answered"),
             answered_after: since,
             live_task: true,

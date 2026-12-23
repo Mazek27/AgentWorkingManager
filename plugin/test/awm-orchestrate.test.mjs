@@ -346,10 +346,10 @@ beforeEach(() => {
   return () => rmSync(dir, { recursive: true, force: true });
 });
 
-function runOrchestrate(args, { url = fakeUrl } = {}) {
+function runOrchestrate(args, { url = fakeUrl, cwd = dir } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], {
-      cwd: dir,
+      cwd,
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -361,6 +361,72 @@ function runOrchestrate(args, { url = fakeUrl } = {}) {
     child.on('close', (code) => resolve({ code, stdout, stderr }));
   });
 }
+
+describe('batched deploy', () => {
+  it('briefSkeleton batch: no deploy steps, the DEPLOY NEEDED rules; ticket mode is the default', () => {
+    expect(briefSkeleton({ deploy: 'ticket' })).toBe(briefSkeleton());
+    const text = briefSkeleton({ deploy: 'batch' });
+    for (const s of [
+      'You do not deploy',
+      'DEPLOY NEEDED: <ticket key>',
+      'Board deployed: main <sha>',
+      'do NOT merge',
+      'happens inside the lease',
+      'BEFORE `acquire`',
+      'merged, the orchestrator deploys in a batch',
+      'gh pr merge',
+    ])
+      expect(text, s).toContain(s);
+    for (const s of [
+      'deploy command from the repo root',
+      'health check',
+      'Deliver the change merged to the main branch and',
+    ])
+      expect(text, s).not.toContain(s);
+    expect(briefSkeleton()).not.toContain('DEPLOY NEEDED');
+  });
+
+  it('brief --deploy batch|ticket; anything else is refused', async () => {
+    const batch = await runOrchestrate(['brief', '--deploy', 'batch']);
+    expect(batch.code, batch.stderr).toBe(0);
+    expect(batch.stdout).toContain('DEPLOY NEEDED:');
+    const bad = await runOrchestrate(['brief', '--deploy', 'never']);
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain('--deploy must be one of ticket, batch');
+  });
+
+  it('state deploy records the sha; status --brief counts the merges since it', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'awm-deploy-'));
+    const git = (...a) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], {
+        cwd: repo,
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'deployed');
+    const sha = git('rev-parse', 'HEAD');
+    git('commit', '-q', '--allow-empty', '-m', 'one');
+    git('commit', '-q', '--allow-empty', '-m', 'two');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'Demo' }]];
+    routes['GET /api/projects/p1/tasks?includeArchived=true'] = () => [200, [t('a')]];
+    const brief = join(repo, 'brief.md');
+    const status = ['status', '--tasks', 'a', '--project', 'p1', '--brief', brief];
+    const none = await runOrchestrate(status, { cwd: repo });
+    expect(none.code, none.stderr).toBe(0);
+    expect(none.stdout).toContain('Deploy: none recorded yet');
+    expect((await runOrchestrate(['state', 'deploy', '--brief', brief, '--sha', 'main; x'])).code).toBe(1);
+    const rec = await runOrchestrate(['state', 'deploy', '--brief', brief, '--sha', sha]);
+    expect(rec.code, rec.stderr).toBe(0);
+    const after = await runOrchestrate(status, { cwd: repo });
+    expect(after.stdout).toContain(`Deploy: main \`${sha}\``);
+    expect(after.stdout).toContain('2 merge(s) on the main branch undeployed');
+    expect(JSON.parse((await runOrchestrate([...status, '--json'], { cwd: repo })).stdout).deploy.undeployed).toBe(2);
+    expect((await runOrchestrate(['state', 'show', '--brief', brief])).stdout).toContain(`Deployed: ${sha}`);
+    rmSync(repo, { recursive: true, force: true });
+  });
+});
 
 describe('wave state (pure)', () => {
   it('mergeState never drops tickets and merges per field', () => {
@@ -886,6 +952,14 @@ describe('awm-orchestrate skill', () => {
     expect(text).toContain('INSIDE the lease');
     expect(text).toContain('create_tasks');
     expect(text).toContain('/api/health');
+    for (const s of [
+      '--deploy batch',
+      '3 undeployed merges',
+      'at the end',
+      'state deploy',
+      'Board deployed: main <sha>',
+    ])
+      expect(text, s).toContain(s);
     expect(text).not.toMatch(/protocolVersion|protocol (v|version )?\d/i);
   });
 

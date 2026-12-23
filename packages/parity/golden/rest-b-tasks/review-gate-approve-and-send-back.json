@@ -167,7 +167,7 @@
     "body": {
       "name": "rb-gate-agent",
       "project": "rb-review-gate",
-      "protocolVersion": 54
+      "protocolVersion": 55
     },
     "req": "POST /api/agents/register",
     "res": {
@@ -232,7 +232,8 @@
       "projectId": "<id:4>",
       "projectName": "rb-review-gate",
       "projectNotes": null,
-      "protocolVersion": 54,
+      "protocolNotice": "Your AWM instructions are protocol 55; this server speaks protocol 56. Follow the server's MCP instructions. Tell the user once: run \"awm init <repo>\" to refresh CLAUDE.md, or update the awm plugin.",
+      "protocolVersion": 56,
       "recentHandoffs": [],
       "requireCriteria": false,
       "reviewRequired": true,
