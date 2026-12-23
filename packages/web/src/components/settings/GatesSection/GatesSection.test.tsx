@@ -1,5 +1,6 @@
 import { DEFAULT_PROJECT_GATES, DEFAULT_REVIEW_GATE, type Project } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/api/client';
 import { renderStatic } from '@/test/renderStatic';
 import { GatesForm, GatesSection } from './GatesSection';
 import { buildGatesPatch, gatesToForm, parseGlobs } from './gatesForm';
@@ -58,17 +59,27 @@ describe('GatesSection', () => {
     }
   });
 
-  it('shows a save error (403) through MutationError', () => {
+  it('explains a refused gate command change (403)', () => {
     const html = renderStatic(
       <GatesForm
         project={project}
         pending={false}
-        error={new Error('Forbidden: only an admin can change gate commands')}
+        error={new ApiError(403, 'Forbidden: only an admin can change gate commands')}
         onSave={() => {}}
       />,
     );
     expect(html).toContain('role="alert"');
     expect(html).toContain('Forbidden: only an admin can change gate commands');
+    expect(html).toContain('Nothing was saved.');
+    expect(html).toContain('only a browser on the board host can');
+  });
+
+  it('adds no explanation to another error', () => {
+    const html = renderStatic(
+      <GatesForm project={project} pending={false} error={new ApiError(403, 'Forbidden origin')} onSave={() => {}} />,
+    );
+    expect(html).toContain('Forbidden origin');
+    expect(html).not.toContain('Nothing was saved.');
   });
 });
 

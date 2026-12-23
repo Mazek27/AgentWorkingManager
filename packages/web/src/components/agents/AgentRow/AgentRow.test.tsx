@@ -1,4 +1,4 @@
-import type { Agent, OverviewTask } from '@awm/shared';
+import type { Agent, OverviewSummaryTask } from '@awm/shared';
 import { describe, expect, it } from 'vitest';
 import { renderStatic } from '@/test/renderStatic';
 import { AgentRow, type AgentRowData, splitAgentName, splitNameTail } from './AgentRow';
@@ -26,7 +26,7 @@ const agent = (over: Partial<Agent> = {}): Agent =>
     ...over,
   }) as Agent;
 
-const task = (over: Partial<OverviewTask> = {}): OverviewTask =>
+const task = (over: Partial<OverviewSummaryTask> = {}): OverviewSummaryTask =>
   ({
     id: 't1',
     projectId: 'p1',
@@ -38,7 +38,7 @@ const task = (over: Partial<OverviewTask> = {}): OverviewTask =>
     assignedAgent: { name: 'impl-1' },
     subtaskCounts: { total: 4, todo: 1, in_progress: 1, done: 2, blocked: 0 },
     ...over,
-  }) as OverviewTask;
+  }) as OverviewSummaryTask;
 
 const row = (over: Partial<AgentRowData> = {}): AgentRowData => ({
   agent: agent(),

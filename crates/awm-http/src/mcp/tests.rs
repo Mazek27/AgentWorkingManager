@@ -278,6 +278,48 @@ async fn tools_list_is_the_node_list() {
         serde_json::from_str(include_str!("../../contract/mcp-tools.json")).unwrap();
     assert_eq!(tools.len(), 74);
     assert_eq!(tools, &want);
+    // Claude Code client limit on the whole list (docs/CONTRACT.md "MCP resources").
+    let size = serde_json::to_string(&want).unwrap().chars().count();
+    assert!(size <= 55_000, "tools/list is {size} chars");
+}
+
+/// Claude Code runs `readOnlyHint` tools in parallel, so the set holds only tools that write nothing but the heartbeat.
+#[test]
+fn only_the_read_tools_are_annotated_read_only() {
+    let read_only: Vec<&str> = registry::registry()
+        .order
+        .iter()
+        .filter(|s| {
+            s.tool
+                .annotations
+                .as_ref()
+                .is_some_and(|a| a.read_only_hint == Some(true))
+        })
+        .map(|s| s.tool.name.as_ref())
+        .collect();
+    assert_eq!(
+        read_only,
+        [
+            "list_projects",
+            "list_tasks",
+            "get_task",
+            "list_comments",
+            "list_documents",
+            "get_document",
+            "list_reservations",
+            "get_project_notes",
+            "get_board_review",
+            "list_decisions",
+            "recall",
+            "list_templates",
+            "list_milestones",
+            "list_sprints",
+            "list_schedules",
+            "list_labels",
+            "list_app_types",
+            "list_fields",
+        ]
+    );
 }
 
 #[test]
@@ -340,7 +382,7 @@ async fn register_agent_and_list_projects_end_to_end() {
     let r = fx
         .call(
             "register_agent",
-            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 52}),
+            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 55}),
         )
         .await;
     assert!(r.get("isError").is_none(), "{r}");

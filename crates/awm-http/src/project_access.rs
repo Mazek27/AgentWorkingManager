@@ -46,7 +46,7 @@ const NOT_AN_ID: [&str; 2] = ["/api/agents/register", "/api/workers/register"];
 /// `GET /agents`, `GET /workers`, `/overview`, `/search`, `GET /questions` list visible projects only; `POST /projects`
 /// creates one; `POST /tasks` and `POST /messages` check the body's `projectId`; the register routes answer 403 for a
 /// hidden project by name; `/me/*` is the user's own feed; `/mail/*` is admin-only; the rest has no project.
-pub const GLOBAL_API_ROUTES: [&str; 25] = [
+pub const GLOBAL_API_ROUTES: [&str; 26] = [
     "ALL /api/auth/*",
     "ALL /api/users/*",
     "ALL /api/invites/*",
@@ -63,6 +63,7 @@ pub const GLOBAL_API_ROUTES: [&str; 25] = [
     "GET /api/overview",
     "GET /api/tips",
     "GET /api/questions",
+    "GET /api/waiting",
     "GET /api/github/status",
     "GET /api/projects",
     "POST /api/projects",
