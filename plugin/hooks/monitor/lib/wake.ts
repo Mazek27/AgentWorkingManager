@@ -1,5 +1,5 @@
-// Wakes a parked subagent of this session whose wait is lost (docs/plans/park-and-wake.md section 1c; CONTRACT "Parked
-// agents"). Off unless `hooks.wake` is true in .claude/awm.json. No engine import: the hooks module passes the I/O in.
+// Wakes a parked subagent of this session whose wait is lost, and mutes the notice that a parked one is still waiting
+// (docs/plans/park-and-wake.md section 1c; CONTRACT "Parked agents"). Both off unless `hooks.wake` is true in .claude/awm.json. No engine import: the hooks module passes the I/O in.
 //
 // A mod's send is not reviewed by auto mode, so this file is the only check: a record is relayed only when this
 // session's own plugin state knows its agent, and whatever a record holds reaches the agent as quoted data.
@@ -28,6 +28,10 @@ const QUESTION_STATUSES = ['open', 'answered', 'cancelled'];
 const LEAVE_ALONE = ['pending', 'running', 'waiting', 'killed'];
 const NO_INPUT_YET = /nobody has sent input since/i;
 const STOPPED = /was stopped|cancelled/i;
+/** Claude Code's whole report text for an agent that owes a hand-back and waits on its own background work (2.1.357). */
+export const INTERIM_NOTE =
+  'This agent has not reported yet: it is waiting on its own background work and will deliver its report through SubagentHandback when that finishes.';
+export const MUTED = 'AWM: this agent is parked and has not reported yet; its report follows when its wait ends';
 
 type Json = Record<string, unknown>;
 export type WakeRequest = { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string };
@@ -80,18 +84,55 @@ export function releaseHeld(state: WakeState): boolean {
   return any;
 }
 
+/** This session's id, env and plugin state directory; undefined while `hooks.wake` is off (only the settings file is read). */
+async function openSession(io: WakeIo) {
+  if (!wakeEnabled(await io.read(`${await io.root()}/.claude/awm.json`))) return undefined;
+  const [sessionId, env] = [await io.sessionId(), await io.env()];
+  if (!ID.test(sessionId)) return undefined;
+  const home = awmHomeFrom(env).replace(/\/+$/, '');
+  return { sessionId, env, home, dir: `${home}/sessions/${sessionId}` };
+}
+
+/** GETs on the board. */
+async function openBoard(io: WakeIo, { env, home }: { env: Env; home: string }) {
+  const base = boardBase(env);
+  const token = tokenFrom(env, env.AWM_TOKEN ? undefined : await io.read(`${home}/token`));
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const get = async (path: string): Promise<Json> => {
+    const res = await io.fetch(`${base}${path}`, { method: 'GET', headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
+    return parse(res.text);
+  };
+  return { base, token, headers, get };
+}
+
+/** The board agent and task this session's hooks mapped a subagent to. */
+async function readMapping(io: WakeIo, dir: string, harnessId: string): Promise<Mapping | undefined> {
+  if (!ID.test(harnessId)) return undefined;
+  const m = parse(await io.read(`${dir}.subagents/${harnessId}.json`));
+  const [agentId, taskId] = [str(m.agentId), str(m.taskId)];
+  return ID.test(agentId) && ID.test(taskId) ? { harnessId, agentId, taskId, secret: str(m.agentSecret) } : undefined;
+}
+
+/** The unclaimed park record of a mapped subagent; a record that names another agent or session is not its own. */
+const ownPark = (task: Json, m: Mapping, sessionId: string): Json | undefined =>
+  task.status === 'in_progress'
+    ? list(task.parked).find(
+        (p) =>
+          p.agentId === m.agentId && p.harnessAgentId === m.harnessId && p.sessionId === sessionId && !p.wakeClaimedAt,
+      )
+    : undefined;
+
 /**
- * The subagents this session's hooks mapped to a board agent and a task.
+ * All subagents this session's hooks mapped.
  * shortcut: the hooks delete mappings after 24 h, so a longer park is not woken; use the 7-day `.creds/` step files then.
  */
 async function readMappings(io: WakeIo, dir: string): Promise<Mapping[]> {
   const out: Mapping[] = [];
   for (const name of await io.list(`${dir}.subagents`)) {
-    const harnessId = name.endsWith('.json') ? name.slice(0, -'.json'.length) : '';
-    if (!ID.test(harnessId)) continue;
-    const m = parse(await io.read(`${dir}.subagents/${name}`));
-    const [agentId, taskId] = [str(m.agentId), str(m.taskId)];
-    if (ID.test(agentId) && ID.test(taskId)) out.push({ harnessId, agentId, taskId, secret: str(m.agentSecret) });
+    const m = name.endsWith('.json') ? await readMapping(io, dir, name.slice(0, -'.json'.length)) : undefined;
+    if (m) out.push(m);
   }
   return out;
 }
@@ -146,25 +187,15 @@ export async function checkWakes(state: WakeState, io: WakeIo): Promise<void> {
   const mask = (text: string) => [...secrets].reduce((t, s) => (s ? t.replaceAll(s, '***') : t), text);
   const log = (text: string) => io.log(mask(text));
   try {
-    if (!wakeEnabled(await io.read(`${await io.root()}/.claude/awm.json`))) return;
-    const [sessionId, env] = [await io.sessionId(), await io.env()];
-    if (!ID.test(sessionId)) return;
-    const home = awmHomeFrom(env).replace(/\/+$/, '');
-    const dir = `${home}/sessions/${sessionId}`;
+    const session = await openSession(io);
+    if (!session) return;
+    const { sessionId, dir } = session;
     const mappings = await readMappings(io, dir);
     for (const id of state.watches.keys()) if (!mappings.some((m) => m.agentId === id)) state.watches.delete(id);
     if (!mappings.length) return;
 
-    const base = boardBase(env);
-    const token = tokenFrom(env, env.AWM_TOKEN ? undefined : await io.read(`${home}/token`));
+    const { base, token, headers, get } = await openBoard(io, session);
     secrets.add(token);
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const get = async (path: string): Promise<Json> => {
-      const res = await io.fetch(`${base}${path}`, { method: 'GET', headers });
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${path}`);
-      return parse(res.text);
-    };
     const getTask = (id: string) => get(`/api/tasks/${id}`);
 
     const wake = async (m: Mapping, w: Watch, park: Json, task: Json) => {
@@ -218,10 +249,8 @@ export async function checkWakes(state: WakeState, io: WakeIo): Promise<void> {
       try {
         const task = await getTask(taskId);
         for (const m of own) {
-          const park = list(task.parked).find(
-            (p) => p.agentId === m.agentId && p.harnessAgentId === m.harnessId && p.sessionId === sessionId,
-          );
-          if (!park || task.status !== 'in_progress' || park.wakeClaimedAt || !ISO.test(str(park.since))) continue;
+          const park = ownPark(task, m, sessionId);
+          if (!park || !ISO.test(str(park.since))) continue;
           const agent = await get(`/api/agents/${m.agentId}`);
           const [since, seenAt, now] = [str(park.since), str(agent.lastSeenAt), await io.now()];
           let w = state.watches.get(m.agentId);
@@ -251,5 +280,38 @@ export async function checkWakes(state: WakeState, io: WakeIo): Promise<void> {
     log(`check: ${errText(err)}`);
   } finally {
     state.checking = false;
+  }
+}
+
+/** The fields of Claude Code's `agent.report` event that tell what a report is and for whom. */
+export type Report = {
+  agentId: string;
+  parentAgentId?: string;
+  copiedTo?: readonly string[];
+  status: string;
+  text: string;
+};
+
+/**
+ * True when a report is only Claude Code's own "still waiting" note, on its way to the main conversation, of an agent
+ * whose live park record says that something will report later. Anything unsure is false: the notice is shown. Never throws.
+ */
+export async function shouldMute(io: WakeIo, e: Report): Promise<boolean> {
+  // The event has no field for "interim", so the text must be the note and nothing else.
+  if (e.status !== 'completed' || e.text.trim() !== INTERIM_NOTE) return false;
+  // A waiting parent agent would stop waiting.
+  if (e.parentAgentId !== undefined || e.copiedTo?.length) return false;
+  try {
+    const session = await openSession(io);
+    const m = session && (await readMapping(io, session.dir, e.agentId));
+    if (!m) return false;
+    const { get } = await openBoard(io, session);
+    const park = ownPark(await get(`/api/tasks/${m.taskId}`), m, session.sessionId);
+    const deadline = str(park?.deadline);
+    return ISO.test(deadline) && Date.parse(deadline) > (await io.now());
+  } catch {
+    // no error text: it can quote a request header
+    io.log('mute: could not check the park record, notice shown');
+    return false;
   }
 }

@@ -28,7 +28,7 @@ import {
 import type { Tone } from './lib/view';
 import { buildView } from './lib/view';
 import type { WakeIo } from './lib/wake';
-import { checkWakes, newWakeState, releaseHeld } from './lib/wake';
+import { checkWakes, MUTED, newWakeState, releaseHeld, shouldMute } from './lib/wake';
 
 // AWM monitor pane (docs/superpowers/specs/2026-10-13-awm-monitor-pane-design.md).
 //
@@ -36,8 +36,8 @@ import { checkWakes, newWakeState, releaseHeld } from './lib/wake';
 // (contract: plugin/types/index.d.ts). The drawing reads them with `read($, <atom>)`
 // in `renderPane`, so every write redraws the pane. Every hook calls `next(e)` and
 // never breaks the chain: each `$` call of ours goes through `safe`, which logs a
-// failure to the debug log and carries on. The one thing it sends: the wake of a lost
-// wait, behind the repo switch `hooks.wake` (lib/wake.ts).
+// failure to the debug log and carries on. Behind the repo switch `hooks.wake` it
+// also sends the wake of a lost wait and mutes a parked agent's "still waiting" notice (lib/wake.ts).
 
 export const PANE_ID = 'awm-monitor';
 export const PANE_TITLE = 'AWM monitor';
@@ -197,9 +197,11 @@ export async function pollBoard($: $): Promise<void> {
 
 // ----------------------------------------------------------------- lost waits
 
-/** One look for lost waits of this session's parked subagents; only reads the settings file while `hooks.wake` is off. */
-function wakeTick($: $): Promise<void> {
-  const io: WakeIo = {
+/** Board answer the parent's notice waits for at most; past it the notice is shown. */
+const MUTE_TIMEOUT_MS = 5_000;
+
+function wakeIo($: $, timeoutMs?: number): WakeIo {
+  return {
     now: () => now($),
     root: () => $.session.root(),
     sessionId: () => $.session.id(),
@@ -208,12 +210,14 @@ function wakeTick($: $): Promise<void> {
     list: async (path) => ((await $.fs.exists(path)) ? (await $.fs.list(path)).map((f) => f.name) : []),
     agents: () => $.agent.list(),
     // no redirects: the request carries the agent's secret
-    fetch: (url, init) => $.http.fetch(url, { ...init, redirect: 'manual' }),
+    fetch: (url, init) => $.http.fetch(url, { ...init, redirect: 'manual', ...(timeoutMs ? { timeoutMs } : {}) }),
     send: (agentId, text) => $.session.send({ to: { agentId }, text }),
     log: (text) => logDebug($, 'wake', text),
   };
-  return checkWakes(wakeState, io);
 }
+
+/** One look for lost waits of this session's parked subagents; only reads the settings file while `hooks.wake` is off. */
+const wakeTick = ($: $): Promise<void> => checkWakes(wakeState, wakeIo($));
 
 // ---------------------------------------------------------------------- timer
 
@@ -397,6 +401,13 @@ export const register: Register = (on) => {
       });
     });
     return result;
+  }).catch((_$, e, next) => next(e));
+
+  // `next` first: a report the review put a warning on, or a hook beneath changed or took, is never muted.
+  on('agent.report', async ($, e, next) => {
+    const result = await next(e);
+    if (result.consumed !== undefined || result.warning !== undefined || result.text !== e.text) return result;
+    return (await shouldMute(wakeIo($, MUTE_TIMEOUT_MS), e)) ? { consumed: MUTED } : result;
   }).catch((_$, e, next) => next(e));
 
   // The tool ring is the main session's: a subagent's tool calls (e.agentId) are left out.

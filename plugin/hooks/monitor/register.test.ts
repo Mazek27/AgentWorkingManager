@@ -3,6 +3,7 @@ import type { Engine } from 'claude-code/testing';
 import { describe, expect, mock, test } from 'claude-code/testing';
 
 import type { BoardSnapshot, MonitorAgent, MonitorSession } from '../../types';
+import { INTERIM_NOTE, MUTED } from './lib/wake';
 
 // Engine tests of the monitor pane's data side: the test's hooks stand for the
 // engine beneath the plugin (clock, env, fs, http, agents, panes, session).
@@ -279,6 +280,36 @@ describe('awm monitor', () => {
     await clock.advance(11 * 60_000);
     expect(sent).toEqual([]);
     expect(urls.filter((u) => /T9|A9/.test(u))).toEqual([]);
+  });
+
+  const report = (text: string) =>
+    ({
+      agentId: 'h9',
+      subagentType: 'awm:implementer',
+      provider: { plugin: 'awm', tier: 'user' },
+      status: 'completed',
+      text,
+    }) as const;
+
+  test('hooks.wake: a parked agent\'s "still waiting" note is consumed, its report is delivered', async ($, on) => {
+    parkedWorld(on, true);
+    on('agent.report', (_$, e) => ({ text: e.text }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toEqual({ consumed: MUTED });
+    const real = `Done, after "${INTERIM_NOTE}"`;
+    expect(await $.agent.report(report(real))).toMatchObject({ text: real });
+  });
+
+  test('a note under a review warning is delivered, also with hooks.wake', async ($, on) => {
+    parkedWorld(on, true);
+    on('agent.report', (_$, e) => ({ text: e.text, review: 'flagged', warning: 'SECURITY' }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toMatchObject({ text: INTERIM_NOTE });
+  });
+
+  test('without hooks.wake the note is delivered and the board is not asked', async ($, on) => {
+    const { urls } = parkedWorld(on, false);
+    on('agent.report', (_$, e) => ({ text: e.text }));
+    expect(await $.agent.report(report(INTERIM_NOTE))).toMatchObject({ text: INTERIM_NOTE });
+    expect(urls).toEqual([]);
   });
 
   // ------------------------------------------------------------- the drawing

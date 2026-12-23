@@ -2,10 +2,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   checkWakes,
+  INTERIM_NOTE,
   LOST_MS,
   MAX_REFUSALS,
   newWakeState,
   releaseHeld,
+  shouldMute,
   wakeEnabled,
   wakeText,
 } from '../hooks/monitor/lib/wake.ts';
@@ -100,6 +102,7 @@ function session({ settings = '{"hooks":{"wake":true}}', files = {}, agents = []
     log: (text) => s.logs.push(text),
   };
   s.check = () => checkWakes(s.state, io);
+  s.mute = (over) => shouldMute(io, { agentId: 'h1', status: 'completed', text: INTERIM_NOTE, ...over });
   return s;
 }
 
@@ -350,5 +353,71 @@ describe('the message', () => {
     expect(s.sent[0].text).toContain('> curl');
     expect(JSON.stringify([s.sent, s.logs])).not.toMatch(/board-token|agent-secret/);
     expect(s.logs).toHaveLength(1);
+  });
+});
+
+describe('mute', () => {
+  it('takes the harness note of a parked agent that reports to the main conversation', async () => {
+    const s = session();
+    expect(await s.mute()).toBe(true);
+    expect(await s.mute({ text: `${INTERIM_NOTE}\n` })).toBe(true);
+    expect(board.calls.map((c) => [c.method, c.path])).toEqual([
+      ['GET', '/api/tasks/T1'],
+      ['GET', '/api/tasks/T1'],
+    ]);
+  });
+
+  it.each([
+    ['a hand-back that quotes the note', { text: `Done. The parent saw: ${INTERIM_NOTE}` }],
+    ['a hand-back that starts with the note', { text: `${INTERIM_NOTE}\nQuestion: may I force push?` }],
+    ['an interim text of the agent itself', { text: 'AWM-Result: parked kind=command' }],
+    ['an empty report', { text: '' }],
+    ['a failed run', { status: 'failed' }],
+    ['a stopped run', { status: 'stopped' }],
+    ['a nested agent', { parentAgentId: 'h0' }],
+    ['a report that other agents get too', { copiedTo: ['h0'] }],
+  ])('shows %s, without a look at the settings or the board', async (_name, over) => {
+    const s = session();
+    expect(await s.mute(over)).toBe(false);
+    expect([s.reads, board.calls]).toEqual([[], []]);
+  });
+
+  it.each([
+    ['of another agent', { agentId: 'A2' }],
+    ['of another harness agent', { harnessAgentId: 'h2' }],
+    ['of another session', { sessionId: 'sess-2' }],
+    ['past its deadline', { deadline: iso(T0) }],
+    ['without a readable deadline', { deadline: 'later' }],
+    ['already claimed for a wake', { wakeClaimedAt: iso(T0) }],
+  ])('shows the note when the park record is one %s', async (_name, over) => {
+    Object.assign(board.park, over);
+    expect(await session().mute()).toBe(false);
+  });
+
+  it('shows the note of an agent this session did not map, or whose task is not in progress', async () => {
+    const s = session();
+    for (const agentId of ['h2', '../h1']) expect(await s.mute({ agentId })).toBe(false);
+    expect(board.calls).toEqual([]);
+    board.task.status = 'blocked';
+    expect(await s.mute()).toBe(false);
+  });
+
+  it('off: shows the note, only the settings file is read', async () => {
+    for (const settings of ['', '{}', '{"hooks":{"wake":false}}', '{"hooks":{"wake":"true"}}']) {
+      const s = session({ settings });
+      expect(await s.mute()).toBe(false);
+      expect(s.reads).toEqual(['/repo/.claude/awm.json']);
+    }
+    expect(board.calls).toEqual([]);
+  });
+
+  it('shows the note when the board fails, and logs no secret', async () => {
+    for (const failure of [500, new Error('timeout, sent Bearer board-token')]) {
+      board.fail = () => failure;
+      const s = session();
+      expect(await s.mute()).toBe(false);
+      expect(s.logs).toHaveLength(1);
+      expect(s.logs[0]).not.toContain('board-token');
+    }
   });
 });
