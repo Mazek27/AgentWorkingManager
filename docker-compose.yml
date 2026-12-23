@@ -10,8 +10,9 @@ x-awm: &awm
   environment:
     AWM_PORT: ${AWM_PORT:-4000}   # must equal the host-published proxy port (Host allowlist)
     # API token on by default: the server generates one on the first start into $AWM_HOME/token (= the volume, shared by
-    # blue and green) and prints it in the container log as a `#token=` link. AWM_TOKEN pins your own (>= 16 chars);
-    # AWM_AUTH=off in the host `.env` is the explicit opt-out (no token at all). CONTRACT "Authentication".
+    # blue and green). The container has no terminal, so its log names that file, not the token or a `#token=` link:
+    # `docker compose -p agentworkingmanager exec awm-blue cat /data/token` (the running colour). AWM_TOKEN pins your
+    # own (>= 16 chars); AWM_AUTH=off in the host `.env` is the explicit opt-out (no token at all). CONTRACT "Authentication".
     AWM_AUTH: ${AWM_AUTH:-}
     AWM_TOKEN: ${AWM_TOKEN:-}     # empty = unset
     # Agent identity verification (CONTRACT "Agent credentials"): off | warn | on; empty = warn.
