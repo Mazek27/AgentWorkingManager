@@ -7,7 +7,10 @@ below are builds of `awm` for machines without a Rust toolchain. From a checkout
 
 ## Files (GitHub Releases, marked pre-release)
 
-Tag `native-pre-<date>-<short sha>` on <https://github.com/Mazek27/AgentWorkingManager/releases>:
+Releases on <https://github.com/Mazek27/AgentWorkingManager/releases> are published by hand, tagged
+`native-pre-<YYYYMMDD>-<short sha>` (the commit built, e.g. `native-pre-20261213-ef360cf`). They can lag behind `main`.
+Pass the tag to `gh release download` (without one it skips pre-releases); `gh release list --repo
+Mazek27/AgentWorkingManager` shows them. Each has:
 
 | File | Platform |
 | --- | --- |

@@ -98,7 +98,6 @@ fn expected_snapshot(files: &Value) -> BTreeMap<String, Option<(String, Option<b
 }
 
 #[test]
-#[cfg(unix)]
 fn init_matches_the_recorded_node_cli() {
     let golden: Value = serde_json::from_str(include_str!("../../../golden/init.json")).unwrap();
     let mut updated = golden.clone();
