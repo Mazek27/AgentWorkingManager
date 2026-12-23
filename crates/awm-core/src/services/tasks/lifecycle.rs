@@ -386,6 +386,9 @@ impl TasksService {
                         "title": title, "status": "todo", "subtasks": steps, "criteria": criteria,
                         "priority": cur.priority, "labelIds": label_ids,
                     }));
+                    if cur.owner_action {
+                        f.insert("ownerAction".into(), json!(true));
+                    }
                     for (k, v) in [
                         ("description", cur.description.as_ref().map(|v| json!(v))),
                         ("milestoneId", milestone_id.as_ref().map(|v| json!(v))),

@@ -359,7 +359,9 @@ describe('awm-ask skill', () => {
   });
 
   it('documents the arguments, the limits, the single wait and the still-open path; no protocol number', () => {
-    expect(text).toContain('[--timeout <minutes>] [--options "a|b|c"] [--subtask <id>] <question>');
+    expect(text).toContain(
+      '[--timeout <minutes>] [--options "a|b|c"] [--recommended <option>] [--subtask <id>] <question>',
+    );
     expect(text).toContain('**Wait once:**');
     expect(text).toContain('1..240');
     expect(text).toContain('Ask once');
