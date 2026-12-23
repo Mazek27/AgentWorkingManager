@@ -116,6 +116,8 @@ function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}
     const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
       env: {
         ...process.env,
+        // Never the real gh: a test that needs it fakes it.
+        AWM_GH_BIN: join(awmHome, 'no-such-gh'),
         AWM_URL: url,
         AWM_HOME: awmHome,
         AWM_TOKEN: '',
@@ -4904,6 +4906,7 @@ describe('posttool-links PR capture', () => {
     );
     return { AWM_GH_BIN: file };
   }
+  const FIELDS = 'number,url,state,mergeCommit,headRefName,title';
   const ghArgs = () => JSON.parse(readFileSync(join(awmHome, 'gh-args.json'), 'utf8'));
 
   it('gh pr create: links the printed PR URL to the current task as prs', async () => {
@@ -4963,7 +4966,7 @@ describe('posttool-links PR capture', () => {
     const res = await runHook('posttool-links.mjs', payload('p5', 'gh pr merge 12 --squash --delete-branch', ''), {
       env,
     });
-    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', 'number,url,state,mergeCommit']);
+    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', FIELDS]);
     expect(requests.map((r) => [r.url, r.body])).toEqual([
       ['/api/tasks/t1/links', { prs: [PR], commits: [MERGE_SHA] }],
       ['/api/tasks/t1/notes', { text: `Merged PR #12 (${MERGE_SHA.slice(0, 7)})` }],
@@ -4985,7 +4988,7 @@ describe('posttool-links PR capture', () => {
       mergeCommit: { oid: MERGE_SHA },
     });
     await runHook('posttool-links.mjs', payload('p6', 'gh -R o/r pr merge --merge 2>&1', ''), { env });
-    expect(ghArgs()).toEqual(['pr', 'view', '--repo=o/r', '--json', 'number,url,state,mergeCommit']);
+    expect(ghArgs()).toEqual(['pr', 'view', '--repo=o/r', '--json', FIELDS]);
     expect(requests[0].body).toEqual({ prs: ['https://github.com/o/r/pull/34'], commits: [MERGE_SHA] });
   });
 
@@ -5004,7 +5007,7 @@ describe('posttool-links PR capture', () => {
       payload('p6b', 'gh pr merge --repo=--evil -m', '✓ Merged pull request o/r#34 (x)'),
       { env },
     );
-    expect(ghArgs()).toEqual(['pr', 'view', '34', '--json', 'number,url,state,mergeCommit']);
+    expect(ghArgs()).toEqual(['pr', 'view', '34', '--json', FIELDS]);
     expect(requests).toHaveLength(2);
   });
 
@@ -5012,7 +5015,7 @@ describe('posttool-links PR capture', () => {
     writeState('p7', { agentId: 'a1', taskId: 't1' });
     const open = fakeGh({ number: 12, url: PR, state: 'OPEN', mergeCommit: null });
     await runHook('posttool-links.mjs', payload('p7', 'gh pr merge 12 --squash', ''), { env: open });
-    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', 'number,url,state,mergeCommit']);
+    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', FIELDS]);
     expect(requests).toHaveLength(0);
     rmSync(join(awmHome, 'gh-args.json'));
     const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
@@ -5297,7 +5300,12 @@ describe('posttool-links task key fallback', () => {
     requests.length = 0;
     writeState('s3', { agentId: 'a1', taskId: 't1' });
     await runHook('posttool-links.mjs', prPayload('s3', 'gh pr create --fill'));
-    expect(requests[0].body).toEqual({ prs: [PR] });
+    // The branch's AWM-12 is unknown to the board (GET 404): the session task keeps the PR.
+    expect(requests.map((r) => [r.method, r.url])).toEqual([
+      ['GET', '/api/tasks/AWM-12'],
+      ['POST', '/api/tasks/t1/links'],
+    ]);
+    expect(requests[1].body).toEqual({ prs: [PR] });
     requests.length = 0;
     await runHook('posttool-links.mjs', commitPayload('s2'));
     expect(requests[0].body).toEqual({ commits: [sha], commitMeta: [metaOf(repo, sha)], files: ['a.txt'] });
@@ -5323,6 +5331,64 @@ describe('posttool-links task key fallback', () => {
     );
     expect(requests[0].url).toBe('/api/tasks/AWM-12/links');
     expect(requests[0].body).toEqual({ prs: [PR], commits: [oid], prSource: SRC('branch') });
+  });
+
+  /** A fake `gh`: `gh pr view` prints a merged PR #12 on `headRefName` with `title`. */
+  function fakeView(headRefName, title = 'x') {
+    const file = join(awmHome, 'gh-view.mjs');
+    const view = { number: 12, url: PR, state: 'MERGED', mergeCommit: null, headRefName, title };
+    writeFileSync(file, `process.stdout.write(${JSON.stringify(JSON.stringify(view))});\n`);
+    return { env: { AWM_GH_BIN: file } };
+  }
+  // The two reported cases (AWM-687): an orchestrating session (current task = the orchestration) and a child's PR.
+  const CASES = [
+    { orchestration: 'F8Bp--oNW7n7', child: 'aB3dE6gH9jK2' },
+    { orchestration: 'WoKETvGLzDYM', child: 'xMs6tH0a4GCg', suffix: '-2' },
+  ];
+  const posts = () => requests.filter((r) => r.method === 'POST');
+  const childRoutes = (id) => {
+    routes[`GET /api/tasks/${id}`] = () => [200, task({ id, key: 'AWM-687' })];
+    routes[`POST /api/tasks/${id}/links`] = () => [200, task()];
+    routes[`POST /api/tasks/${id}/notes`] = () => [200, task()];
+  };
+
+  it.each(CASES)('gh pr create on feat/$child while the current task is $orchestration links the child', async (c) => {
+    makeRepo(`feat/${c.child}${c.suffix ?? ''}`);
+    writeState('o1', { agentId: 'a1', taskId: c.orchestration });
+    childRoutes(c.child);
+    const res = await runHook('posttool-links.mjs', prPayload('o1', 'gh pr create --fill'));
+    expect(posts().map((r) => r.url)).toEqual([`/api/tasks/${c.child}/links`]);
+    expect(posts()[0].body).toEqual({ prs: [PR], prSource: SRC('branch', 'AWM-687') });
+    expect(res.json.hookSpecificOutput.additionalContext).toBe(
+      `AWM: linked PR #12 to task #${c.child}. ${c.child} is in the PR's branch name, so it is not linked to your current task #${c.orchestration}.`,
+    );
+  });
+
+  it('gh pr merge <number>: the head branch, else the title, names the task before the current one', async () => {
+    makeRepo('main');
+    writeState('o2', { agentId: 'a1', taskId: 't1' });
+    childRoutes('xMs6tH0a4GCg');
+    childRoutes('AWM-12');
+    const merge = prPayload('o2', 'gh pr merge 12 --merge', { tool_response: { stdout: '', stderr: '' } });
+    await runHook('posttool-links.mjs', merge, fakeView('feat/xMs6tH0a4GCg'));
+    expect(posts().map((r) => r.url)).toEqual(['/api/tasks/xMs6tH0a4GCg/links', '/api/tasks/xMs6tH0a4GCg/notes']);
+    requests.length = 0;
+    const res = await runHook('posttool-links.mjs', merge, fakeView('feat/dependencies', 'fix: x (AWM-12)'));
+    expect(posts()[0].url).toBe('/api/tasks/AWM-12/links');
+    expect(res.json.hookSpecificOutput.additionalContext).toContain("AWM-12 is in the PR's title");
+  });
+
+  it('gh pr create: the current task keeps the PR when the branch names it or names no known task', async () => {
+    makeRepo('main');
+    writeState('o3', { agentId: 'a1', taskId: 't1' });
+    routes['GET /api/tasks/AWM-12'] = () => [200, task({ id: 't1', key: 'AWM-12' })];
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    for (const branch of ['feat/awm-12-x', 'fix/utf-8']) {
+      requests.length = 0;
+      const res = await runHook('posttool-links.mjs', prPayload('o3', 'gh pr create --fill'), fakeView(branch));
+      expect(posts().map((r) => r.body)).toEqual([{ prs: [PR] }]);
+      expect(res.json.hookSpecificOutput.additionalContext).toBe('AWM: linked PR #12 to task #t1.');
+    }
   });
 
   it('hooks.keyLinks false turns the fallback off', async () => {
