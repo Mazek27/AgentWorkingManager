@@ -891,7 +891,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 58,
+          "protocolVersion": 60,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1052,7 +1052,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 58,
+          "protocolVersion": 60,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1168,7 +1168,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 58,
+          "protocolVersion": 60,
           "version": "0.1.0"
         },
         "includeArchived": true,
@@ -1239,7 +1239,7 @@
         "format": "awm-export",
         "generator": {
           "name": "awm",
-          "protocolVersion": 58,
+          "protocolVersion": 60,
           "version": "0.1.0"
         },
         "includeArchived": false,

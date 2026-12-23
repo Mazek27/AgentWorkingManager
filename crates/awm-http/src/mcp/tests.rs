@@ -382,7 +382,7 @@ async fn register_agent_and_list_projects_end_to_end() {
     let r = fx
         .call(
             "register_agent",
-            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 59}),
+            json!({"name": "mcp-agent", "project": "Mcp Project", "protocolVersion": 60}),
         )
         .await;
     assert!(r.get("isError").is_none(), "{r}");
