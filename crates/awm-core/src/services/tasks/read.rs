@@ -11,7 +11,7 @@ use crate::services::task_queries as tq;
 use awm_db::repo::task_fields::ValuesMode;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as sql;
-use awm_shared::model_a::{Activity, Criterion, Status, TaskRef};
+use awm_shared::model_a::{Activity, Criterion, Status, TaskRef, TaskWithCounts};
 use awm_shared::model_b::{
     DeletedSubtask, ProjectCounts, StatusCounts, TASK_DETAIL_ACTIVITY_LIMIT, TaskDetail, Trash,
     TrashCounts,
@@ -171,6 +171,20 @@ impl TasksService {
         }
         let mut conn = self.ctx.db.pool().acquire().await?;
         Err(Self::not_found(&mut conn, id).await?)
+    }
+
+    /// The live task with its counts, for the MCP status view. `updatedAt` is the newest of the task's and its live
+    /// subtasks': most subtask writes do not bump the task row. NotFound like `must_get`.
+    pub async fn status(&self, id: &str) -> Result<TaskWithCounts, AwmError> {
+        let mut conn = self.ctx.db.pool().acquire().await?;
+        let row = Self::must_get_task(&mut conn, id).await?;
+        let mut task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
+        for s in repo::subtasks_of(&mut conn, id).await? {
+            if s.updated_at > task.updated_at {
+                task.updated_at = s.updated_at;
+            }
+        }
+        Ok(task)
     }
 
     /// The task's activity (subtasks' included), newest first (`activity`). NotFound for an unknown task, and for a

@@ -265,7 +265,9 @@ pub fn validate(spec: &ToolSpec, args: &Args) -> Result<(), String> {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str);
+        .filter_map(Value::as_str)
+        // get_task's schema cannot say "taskId or taskIds"; a call with neither still names taskId.
+        .chain((name == "get_task" && !args.contains_key("taskIds")).then_some("taskId"));
     for r in required {
         if args.get(r).is_none() {
             // zod words a missing enum ("Invalid option") and a refined `unknown` (set_field value) differently from

@@ -230,7 +230,7 @@
             "name": "list_tasks"
           },
           {
-            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments. May add warnings: other open tasks linking the same files (informational; you decide).",
+            "description": "One task, brief by default (subtasks, criteria, summary, last noteEntries, documents, questions, blocks, dodCheck, definitionOfDone); \"full\" adds notes, files, commits, activity, comments; \"status\": state and counts only. May warn of open tasks linking the same files.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -240,18 +240,22 @@
                   "description": "Task id or key (AWM-12).",
                   "type": "string"
                 },
+                "taskIds": {
+                  "description": "Instead of taskId; view \"status\".",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "view": {
-                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
                   "enum": [
                     "brief",
-                    "full"
+                    "full",
+                    "status"
                   ],
                   "type": "string"
                 }
               },
-              "required": [
-                "taskId"
-              ],
               "type": "object"
             },
             "name": "get_task"
@@ -1100,7 +1104,6 @@
                   "type": "string"
                 },
                 "view": {
-                  "description": "\"brief\" (default) or \"full\" (more fields, see the tool description).",
                   "enum": [
                     "brief",
                     "full"
@@ -2176,7 +2179,7 @@
             "name": "ask_human"
           },
           {
-            "description": "Waits up to timeoutSec (max 50 s: the MCP client aborts calls after ~60 s) for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.",
+            "description": "Waits up to timeoutSec (max 50 s) for the answer. Returns { status: open (timedOut) | answered (answer) | cancelled }; call again to keep waiting.",
             "inputSchema": {
               "properties": {
                 "agentId": {

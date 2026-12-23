@@ -8,8 +8,8 @@
 use crate::mcp::registry::{Args, ToolCtx, ToolError, ToolFn, ToolResult, input, tool};
 use crate::mcp::related::related_for;
 use crate::mcp::results::{
-    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, task_result,
-    trim,
+    Obj, brief_task, brief_task_result, compact_list_item, js_cut, js_len, list_item, status_task,
+    task_result, trim,
 };
 use crate::mcp::wrapper::{fail, missing_arg_message};
 use awm_core::errors::AwmError;
@@ -46,6 +46,8 @@ use std::collections::HashMap;
 
 /// Max ids of one `taskIds` call (CONTRACT "Bulk edits over MCP").
 const MCP_BULK_TASK_IDS_MAX: usize = 50;
+/// Max ids of `get_task` `taskIds`.
+const MCP_STATUS_TASK_IDS_MAX: usize = 20;
 
 const HANDOFF_HINT: &str =
     "Task done without a handoff. Call update_task with summary {changed, files, remaining}.";
@@ -199,6 +201,7 @@ async fn bulk_task_ids(
     tool_name: &str,
     task_id: Option<&str>,
     task_ids: Option<&[String]>,
+    max: usize,
 ) -> Result<Option<Vec<String>>, ToolError> {
     let Some(refs) = task_ids else {
         if task_id.is_none() {
@@ -212,9 +215,9 @@ async fn bulk_task_ids(
         ))
         .into());
     }
-    if refs.is_empty() || refs.len() > MCP_BULK_TASK_IDS_MAX {
+    if refs.is_empty() || refs.len() > max {
         return Err(invalid(format!(
-            "taskIds must hold 1..={MCP_BULK_TASK_IDS_MAX} ids at taskIds"
+            "taskIds must hold 1..={max} ids at taskIds"
         )));
     }
     let tasks = c.services.get::<TasksService>();
@@ -529,9 +532,47 @@ async fn list_tasks(c: ToolCtx, a: Args) -> ToolResult {
     Ok(Value::Object(out))
 }
 
-async fn get_task(c: ToolCtx, a: Args) -> ToolResult {
+/// The status objects of `ids` (resolved, access-checked). Writes nothing, so a waiter can call it again.
+async fn read_status(c: &ToolCtx, ids: &[String]) -> Result<Vec<Value>, ToolError> {
+    let tasks = c.services.get::<TasksService>();
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        out.push(Value::Object(status_task(&obj(&tasks.status(id).await?))));
+    }
+    Ok(out)
+}
+
+async fn get_task(c: ToolCtx, mut a: Args) -> ToolResult {
+    let task_ids: Option<Vec<String>> = match a.remove("taskIds") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(serde_json::from_value(v).map_err(|e| invalid(e.to_string()))?),
+    };
+    let view = a.get("view").and_then(Value::as_str);
+    if task_ids.is_some() && view != Some("status") {
+        return Err(
+            AwmError::InvalidInput("get_task: taskIds needs view \"status\"".into()).into(),
+        );
+    }
+    let task_id = task_id_of(&a);
+    let bulk = bulk_task_ids(
+        &c,
+        "get_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_STATUS_TASK_IDS_MAX,
+    )
+    .await?;
+    if view == Some("status") {
+        touch(&c).await?;
+        return Ok(match bulk {
+            Some(ids) => json!({"tasks": read_status(&c, &ids).await?}),
+            None => read_status(&c, &[require_task_id(&a, "get_task")?])
+                .await?
+                .remove(0),
+        });
+    }
     let task_id = require_task_id(&a, "get_task")?;
-    let full = a.get("view").and_then(Value::as_str) == Some("full");
+    let full = view == Some("full");
     touch(&c).await?;
     let tasks = c.services.get::<TasksService>();
     let detail = obj(&tasks.must_get(&task_id, GetTaskOptions::default()).await?);
@@ -681,7 +722,14 @@ async fn update_task(c: ToolCtx, mut a: Args) -> ToolResult {
     if let Some(Some(s)) = &i.summary {
         validate_summary_mcp_input(s).map_err(|m| invalid(format!("{m} at summary")))?;
     }
-    let ids = bulk_task_ids(&c, "update_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let ids = bulk_task_ids(
+        &c,
+        "update_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_BULK_TASK_IDS_MAX,
+    )
+    .await?;
     let tasks = c.services.get::<TasksService>();
     let actor = actor(&c);
     if let Some(ids) = ids {
@@ -842,7 +890,14 @@ async fn release_task(c: ToolCtx, mut a: Args) -> ToolResult {
     };
     let i: ReleaseTaskInput = input(&a)?;
     validate_release_task_input(&i).map_err(at(&a))?;
-    let ids = bulk_task_ids(&c, "release_task", task_id.as_deref(), task_ids.as_deref()).await?;
+    let ids = bulk_task_ids(
+        &c,
+        "release_task",
+        task_id.as_deref(),
+        task_ids.as_deref(),
+        MCP_BULK_TASK_IDS_MAX,
+    )
+    .await?;
     let tasks = c.services.get::<TasksService>();
     let outcome = |o: &awm_core::services::tasks::ReleaseOutcome| json!({"taskId": o.task_id, "status": o.status});
     if let Some(ids) = ids {
