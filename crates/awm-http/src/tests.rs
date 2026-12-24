@@ -132,8 +132,11 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     let r = f.get("/api/health").await;
     assert_eq!(r.status, 200);
     assert_eq!(r.headers["cache-control"], "no-store");
+    // PostgreSQL also reports its pool (AWM-777).
+    let mut body = r.json();
+    body.as_object_mut().unwrap().remove("pool");
     assert_eq!(
-        r.json(),
+        body,
         json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 60,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})

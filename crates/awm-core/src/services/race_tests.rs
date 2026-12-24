@@ -4,9 +4,8 @@
 
 use crate::events::EventBus;
 use crate::services::Services;
-use crate::services::activity::Actor;
 use crate::services::agents::{AgentsService, RegisterOptions};
-use crate::services::context::ServiceContext;
+use crate::services::context::{Actor, ServiceContext};
 use crate::services::counters::CountersService;
 use crate::services::leases::{AcquireOptions, LeasesService};
 use crate::services::tasks::{CreateOpts, TasksService};
@@ -87,6 +86,7 @@ async fn races(handles: Vec<Arc<Services>>) {
     .await;
     assert_eq!(claims.iter().filter(|c| c.is_ok()).count(), 1, "one claim wins");
 
+    // Not "merge-deploy": its holder reserves floor + 1 and supersedes whoever had it, by design.
     let agents = ids.clone();
     let leases = all(&handles, move |s, i| {
         let agents = agents.clone();
@@ -94,7 +94,7 @@ async fn races(handles: Vec<Arc<Services>>) {
             s.get::<LeasesService>()
                 .acquire(
                     &agents[i],
-                    serde_json::from_value(json!({"name": "merge-deploy"})).unwrap(),
+                    serde_json::from_value(json!({"name": "build"})).unwrap(),
                     AcquireOptions::default(),
                 )
                 .await

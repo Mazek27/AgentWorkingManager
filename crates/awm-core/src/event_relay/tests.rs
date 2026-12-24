@@ -102,7 +102,7 @@ async fn emit_inserts_a_row_with_origin_project_and_payload() {
     bus.emit(&e);
     outbox.flush().await;
     let rows: Vec<(Option<String>, String, String, String)> =
-        awm_db::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
+        awm_db::query_as("SELECT project_id, origin, payload::text, created_at FROM server_events")
             .fetch_all(db.pool())
             .await
             .unwrap();
@@ -356,7 +356,7 @@ mod interop {
             .await
             .unwrap();
         let (project, origin, payload, stamp): (Option<String>, String, String, String) =
-            awm_db::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
+            awm_db::query_as("SELECT project_id, origin, payload::text, created_at FROM server_events")
                 .fetch_one(db.pool())
                 .await
                 .unwrap();
