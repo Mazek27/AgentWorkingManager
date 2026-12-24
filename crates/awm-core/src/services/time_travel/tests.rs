@@ -2248,6 +2248,7 @@ async fn failing_backup_is_conflict() {
                 &preview.restore.token,
                 RestoreOptions {
                     backup_dir: Some(blocker.join("sub")),
+                    ..Default::default()
                 },
             )
             .await,
@@ -2669,4 +2670,32 @@ async fn field_value_edit_changes_the_token() {
             .await,
     );
     assert!(m.contains("changed since the preview"), "{m}");
+}
+
+/// The copy step alone: the preview before it still needs `repo::time_travel` on PostgreSQL.
+#[tokio::test]
+async fn pg_pre_restore_copy_is_a_dump() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
+        let pg = PgBackup::from_env(&|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
+        let db = Db::<ServerEvent>::open(&env[0].1).await.unwrap();
+        db.migrate().await.unwrap();
+        let tt = Services::new(ServiceContext::new(db, EventBus::new()))
+            .start()
+            .get::<TimeTravelService>();
+        let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
+        let opts = RestoreOptions {
+            backup_dir: Some(dir.clone()),
+            pg,
+        };
+        let path = PathBuf::from(tt.pre_restore_copy(None, opts).await.unwrap());
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(
+            name.starts_with("awm-pre-restore-") && name.ends_with(".dump"),
+            "{name}"
+        );
+        assert!(std::fs::read(&path).unwrap().starts_with(b"PGDMP"));
+        std::fs::remove_dir_all(dir).unwrap();
+    })
+    .await;
 }
