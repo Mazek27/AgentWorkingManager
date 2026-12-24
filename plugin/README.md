@@ -289,9 +289,15 @@ A live pane inside Claude Code that shows the running session in one place (a Cl
 
 Open it with `/awm:monitor`; where Claude Code runs in fullscreen mode it opens on its own as a sidebar. The pane redraws every 2 s while a turn runs.
 
-Data sources: the session events of Claude Code itself, `$AWM_HOME/sessions/<sessionId>.json` (written by the hooks: current task and agent id), and the board over REST at `AWM_URL` (default `http://127.0.0.1:4000`, polled every 10 s while the pane is shown, 30 s while hidden) with `AWM_TOKEN` or `$AWM_HOME/token` as the bearer token. The mod is read-only and never blocks a hook: a failure is logged to the debug log.
+Data sources: the session events of Claude Code itself, `$AWM_HOME/sessions/<sessionId>.json` (written by the hooks: current task and agent id), and the board over REST at `AWM_URL` (default `http://127.0.0.1:4000`, polled every 10 s while the pane is shown, 30 s while hidden) with `AWM_TOKEN` or `$AWM_HOME/token` as the bearer token. The pane only reads; the one thing the mod writes and sends is the opt-in wake below. It never blocks a hook: a failure is logged to the debug log.
 
 It needs a Claude Code build that supports plugin hooks modules (function hooks); on older builds the module is ignored and the command hooks work as before. No protocol change.
+
+**Parked agents (`hooks.wake`, off by default).** The owner of the repository turns it on with `"hooks": { "wake": true }` in `.claude/awm.json`; it works without the pane open, for [parked](../docs/CONTRACT.md#parked-agents) subagents of this session only.
+
+- **Wake:** once a minute, when a parked subagent's wait is lost (silent for 10 minutes, watched for 6 of them, and Claude Code does not list it as pending, running, waiting or killed; not while paused or asked to stop), the mod claims the wake on the board and sends the agent a fixed message: check the outcome, wait again or go on, hand back again. The stored target and resume note are only quoted in it as data. **Auto mode does not review a mod's send.** After 3 refused sends this session gives up and the record stays unclaimed; a stopped or cancelled agent, or a send that failed with an error, is not tried again.
+- **Mute:** hides only Claude Code's own "This agent has not reported yet" note to the main conversation, and only while that agent's park record is unclaimed and before its deadline. A note about a nested agent, or one with a review warning, is always shown.
+- **Limits:** a park longer than 24 hours may not be woken (the hooks delete the subagent mapping). Covered by tests only; it has not run in a live session yet.
 
 Development checks (from the repo root; the engine tests are run by Claude Code, not by vitest):
 
@@ -349,6 +355,7 @@ An optional, committable file in the repository: `<cwd>/.claude/awm.json`. It is
 | `hooks.notify` | `true` | `false` turns off the Notification toast hook (and `AWM_NOTIFY=0` does the same from the environment). |
 | `hooks.pauseGate` | `true` | `false` turns off `pause-gate.mjs` (the [pause and stop](#pause-and-stop) gate on every tool); the server still refuses claims and the other hooks still show the state. Not written by `awm init`. |
 | `hooks.subagents` | `true` | `false` turns off `subagent-lifecycle.mjs`: no subtask, agent registration or report per subagent (e.g. when an orchestrator gives its subagents their own AWM tasks). Not written by `awm init` (its default file stays the same). |
+| `hooks.wake` | `false` | Only a literal `true` turns it on: the monitor mod wakes parked subagents whose wait is lost and mutes their "not reported yet" note (see [Monitor pane](#monitor-pane)). Not written by `awm init`. |
 | `defaults.template` | `null` | Template name `awm-plan` passes to `create_task` (a string of 1..80 characters, or `null`). |
 | `defaults.milestone` | `null` | Milestone name `awm-plan` passes to `create_task` (same rule). |
 | `gate` | `"warn"` | `"block"` makes `push-gate.mjs` deny a `git push` / `gh pr create` / `gh pr merge` that has findings instead of adding them as context (see [Gate](#gate)). Not written by `awm init`. |
