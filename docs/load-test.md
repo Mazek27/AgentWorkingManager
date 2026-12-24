@@ -145,6 +145,8 @@ on 3 CPUs, PostgreSQL not pinned). The machine was again shared with other work:
 | 100 | 11.4 / 10.6 |
 | 500 | 12.5 / 20.0 |
 
+The 20-agent level was not rerun (the 1-minute load was 28 by then).
+
 | agents | achieved calls/s | writes/s | errors | health p50 / p99 | worst p99 of a call type |
 |---|---|---|---|---|---|
 | 100 | 96.9 | 24.5 | 0 | 0.2 / 14.4 ms | about 1.9 s (writes) |
