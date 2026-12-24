@@ -33,7 +33,7 @@ async fn fx_on(db: Db<ServerEvent>) -> Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     fx_on(db).await
@@ -826,7 +826,7 @@ async fn two_instances_on_one_file_never_share_a_value() {
     let path = std::env::temp_dir().join(format!("awm-counters-{}.db", crate::util::new_id()));
     let file = path.to_str().unwrap().to_string();
     let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    awm_db::migrations::run_migrations(one.sqlite_pool())
+    one.migrate()
         .await
         .unwrap();
     let two = Db::<ServerEvent>::open(&file).await.unwrap();

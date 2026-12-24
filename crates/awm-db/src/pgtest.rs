@@ -3,6 +3,7 @@
 
 use sqlx::postgres::{PgConnectOptions, PgConnection, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection};
+use std::cell::RefCell;
 use std::future::Future;
 use std::io::Write;
 use std::sync::Once;
@@ -62,6 +63,59 @@ async fn exec(conn: &mut PgConnection, sql: String) {
     if let Err(e) = sqlx::query(AssertSqlSafe(sql.as_str())).execute(conn).await {
         panic!("{sql}: {e}");
     }
+}
+
+/// With `AWM_TEST_ON_PG=1` every `:memory:` database of a test is a new PostgreSQL database instead, so the tests of
+/// the services check their PostgreSQL side: `AWM_TEST_ON_PG=1 node scripts/pg-test.mjs -- node scripts/cargo.mjs
+/// test -p awm-core`. The database is dropped when the test's thread ends.
+pub(crate) async fn memory_stand_in() -> Option<PgPool> {
+    if std::env::var("AWM_TEST_ON_PG").as_deref() != Ok("1") {
+        return None;
+    }
+    let url = std::env::var("AWM_TEST_DATABASE_URL").expect("AWM_TEST_ON_PG needs AWM_TEST_DATABASE_URL");
+    let server: PgConnectOptions = url.parse().expect("AWM_TEST_DATABASE_URL");
+    static N: AtomicU32 = AtomicU32::new(0);
+    let name = format!(
+        "awm_mem_{}_{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    );
+    let mut admin = server.connect().await.expect("connect to PostgreSQL");
+    exec(&mut admin, format!("CREATE DATABASE {name}")).await;
+    let _ = admin.close().await;
+    DROPPED_LATER.with(|d| d.borrow_mut().0.push((server.clone(), name.clone())));
+    Some(
+        PgPoolOptions::new()
+            .max_connections(6)
+            .connect_lazy_with(server.database(&name)),
+    )
+}
+
+struct Databases(Vec<(PgConnectOptions, String)>);
+
+impl Drop for Databases {
+    fn drop(&mut self) {
+        let made = std::mem::take(&mut self.0);
+        // A thread of its own: this one is ending, and may still be inside a runtime.
+        let _ = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime");
+            rt.block_on(async {
+                for (server, name) in made {
+                    if let Ok(mut admin) = server.connect().await {
+                        exec(&mut admin, format!("DROP DATABASE {name} WITH (FORCE)")).await;
+                    }
+                }
+            });
+        })
+        .join();
+    }
+}
+
+thread_local! {
+    static DROPPED_LATER: RefCell<Databases> = const { RefCell::new(Databases(Vec::new())) };
 }
 
 #[cfg(test)]

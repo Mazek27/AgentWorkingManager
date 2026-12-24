@@ -40,7 +40,7 @@ fn karol() -> RequestUser {
 
 async fn fx() -> (Fx, Setup) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

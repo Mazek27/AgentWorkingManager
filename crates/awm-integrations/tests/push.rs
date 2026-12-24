@@ -447,7 +447,7 @@ async fn fx() -> Fx {
     let db = Db::<awm_shared::model_d::ServerEvent>::open(":memory:")
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

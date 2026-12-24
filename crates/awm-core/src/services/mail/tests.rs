@@ -22,7 +22,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
@@ -245,7 +245,7 @@ async fn queues_a_notification_after_the_batch_window_and_skips_unreachable_user
 #[tokio::test]
 async fn reads_the_clock_once_per_row() {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

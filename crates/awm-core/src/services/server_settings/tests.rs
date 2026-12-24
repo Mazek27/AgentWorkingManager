@@ -10,7 +10,7 @@ type Events = Arc<Mutex<Vec<ServerEvent>>>;
 
 async fn fx() -> (Arc<ServerSettingsService>, ServiceContext, Events) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

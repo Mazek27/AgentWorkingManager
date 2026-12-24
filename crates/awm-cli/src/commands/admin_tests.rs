@@ -134,7 +134,7 @@ async fn seeded(dir: &Dir, name: &str) -> PathBuf {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&path)
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     db.pool().close().await;
@@ -351,7 +351,7 @@ async fn import_replaces_the_database_after_a_safety_copy() {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&target)
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     db.pool().close().await;

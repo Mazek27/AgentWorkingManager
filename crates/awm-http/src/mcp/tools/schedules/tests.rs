@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 async fn services() -> Arc<Services> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     Services::new(ServiceContext::new(db, EventBus::new())).start()

@@ -38,7 +38,7 @@ async fn fx_at(path: &str) -> Fx {
 async fn fx_with(path: &str, options: AppOptions) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
@@ -717,7 +717,7 @@ async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
 async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
@@ -905,7 +905,7 @@ async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
     let db = Db::<ServerEvent>::open(path.to_str().unwrap())
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();

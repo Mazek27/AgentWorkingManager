@@ -110,6 +110,10 @@ impl<E: Send + 'static> Db<E> {
             return Ok(Self::from_pool(Pool::Pg(pool)));
         }
         let memory = path == Path::new(":memory:");
+        #[cfg(any(test, feature = "pgtest"))]
+        if memory && let Some(pool) = pgtest::memory_stand_in().await {
+            return Ok(Self::from_pool(Pool::Pg(pool)));
+        }
         let opts = if memory {
             SqliteConnectOptions::new().in_memory(true)
         } else {

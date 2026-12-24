@@ -32,7 +32,7 @@ const OLD: &str = "2026-01-01T00:00:00.000Z";
 /// a freshly trashed task `fresh`; project `second` (p2) with trashed old task `t2`.
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

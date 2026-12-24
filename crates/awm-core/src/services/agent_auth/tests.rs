@@ -33,7 +33,7 @@ struct Fx {
 
 async fn fx_with(mode: AgentAuthMode, rotate_after: Option<i64>) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

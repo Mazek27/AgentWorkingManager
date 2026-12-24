@@ -35,7 +35,7 @@ async fn fx() -> Fx {
 /// `mail_on`: SMTP "configured" (the digest mails on).
 async fn fx_with(mail_on: bool) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

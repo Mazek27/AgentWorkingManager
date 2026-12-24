@@ -554,7 +554,7 @@ impl Drop for Fx {
 async fn fx_with(config: Option<AgentsConfig>) -> Fx {
     let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
     let db = Db::<ServerEvent>::open(dir.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
@@ -2261,7 +2261,7 @@ async fn failing_backup_is_conflict() {
 #[tokio::test]
 async fn refuses_in_memory_database() {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

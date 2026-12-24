@@ -13,7 +13,7 @@ use awm_shared::model_d::ServerEvent;
 
 async fn db() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     db

@@ -32,7 +32,7 @@ async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
@@ -417,7 +417,7 @@ async fn two_connections_serialize_into_versions() {
         ServiceContext::new(db, EventBus::new())
     };
     let a = open().await;
-    awm_db::migrations::run_migrations(a.db.sqlite_pool())
+    a.db.migrate()
         .await
         .unwrap();
     let b = open().await;

@@ -39,7 +39,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 /// An empty migrated database and the export service on it.
 async fn open() -> (ServiceContext, ProjectExportService) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());

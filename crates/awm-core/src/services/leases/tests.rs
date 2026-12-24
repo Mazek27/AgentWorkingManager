@@ -51,7 +51,7 @@ async fn fx_on(db: Db<ServerEvent>, poll_ms: u64) -> Fx {
 
 async fn fx_poll(poll_ms: u64) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .unwrap();
     fx_on(db, poll_ms).await
@@ -1172,7 +1172,7 @@ fn temp_db_path() -> std::path::PathBuf {
 async fn two_processes(poll_ms: u64) -> (Fx, Fx, std::path::PathBuf) {
     let file = temp_db_path();
     let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    awm_db::migrations::run_migrations(one.sqlite_pool())
+    one.migrate()
         .await
         .unwrap();
     let two = Db::<ServerEvent>::open(&file).await.unwrap();
