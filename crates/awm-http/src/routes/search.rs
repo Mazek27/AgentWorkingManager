@@ -1,6 +1,5 @@
-//! REST route `GET /api/search?q=&limit=&projectId=&mode=fts|hybrid&kinds=` (`http/routes/search.ts`): search across
-//! the projects the caller sees (CONTRACT "Search"); read-only. Without embeddings (ADR-8) `hybrid` runs the keyword
-//! search.
+//! REST route `GET /api/search?q=&limit=&projectId=&kinds=` (`http/routes/search.ts`): search across the projects
+//! the caller sees (CONTRACT "Search"); read-only.
 
 use super::tasks::query;
 use crate::AppState;
@@ -64,8 +63,7 @@ async fn search(
         .await?;
     drop(conn);
     let search = app.services.get::<SearchService>();
-    // mode=hybrid has no query vector without embeddings, so it is the keyword search too.
-    Ok(Json(search.search_hybrid(&input, &visible, false).await?))
+    Ok(Json(search.search(&input, &visible, false).await?))
 }
 
 pub fn routes() -> Router<Arc<AppState>> {

@@ -2441,7 +2441,6 @@ pub const SEARCH_KINDS: &[&str] = &[
     "field",
     "comment",
 ];
-pub const SEARCH_MODES: &[&str] = &["fts", "hybrid"];
 /// Marks around a matched term in `SearchHit.title` / `snippet`.
 pub const SEARCH_MARK_START: char = '\u{2}';
 pub const SEARCH_MARK_END: char = '\u{3}';
@@ -2452,20 +2451,13 @@ pub const SEARCH_QUERY_MAX: usize = 200;
 en! {
     #[serde(rename_all = "snake_case")]
     pub enum SearchKind { Task, Handoff, Subtask, Note, Message, ProjectNotes, Decision, Document, Field, Comment }
-    #[serde(rename_all = "lowercase")]
-    pub enum SearchMode { Fts, Hybrid }
-}
-impl Default for SearchMode {
-    fn default() -> Self {
-        Self::Fts
-    }
 }
 fn d_search_limit() -> u32 {
     SEARCH_DEFAULT_LIMIT
 }
 
 m! {
-    /// `GET /api/search?q=&limit=&projectId=&mode=&kinds=` (`kinds` = comma list, split by the HTTP layer).
+    /// `GET /api/search?q=&limit=&projectId=&kinds=` (`kinds` = comma list, split by the HTTP layer).
     pub struct SearchQuery {
         pub q: String,
         #[serde(default = "d_search_limit")]
@@ -2473,8 +2465,6 @@ m! {
         pub limit: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub project_id: Option<String>,
-        #[serde(default)]
-        pub mode: SearchMode,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub kinds: Option<Vec<SearchKind>>,
     }
@@ -2497,12 +2487,6 @@ m! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub date: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(serialize_with = "crate::js_num::opt")]
-        pub score: Option<f64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[serde(serialize_with = "crate::js_num::opt")]
-        pub cosine: Option<f64>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub open_questions: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub orphaned: Option<bool>,
@@ -2515,9 +2499,6 @@ m! {
     pub struct SearchResult {
         pub query: String,
         pub results: Vec<SearchHit>,
-        /// The ranking that actually ran; absent from older servers.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub mode: Option<SearchMode>,
     }
 }
 pub fn validate_search_query(v: &SearchQuery) -> Check {
@@ -2526,6 +2507,10 @@ pub fn validate_search_query(v: &SearchQuery) -> Check {
     a.add("limit", num_range(v.limit, 1, SEARCH_MAX_LIMIT));
     if let Some(p) = &v.project_id {
         a.add("projectId", id_check(p));
+    }
+    // zod `commaList` wants at least one kind: `kinds=,` is a 400.
+    if let Some(k) = &v.kinds {
+        a.add("kinds", arr_len(k.len(), 1, usize::MAX));
     }
     a.finish()
 }
@@ -3339,7 +3324,7 @@ mod tests {
         assert_eq!(q.limit, 50);
         assert!(validate_mail_deliveries_query(&MailDeliveriesQuery { limit: 201, ..q }).is_err());
         let s: SearchQuery = serde_json::from_value(json!({"q": "hi"})).unwrap();
-        assert_eq!((s.limit, s.mode), (20, SearchMode::Fts));
+        assert_eq!(s.limit, 20);
         assert!(
             validate_search_query(&SearchQuery {
                 q: "  ".into(),

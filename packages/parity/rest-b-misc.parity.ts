@@ -43,8 +43,7 @@ parity(
     await s.rest('GET', '/api/search?q=zebrafish&limit=1');
     await s.rest('GET', '/api/search?q=zebrafish&kinds=task');
     await s.rest('GET', '/api/search?q=zebrafish&kinds=bogus'); // 400
-    await s.rest('GET', '/api/search?q=zebrafish&mode=hybrid'); // falls back to full text (no embeddings)
-    await s.rest('GET', '/api/search?q=zebrafish&mode=magic'); // 400
+    await s.rest('GET', '/api/search?q=zebrafish&mode=hybrid'); // older clients: the parameter is ignored
     await s.rest('GET', '/api/search?q=nomatchatallxyz');
     await s.rest('GET', '/api/search?q='); // 400
     await s.rest('GET', '/api/search'); // 400

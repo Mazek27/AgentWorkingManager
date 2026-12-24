@@ -106,7 +106,7 @@ Squash merges are not detected, because the repo uses merge commits: a branch me
 
 ### Search and `recall`
 
-Search is full-text only (SQLite FTS, bm25). Embeddings and semantic search were dropped (ADR-8): there is no embedding worker, no vector table and no `llm` (Ollama) service any more, and the `AWM_EMBED*` / `AWM_LLM_*` settings are gone. `GET /api/search?mode=hybrid` and the MCP tool `recall` are still accepted and run the keyword search, answering `mode: "fts"`. `GET /api/health` always reports `"embeddings":{"enabled":false,"ready":false}`.
+Search is full-text only (SQLite FTS, bm25). Embeddings and semantic search were dropped (ADR-8): there is no embedding worker, no vector table and no `llm` (Ollama) service any more, and the `AWM_EMBED*` / `AWM_LLM_*` settings are gone. The MCP tool `recall` runs the keyword search and answers `mode: "fts"`; `GET /api/search` has no `mode` parameter (an older client that sends one is answered normally). `GET /api/health` always reports `"embeddings":{"enabled":false,"ready":false}`.
 
 ## Web UI
 
