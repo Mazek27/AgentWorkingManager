@@ -209,6 +209,8 @@ pub mod schedules;
 
 // --- search
 pub mod search;
+pub mod search_marks;
+pub mod search_pg;
 
 // --- server-settings
 pub mod server_settings;

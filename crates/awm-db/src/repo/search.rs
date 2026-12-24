@@ -1,5 +1,5 @@
 //! Queries of the `search` service (`services/search.ts`), keyword path only: the FTS5 table `search_index` and its
-//! `search_docs` mirror. No embeddings (ADR-8): `search_vec` is never read or written here.
+//! `search_docs` mirror (PostgreSQL: [`super::search_pg`]). No embeddings (ADR-8): `search_vec` is never read or written here.
 
 use crate::Conn;
 use crate::cols::Cols;
@@ -87,13 +87,13 @@ pub struct Filters {
     pub kinds: Option<Vec<String>>,
 }
 
-fn json_list(v: &Option<Vec<String>>) -> Option<String> {
+pub(super) fn json_list(v: &Option<Vec<String>>) -> Option<String> {
     v.as_ref()
         .map(|l| serde_json::to_string(l).unwrap_or_else(|_| "[]".into()))
 }
 
 /// Own write time of a doc's source row (`SearchHit.date`).
-const DATE_EXPR: &str = "CASE d.kind
+pub(super) const DATE_EXPR: &str = "CASE d.kind
       WHEN 'task' THEN t.updated_at
       WHEN 'handoff' THEN t.updated_at
       WHEN 'subtask' THEN s.updated_at
@@ -156,17 +156,30 @@ pub async fn fts(
         .await
 }
 
-const EXACT_TASK: &str = "SELECT 'task' AS kind, t.id AS id, t.project_id AS projectId, p.name AS projectName, t.id AS taskId,
-      t.title AS taskTitle, p.key || '-' || t.number AS taskKey, t.status AS taskStatus, t.archived_at AS archivedAt,
-      t.title AS title, '' AS snippet, NULL AS fromName, t.updated_at AS date
+const EXACT_TASK: &str = "SELECT 'task' AS kind, t.id AS id, t.project_id AS \"projectId\", p.name AS \"projectName\", t.id AS \"taskId\",
+      t.title AS \"taskTitle\", p.key || '-' || t.number AS \"taskKey\", t.status AS \"taskStatus\", t.archived_at AS \"archivedAt\",
+      t.title AS title, '' AS snippet, NULL AS \"fromName\", t.updated_at AS date
     FROM tasks t JOIN projects p ON p.id = t.project_id
     WHERE t.deleted_at IS NULL AND (?1 IS NULL OR t.project_id = ?1)
-      AND (?2 IS NULL OR t.project_id IN (SELECT value FROM json_each(?2)))";
+      AND (?2 IS NULL OR t.project_id IN ";
+
+/// The strings of the JSON array bound at `param`, as a subquery.
+fn strings_of(pg: bool, param: &str) -> String {
+    if pg {
+        format!("(SELECT jsonb_array_elements_text({param}::jsonb))")
+    } else {
+        format!("(SELECT value FROM json_each({param}))")
+    }
+}
+
+fn exact_task(conn: &Conn, rest: &str) -> sqlx::AssertSqlSafe<String> {
+    let visible = strings_of(conn.is_pg(), "?2");
+    sqlx::AssertSqlSafe(format!("{EXACT_TASK}{visible}) AND {rest}"))
+}
 
 /// The live task named by its id.
 pub async fn task_by_id(conn: &mut Conn, id: &str, f: &Filters) -> R<Vec<HitRow>> {
-    // -- dialect: sqlite (json_each)
-    crate::query_as(sqlx::AssertSqlSafe(format!("{EXACT_TASK} AND t.id = ?3")))
+    crate::query_as(exact_task(conn, "t.id = ?3"))
         .bind(&f.project_id)
         .bind(json_list(&f.visible))
         .bind(id)
@@ -176,29 +189,29 @@ pub async fn task_by_id(conn: &mut Conn, id: &str, f: &Filters) -> R<Vec<HitRow>
 
 /// The live task named by its key (`AWM-12`; the project key matches in any case).
 pub async fn task_by_key(conn: &mut Conn, key: &str, number: i64, f: &Filters) -> R<Vec<HitRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE, json_each)
-    crate::query_as(sqlx::AssertSqlSafe(format!(
-        "{EXACT_TASK} AND p.key = ?3 COLLATE NOCASE AND t.number = ?4"
-    )))
-    .bind(&f.project_id)
-    .bind(json_list(&f.visible))
-    .bind(key)
-    .bind(number)
-    .fetch_all(conn)
-    .await
+    // `lower` under "C" folds ASCII only, as the NOCASE column of SQLite.
+    let rest = "lower(p.key) = lower(?3 COLLATE \"C\") AND t.number = ?4";
+    crate::query_as(exact_task(conn, rest))
+        .bind(&f.project_id)
+        .bind(json_list(&f.visible))
+        .bind(key)
+        .bind(number)
+        .fetch_all(conn)
+        .await
 }
 
 /// Alert data of the tasks `ids`.
 pub async fn alerts(conn: &mut Conn, ids: &[String]) -> R<Vec<AlertRow>> {
-    // -- dialect: sqlite (json_each)
-    crate::query_as(
-        "SELECT t.id AS id, t.status AS status, t.due_date AS dueDate,
-      a.id AS agentId, a.name AS agentName, a.last_seen_at AS lastSeenAt, a.stale_at AS staleAt,
-      (SELECT count(*) FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS openQuestions
+    let ids_of = strings_of(conn.is_pg(), "?");
+    let sql = format!(
+        "SELECT t.id AS id, t.status AS status, t.due_date AS \"dueDate\",
+      a.id AS \"agentId\", a.name AS \"agentName\", a.last_seen_at AS \"lastSeenAt\", a.stale_at AS \"staleAt\",
+      (SELECT count(*) FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS \"openQuestions\"
     FROM tasks t LEFT JOIN agents a ON a.id = t.assigned_agent_id
-    WHERE t.id IN (SELECT value FROM json_each(?))",
-    )
-    .bind(serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()))
-    .fetch_all(conn)
-    .await
+    WHERE t.id IN {ids_of}"
+    );
+    crate::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()))
+        .fetch_all(conn)
+        .await
 }
