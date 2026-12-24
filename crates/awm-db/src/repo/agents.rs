@@ -267,16 +267,17 @@ pub async fn project_name(conn: &mut Conn, id: &str) -> R<Option<String>> {
 
 /// `agent_cleanup` JSON of the project (as stored); `None` for an unknown project.
 pub async fn project_agent_cleanup(conn: &mut Conn, id: &str) -> R<Option<String>> {
-    let row: Option<(String,)> = crate::query_as("SELECT agent_cleanup FROM projects WHERE id = ?")
-        .bind(id)
-        .fetch_optional(conn)
-        .await?;
+    let row: Option<(String,)> =
+        crate::query_as("SELECT agent_cleanup::text FROM projects WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
     Ok(row.map(|r| r.0))
 }
 
 /// `(id, agent_cleanup JSON)` of every project.
 pub async fn projects_agent_cleanup(conn: &mut Conn) -> R<Vec<(String, String)>> {
-    crate::query_as("SELECT id, agent_cleanup FROM projects")
+    crate::query_as("SELECT id, agent_cleanup::text FROM projects")
         .fetch_all(conn)
         .await
 }

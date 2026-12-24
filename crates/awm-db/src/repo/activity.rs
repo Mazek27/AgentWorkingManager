@@ -18,7 +18,7 @@ pub type Cursor = (String, i64);
 pub async fn insert(conn: &mut Conn, row: &ActivityRow) -> R<()> {
     crate::query(
         "INSERT INTO activity (id, project_id, task_id, subtask_id, agent_id, agent_name, user_id, user_name, type, payload, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)",
     )
     .bind(&row.id)
     .bind(&row.project_id)

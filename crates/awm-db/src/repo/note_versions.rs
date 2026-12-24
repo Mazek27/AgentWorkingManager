@@ -35,8 +35,8 @@ pub async fn insert(conn: &mut Conn, row: &NoteVersionsRow) -> R<()> {
 pub async fn prune(conn: &mut Conn, task_id: &str, subtask_id: Option<&str>, keep: i64) -> R<()> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond; `IS ?` is a null-safe comparison)
     crate::query(
-        "DELETE FROM note_versions WHERE task_id = ? AND subtask_id IS ? AND id NOT IN \
-         (SELECT id FROM note_versions WHERE task_id = ? AND subtask_id IS ? \
+        "DELETE FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? AND id NOT IN \
+         (SELECT id FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? \
           ORDER BY created_at DESC, rowid DESC LIMIT ?)",
     )
     .bind(task_id)
@@ -83,7 +83,7 @@ pub async fn list(
 ) -> R<Vec<NoteVersionsRow>> {
     // -- dialect: sqlite (rowid tie-break; `IS ?` null-safe comparison)
     crate::query_as(
-        "SELECT * FROM note_versions WHERE task_id = ? AND subtask_id IS ? \
+        "SELECT * FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
     .bind(task_id)

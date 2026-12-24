@@ -36,7 +36,7 @@ pub async fn list_in_project(conn: &mut Conn, project_id: &str) -> R<Vec<Webhook
 /// The enabled project-wide (not personal) webhooks: the targets of the activity outbox.
 pub async fn enabled_shared(conn: &mut Conn, project_id: &str) -> R<Vec<WebhooksRow>> {
     crate::query_as(
-        "SELECT * FROM webhooks WHERE project_id = ? AND enabled = 1 AND user_id IS NULL",
+        "SELECT * FROM webhooks WHERE project_id = ? AND enabled = TRUE AND user_id IS NULL",
     )
     .bind(project_id)
     .fetch_all(conn)
@@ -49,18 +49,20 @@ pub async fn enabled_personal(
     project_id: &str,
     user_id: &str,
 ) -> R<Vec<WebhooksRow>> {
-    crate::query_as("SELECT * FROM webhooks WHERE project_id = ? AND enabled = 1 AND user_id = ?")
-        .bind(project_id)
-        .bind(user_id)
-        .fetch_all(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM webhooks WHERE project_id = ? AND enabled = TRUE AND user_id = ?",
+    )
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_all(conn)
+    .await
 }
 
 pub async fn insert(conn: &mut Conn, r: &WebhooksRow) -> R<()> {
     crate::query(
         "INSERT INTO webhooks (id, project_id, name, url, format, events, to_statuses, secret, headers, enabled, \
          consecutive_failures, disabled_reason, created_at, updated_at, user_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?::json, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -85,7 +87,7 @@ pub async fn insert(conn: &mut Conn, r: &WebhooksRow) -> R<()> {
 /// Writes every editable column of `r` (the service diffs first and passes the merged row).
 pub async fn update(conn: &mut Conn, r: &WebhooksRow) -> R<()> {
     crate::query(
-        "UPDATE webhooks SET name = ?, url = ?, format = ?, events = ?, to_statuses = ?, secret = ?, headers = ?, \
+        "UPDATE webhooks SET name = ?, url = ?, format = ?, events = ?::jsonb, to_statuses = ?::jsonb, secret = ?, headers = ?::json, \
          enabled = ?, consecutive_failures = ?, disabled_reason = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
@@ -130,7 +132,7 @@ pub async fn auto_disable(
     ts: &str,
 ) -> R<()> {
     crate::query(
-        "UPDATE webhooks SET consecutive_failures = ?, enabled = 0, disabled_reason = ?, updated_at = ? WHERE id = ?",
+        "UPDATE webhooks SET consecutive_failures = ?, enabled = FALSE, disabled_reason = ?, updated_at = ? WHERE id = ?",
     )
     .bind(failures)
     .bind(reason)
@@ -266,7 +268,7 @@ pub async fn insert_delivery(conn: &mut Conn, r: &WebhookDeliveriesRow) -> R<()>
     crate::query(
         "INSERT INTO webhook_deliveries (id, webhook_id, project_id, activity_id, event, envelope, status, attempts, \
          next_attempt_at, lease_until, last_attempt_at, response_status, response_snippet, error, duration_ms, \
-         created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?::json, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.webhook_id)
@@ -345,7 +347,7 @@ pub async fn claim_due_ids(conn: &mut Conn, now_iso: &str, limit: i64) -> R<Vec<
            SELECT d.id AS id, d.next_attempt_at AS due, d.rowid AS rid,
                   ROW_NUMBER() OVER (PARTITION BY d.webhook_id ORDER BY d.next_attempt_at, d.rowid) AS rn
            FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-           WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND (w.enabled = 1 OR d.event = 'ping')
+           WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND (w.enabled = TRUE OR d.event = 'ping')
              AND NOT EXISTS (SELECT 1 FROM webhook_deliveries s WHERE s.webhook_id = d.webhook_id AND s.status = 'sending')
          ) WHERE rn = 1 ORDER BY due, rid LIMIT ?",
     )
@@ -448,7 +450,7 @@ pub async fn next_wake(conn: &mut Conn) -> R<Option<String>> {
     crate::query_scalar(
         "SELECT MIN(t) FROM (
            SELECT MIN(d.next_attempt_at) AS t FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-             WHERE d.status = 'pending' AND (w.enabled = 1 OR d.event = 'ping')
+             WHERE d.status = 'pending' AND (w.enabled = TRUE OR d.event = 'ping')
            UNION ALL
            SELECT MIN(lease_until) AS t FROM webhook_deliveries WHERE status = 'sending'
          )",

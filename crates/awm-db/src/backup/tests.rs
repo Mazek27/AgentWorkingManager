@@ -1,6 +1,5 @@
 use super::*;
 use crate::Db;
-use crate::migrations::run_migrations;
 use crate::testutil::TempDir;
 use chrono::TimeZone;
 

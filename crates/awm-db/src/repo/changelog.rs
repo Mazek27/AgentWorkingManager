@@ -35,7 +35,7 @@ pub async fn candidate_ids(
 pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>> {
     // -- dialect: sqlite (json_each, rowid as the tie-break of one millisecond)
     crate::query_as(
-        "SELECT id, project_id, task_id, subtask_id, agent_id, agent_name, type, payload, created_at, user_id, user_name \
+        "SELECT id, project_id, task_id, subtask_id, agent_id, agent_name, type, payload::text, created_at, user_id, user_name \
          FROM activity WHERE task_id IN (SELECT value FROM json_each(?)) AND subtask_id IS NULL \
          AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted') \
          ORDER BY created_at ASC, rowid ASC",
@@ -49,7 +49,7 @@ pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>>
 pub async fn effort_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
     // -- dialect: sqlite (json_each)
     crate::query_as(
-        "SELECT task_id, effort FROM subtasks WHERE task_id IN (SELECT value FROM json_each(?)) \
+        "SELECT task_id, effort::text FROM subtasks WHERE task_id IN (SELECT value FROM json_each(?)) \
          AND deleted_at IS NULL AND effort IS NOT NULL",
     )
     .bind(ids_json)
@@ -84,7 +84,7 @@ pub async fn last_entries(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, Str
 /// STAND-IN (fields service, not ported yet): the live custom fields of a project in board order.
 pub async fn live_fields(conn: &mut Conn, project_id: &str) -> R<Vec<CustomFieldsRow>> {
     crate::query_as(
-        "SELECT id, project_id, name, type, options, on_card, in_list, filterable, required, position, archived_at, created_at, updated_at \
+        "SELECT id, project_id, name, type, options::text, on_card, in_list, filterable, required, position, archived_at, created_at, updated_at \
          FROM custom_fields WHERE project_id = ? AND archived_at IS NULL ORDER BY position ASC, id ASC",
     )
     .bind(project_id)

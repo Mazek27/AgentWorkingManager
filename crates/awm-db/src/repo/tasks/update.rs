@@ -14,8 +14,8 @@ type R<T> = Result<T, sqlx::Error>;
 pub async fn update_row(conn: &mut Conn, r: &TasksRow) -> R<()> {
     crate::query(
         "UPDATE tasks SET title = ?, description = ?, status = ?, assigned_agent_id = ?, notes = ?, position = ?, \
-         updated_at = ?, summary = ?, files = ?, commits = ?, dod_check = ?, archived_at = ?, milestone_id = ?, \
-         priority = ?, prs = ?, estimate = ?, parent_id = ?, due_date = ?, sprint_id = ?, budget_usd = ?, \
+         updated_at = ?, summary = ?::jsonb, files = ?::jsonb, commits = ?::jsonb, dod_check = ?::jsonb, archived_at = ?, milestone_id = ?, \
+         priority = ?, prs = ?::jsonb, estimate = ?, parent_id = ?, due_date = ?, sprint_id = ?, budget_usd = ?, \
          app_type_id = ?, owner_action = ? WHERE id = ?",
     )
     .bind(&r.title)

@@ -61,11 +61,13 @@ pub async fn field_by_name(
     project_id: &str,
     name: &str,
 ) -> R<Option<CustomFieldsRow>> {
-    crate::query_as("SELECT * FROM custom_fields WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name.trim())
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM custom_fields WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name.trim())
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn field_get(conn: &mut Conn, id: &str) -> R<Option<CustomFieldsRow>> {
@@ -78,7 +80,7 @@ pub async fn field_get(conn: &mut Conn, id: &str) -> R<Option<CustomFieldsRow>> 
 pub async fn field_insert(conn: &mut Conn, r: &CustomFieldsRow) -> R<()> {
     crate::query(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, \
-         position, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         position, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)

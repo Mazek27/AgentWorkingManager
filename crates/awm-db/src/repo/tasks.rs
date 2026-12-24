@@ -50,7 +50,7 @@ pub async fn id_by_key(conn: &mut Conn, project_key: &str, number: i64) -> R<Opt
     // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id \
-         WHERE p.key = ? COLLATE NOCASE AND t.number = ?",
+         WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ?",
     )
     .bind(project_key)
     .bind(number)
@@ -174,7 +174,7 @@ pub async fn bump_next_task_number(
 ) -> R<Option<i64>> {
     // -- dialect: sqlite (two-argument scalar max(); PostgreSQL: GREATEST)
     crate::query_scalar(
-        "UPDATE projects SET next_task_number = max(next_task_number, ?) + 1 WHERE id = ? RETURNING next_task_number",
+        "UPDATE projects SET next_task_number = CASE WHEN next_task_number > ?1 THEN next_task_number ELSE ?1 END + 1 WHERE id = ?2 RETURNING next_task_number",
     )
     .bind(in_use + 1)
     .bind(project_id)
@@ -187,7 +187,7 @@ pub async fn insert(conn: &mut Conn, r: &TasksRow) -> R<()> {
         "INSERT INTO tasks (id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, \
          updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, \
          prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -236,7 +236,7 @@ pub async fn insert_task_label(conn: &mut Conn, task_id: &str, label_id: &str, a
 pub async fn insert_subtask(conn: &mut Conn, r: &SubtasksRow) -> R<()> {
     crate::query(
         "INSERT INTO subtasks (id, task_id, title, status, notes, position, created_at, updated_at, files, commits, \
-         deleted_at, effort, estimate, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         deleted_at, effort, estimate, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?::jsonb, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.task_id)
@@ -375,7 +375,7 @@ pub async fn subtasks_of(conn: &mut Conn, task_id: &str) -> R<Vec<SubtasksRow>> 
 pub async fn subtasks_written_at(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
     // -- dialect: sqlite (json_extract of the payload)
     crate::query_scalar(
-        "SELECT max(coalesce(json_extract(payload, '$.recordedAt'), created_at)) FROM activity \
+        "SELECT max(coalesce(payload->>'recordedAt', created_at)) FROM activity \
          WHERE task_id = ? AND type LIKE 'subtask.%'",
     )
     .bind(task_id)
@@ -475,7 +475,7 @@ pub async fn index_rows(
 /// SQL of `index_label_ids` (binds: project id, include_archived).
 pub const INDEX_LABEL_IDS_SQL: &str = "SELECT tl.task_id, l.id FROM task_labels tl JOIN tasks t ON t.id = tl.task_id \
      JOIN labels l ON l.id = tl.label_id \
-     WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) ORDER BY l.name, l.id";
+     WHERE t.project_id = ? AND t.deleted_at IS NULL AND (? OR t.archived_at IS NULL) ORDER BY lower(l.name), l.id";
 
 /// `(task_id, label_id)` of the project's live tasks (archived ones with `include_archived`), labels by name.
 pub async fn index_label_ids(
@@ -540,7 +540,7 @@ pub async fn project_roots(
     conn: &mut Conn,
     project_id: &str,
 ) -> R<Option<(Option<String>, String)>> {
-    crate::query_as("SELECT root_path, root_paths FROM projects WHERE id = ?")
+    crate::query_as("SELECT root_path, root_paths::text FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(conn)
         .await

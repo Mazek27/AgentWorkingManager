@@ -126,7 +126,7 @@ pub async fn upsert(conn: &mut Conn, v: &PrValues<'_>) -> R<()> {
 pub async fn tasks_linking(conn: &mut Conn, url: &str) -> R<Vec<LinkingTask>> {
     // -- dialect: sqlite (json_each, json_valid)
     crate::query_as(
-        "SELECT t.id, t.project_id, t.status, t.archived_at, t.prs \
+        "SELECT t.id, t.project_id, t.status, t.archived_at, t.prs::text \
          FROM tasks t, json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j \
          WHERE t.deleted_at IS NULL AND j.value = ? GROUP BY t.id",
     )
@@ -163,15 +163,21 @@ pub async fn gc(conn: &mut Conn) -> R<()> {
 
 /// The PR URLs (strings only) of live, non-archived, not-done tasks with the stored state of their row.
 pub async fn due_rows(conn: &mut Conn) -> R<Vec<DueRow>> {
-    // -- dialect: sqlite (json_each, json_valid)
-    crate::query_as(
-        "SELECT DISTINCT j.value AS url, ps.state AS state, ps.fetched_at AS fetched_at, ps.etag AS etag \
+    let lite = "SELECT DISTINCT j.value AS url, ps.state AS state, ps.fetched_at AS fetched_at, ps.etag AS etag \
          FROM tasks t, json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j \
          LEFT JOIN pr_statuses ps ON ps.url = j.value \
-         WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done' AND j.type = 'text'",
-    )
-    .fetch_all(conn)
-    .await
+         WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done' AND j.type = 'text'";
+    let sql = if conn.is_pg() {
+        lite.replace(
+            "json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j",
+            &super::commit_meta::pg_elements("t.prs"),
+        )
+    } else {
+        lite.to_string()
+    };
+    crate::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(conn)
+        .await
 }
 
 /// The link sources of the task not removed (`prSourcesOf`; the caller orders them by `prs`).

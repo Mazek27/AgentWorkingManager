@@ -61,7 +61,7 @@ pub async fn subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<SubtasksRow>> {
 pub async fn status_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<StatusTuple>> {
     // -- dialect: sqlite (json_each as the IN list; rowid breaks ties of one millisecond)
     crate::query_as(
-        "SELECT type, task_id, subtask_id, agent_name, payload, created_at FROM activity \
+        "SELECT type, task_id, subtask_id, agent_name, payload::text, created_at FROM activity \
          WHERE task_id IN (SELECT value FROM json_each(?)) AND type IN ('subtask.status_changed', 'task.status_changed') \
          ORDER BY created_at ASC, rowid ASC",
     )

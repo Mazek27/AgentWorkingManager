@@ -41,7 +41,7 @@ pub async fn view_by_id(conn: &mut Conn, id: &str) -> R<Option<ScheduleView>> {
 /// The project's schedules ordered by name (case-insensitively), then id.
 pub async fn views_of_project(conn: &mut Conn, project_id: &str) -> R<Vec<ScheduleView>> {
     // -- dialect: sqlite (COLLATE NOCASE ordering)
-    let sql = format!("{VIEW_SELECT} WHERE s.project_id = ? ORDER BY s.name, s.id");
+    let sql = format!("{VIEW_SELECT} WHERE s.project_id = ? ORDER BY lower(s.name), s.id");
     crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .fetch_all(conn)
@@ -58,17 +58,19 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<SchedulesRow>> {
 /// Case-insensitive (the `name` column is COLLATE NOCASE); the caller trims.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<SchedulesRow>> {
     // -- dialect: sqlite (COLLATE NOCASE column)
-    crate::query_as("SELECT * FROM schedules WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM schedules WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Enabled schedules whose `next_run_at` is at or before `at` (ISO strings compare in time order), oldest first.
 pub async fn due(conn: &mut Conn, at: &str) -> R<Vec<SchedulesRow>> {
     crate::query_as(
-        "SELECT * FROM schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id",
+        "SELECT * FROM schedules WHERE enabled = TRUE AND next_run_at <= ? ORDER BY next_run_at, id",
     )
     .bind(at)
     .fetch_all(conn)
@@ -79,7 +81,7 @@ pub async fn insert(conn: &mut Conn, r: &SchedulesRow) -> R<()> {
     crate::query(
         "INSERT INTO schedules (id, project_id, name, cron, timezone, title, description, template_id, milestone_id, \
          enabled, last_run_at, next_run_at, last_task_id, created_at, updated_at, label_ids, consecutive_failures, \
-         last_error, last_failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         last_error, last_failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -110,7 +112,7 @@ pub async fn update(conn: &mut Conn, r: &SchedulesRow) -> R<()> {
     crate::query(
         "UPDATE schedules SET name = ?, cron = ?, timezone = ?, title = ?, description = ?, template_id = ?, \
          milestone_id = ?, enabled = ?, last_run_at = ?, next_run_at = ?, last_task_id = ?, updated_at = ?, \
-         label_ids = ?, consecutive_failures = ?, last_error = ?, last_failed_at = ? WHERE id = ?",
+         label_ids = ?::jsonb, consecutive_failures = ?, last_error = ?, last_failed_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(&r.cron)

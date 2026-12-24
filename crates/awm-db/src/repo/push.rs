@@ -21,7 +21,7 @@ pub async fn upsert(
 ) -> R<()> {
     crate::query(
         "INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, kinds, user_id, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+         VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?) \
          ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, kinds = excluded.kinds, \
          user_id = excluded.user_id, updated_at = excluded.updated_at, last_error = NULL, consecutive_failures = 0",
     )
@@ -61,7 +61,7 @@ pub async fn anonymous_for_kind(conn: &mut Conn, kind: &str) -> R<Vec<PushSubscr
     // -- dialect: sqlite (json_each over the JSON text column)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLS} FROM push_subscriptions WHERE user_id IS NULL \
-         AND EXISTS (SELECT 1 FROM json_each(push_subscriptions.kinds) WHERE json_each.value = ?)"
+         AND EXISTS (SELECT 1 FROM json_each(push_subscriptions.kinds) AS je WHERE je.value = ?)"
     )))
     .bind(kind)
     .fetch_all(conn)

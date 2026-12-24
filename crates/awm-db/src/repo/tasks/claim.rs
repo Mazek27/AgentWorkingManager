@@ -39,21 +39,28 @@ pub async fn abandoned_todos(
     default_days: i64,
     now: &str,
 ) -> R<Vec<(String, String, bool, i64)>> {
-    crate::query_as(
+    // `now` minus the row's `days`, in the text form of the stored timestamps.
+    let cutoff = if conn.is_pg() {
+        "to_char((?::timestamptz - make_interval(days => days::int)) AT TIME ZONE 'UTC', \
+         'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
+    } else {
+        "strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days')"
+    };
+    let sql = format!(
         "SELECT id, agent_id, removed_at IS NOT NULL, days FROM (SELECT t.id, t.created_at, g.id AS agent_id, \
          g.removed_at, g.stale_at, coalesce(r.unassign_days, ?) AS days FROM tasks t \
          INNER JOIN agents g ON g.id = t.assigned_agent_id \
          LEFT JOIN project_reviews r ON r.project_id = t.project_id \
          WHERE t.status = 'todo' AND t.deleted_at IS NULL AND t.archived_at IS NULL \
-         AND (g.removed_at IS NOT NULL OR g.stale_at IS NOT NULL)) \
-         WHERE removed_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days') \
-         OR stale_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days') ORDER BY created_at, id",
-    )
-    .bind(default_days)
-    .bind(now)
-    .bind(now)
-    .fetch_all(conn)
-    .await
+         AND (g.removed_at IS NOT NULL OR g.stale_at IS NOT NULL)) AS abandoned \
+         WHERE removed_at < {cutoff} OR stale_at < {cutoff} ORDER BY created_at, id"
+    );
+    crate::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(default_days)
+        .bind(now)
+        .bind(now)
+        .fetch_all(conn)
+        .await
 }
 
 /// `(id, key, title, status)` of the agent's live in_progress tasks, board order (`inProgressOf`).

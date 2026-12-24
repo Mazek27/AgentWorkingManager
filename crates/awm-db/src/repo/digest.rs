@@ -64,7 +64,7 @@ pub async fn status_counts(conn: &mut Conn, project_id: &str) -> R<Vec<(String, 
 /// The stored `effort` JSON of every live step that has one.
 pub async fn effort_rows(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
     crate::query_scalar(concat!(
-        "SELECT s.effort FROM subtasks s INNER JOIN tasks t ON t.id = s.task_id WHERE ",
+        "SELECT s.effort::text FROM subtasks s INNER JOIN tasks t ON t.id = s.task_id WHERE ",
         live!(),
         " AND s.deleted_at IS NULL AND s.effort IS NOT NULL"
     ))
@@ -216,10 +216,10 @@ pub type InReviewRow = (
 pub async fn in_review(conn: &mut Conn, project_id: &str, limit: i64) -> R<Vec<InReviewRow>> {
     // -- dialect: sqlite (json_extract reads the status out of the activity payload)
     crate::query_as(concat!(
-        "SELECT t.id, t.title, a.name, t.summary, t.updated_at, coalesce((",
+        "SELECT t.id, t.title, a.name, t.summary::text, t.updated_at, coalesce((",
         "SELECT max(x.created_at) FROM activity x WHERE x.task_id = t.id AND x.subtask_id IS NULL AND (",
-        "(x.type = 'task.status_changed' AND json_extract(x.payload, '$.to') = 'in_review') ",
-        "OR (x.type = 'task.created' AND json_extract(x.payload, '$.status') = 'in_review'))",
+        "(x.type = 'task.status_changed' AND x.payload->>'to' = 'in_review') ",
+        "OR (x.type = 'task.created' AND x.payload->>'status' = 'in_review'))",
         "), t.updated_at) AS waiting FROM tasks t LEFT JOIN agents a ON a.id = t.assigned_agent_id WHERE ",
         live!(),
         " AND t.status = 'in_review' ORDER BY waiting ASC, t.id ASC LIMIT ?"
@@ -287,7 +287,7 @@ pub async fn link_payloads(
     until: &str,
 ) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT agent_id, payload FROM activity WHERE project_id = ? AND agent_id IS NOT NULL \
+        "SELECT agent_id, payload::text FROM activity WHERE project_id = ? AND agent_id IS NOT NULL \
          AND type NOT LIKE 'agent.%' AND created_at >= ? AND created_at < ? AND type = 'links.changed'",
     )
     .bind(project_id)

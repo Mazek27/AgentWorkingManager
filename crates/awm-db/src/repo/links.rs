@@ -9,7 +9,7 @@ pub async fn project_roots(
     conn: &mut Conn,
     project_id: &str,
 ) -> R<Option<(Option<String>, String)>> {
-    crate::query_as("SELECT root_path, root_paths FROM projects WHERE id = ?")
+    crate::query_as("SELECT root_path, root_paths::text FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(conn)
         .await

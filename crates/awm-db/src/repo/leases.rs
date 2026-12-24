@@ -82,7 +82,7 @@ pub async fn live_task_by_key(
     // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.id FROM tasks t INNER JOIN projects p ON p.id = t.project_id \
-         WHERE p.key = ? COLLATE NOCASE AND t.number = ? AND t.project_id = ? AND t.deleted_at IS NULL",
+         WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ? AND t.project_id = ? AND t.deleted_at IS NULL",
     )
     .bind(project_key)
     .bind(number)

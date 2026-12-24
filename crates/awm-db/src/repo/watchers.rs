@@ -31,7 +31,7 @@ pub async fn active_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActiveRow>> {
         "SELECT w.user_id, u.name, w.source, w.created_at FROM task_watchers w \
          JOIN users u ON u.id = w.user_id \
          WHERE w.task_id = ? AND w.unwatched_at IS NULL AND u.deactivated_at IS NULL \
-         ORDER BY w.created_at ASC, u.name ASC",
+         ORDER BY w.created_at ASC, lower(u.name) ASC",
     )
     .bind(task_id)
     .fetch_all(conn)

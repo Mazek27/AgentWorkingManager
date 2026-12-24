@@ -72,7 +72,8 @@ pub(crate) async fn memory_stand_in() -> Option<PgPool> {
     if std::env::var("AWM_TEST_ON_PG").as_deref() != Ok("1") {
         return None;
     }
-    let url = std::env::var("AWM_TEST_DATABASE_URL").expect("AWM_TEST_ON_PG needs AWM_TEST_DATABASE_URL");
+    let url =
+        std::env::var("AWM_TEST_DATABASE_URL").expect("AWM_TEST_ON_PG needs AWM_TEST_DATABASE_URL");
     let server: PgConnectOptions = url.parse().expect("AWM_TEST_DATABASE_URL");
     static N: AtomicU32 = AtomicU32::new(0);
     let name = format!(

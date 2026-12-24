@@ -61,7 +61,7 @@ fn text(v: &str) -> Bind {
 /// `col IN (?, ..)`; matches nothing for an empty list.
 fn in_list(col: &str, values: &[String]) -> SqlFrag {
     if values.is_empty() {
-        return frag("0", vec![]);
+        return frag("1 = 0", vec![]);
     }
     frag(
         format!("{col} IN ({})", vec!["?"; values.len()].join(", ")),
@@ -362,9 +362,8 @@ fn board_after(p: i64, c: &str, i: &str) -> SqlFrag {
 
 /// A field sort key compared with its collation; the same expression in ORDER BY and keyset.
 fn field_expr(key: &SortKey) -> SqlFrag {
-    // -- dialect: sqlite (COLLATE NOCASE)
     let sql = if key.collate {
-        format!("{} COLLATE NOCASE", key.expr.sql)
+        format!("lower({})", key.expr.sql)
     } else {
         key.expr.sql.clone()
     };
@@ -421,9 +420,14 @@ fn after_cursor(cursor: &Cursor, key: Option<&SortKey>) -> SqlFrag {
                 ),
                 Some(v) => frag(
                     format!(
-                        "(({k}) > ? OR ({k}) IS NULL OR (({k}) = ? AND {b}))",
+                        "(({k}) > {p} OR ({k}) IS NULL OR (({k}) = {p} AND {b}))",
                         k = k.sql,
-                        b = b.sql
+                        b = b.sql,
+                        p = if key.is_some_and(|k| k.collate) {
+                            "lower(? COLLATE \"C\")"
+                        } else {
+                            "?"
+                        }
                     ),
                     [
                         k.binds.clone(),
@@ -457,6 +461,10 @@ fn order_by(order: &Order) -> (String, Vec<Bind>) {
         ),
         Order::Field(key) => {
             let k = field_expr(key);
+            // A choice field without options has no key; PostgreSQL refuses a bare constant in ORDER BY.
+            if k.sql == "NULL" {
+                return (BOARD_ORDER.to_string(), vec![]);
+            }
             (
                 format!("({k}) IS NULL, ({k}), {BOARD_ORDER}", k = k.sql),
                 [k.binds.clone(), k.binds].concat(),

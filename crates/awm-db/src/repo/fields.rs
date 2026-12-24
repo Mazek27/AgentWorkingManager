@@ -20,11 +20,13 @@ pub async fn get_by_name(
     name: &str,
 ) -> R<Option<CustomFieldsRow>> {
     // -- dialect: sqlite (COLLATE NOCASE column)
-    crate::query_as("SELECT * FROM custom_fields WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM custom_fields WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Every field of the project (archived included) in position order.
@@ -38,7 +40,7 @@ pub async fn list(conn: &mut Conn, project_id: &str) -> R<Vec<CustomFieldsRow>> 
 pub async fn insert(conn: &mut Conn, r: &CustomFieldsRow) -> R<()> {
     crate::query(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, archived_at, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -61,7 +63,7 @@ pub async fn insert(conn: &mut Conn, r: &CustomFieldsRow) -> R<()> {
 /// Writes the editable columns of `r` (the caller merged its patch into the row it read in the same transaction).
 pub async fn update(conn: &mut Conn, r: &CustomFieldsRow) -> R<()> {
     crate::query(
-        "UPDATE custom_fields SET name = ?, options = ?, on_card = ?, in_list = ?, filterable = ?, required = ?, archived_at = ?, updated_at = ? WHERE id = ?",
+        "UPDATE custom_fields SET name = ?, options = ?::jsonb, on_card = ?, in_list = ?, filterable = ?, required = ?, archived_at = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(&r.options)
@@ -102,7 +104,7 @@ pub async fn live_values(
     project_id: &str,
 ) -> R<Vec<(String, Option<String>, Option<String>)>> {
     crate::query_as(
-        "SELECT v.field_id, v.value_text, v.value_json FROM task_field_values v \
+        "SELECT v.field_id, v.value_text, v.value_json::text FROM task_field_values v \
          JOIN tasks ON tasks.id = v.task_id JOIN custom_fields f ON f.id = v.field_id \
          WHERE f.project_id = ? AND tasks.deleted_at IS NULL",
     )
@@ -155,7 +157,7 @@ pub async fn set_value_json(
     ts: &str,
 ) -> R<()> {
     crate::query(
-        "UPDATE task_field_values SET value_json = ?, updated_at = ? WHERE task_id = ? AND field_id = ?",
+        "UPDATE task_field_values SET value_json = ?::jsonb, updated_at = ? WHERE task_id = ? AND field_id = ?",
     )
     .bind(json)
     .bind(ts)

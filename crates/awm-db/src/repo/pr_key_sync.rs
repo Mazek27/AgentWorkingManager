@@ -41,7 +41,7 @@ pub async fn key_match_projects(
 ) -> R<Vec<(String, Option<String>, Option<String>)>> {
     // -- dialect: sqlite (rowid: the table order Node's unordered select returns)
     crate::query_as(
-        "SELECT id, github_repo, repo_url FROM projects WHERE pr_key_match = 1 ORDER BY rowid",
+        "SELECT id, github_repo, repo_url FROM projects WHERE pr_key_match = TRUE ORDER BY rowid",
     )
     .fetch_all(conn)
     .await

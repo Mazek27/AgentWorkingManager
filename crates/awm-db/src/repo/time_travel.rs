@@ -97,7 +97,7 @@ pub type LiveValueRow = (
 /// Values of the project's live (not archived) fields.
 pub async fn live_field_values(conn: &mut Conn, project_id: &str) -> R<Vec<LiveValueRow>> {
     crate::query_as(
-        "SELECT v.task_id, v.field_id, f.type, v.value_text, v.value_num, v.value_json FROM task_field_values v \
+        "SELECT v.task_id, v.field_id, f.type, v.value_text, v.value_num, v.value_json::text FROM task_field_values v \
          INNER JOIN tasks t ON t.id = v.task_id INNER JOIN custom_fields f ON f.id = v.field_id \
          WHERE t.project_id = ? AND f.archived_at IS NULL",
     )
@@ -135,8 +135,8 @@ pub async fn rows_after(
 ) -> R<Vec<UndoRowCols>> {
     // -- dialect: sqlite (json_extract of the payload; rowid = insertion order)
     crate::query_as(
-        "SELECT type, task_id, subtask_id, agent_id, payload FROM activity \
-         WHERE project_id = ? AND created_at > ? AND coalesce(json_extract(payload, '$.recordedAt'), created_at) > ? \
+        "SELECT type, task_id, subtask_id, agent_id, payload::text FROM activity \
+         WHERE project_id = ? AND created_at > ? AND coalesce(payload->>'recordedAt', created_at) > ? \
          AND type IN ('task.created', 'task.updated', 'task.status_changed', 'task.deleted', 'task.restored', \
          'task.claimed', 'task.released', 'task.archived', 'task.unarchived', 'task.dependencies_changed', \
          'links.changed', 'subtask.created', 'subtask.updated', 'subtask.status_changed', 'subtask.deleted', \
@@ -183,10 +183,12 @@ pub async fn label_ids(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
 
 /// `(id, name, color)` of the project's labels by name, then id.
 pub async fn project_labels(conn: &mut Conn, project_id: &str) -> R<Vec<(String, String, String)>> {
-    crate::query_as("SELECT id, name, color FROM labels WHERE project_id = ? ORDER BY name, id")
-        .bind(project_id)
-        .fetch_all(conn)
-        .await
+    crate::query_as(
+        "SELECT id, name, color FROM labels WHERE project_id = ? ORDER BY lower(name), id",
+    )
+    .bind(project_id)
+    .fetch_all(conn)
+    .await
 }
 
 /// The agents of `ids_json` (a JSON array of ids).

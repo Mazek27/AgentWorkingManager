@@ -119,8 +119,8 @@ pub async fn insert_mention(
 ) -> R<()> {
     // -- dialect: sqlite (INSERT OR IGNORE)
     crate::query(
-        "INSERT OR IGNORE INTO comment_mentions (comment_id, target_kind, target_id, target_name, task_id, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO comment_mentions (comment_id, target_kind, target_id, target_name, task_id, created_at) \
+         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
     )
     .bind(comment_id)
     .bind(kind)
