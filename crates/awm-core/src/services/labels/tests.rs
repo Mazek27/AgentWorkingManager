@@ -19,7 +19,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -134,7 +134,7 @@ impl Fx {
     }
 
     async fn count(&self, table: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table}"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -588,13 +588,11 @@ async fn task_update_replaces_the_label_set_and_records_the_diff() {
     let tasks = f.services.get::<TasksService>();
     let upd = |v: Value| serde_json::from_value(v).unwrap();
     let backdate = || async {
-        awm_db::sqlx::query(
-            "UPDATE tasks SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?",
-        )
-        .bind(&t.task.id)
-        .execute(f.ctx.db.pool())
-        .await
-        .unwrap();
+        awm_db::query("UPDATE tasks SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+            .bind(&t.task.id)
+            .execute(f.ctx.db.pool())
+            .await
+            .unwrap();
     };
     backdate().await;
     let updated = tasks

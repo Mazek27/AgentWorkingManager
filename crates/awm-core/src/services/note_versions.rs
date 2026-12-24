@@ -173,9 +173,7 @@ impl NoteVersionsService {
         Ok(rows.into_iter().map(to_version).collect())
     }
 
-    async fn conn(
-        &self,
-    ) -> Result<awm_db::sqlx::pool::PoolConnection<awm_db::sqlx::Sqlite>, AwmError> {
+    async fn conn(&self) -> Result<awm_db::Conn, AwmError> {
         Ok(self.ctx.db.pool().acquire().await?)
     }
 }

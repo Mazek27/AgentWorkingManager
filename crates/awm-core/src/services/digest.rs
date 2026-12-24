@@ -31,12 +31,12 @@ use super::webhooks::WebhooksService;
 use crate::errors::AwmError;
 use crate::util::now;
 use crate::webhooks::envelope::{DigestCounts, DigestDeliveryData};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::digest as repo;
 use awm_db::repo::projects as projects_repo;
 use awm_db::repo::webhooks as webhooks_repo;
 use awm_db::rows::ProjectDigestsRow;
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::helpers::cron::canonical_time_zone;
 use awm_shared::helpers::model_prices::{
     DEFAULT_MODEL_PRICES, EffortTokens, ModelPrices, effort_cost_usd, price_for_model,
@@ -281,8 +281,7 @@ impl DigestService {
         now_ms: Option<i64>,
     ) -> Result<ProjectDigest, AwmError> {
         let now_ms = now_ms.unwrap_or_else(|| (self.clock)().timestamp_millis());
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut tx = conn.begin().await?;
+        let mut tx = self.ctx.db.pool().begin().await?;
         let digest = self.build_on(&mut tx, project_id, q, now_ms).await?;
         tx.commit().await?;
         Ok(digest)
@@ -291,7 +290,7 @@ impl DigestService {
     /// [`DigestService::build`] on the caller's connection (inside its transaction).
     pub async fn build_on(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         q: &DigestWindow,
         now_ms: i64,
@@ -431,7 +430,7 @@ impl DigestService {
     /// USD of the live subtask effort measured in `[since, until)` (4 decimals); None when none is priced.
     async fn cost_section(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         since: &str,
         until: &str,
@@ -464,7 +463,7 @@ impl DigestService {
 
     async fn blocked_section(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<DigestSection<DigestBlocked>, AwmError> {
         let total = repo::blocked_tasks_total(conn, project_id).await?
@@ -519,7 +518,7 @@ impl DigestService {
 
     async fn questions_section(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<DigestSection<DigestQuestion>, AwmError> {
         let total = repo::open_questions_total(conn, project_id).await?;
@@ -543,7 +542,7 @@ impl DigestService {
     /// Tasks in review now (CONTRACT "Review gate"), longest waiting first.
     async fn in_review_section(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<DigestSection<DigestInReview>, AwmError> {
         let total = repo::in_review_total(conn, project_id).await?;
@@ -574,7 +573,7 @@ impl DigestService {
     /// the mailer would reach: no address / deactivated users are left out, like `mail.enqueueDigest` does).
     async fn to_settings(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         row: ProjectDigestsRow,
     ) -> Result<ProjectDigestSettings, AwmError> {
         let webhook_name = repo::webhook_info(conn, &row.webhook_id)
@@ -620,10 +619,7 @@ impl DigestService {
         })
     }
 
-    async fn must_have_project(
-        conn: &mut SqliteConnection,
-        project_id: &str,
-    ) -> Result<IdName, AwmError> {
+    async fn must_have_project(conn: &mut Conn, project_id: &str) -> Result<IdName, AwmError> {
         projects_repo::get(conn, project_id)
             .await?
             .map(|p| IdName {
@@ -635,7 +631,7 @@ impl DigestService {
 
     /// The webhook, which must belong to `project_id` (NotFound / InvalidInput otherwise).
     async fn must_own_webhook(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         webhook_id: &str,
     ) -> Result<(), AwmError> {
@@ -793,7 +789,7 @@ impl DigestService {
     /// project overrides, mute and project access) with `email` among their channels. None while SMTP is off.
     pub async fn mail_recipients(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<Vec<Recipient>, AwmError> {
         if !self.mail_enabled {
@@ -1162,7 +1158,7 @@ fn emit_project(tx: &mut Tx<ServerEvent>, project_id: &str) {
 }
 
 async fn orphaned_section(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<DigestSection<DigestOrphaned>, AwmError> {
     let o = orphaned_tasks(conn, project_id, LIST_MAX as i64).await?;
@@ -1181,7 +1177,7 @@ async fn orphaned_section(
 }
 
 async fn overdue_section(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     now_ms: i64,
 ) -> Result<DigestSection<DigestOverdue>, AwmError> {
@@ -1203,7 +1199,7 @@ async fn overdue_section(
 
 /// Active sprint now and the sprints completed in `[since, until)` (CONTRACT "Project digest").
 async fn sprint_sections(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     since: &str,
     until: &str,
@@ -1256,7 +1252,7 @@ async fn sprint_sections(
 }
 
 async fn agents_section(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     since: &str,
     until: &str,

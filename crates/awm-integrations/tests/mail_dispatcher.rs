@@ -67,7 +67,7 @@ impl Drop for Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let t = Arc::new(AtomicI64::new(T0));
     let c = t.clone();
@@ -105,7 +105,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();

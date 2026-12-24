@@ -1,9 +1,10 @@
 //! Queries of the `questions` service (`services/questions.ts`), with the question reads of `task-queries.ts`
 //! (`queryQuestions`, `questionsOf`, `taskKeySql`) as STAND-INs (task_queries, AWM-728).
 
+use crate::Conn;
+use crate::cols::Cols;
 use crate::rows::QuestionsRow;
-use sqlx::sqlite::SqliteRow;
-use sqlx::{AssertSqlSafe, FromRow, Row, SqliteConnection};
+use sqlx::{AssertSqlSafe, FromRow};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -16,13 +17,13 @@ pub struct QuestionView {
     pub answered_by_user_name: Option<String>,
 }
 
-impl<'r> FromRow<'r, SqliteRow> for QuestionView {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, C: Cols> FromRow<'r, C> for QuestionView {
+    fn from_row(row: &'r C) -> Result<Self, sqlx::Error> {
         Ok(Self {
             row: QuestionsRow::from_row(row)?,
-            asked_by_name: row.try_get("asked_by_name")?,
-            to_user_name: row.try_get("to_user_name")?,
-            answered_by_user_name: row.try_get("answered_by_user_name")?,
+            asked_by_name: row.col("asked_by_name")?,
+            to_user_name: row.col("to_user_name")?,
+            answered_by_user_name: row.col("answered_by_user_name")?,
         })
     }
 }
@@ -47,7 +48,7 @@ pub struct Filter<'a> {
 }
 
 /// STAND-IN (task_queries, AWM-728): `queryQuestions`, newest first (`created_at`, then rowid).
-pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<QuestionView>> {
+pub async fn query(conn: &mut Conn, f: &Filter<'_>) -> R<Vec<QuestionView>> {
     let mut sql = String::from(
         "SELECT q.*, a.name AS asked_by_name, tu.name AS to_user_name, au.name AS answered_by_user_name \
          FROM questions q LEFT JOIN agents a ON a.id = q.asked_by_agent_id \
@@ -69,7 +70,7 @@ pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<Questio
     if let Some(id) = f.asked_by_or_under {
         // UNION (not UNION ALL) also ends a corrupt parent cycle.
         sql.push_str(
-            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (?) UNION \
+            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (? COLLATE \"C\") UNION \
              SELECT c.id FROM agents c JOIN tree ON c.parent_agent_id = tree.id) SELECT id FROM tree)",
         );
         binds.push(id);
@@ -92,14 +93,14 @@ pub async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> R<Vec<Questio
     if let Some(n) = f.limit {
         sql.push_str(&format!(" LIMIT {n}"));
     }
-    let mut q = sqlx::query_as::<_, QuestionView>(AssertSqlSafe(sql));
+    let mut q = crate::query_as::<_, QuestionView>(AssertSqlSafe(sql));
     for b in binds {
         q = q.bind(b);
     }
     q.fetch_all(conn).await
 }
 
-pub async fn get(conn: &mut SqliteConnection, id: &str) -> R<Option<QuestionView>> {
+pub async fn get(conn: &mut Conn, id: &str) -> R<Option<QuestionView>> {
     let f = Filter {
         id: Some(id),
         ..Filter::default()
@@ -107,8 +108,8 @@ pub async fn get(conn: &mut SqliteConnection, id: &str) -> R<Option<QuestionView
     Ok(query(conn, &f).await?.into_iter().next())
 }
 
-pub async fn count_open(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM questions WHERE task_id = ? AND status = 'open'")
+pub async fn count_open(conn: &mut Conn, task_id: &str) -> R<i64> {
+    crate::query_scalar("SELECT COUNT(*) FROM questions WHERE task_id = ? AND status = 'open'")
         .bind(task_id)
         .fetch_one(conn)
         .await
@@ -117,13 +118,13 @@ pub async fn count_open(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
 /// When each open question of the agent for the same addressee was asked, oldest first; provisional and trashed-task
 /// ones are left out (the owner was not asked about them).
 pub async fn open_asked_at(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent_id: &str,
     to_user_id: Option<&str>,
 ) -> R<Vec<String>> {
-    sqlx::query_scalar(
+    crate::query_scalar(
         "SELECT q.created_at FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.asked_by_agent_id = ? \
-         AND q.to_user_id IS ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
+         AND q.to_user_id IS NOT DISTINCT FROM ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
          ORDER BY q.created_at",
     )
     .bind(agent_id)
@@ -133,22 +134,19 @@ pub async fn open_asked_at(
 }
 
 /// `(task_id, deleted_at)` of a subtask.
-pub async fn subtask_owner(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
+pub async fn subtask_owner(conn: &mut Conn, id: &str) -> R<Option<(String, Option<String>)>> {
+    crate::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, r: &QuestionsRow) -> R<()> {
+    crate::query(
         "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
          answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, \
          recommended, if_no_answer, provisional, topic) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -178,7 +176,7 @@ pub async fn insert(conn: &mut SqliteConnection, r: &QuestionsRow) -> R<()> {
 
 /// Marks a question answered; `provisional` = the verdict on a provisional answer (`None` for a plain question).
 pub async fn answer(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     answer: &str,
     by_agent: Option<&str>,
@@ -186,7 +184,7 @@ pub async fn answer(
     provisional: Option<&str>,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE questions SET status = 'answered', answer = ?, answered_by_agent_id = ?, answered_by_user_id = ?, \
          provisional = ?, answered_at = ?, updated_at = ? WHERE id = ?",
     )
@@ -203,13 +201,8 @@ pub async fn answer(
 }
 
 /// Marks a question cancelled; `reason` `None` leaves `cancel_reason` as it is.
-pub async fn cancel(
-    conn: &mut SqliteConnection,
-    id: &str,
-    reason: Option<&str>,
-    ts: &str,
-) -> R<()> {
-    sqlx::query(
+pub async fn cancel(conn: &mut Conn, id: &str, reason: Option<&str>, ts: &str) -> R<()> {
+    crate::query(
         "UPDATE questions SET status = 'cancelled', cancel_reason = COALESCE(?, cancel_reason), answered_at = ?, \
          updated_at = ? WHERE id = ?",
     )
@@ -222,10 +215,7 @@ pub async fn cancel(
     Ok(())
 }
 
-pub async fn project_names(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String)>> {
+pub async fn project_names(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String)>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -233,7 +223,7 @@ pub async fn project_names(
         "SELECT id, name FROM projects WHERE id IN ({})",
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    let mut q = crate::query_as(AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -242,7 +232,7 @@ pub async fn project_names(
 
 /// STAND-IN (task_queries `taskKeySql`, AWM-728): `(id, key, title)` of the tasks.
 pub async fn task_refs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     ids: &[String],
 ) -> R<Vec<(String, Option<String>, String)>> {
     if ids.is_empty() {
@@ -253,7 +243,7 @@ pub async fn task_refs(
          FROM tasks t WHERE t.id IN ({})",
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    let mut q = crate::query_as(AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -263,18 +253,18 @@ pub async fn task_refs(
 /// `(id, project_id, created_at)` of the owner-action tasks that wait for the human (`GET /api/waiting`); `project_ids`
 /// as in `Filter`.
 pub async fn owner_tasks(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_ids: Option<&[String]>,
 ) -> R<Vec<(String, String, String)>> {
     let mut sql = String::from(
-        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = TRUE AND status <> 'done' \
          AND archived_at IS NULL AND deleted_at IS NULL",
     );
     if let Some(ids) = project_ids {
         let marks = vec!["?"; ids.len()].join(", ");
         sql.push_str(&format!(" AND project_id IN ({marks})"));
     }
-    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    let mut q = crate::query_as(AssertSqlSafe(sql));
     for id in project_ids.unwrap_or_default() {
         q = q.bind(id);
     }
@@ -288,26 +278,48 @@ pub(super) const HANDOFF_ACTIONS: &str = "FROM tasks t, \
      WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
      AND json_type(t.summary, a.fullkey || '.text') = 'text'";
 
+/// [`HANDOFF_ACTIONS`] on PostgreSQL: `a` has `value` (the item) and `n` (its place, from 1).
+pub(super) const HANDOFF_ACTIONS_PG: &str = "FROM tasks t, \
+     jsonb_array_elements(CASE WHEN jsonb_typeof(t.summary->'ownerActions') = 'array' \
+     THEN t.summary->'ownerActions' ELSE '[]' END) WITH ORDINALITY AS a(value, n) \
+     WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
+     AND jsonb_typeof(a.value->'text') = 'string'";
+
 /// `(task id, project_id, task key, task title, since, index of the action, text)`.
 pub type HandoffAction = (String, String, Option<String>, String, String, i64, String);
 
 /// The owner actions of handoffs that wait for the human; `since` = when the handoff was written. `project_ids` as in
 /// `Filter`.
 pub async fn handoff_actions(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_ids: Option<&[String]>,
 ) -> R<Vec<HandoffAction>> {
+    let (since, index, text, from) = if conn.is_pg() {
+        (
+            "t.summary->>'createdAt'",
+            "a.n - 1",
+            "a.value->>'text'",
+            HANDOFF_ACTIONS_PG,
+        )
+    } else {
+        (
+            "json_extract(t.summary, '$.createdAt')",
+            "a.key",
+            "json_extract(t.summary, a.fullkey || '.text')",
+            HANDOFF_ACTIONS,
+        )
+    };
     let mut sql = format!(
         "SELECT t.id, t.project_id, \
          (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
-         t.title, COALESCE(json_extract(t.summary, '$.createdAt'), t.updated_at), \
-         a.key, json_extract(t.summary, a.fullkey || '.text') {HANDOFF_ACTIONS}"
+         t.title, COALESCE({since}, t.updated_at), \
+         {index}, {text} {from}"
     );
     if let Some(ids) = project_ids {
         let marks = vec!["?"; ids.len()].join(", ");
         sql.push_str(&format!(" AND t.project_id IN ({marks})"));
     }
-    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    let mut q = crate::query_as(AssertSqlSafe(sql));
     for id in project_ids.unwrap_or_default() {
         q = q.bind(id);
     }
@@ -316,7 +328,7 @@ pub async fn handoff_actions(
 
 /// `(prerequisite id, id, key, title, status)` of the live, not done dependents of the tasks, board order.
 pub async fn open_dependents(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     ids: &[String],
 ) -> R<Vec<(String, String, Option<String>, String, String)>> {
     if ids.is_empty() {
@@ -329,7 +341,7 @@ pub async fn open_dependents(
          ORDER BY t.position, t.created_at, t.id",
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as(AssertSqlSafe(sql));
+    let mut q = crate::query_as(AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }

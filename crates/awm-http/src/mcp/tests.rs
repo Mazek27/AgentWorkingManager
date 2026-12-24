@@ -25,7 +25,7 @@ struct Fx {
 async fn fx() -> Fx {
     let cfg = Config::from_env(|_| None, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services.clone(), &cfg, AppOptions::default()));
     Fx {
@@ -520,7 +520,7 @@ async fn claim_task_returns_the_park_records_it_removed() {
         .park(alice, input, &Actor::agent(alice))
         .await
         .unwrap();
-    awm_db::sqlx::query(
+    awm_db::query(
         "UPDATE agents SET stale_at = '2000-01-01T00:00:00.000Z', \
          last_seen_at = '2000-01-01T00:00:00.000Z' WHERE name = 'alice'",
     )

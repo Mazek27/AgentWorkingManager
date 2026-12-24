@@ -19,7 +19,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -108,7 +108,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str, agent_id: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(
             q.replace('?', &format!("'{agent_id}'")),
         ))
         .execute(self.ctx.db.pool())

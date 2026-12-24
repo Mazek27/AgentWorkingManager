@@ -245,7 +245,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = TraceService::build(&Services::new(ctx.clone()));
     Fx { ctx, svc }
@@ -253,7 +253,7 @@ async fn fx() -> Fx {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();

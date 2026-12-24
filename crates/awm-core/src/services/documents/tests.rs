@@ -17,14 +17,14 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
 }
 
 async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
-    awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
         .fetch_one(ctx.db.pool())
         .await
         .unwrap()
@@ -32,7 +32,7 @@ async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -79,8 +79,8 @@ impl Fx {
         self.svc.attach(task, d, actor).await.unwrap()
     }
     async fn last_activity(&self, task: &str) -> (String, Option<String>, String) {
-        awm_db::sqlx::query_as(
-            "SELECT type, agent_name, payload FROM activity WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        awm_db::query_as(
+            "SELECT type, agent_name, payload::text FROM activity WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
         )
         .bind(task)
         .fetch_one(self.ctx.db.pool())
@@ -114,7 +114,7 @@ async fn first_attach_writes_version_one() {
         (t.as_str(), agent.as_deref()),
         ("document.attached", Some("alice"))
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         payload,
         format!(
             r#"{{"documentId":"{}","name":"spec.md","size":9,"version":1,"subtaskId":null}}"#,
@@ -371,7 +371,7 @@ async fn delete_removes_document_and_versions() {
         (t.as_str(), agent.as_deref()),
         ("document.deleted", Some("alice"))
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         payload,
         format!(r#"{{"documentId":"{id}","name":"spec.md","subtaskId":null}}"#)
     );
@@ -415,9 +415,7 @@ async fn two_connections_serialize_into_versions() {
         ServiceContext::new(db, EventBus::new())
     };
     let a = open().await;
-    awm_db::migrations::run_migrations(a.db.pool())
-        .await
-        .unwrap();
+    a.db.migrate().await.unwrap();
     let b = open().await;
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'p', 't', 't')",

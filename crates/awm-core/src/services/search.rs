@@ -1,5 +1,5 @@
-//! Global search (`services/search.ts`, CONTRACT "Search"), keyword path only: an FTS5 query over `search_index`, which
-//! triggers keep in sync with tasks, handoffs, subtasks, notes, comments, messages, project notes, decisions,
+//! Global search (`services/search.ts`, CONTRACT "Search"), keyword path only: an FTS5 query over `search_index` (PostgreSQL:
+//! `search_docs.tsv`), which triggers keep in sync with tasks, handoffs, subtasks, notes, comments, messages, project notes, decisions,
 //! documents and text field values. Pure read: no activity, no events. SQL lives in `awm_db::repo::search`.
 //!
 //! No embeddings (ADR-8): the Rust server answers as Node started with `AWM_EMBED=off`. `search_hybrid` is the
@@ -10,6 +10,7 @@ use super::container::{Service, Services};
 use super::context::ServiceContext;
 use crate::errors::AwmError;
 use awm_db::repo::search::{self as repo, AlertRow, Filters, HitRow};
+use awm_db::repo::search_pg;
 use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::Status;
 use awm_shared::model_d::{
@@ -139,19 +140,37 @@ impl SearchService {
         let limit = query.limit as usize;
         let mut c = self.ctx.db.pool().acquire().await?;
         let exact = self.exact_hits(&mut c, query, &f).await?;
-        let found = match fts_query(&query.q, any_word) {
-            Some(m) => {
-                repo::fts(
+        let found = if c.is_pg() {
+            let terms = search_pg::ts_terms(&query.q);
+            if terms.is_empty() {
+                vec![]
+            } else {
+                search_pg::fts(
                     &mut c,
-                    &SEARCH_MARK_START.to_string(),
-                    &SEARCH_MARK_END.to_string(),
-                    &m,
+                    SEARCH_MARK_START,
+                    SEARCH_MARK_END,
+                    &terms,
+                    any_word,
                     &f,
                     limit as i64,
                 )
                 .await?
             }
-            None => vec![],
+        } else {
+            match fts_query(&query.q, any_word) {
+                Some(m) => {
+                    repo::fts(
+                        &mut c,
+                        &SEARCH_MARK_START.to_string(),
+                        &SEARCH_MARK_END.to_string(),
+                        &m,
+                        &f,
+                        limit as i64,
+                    )
+                    .await?
+                }
+                None => vec![],
+            }
         };
         let exact_ids: HashSet<String> = exact.iter().map(|e| e.id.clone()).collect();
         let hits = exact
@@ -231,7 +250,7 @@ impl SearchService {
     /// The task named by its key (`AWM-12`) or id; none when `kinds` leaves tasks out.
     async fn exact_hits(
         &self,
-        c: &mut awm_db::sqlx::SqliteConnection,
+        c: &mut awm_db::Conn,
         query: &SearchQuery,
         f: &Filters,
     ) -> Result<Vec<HitRow>, AwmError> {
@@ -254,7 +273,7 @@ impl SearchService {
     /// Adds the task alert data (open questions, orphaned, due date, assignee) to every hit that has a task.
     async fn with_alerts(
         &self,
-        c: &mut awm_db::sqlx::SqliteConnection,
+        c: &mut awm_db::Conn,
         mut hits: Vec<SearchHit>,
     ) -> Result<Vec<SearchHit>, AwmError> {
         let mut ids: Vec<String> = vec![];

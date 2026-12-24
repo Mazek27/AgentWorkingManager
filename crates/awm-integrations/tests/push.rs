@@ -447,7 +447,7 @@ async fn fx() -> Fx {
     let db = Db::<awm_shared::model_d::ServerEvent>::open(":memory:")
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone()).start();
     for sql in [
@@ -456,7 +456,7 @@ async fn fx() -> Fx {
         "INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('t1', 'p1', 'Fix login', 't', 't')",
         "INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('ola', 'Ola', 'h1', 'member', 't')",
     ] {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(ctx.db.pool())
             .await
             .unwrap();

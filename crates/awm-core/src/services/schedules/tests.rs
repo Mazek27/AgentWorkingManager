@@ -29,7 +29,7 @@ fn at(iso: &str) -> DateTime<Utc> {
 /// `setup()` of the Node test: alice registered in project `demo`; the clock on Friday 2026-10-09 10:00Z.
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -86,7 +86,7 @@ impl Fx {
         self.events.lock().unwrap().clone()
     }
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -230,11 +230,11 @@ async fn create_stores_next_run_activity_and_event() {
     );
     // Key order of the stored payload (JSON.stringify order).
     let raw: String =
-        awm_db::sqlx::query_scalar("SELECT payload FROM activity WHERE type = 'schedule.created'")
+        awm_db::query_scalar("SELECT payload::text FROM activity WHERE type = 'schedule.created'")
             .fetch_one(fx.ctx.db.pool())
             .await
             .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         r#"{"name":"Deps","cron":"0 9 * * 1","timezone":"Europe/Warsaw","enabled":true}"#
     );
@@ -668,6 +668,9 @@ async fn run_now_dated_now_keeps_next_run() {
 // Ported from schedules.test.ts "a failing schedule is reported and the others still run"
 #[tokio::test]
 async fn failing_schedule_reported_others_run() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let fx = fx().await;
     fx.create(json!({"name": "a", "cron": "0 8 * * *", "title": "A"}))
         .await;
@@ -697,6 +700,9 @@ async fn failing_schedule_reported_others_run() {
 // Ported from schedules.test.ts "retries a failing schedule after a doubling backoff, resets on success, and disables it after 10 failures in a row"
 #[tokio::test]
 async fn retries_with_backoff_resets_and_disables() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let fx = fx().await;
     let s = fx
         .create(json!({"name": "b", "cron": "*/5 * * * *", "title": "B"}))

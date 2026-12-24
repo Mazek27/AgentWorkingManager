@@ -22,7 +22,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -107,14 +107,14 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn count(&self, table: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table}"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -123,7 +123,7 @@ impl Fx {
     }
 
     async fn raw_parent(&self, id: &str) -> Option<String> {
-        awm_db::sqlx::query_scalar("SELECT parent_id FROM tasks WHERE id = ?")
+        awm_db::query_scalar("SELECT parent_id FROM tasks WHERE id = ?")
             .bind(id)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -145,8 +145,8 @@ impl Fx {
 
     /// The stored payload text of the task's `task.created` row (key order).
     async fn created_text(&self, task_id: &str) -> String {
-        awm_db::sqlx::query_scalar(
-            "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.created'",
+        awm_db::query_scalar(
+            "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.created'",
         )
         .bind(task_id)
         .fetch_one(self.ctx.db.pool())
@@ -184,9 +184,9 @@ impl Fx {
             })
             .collect();
         let text = |k: &str| v.get(k).cloned().unwrap_or(json!([])).to_string();
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO task_templates (id, project_id, name, created_at, updated_at, label_ids, task_description, \
-             criteria, priority, estimate, steps, params, verification) VALUES (?, ?, ?, 't', 't', '[]', ?, ?, ?, ?, ?, ?, ?)",
+             criteria, priority, estimate, steps, params, verification) VALUES (?, ?, ?, 't', 't', '[]', ?, ?::jsonb, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb)",
         )
         .bind(crate::util::new_id())
         .bind(project_id)
@@ -1154,7 +1154,7 @@ async fn create_many_emits_one_project_event_pair() {
             ServerEvent::new(ServerEventType::ActivityAdded, project.id.clone())
         ]
     );
-    let n: i64 = awm_db::sqlx::query_scalar(
+    let n: i64 = awm_db::query_scalar(
         "SELECT COUNT(*) FROM activity WHERE project_id = ? AND (type LIKE 'task.%' OR type LIKE 'subtask.%')",
     )
     .bind(&project.id)
@@ -1386,7 +1386,7 @@ async fn template_fills_missing_fields() {
     );
     // Stored key order of the payload (JSON.stringify order of the Node object).
     let key = c["key"].as_str().unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         f.created_text(&t.task.id).await,
         format!(
             r#"{{"title":"Crash","key":"{key}","subtaskCount":2,"criteriaCount":2,"status":"todo","priority":"p1","estimate":"M","template":"bug"}}"#
@@ -1823,12 +1823,11 @@ async fn create_with_field_values_writes_rows_and_payload() {
         .await;
     let created = f.payloads(&t.task.id, "task.created").await;
     assert_eq!(created[0]["fields"], json!({"Points": 5}));
-    let n: i64 =
-        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM task_field_values WHERE task_id = ?")
-            .bind(&t.task.id)
-            .fetch_one(f.ctx.db.pool())
-            .await
-            .unwrap();
+    let n: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM task_field_values WHERE task_id = ?")
+        .bind(&t.task.id)
+        .fetch_one(f.ctx.db.pool())
+        .await
+        .unwrap();
     assert_eq!(n, 1);
 }
 

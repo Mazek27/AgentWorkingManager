@@ -684,7 +684,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone()).start().get::<TimelineService>();
     Fx { ctx, svc }
@@ -692,14 +692,14 @@ async fn fx() -> Fx {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn activity_count(&self) -> i64 {
-        let r: (i64,) = awm_db::sqlx::query_as("SELECT count(*) FROM activity")
+        let r: (i64,) = awm_db::query_as("SELECT count(*) FROM activity")
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap();
@@ -736,8 +736,8 @@ async fn act(f: &Fx, id: &str, task: Option<&str>, agent: Option<&str>, ty: &str
     let n: i64 = id[1..].parse().unwrap_or(0); // r<n>: n x 10 ms apart, so segments do not start in one millisecond
     let ts = iso_ms(now_ms() - 1000 + n * 10);
     let name = agent.map(|_| "alice");
-    awm_db::sqlx::query(
-        "INSERT INTO activity (id, project_id, task_id, agent_id, agent_name, type, payload, created_at) VALUES (?, 'p1', ?, ?, ?, ?, ?, ?)",
+    awm_db::query(
+        "INSERT INTO activity (id, project_id, task_id, agent_id, agent_name, type, payload, created_at) VALUES (?, 'p1', ?, ?, ?, ?, ?::jsonb, ?)",
     )
     .bind(id)
     .bind(task)
@@ -882,21 +882,21 @@ async fn truncates_to_the_newest_max_rows() {
     let n = TIMELINE_MAX_ROWS as i64 + 5;
     let mut tx = f.ctx.db.pool().begin().await.unwrap();
     for i in 0..n {
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO activity (id, project_id, agent_id, agent_name, type, payload, created_at) VALUES (?, 'p1', 'a1', 'alice', 'note.added', '{}', ?)",
         )
         .bind(format!("r{i}"))
         .bind(iso_ms(base + i * 100))
-        .execute(&mut *tx)
+        .execute(&mut tx)
         .await
         .unwrap();
     }
     // The newest row is a project.created row (UI lane), so alice keeps MAX_ROWS - 1 of hers.
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO activity (id, project_id, type, payload, created_at) VALUES ('pc', 'p1', 'project.created', '{}', ?)",
     )
     .bind(iso_ms(base + n * 100))
-    .execute(&mut *tx)
+    .execute(&mut tx)
     .await
     .unwrap();
     tx.commit().await.unwrap();

@@ -16,7 +16,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -28,7 +28,7 @@ async fn fx() -> Fx {
         "INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('t1', 'p1', 'Fix login', 't', 't'), ('t2', 'p2', 'Other', 't', 't')",
         "INSERT INTO subtasks (id, task_id, title, created_at, updated_at) VALUES ('s1', 't1', 'Step one', 't', 't')",
     ] {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
             .execute(ctx.db.pool())
             .await
             .unwrap();
@@ -269,11 +269,11 @@ async fn payload_keeps_its_insertion_order_in_the_row() {
     )
     .await
     .unwrap();
-    let stored: String = awm_db::sqlx::query_scalar("SELECT payload FROM activity")
+    let stored: String = awm_db::query_scalar("SELECT payload::text FROM activity")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
-    assert_eq!(stored, r#"{"zeta":1,"alpha":{"b":2,"a":1}}"#);
+    crate::assert_stored_eq!(stored, r#"{"zeta":1,"alpha":{"b":2,"a":1}}"#);
 }
 
 // "GET /api/projects/:id/activity?before= pages strictly older entries; 400 for an unknown / foreign id"

@@ -108,7 +108,7 @@ pub fn default_backup_path(db_path: &Path, now: DateTime<Local>, env: Env) -> Pa
     ))
 }
 
-/// `base.db`, else `base-2.db`, `base-3.db`, ... (first one that does not exist); `.db.gz` keeps its double suffix.
+/// `base.db`, else `base-2.db`, `base-3.db`, ... (first one that does not exist); `.db.gz` keeps its double suffix, `.dump` its own.
 pub fn unique_path(path: &Path) -> PathBuf {
     if !path.exists() {
         return path.to_path_buf();
@@ -119,6 +119,8 @@ pub fn unique_path(path: &Path) -> PathBuf {
         6
     } else if lower.ends_with(".db") {
         3
+    } else if lower.ends_with(".dump") {
+        5
     } else {
         0
     };

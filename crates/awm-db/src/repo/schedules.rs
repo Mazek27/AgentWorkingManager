@@ -2,9 +2,10 @@
 //! and the state of a run's previous task. Label and milestone lookups reuse the stand-ins in `repo::templates` and
 //! `repo::tasks::standins`.
 
+use crate::Conn;
+use crate::cols::Cols;
 use crate::rows::SchedulesRow;
-use sqlx::sqlite::SqliteRow;
-use sqlx::{FromRow, Row, SqliteConnection};
+use sqlx::FromRow;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -16,80 +17,71 @@ pub struct ScheduleView {
     pub milestone: Option<String>,
 }
 
-fn view(r: &SqliteRow) -> R<ScheduleView> {
-    Ok(ScheduleView {
-        row: SchedulesRow::from_row(r)?,
-        template: r.try_get("template_name")?,
-        milestone: r.try_get("milestone_name")?,
-    })
+impl<'r, C: Cols> FromRow<'r, C> for ScheduleView {
+    fn from_row(r: &'r C) -> R<Self> {
+        Ok(ScheduleView {
+            row: SchedulesRow::from_row(r)?,
+            template: r.col("template_name")?,
+            milestone: r.col("milestone_name")?,
+        })
+    }
 }
 
 const VIEW_SELECT: &str = "SELECT s.*, t.name AS template_name, m.name AS milestone_name FROM schedules s \
      LEFT JOIN task_templates t ON t.id = s.template_id LEFT JOIN milestones m ON m.id = s.milestone_id";
 
-pub async fn view_by_id(conn: &mut SqliteConnection, id: &str) -> R<Option<ScheduleView>> {
+pub async fn view_by_id(conn: &mut Conn, id: &str) -> R<Option<ScheduleView>> {
     let sql = format!("{VIEW_SELECT} WHERE s.id = ?");
-    sqlx::query(sqlx::AssertSqlSafe(sql))
+    crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(conn)
-        .await?
-        .as_ref()
-        .map(view)
-        .transpose()
+        .await
 }
 
 /// The project's schedules ordered by name (case-insensitively), then id.
-pub async fn views_of_project(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<ScheduleView>> {
+pub async fn views_of_project(conn: &mut Conn, project_id: &str) -> R<Vec<ScheduleView>> {
     // -- dialect: sqlite (COLLATE NOCASE ordering)
-    let sql = format!("{VIEW_SELECT} WHERE s.project_id = ? ORDER BY s.name, s.id");
-    sqlx::query(sqlx::AssertSqlSafe(sql))
+    let sql = format!("{VIEW_SELECT} WHERE s.project_id = ? ORDER BY lower(s.name), s.id");
+    crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .fetch_all(conn)
-        .await?
-        .iter()
-        .map(view)
-        .collect()
+        .await
 }
 
-pub async fn get(conn: &mut SqliteConnection, id: &str) -> R<Option<SchedulesRow>> {
-    sqlx::query_as("SELECT * FROM schedules WHERE id = ?")
+pub async fn get(conn: &mut Conn, id: &str) -> R<Option<SchedulesRow>> {
+    crate::query_as("SELECT * FROM schedules WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
 /// Case-insensitive (the `name` column is COLLATE NOCASE); the caller trims.
-pub async fn get_by_name(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    name: &str,
-) -> R<Option<SchedulesRow>> {
+pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<SchedulesRow>> {
     // -- dialect: sqlite (COLLATE NOCASE column)
-    sqlx::query_as("SELECT * FROM schedules WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM schedules WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name)
+    .fetch_optional(conn)
+    .await
 }
 
 /// Enabled schedules whose `next_run_at` is at or before `at` (ISO strings compare in time order), oldest first.
-pub async fn due(conn: &mut SqliteConnection, at: &str) -> R<Vec<SchedulesRow>> {
-    sqlx::query_as(
-        "SELECT * FROM schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, id",
+pub async fn due(conn: &mut Conn, at: &str) -> R<Vec<SchedulesRow>> {
+    crate::query_as(
+        "SELECT * FROM schedules WHERE enabled = TRUE AND next_run_at <= ? ORDER BY next_run_at, id",
     )
     .bind(at)
     .fetch_all(conn)
     .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, r: &SchedulesRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, r: &SchedulesRow) -> R<()> {
+    crate::query(
         "INSERT INTO schedules (id, project_id, name, cron, timezone, title, description, template_id, milestone_id, \
          enabled, last_run_at, next_run_at, last_task_id, created_at, updated_at, label_ids, consecutive_failures, \
-         last_error, last_failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         last_error, last_failed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -116,11 +108,11 @@ pub async fn insert(conn: &mut SqliteConnection, r: &SchedulesRow) -> R<()> {
 }
 
 /// Writes every mutable column of the row (the service re-read it in the same transaction and changed it).
-pub async fn update(conn: &mut SqliteConnection, r: &SchedulesRow) -> R<()> {
-    sqlx::query(
+pub async fn update(conn: &mut Conn, r: &SchedulesRow) -> R<()> {
+    crate::query(
         "UPDATE schedules SET name = ?, cron = ?, timezone = ?, title = ?, description = ?, template_id = ?, \
          milestone_id = ?, enabled = ?, last_run_at = ?, next_run_at = ?, last_task_id = ?, updated_at = ?, \
-         label_ids = ?, consecutive_failures = ?, last_error = ?, last_failed_at = ? WHERE id = ?",
+         label_ids = ?::jsonb, consecutive_failures = ?, last_error = ?, last_failed_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(&r.cron)
@@ -144,8 +136,8 @@ pub async fn update(conn: &mut SqliteConnection, r: &SchedulesRow) -> R<()> {
     Ok(())
 }
 
-pub async fn delete(conn: &mut SqliteConnection, id: &str) -> R<()> {
-    sqlx::query("DELETE FROM schedules WHERE id = ?")
+pub async fn delete(conn: &mut Conn, id: &str) -> R<()> {
+    crate::query("DELETE FROM schedules WHERE id = ?")
         .bind(id)
         .execute(conn)
         .await?;
@@ -153,11 +145,8 @@ pub async fn delete(conn: &mut SqliteConnection, id: &str) -> R<()> {
 }
 
 /// `(status, deleted_at)` of a task, for the previous run's task.
-pub async fn task_state(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT status, deleted_at FROM tasks WHERE id = ?")
+pub async fn task_state(conn: &mut Conn, task_id: &str) -> R<Option<(String, Option<String>)>> {
+    crate::query_as("SELECT status, deleted_at FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await

@@ -34,7 +34,7 @@ async fn live(token: bool) -> Live {
     let port = addr.port().to_string();
     let cfg = Config::from_env(|k| (k == "AWM_PORT").then(|| port.clone()), None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     if token {

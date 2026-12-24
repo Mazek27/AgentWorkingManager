@@ -20,12 +20,12 @@ use super::tasks::{CreateOpts, ScheduleRef, TasksService};
 use super::templates::TemplatesService;
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::schedules::{self as repo, ScheduleView};
 use awm_db::repo::tasks::standins as ms_repo;
 use awm_db::repo::templates as labels_repo;
 use awm_db::rows::SchedulesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::cron::{canonical_time_zone, zoned_date};
 use awm_shared::model_a::{ActivityType, MAX_LABELS_PER_TASK};
 use awm_shared::model_b::{
@@ -171,7 +171,7 @@ fn changed_event(tx: &mut Tx<ServerEvent>, project_id: &str) {
 
 /// Label names of the project by id.
 async fn label_names_by_id(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<HashMap<String, String>, AwmError> {
     Ok(labels_repo::label_names_by_id(conn, project_id)
@@ -183,7 +183,7 @@ async fn label_names_by_id(
 /// STAND-IN (labels, `resolveNames`): label ids for names, deduplicated, in input order; unknown name -> NotFound
 /// listing the available ones.
 async fn label_ids_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     names: &[String],
 ) -> Result<Vec<String>, AwmError> {
@@ -205,7 +205,7 @@ async fn label_ids_for(
 
 /// STAND-IN (milestones, `mustGetByName`): the milestone id for a name; NotFound listing the available names.
 async fn milestone_id_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<String, AwmError> {
@@ -221,7 +221,7 @@ async fn milestone_id_for(
 
 /// Template / milestone names -> ids in the project; `Some(None)` clears, `None` = not mentioned.
 async fn resolve_refs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     template: &Patch<String>,
     milestone: &Patch<String>,
@@ -246,7 +246,7 @@ async fn resolve_refs(
 /// Each run's task gets the schedule's labels plus the template's (deduplicated union, see `tasks.create`), so a
 /// union over MAX_LABELS_PER_TASK would fail every run: reject it when the schedule is written instead.
 async fn assert_combined_label_count(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     label_ids: &[String],
     template_id: Option<&str>,
@@ -272,7 +272,7 @@ async fn assert_combined_label_count(
     Ok(())
 }
 
-async fn must_have_project(conn: &mut SqliteConnection, project_id: &str) -> Result<(), AwmError> {
+async fn must_have_project(conn: &mut Conn, project_id: &str) -> Result<(), AwmError> {
     if awm_db::repo::projects::get(conn, project_id)
         .await?
         .is_none()
@@ -313,7 +313,7 @@ fn to_schedule(v: ScheduleView, names: &HashMap<String, String>) -> Schedule {
     }
 }
 
-async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Schedule>, AwmError> {
+async fn get_in(conn: &mut Conn, id: &str) -> Result<Option<Schedule>, AwmError> {
     let Some(v) = repo::view_by_id(conn, id).await? else {
         return Ok(None);
     };
@@ -321,13 +321,13 @@ async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Schedule
     Ok(Some(to_schedule(v, &names)))
 }
 
-async fn must_get_in(conn: &mut SqliteConnection, id: &str) -> Result<Schedule, AwmError> {
+async fn must_get_in(conn: &mut Conn, id: &str) -> Result<Schedule, AwmError> {
     get_in(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Schedule", id, None))
 }
 
-async fn list_in(conn: &mut SqliteConnection, project_id: &str) -> Result<Vec<Schedule>, AwmError> {
+async fn list_in(conn: &mut Conn, project_id: &str) -> Result<Vec<Schedule>, AwmError> {
     must_have_project(conn, project_id).await?;
     let names = label_names_by_id(conn, project_id).await?;
     Ok(repo::views_of_project(conn, project_id)
@@ -337,7 +337,7 @@ async fn list_in(conn: &mut SqliteConnection, project_id: &str) -> Result<Vec<Sc
         .collect())
 }
 
-async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<SchedulesRow, AwmError> {
+async fn must_get_row(conn: &mut Conn, id: &str) -> Result<SchedulesRow, AwmError> {
     repo::get(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Schedule", id, None))
@@ -345,7 +345,7 @@ async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<Schedules
 
 /// Case-insensitive lookup (the column is COLLATE NOCASE).
 async fn get_row_by_name(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<Option<SchedulesRow>, AwmError> {
@@ -354,7 +354,7 @@ async fn get_row_by_name(
 
 /// NotFound whose message lists the available names, so an agent can self-correct.
 async fn must_get_row_by_name(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<SchedulesRow, AwmError> {
@@ -370,10 +370,7 @@ async fn must_get_row_by_name(
 }
 
 /// The previous run's task when it is still open (live and not done), for the new task's `blockedBy`.
-async fn open_previous(
-    conn: &mut SqliteConnection,
-    task_id: Option<&str>,
-) -> Result<Option<String>, AwmError> {
+async fn open_previous(conn: &mut Conn, task_id: Option<&str>) -> Result<Option<String>, AwmError> {
     let Some(id) = task_id else { return Ok(None) };
     Ok(match repo::task_state(conn, id).await? {
         Some((status, None)) if status != "done" => Some(id.to_string()),

@@ -1,8 +1,8 @@
 //! Queries of the project export (`services/project-export.ts`): read-only, one connection, no activity rows.
 //! The task page is keyset-paged on `(position, id)`; every list of a page is loaded for all its task ids at once.
 
+use crate::Conn;
 use crate::rows::{CustomFieldsRow, SprintsRow};
-use sqlx::{Row, SqliteConnection};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -35,7 +35,7 @@ fn marks(n: usize) -> String {
 
 /// Ids of the tasks in scope in export order.
 pub async fn scope_ids(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     scope: Scope,
     include_archived: bool,
@@ -44,7 +44,7 @@ pub async fn scope_ids(
         "SELECT t.id FROM tasks t WHERE {} ORDER BY t.position, t.id",
         scope_where(scope, include_archived)
     );
-    let rows = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+    let rows = crate::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .fetch_all(conn)
         .await?;
@@ -53,7 +53,7 @@ pub async fn scope_ids(
 
 /// Live subtasks of the tasks in scope.
 pub async fn subtask_count(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     scope: Scope,
     include_archived: bool,
@@ -62,7 +62,7 @@ pub async fn subtask_count(
         "SELECT count(*) FROM subtasks s JOIN tasks t ON t.id = s.task_id WHERE {} AND s.deleted_at IS NULL",
         scope_where(scope, include_archived)
     );
-    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+    crate::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
         .fetch_one(conn)
         .await
@@ -100,7 +100,7 @@ pub struct TaskPageRow {
 
 /// One keyset page `(position, id) > cursor` of the tasks in scope, at most `limit`.
 pub async fn task_page(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     scope: Scope,
     include_archived: bool,
@@ -113,7 +113,7 @@ pub async fn task_page(
     }
     let sql = format!(
         "SELECT t.id, t.title, t.description, t.status, t.priority, t.estimate, t.archived_at, t.position, \
-         t.created_at, t.updated_at, t.notes, t.summary, t.files, t.commits, t.prs, t.external_ref, t.parent_id, \
+         t.created_at, t.updated_at, t.notes, t.summary::text, t.files::text, t.commits::text, t.prs::text, t.external_ref, t.parent_id, \
          t.due_date, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number AS task_key, \
          m.name AS milestone, t.sprint_id, a.name AS assignee, apt.name AS app_type \
          FROM tasks t \
@@ -122,7 +122,7 @@ pub async fn task_page(
          LEFT JOIN agents a ON a.id = t.assigned_agent_id \
          WHERE {w} ORDER BY t.position, t.id LIMIT ?"
     );
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(project_id);
+    let mut q = crate::query(sqlx::AssertSqlSafe(sql)).bind(project_id);
     if let Some((pos, id)) = cursor {
         q = q.bind(pos).bind(pos).bind(id.to_string());
     }
@@ -159,13 +159,13 @@ pub async fn task_page(
 }
 
 /// `(task id, label name)` of the tasks, by label name.
-pub async fn labels_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(String, String)>> {
+pub async fn labels_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String)>> {
     let sql = format!(
         "SELECT tl.task_id, l.name FROM task_labels tl JOIN labels l ON l.id = tl.label_id \
-         WHERE tl.task_id IN ({}) ORDER BY l.name, l.id",
+         WHERE tl.task_id IN ({}) ORDER BY lower(l.name), l.id",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -173,16 +173,13 @@ pub async fn labels_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(St
 }
 
 /// `(task id, depends-on task id)` in creation order.
-pub async fn dependencies_of(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String)>> {
+pub async fn dependencies_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String)>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
     let sql = format!(
         "SELECT task_id, depends_on_task_id FROM task_dependencies WHERE task_id IN ({}) ORDER BY created_at, rowid",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -205,13 +202,13 @@ pub struct SubtaskRow {
 }
 
 /// Live subtasks of the tasks in board order.
-pub async fn subtasks_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<SubtaskRow>> {
+pub async fn subtasks_of(conn: &mut Conn, ids: &[String]) -> R<Vec<SubtaskRow>> {
     let sql = format!(
-        "SELECT id, task_id, title, status, estimate, model, notes, files, commits FROM subtasks \
+        "SELECT id, task_id, title, status, estimate, model, notes, files::text, commits::text FROM subtasks \
          WHERE task_id IN ({}) AND deleted_at IS NULL ORDER BY position, created_at, id",
         marks(ids.len())
     );
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -236,14 +233,14 @@ pub async fn subtasks_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<S
 /// `(task id, body, agent name, user name, created_at)` of the live comments, oldest first.
 pub type CommentRow = (String, String, Option<String>, Option<String>, String);
 
-pub async fn comments_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<CommentRow>> {
+pub async fn comments_of(conn: &mut Conn, ids: &[String]) -> R<Vec<CommentRow>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
     let sql = format!(
         "SELECT task_id, body, agent_name, user_name, created_at FROM task_comments \
          WHERE task_id IN ({}) AND deleted_at IS NULL ORDER BY created_at, rowid",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -251,15 +248,12 @@ pub async fn comments_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<C
 }
 
 /// `(task id, text, done)` in position order.
-pub async fn criteria_of(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String, bool)>> {
+pub async fn criteria_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String, bool)>> {
     let sql = format!(
         "SELECT task_id, text, done FROM task_criteria WHERE task_id IN ({}) ORDER BY position, created_at, id",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -276,14 +270,14 @@ pub type NoteEntryRow = (
     String,
 );
 
-pub async fn note_entries_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<NoteEntryRow>> {
+pub async fn note_entries_of(conn: &mut Conn, ids: &[String]) -> R<Vec<NoteEntryRow>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
     let sql = format!(
         "SELECT task_id, subtask_id, body, agent_name, user_name, created_at FROM note_entries \
          WHERE task_id IN ({}) ORDER BY created_at, rowid",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -291,16 +285,13 @@ pub async fn note_entries_of(conn: &mut SqliteConnection, ids: &[String]) -> R<V
 }
 
 /// `(task id, name, content)` of the task-level documents by name.
-pub async fn documents_of(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String, String)>> {
+pub async fn documents_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String, String)>> {
     let sql = format!(
         "SELECT task_id, name, content FROM task_documents \
          WHERE task_id IN ({}) AND subtask_id IS NULL ORDER BY name, id",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -310,12 +301,12 @@ pub async fn documents_of(
 /// `(task id, field id, value_text, value_num, value_json)` of every stored custom field value of the tasks.
 pub type FieldValueRow = (String, String, Option<String>, Option<f64>, Option<String>);
 
-pub async fn field_values_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<FieldValueRow>> {
+pub async fn field_values_of(conn: &mut Conn, ids: &[String]) -> R<Vec<FieldValueRow>> {
     let sql = format!(
-        "SELECT task_id, field_id, value_text, value_num, value_json FROM task_field_values WHERE task_id IN ({})",
+        "SELECT task_id, field_id, value_text, value_num, value_json::text FROM task_field_values WHERE task_id IN ({})",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -325,15 +316,15 @@ pub async fn field_values_of(conn: &mut SqliteConnection, ids: &[String]) -> R<V
 /// `(type, task id, payload JSON, created_at)` of the task-level status activity the completion replay reads.
 pub type ReplayRow = (String, String, String, String);
 
-pub async fn replay_activity_of(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<ReplayRow>> {
+pub async fn replay_activity_of(conn: &mut Conn, ids: &[String]) -> R<Vec<ReplayRow>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
     let sql = format!(
-        "SELECT type, task_id, payload, created_at FROM activity WHERE task_id IN ({}) AND subtask_id IS NULL \
+        "SELECT type, task_id, payload::text, created_at FROM activity WHERE task_id IN ({}) AND subtask_id IS NULL \
          AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted') \
          ORDER BY created_at, rowid",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -341,27 +332,26 @@ pub async fn replay_activity_of(conn: &mut SqliteConnection, ids: &[String]) -> 
 }
 
 /// The project's custom field definitions (archived included), in position order.
-pub async fn field_defs(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<CustomFieldsRow>> {
-    sqlx::query_as("SELECT * FROM custom_fields WHERE project_id = ? ORDER BY position, id")
+pub async fn field_defs(conn: &mut Conn, project_id: &str) -> R<Vec<CustomFieldsRow>> {
+    crate::query_as("SELECT * FROM custom_fields WHERE project_id = ? ORDER BY position, id")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// The project's sprints (all states), by start date then name.
-pub async fn sprints(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<SprintsRow>> {
-    sqlx::query_as("SELECT * FROM sprints WHERE project_id = ? ORDER BY start_date, name, id")
-        .bind(project_id)
-        .fetch_all(conn)
-        .await
+pub async fn sprints(conn: &mut Conn, project_id: &str) -> R<Vec<SprintsRow>> {
+    crate::query_as(
+        "SELECT * FROM sprints WHERE project_id = ? ORDER BY start_date, lower(name), id",
+    )
+    .bind(project_id)
+    .fetch_all(conn)
+    .await
 }
 
 /// `(name, color)` of the project's labels.
-pub async fn project_labels(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<(String, String)>> {
-    sqlx::query_as("SELECT name, color FROM labels WHERE project_id = ? ORDER BY name, id")
+pub async fn project_labels(conn: &mut Conn, project_id: &str) -> R<Vec<(String, String)>> {
+    crate::query_as("SELECT name, color FROM labels WHERE project_id = ? ORDER BY lower(name), id")
         .bind(project_id)
         .fetch_all(conn)
         .await
@@ -370,13 +360,10 @@ pub async fn project_labels(
 /// `(name, description, due date, app type name)` of the project's milestones.
 pub type MilestoneRow = (String, Option<String>, Option<String>, Option<String>);
 
-pub async fn project_milestones(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<MilestoneRow>> {
-    sqlx::query_as(
+pub async fn project_milestones(conn: &mut Conn, project_id: &str) -> R<Vec<MilestoneRow>> {
+    crate::query_as(
         "SELECT m.name, m.description, m.due_date, a.name FROM milestones m \
-         LEFT JOIN app_types a ON a.id = m.app_type_id WHERE m.project_id = ? ORDER BY m.name, m.id",
+         LEFT JOIN app_types a ON a.id = m.app_type_id WHERE m.project_id = ? ORDER BY lower(m.name), m.id",
     )
     .bind(project_id)
     .fetch_all(conn)
@@ -384,24 +371,23 @@ pub async fn project_milestones(
 }
 
 /// `(name, color)` of the project's app types.
-pub async fn project_app_types(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<(String, String)>> {
-    sqlx::query_as("SELECT name, color FROM app_types WHERE project_id = ? ORDER BY name, id")
-        .bind(project_id)
-        .fetch_all(conn)
-        .await
+pub async fn project_app_types(conn: &mut Conn, project_id: &str) -> R<Vec<(String, String)>> {
+    crate::query_as(
+        "SELECT name, color FROM app_types WHERE project_id = ? ORDER BY lower(name), id",
+    )
+    .bind(project_id)
+    .fetch_all(conn)
+    .await
 }
 
 /// `(task id, related task id, kind)` of the relations between live tasks of the project, oldest first
 /// (`projectRelations`).
 pub async fn project_relations(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> R<Vec<(String, String, String)>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT r.task_id, r.related_task_id, r.kind FROM task_relations r \
          JOIN tasks t ON t.id = r.task_id JOIN tasks o ON o.id = r.related_task_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND o.project_id = ? AND o.deleted_at IS NULL \

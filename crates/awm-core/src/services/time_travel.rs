@@ -26,11 +26,12 @@ use super::tasks::{agent_of, dod_on_status_change, dod_summary};
 use crate::errors::AwmError;
 use crate::util::{iso, now};
 use crate::webhooks::js::stringify;
+use awm_db::Conn;
 use awm_db::Tx;
+use awm_db::pg_backup::PgBackup;
 use awm_db::repo::task_fields::ValueCols;
 use awm_db::repo::time_travel::{self as repo, Bind};
 use awm_db::rows::{SubtasksRow, TasksRow};
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::model_a::{
     ActivityType, CustomField, DOD_STATUSES, DodCheck, FieldType, FieldValue, Links, Status,
     TaskLabelRef,
@@ -53,10 +54,12 @@ pub const REPLAY_MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// Tasks listed in one restore message; the rest are counted.
 const MESSAGE_TASKS_MAX: usize = 10;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Default)]
 pub struct RestoreOptions {
     /// Directory of the pre-restore copy (default `backup_dir(db path)`: `AWM_BACKUP_DIR` or `<db dir>/backups`).
     pub backup_dir: Option<PathBuf>,
+    /// The `pg_dump` source of a PostgreSQL database (default: `PgBackup::from_env`).
+    pub pg: Option<PgBackup>,
 }
 
 #[derive(Clone)]
@@ -180,10 +183,7 @@ fn subtask_state(s: SubtasksRow) -> SubtaskState {
 }
 
 /// Reads the project's current state: the starting point of the undo, and "now" of every diff.
-pub async fn load_board_state(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<BoardState, AwmError> {
+pub async fn load_board_state(conn: &mut Conn, project_id: &str) -> Result<BoardState, AwmError> {
     let mut state: BoardState = BoardState::new();
     for t in repo::project_tasks(conn, project_id).await? {
         state.insert(t.id.clone(), task_state(t));
@@ -229,11 +229,7 @@ pub async fn load_board_state(
 /// The activity rows written after `at` that change tracked state, newest first by insertion. A row replayed from
 /// the hook outbox is dated at its original time but carries `recordedAt` (when it was written, at most
 /// REPLAY_MAX_AGE_MS later): its undo data describes that moment, so it counts and is undone by insertion order.
-async fn rows_after(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    at: &str,
-) -> Result<Vec<UndoRow>, AwmError> {
+async fn rows_after(conn: &mut Conn, project_id: &str, at: &str) -> Result<Vec<UndoRow>, AwmError> {
     let at_ms = DateTime::parse_from_rfc3339(at)
         .map_err(|_| AwmError::Internal("Invalid time value".into()))?
         .timestamp_millis();
@@ -256,11 +252,7 @@ async fn rows_after(
 
 /// The project's state at `at` (target) and now (current), and what a restore can point at, read on one connection
 /// (the caller's transaction).
-async fn states(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    at: &str,
-) -> Result<States, AwmError> {
+async fn states(conn: &mut Conn, project_id: &str, at: &str) -> Result<States, AwmError> {
     let live_fields = FieldsService::live_of_in(conn, project_id).await?;
     let current = load_board_state(conn, project_id).await?;
     let mut target = current.clone();
@@ -426,8 +418,7 @@ impl TimeTravelService {
     /// The board at `at` with its difference to now and the restore preview. NotFound for an unknown project.
     pub async fn board(&self, project_id: &str, at: &str) -> Result<TimeTravelBoard, AwmError> {
         self.projects.must_get(project_id).await?;
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut read = conn.begin().await?;
+        let mut read = self.ctx.db.pool().begin().await?;
         let st = states(&mut read, project_id, at).await?;
         let plan = plan_restore(at, &st.target, &st.current, &st.refs);
         let project_labels: Vec<TaskLabelRef> = repo::project_labels(&mut read, project_id)
@@ -470,8 +461,7 @@ impl TimeTravelService {
     /// The project's reconstructed state at `at`. NotFound for an unknown project.
     pub async fn reconstruct(&self, project_id: &str, at: &str) -> Result<BoardState, AwmError> {
         self.projects.must_get(project_id).await?;
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut read = conn.begin().await?;
+        let mut read = self.ctx.db.pool().begin().await?;
         let st = states(&mut read, project_id, at).await?;
         read.rollback().await?;
         Ok(st.target)
@@ -479,7 +469,7 @@ impl TimeTravelService {
 
     /// Restores the project's tasks and subtasks to `at` (CONTRACT "Time travel"). Nothing to restore, or a `token`
     /// that is not the current preview's -> Conflict, nothing written. Then writes a copy of the database
-    /// (`awm-pre-restore-<ts>.db` in the backup directory; a failure is a Conflict, nothing written) and re-plans and
+    /// (`awm-pre-restore-<ts>.db`, on PostgreSQL a `pg_dump` `.dump`, in the backup directory; a failure is a Conflict, nothing written) and re-plans and
     /// writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
     /// regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
     /// `project.restored {at, backupPath, changes, tasks, subtasks, counts, affectedTasks, affectedTasksTotal}`, then
@@ -495,10 +485,13 @@ impl TimeTravelService {
     ) -> Result<RestoreBoardResult, AwmError> {
         self.projects.must_get(project_id).await?;
         let db_file = {
-            let mut conn = self.ctx.db.pool().acquire().await?;
-            let mut read = conn.begin().await?;
+            let mut read = self.ctx.db.pool().begin().await?;
             let first = states(&mut read, project_id, at).await?;
-            let file = repo::main_db_file(&mut read).await?;
+            let file = if self.ctx.db.is_pg() {
+                None
+            } else {
+                repo::main_db_file(&mut read).await?
+            };
             read.rollback().await?;
             check_plan(
                 &plan_restore(at, &first.target, &first.current, &first.refs),
@@ -506,25 +499,7 @@ impl TimeTravelService {
             )?;
             file
         };
-        let Some(db_file) = db_file else {
-            return Err(AwmError::Conflict(
-                "Cannot back up an in-memory database; nothing was changed".into(),
-            ));
-        };
-        let dir = opts.backup_dir.unwrap_or_else(|| {
-            awm_db::backup::backup_dir(std::path::Path::new(&db_file), &awm_db::backup::process_env)
-        });
-        let backup_path = awm_db::backup::unique_path(&dir.join(format!(
-            "awm-pre-restore-{}.db",
-            awm_db::backup::timestamp_for_file(Local::now())
-        )));
-        if let Err(e) = awm_db::backup::backup_db(self.ctx.db.pool(), &backup_path, false).await {
-            return Err(AwmError::Conflict(format!(
-                "Cannot write the backup {}: {e}; nothing was changed",
-                backup_path.display()
-            )));
-        }
-        let backup_path = backup_path.to_string_lossy().to_string();
+        let backup_path = self.pre_restore_copy(db_file, opts).await?;
 
         let (this, project_id, at, token) = (
             self.clone(),
@@ -592,11 +567,60 @@ impl TimeTravelService {
             .await
     }
 
+    /// Copies the database before a restore and returns the copy's path; `db_file` is SQLite's main file, `None` for an
+    /// in-memory database and on PostgreSQL.
+    async fn pre_restore_copy(
+        &self,
+        db_file: Option<String>,
+        opts: RestoreOptions,
+    ) -> Result<String, AwmError> {
+        let is_pg = self.ctx.db.is_pg();
+        // On PostgreSQL the file path only locates the default backup directory.
+        let source = match db_file {
+            Some(file) => PathBuf::from(file),
+            None if is_pg => awm_db::default_db_path(),
+            None => {
+                return Err(AwmError::Conflict(
+                    "Cannot back up an in-memory database; nothing was changed".into(),
+                ));
+            }
+        };
+        let env = &awm_db::backup::process_env;
+        let dir = opts
+            .backup_dir
+            .unwrap_or_else(|| awm_db::backup::backup_dir(&source, env));
+        let extension = if is_pg { "dump" } else { "db" };
+        let backup_path = awm_db::backup::unique_path(&dir.join(format!(
+            "awm-pre-restore-{}.{extension}",
+            awm_db::backup::timestamp_for_file(Local::now())
+        )));
+        let written = if is_pg {
+            match opts.pg.or_else(|| PgBackup::from_env(env)) {
+                Some(pg) => pg
+                    .backup(&backup_path, false)
+                    .await
+                    .map_err(|e| e.to_string()),
+                None => Err("AWM_DATABASE_URL does not name the PostgreSQL database".into()),
+            }
+        } else {
+            awm_db::backup::backup_db(self.ctx.db.sqlite_pool(), &backup_path, false)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        if let Err(e) = written {
+            return Err(AwmError::Conflict(format!(
+                "Cannot write the backup {}: {e}; nothing was changed",
+                backup_path.display()
+            )));
+        }
+        Ok(backup_path.to_string_lossy().to_string())
+    }
+
     /// Tasks `plan` writes (a task change, or a subtask change of it) whose current assignee is a live agent: not
     /// removed, not stale (`agents.is_stale`). In plan order, one entry per task.
     async fn live_agent_tasks(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         plan: &RestorePlan,
         current: &BoardState,
     ) -> Result<Vec<RestoreLiveTask>, AwmError> {
@@ -729,7 +753,7 @@ impl TimeTravelService {
     /// (the `task.updated` payload's `labels`) and the replaced ids, sorted (its `before.labels`).
     async fn write_labels(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         ids: &[String],
         ts: &str,
@@ -770,7 +794,7 @@ impl TimeTravelService {
     /// field missing from `target` is unset), written. Values of other fields are untouched.
     async fn write_field_values(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         target: &Map<String, Value>,
         live: &[CustomField],

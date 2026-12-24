@@ -104,7 +104,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -195,7 +195,7 @@ impl Fx {
         if let (Some(source), Some(meta)) = (source, plugin_meta) {
             let (project_id, _) = sqlx_row(
                 &self.ctx,
-                "SELECT project_id, commits FROM tasks WHERE id = ?",
+                "SELECT project_id, commits::text FROM tasks WHERE id = ?",
                 task_id,
             )
             .await;
@@ -231,14 +231,14 @@ impl Fx {
     async fn meta_of(&self, task_id: &str) -> Vec<CommitMeta> {
         let (project_id, commits): (String, String) = sqlx_row(
             &self.ctx,
-            "SELECT project_id, commits FROM tasks WHERE id = ?",
+            "SELECT project_id, commits::text FROM tasks WHERE id = ?",
             task_id,
         )
         .await;
         let mut shas: Vec<String> = serde_json::from_str(&commits).unwrap();
         let subs: Vec<String> = sqlx_col(
             &self.ctx,
-            "SELECT commits FROM subtasks WHERE task_id = ? ORDER BY position",
+            "SELECT commits::text FROM subtasks WHERE task_id = ? ORDER BY position",
             task_id,
         )
         .await;
@@ -264,18 +264,18 @@ impl Fx {
 
 async fn sqlx_row(ctx: &ServiceContext, sql: &'static str, id: &str) -> (String, String) {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_as(sql)
+    awm_db::query_as(sql)
         .bind(id.to_string())
-        .fetch_one(&mut *c)
+        .fetch_one(&mut c)
         .await
         .unwrap()
 }
 
 async fn sqlx_col(ctx: &ServiceContext, sql: &'static str, id: &str) -> Vec<String> {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_scalar(sql)
+    awm_db::query_scalar(sql)
         .bind(id.to_string())
-        .fetch_all(&mut *c)
+        .fetch_all(&mut c)
         .await
         .unwrap()
 }
@@ -372,10 +372,7 @@ async fn duplicate_commit_still_stores_meta_and_emits_task_changed() {
 
 async fn sqlx_scalar(ctx: &ServiceContext, sql: &'static str) -> i64 {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_scalar(sql)
-        .fetch_one(&mut *c)
-        .await
-        .unwrap()
+    awm_db::query_scalar(sql).fetch_one(&mut c).await.unwrap()
 }
 
 // Ported from commit-meta.test.ts "precedence: manual never overwrites plugin, plugin overwrites manual"

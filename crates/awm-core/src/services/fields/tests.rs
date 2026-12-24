@@ -18,7 +18,7 @@ const P: &str = "p1";
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -75,7 +75,7 @@ fn define(v: Value) -> DefineFieldInput {
 
 impl Fx {
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -103,8 +103,8 @@ impl Fx {
         json: Option<Vec<&str>>,
     ) {
         let j = json.map(|j| serde_json::to_string(&j).unwrap());
-        awm_db::sqlx::query(
-            "INSERT INTO task_field_values (task_id, field_id, value_text, value_json, updated_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00.000Z')",
+        awm_db::query(
+            "INSERT INTO task_field_values (task_id, field_id, value_text, value_json, updated_at) VALUES (?, ?, ?, ?::jsonb, '2026-01-01T00:00:00.000Z')",
         )
         .bind(task)
         .bind(field)
@@ -116,8 +116,8 @@ impl Fx {
     }
 
     async fn value_rows(&self, field: &str) -> Vec<(String, Option<String>, Option<String>)> {
-        awm_db::sqlx::query_as(
-            "SELECT task_id, value_text, value_json FROM task_field_values WHERE field_id = ? ORDER BY task_id",
+        awm_db::query_as(
+            "SELECT task_id, value_text, value_json::text FROM task_field_values WHERE field_id = ? ORDER BY task_id",
         )
         .bind(field)
         .fetch_all(self.ctx.db.pool())
@@ -344,13 +344,13 @@ async fn update_options_keep_rename_add_removal_clears_values_and_reports_detach
         )
     );
     // key order is part of the stored row
-    let stored: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'field.updated' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    let stored: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE type = 'field.updated' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .fetch_one(fx.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         stored,
         format!(
             r#"{{"fieldId":"{}","name":"Sev","changed":["options"],"removedOptions":["mid","high"],"detachedTasks":1,"before":{{"values":{{"t1":"{}"}}}}}}"#,

@@ -51,7 +51,7 @@ async fn fx_on(db: Db<ServerEvent>, poll_ms: u64) -> Fx {
 
 async fn fx_poll(poll_ms: u64) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     fx_on(db, poll_ms).await
 }
 
@@ -153,14 +153,14 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        sqlx::query(sqlx::AssertSqlSafe(q))
+        awm_db::query(sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn waiter_count(&self) -> i64 {
-        sqlx::query_scalar("SELECT count(*) FROM project_lease_waiters")
+        awm_db::query_scalar("SELECT count(*) FROM project_lease_waiters")
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -213,7 +213,7 @@ async fn a_free_lease_is_acquired() {
     assert_eq!(type_of(&rows[0]), "lease.acquired");
     assert_eq!(rows[0].agent_id.as_deref(), Some(a.id.as_str()));
     // Stored JSON key order is part of the row.
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&rows[0].payload).unwrap(),
         serde_json::to_string(&json!({
             "name": NAME,
@@ -1170,9 +1170,7 @@ fn temp_db_path() -> std::path::PathBuf {
 async fn two_processes(poll_ms: u64) -> (Fx, Fx, std::path::PathBuf) {
     let file = temp_db_path();
     let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    awm_db::migrations::run_migrations(one.pool())
-        .await
-        .unwrap();
+    one.migrate().await.unwrap();
     let two = Db::<ServerEvent>::open(&file).await.unwrap();
     (fx_on(one, poll_ms).await, fx_on(two, poll_ms).await, file)
 }
@@ -1206,7 +1204,7 @@ async fn two_processes_hand_the_lease_out_one_after_the_other() {
     let s = lf.leases.get(&loser.project_id, NAME).await.unwrap();
     assert_eq!(s.holder.unwrap().agent_id, winner.id);
     // The primary key is the last guard against a second holder.
-    let dup = sqlx::query(
+    let dup = awm_db::query(
         "INSERT INTO project_leases (project_id, name, holder_agent_id, ttl_seconds, acquired_at, renewed_at, expires_at) \
          VALUES (?, ?, ?, 60, 'x', 'x', 'x')",
     )

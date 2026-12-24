@@ -1,20 +1,20 @@
 //! Queries of the `handoff-feedback` service (`services/handoff-feedback.ts`).
 
+use crate::Conn;
 use crate::rows::HandoffFeedbackRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
 /// The rating of `(task, handoff, rater)`; `user_id` `None` = the anonymous rater (`IS ?` matches NULL).
 pub async fn find(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     handoff_created_at: &str,
     user_id: Option<&str>,
 ) -> R<Option<HandoffFeedbackRow>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT id, task_id, project_id, handoff_created_at, kind, reason, comment, user_id, created_at, updated_at \
-         FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS ?",
+         FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS NOT DISTINCT FROM ?",
     )
     .bind(task_id)
     .bind(handoff_created_at)
@@ -23,8 +23,8 @@ pub async fn find(
     .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, row: &HandoffFeedbackRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, row: &HandoffFeedbackRow) -> R<()> {
+    crate::query(
         "INSERT INTO handoff_feedback (id, task_id, project_id, handoff_created_at, kind, reason, comment, user_id, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -44,14 +44,14 @@ pub async fn insert(conn: &mut SqliteConnection, row: &HandoffFeedbackRow) -> R<
 }
 
 pub async fn update(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     kind: &str,
     reason: Option<&str>,
     comment: Option<&str>,
     updated_at: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE handoff_feedback SET kind = ?, reason = ?, comment = ?, updated_at = ? WHERE id = ?",
     )
     .bind(kind)
@@ -66,13 +66,13 @@ pub async fn update(
 
 /// Deletes the rater's rating of the handoff; returns the number of rows removed.
 pub async fn delete(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     handoff_created_at: &str,
     user_id: Option<&str>,
 ) -> R<u64> {
-    Ok(sqlx::query(
-        "DELETE FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS ?",
+    Ok(crate::query(
+        "DELETE FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS NOT DISTINCT FROM ?",
     )
     .bind(task_id)
     .bind(handoff_created_at)
@@ -84,12 +84,12 @@ pub async fn delete(
 
 /// `(kind, reason)` of the ratings updated in `[from, to]` on live tasks of the project.
 pub async fn stats_rows(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     from: &str,
     to: &str,
 ) -> R<Vec<(String, Option<String>)>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT f.kind, f.reason FROM handoff_feedback f JOIN tasks t ON t.id = f.task_id \
          WHERE f.project_id = ? AND t.deleted_at IS NULL AND f.updated_at >= ? AND f.updated_at <= ?",
     )

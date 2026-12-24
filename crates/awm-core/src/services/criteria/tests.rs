@@ -23,7 +23,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -146,14 +146,14 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn task_updated_at(&self, id: &str) -> String {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT updated_at FROM tasks WHERE id = '{id}'"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -251,13 +251,13 @@ async fn adds_unticked_in_order_records_rows_bumps_and_emits() {
         ]
     );
     // stored payload text keeps the key order
-    let raw: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'criterion.added' ORDER BY rowid LIMIT 1",
+    let raw: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE type = 'criterion.added' ORDER BY rowid LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         format!(
             r#"{{"criterionId":"{}","text":"Export works"}}"#,
@@ -345,13 +345,13 @@ async fn ticks_unticks_edits_and_unchanged_records_nothing() {
         ]
     );
     // payload key order as stored
-    let raw: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'criterion.updated' ORDER BY rowid LIMIT 1",
+    let raw: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE type = 'criterion.updated' ORDER BY rowid LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         format!(
             r#"{{"criterionId":"{}","text":"Works","changed":["done"],"done":true,"before":{{"done":false}}}}"#,

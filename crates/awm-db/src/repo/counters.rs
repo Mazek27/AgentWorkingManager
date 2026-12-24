@@ -1,7 +1,7 @@
 //! Queries of the `counters` service (`services/counters.ts`): project counters and number reservations.
 
+use crate::Conn;
 use crate::rows::{NumberReservationsRow, ProjectCountersRow};
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -12,11 +12,11 @@ pub type TaskRef = (String, String);
 pub type AgentRef = (String, String, Option<String>);
 
 pub async fn counter(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> R<Option<ProjectCountersRow>> {
-    sqlx::query_as("SELECT * FROM project_counters WHERE project_id = ? AND name = ?")
+    crate::query_as("SELECT * FROM project_counters WHERE project_id = ? AND name = ?")
         .bind(project_id)
         .bind(name)
         .fetch_optional(conn)
@@ -25,13 +25,13 @@ pub async fn counter(
 
 /// The project's counters sorted by name; `name` narrows it to one.
 pub async fn counters(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: Option<&str>,
 ) -> R<Vec<ProjectCountersRow>> {
     match name {
         Some(n) => {
-            sqlx::query_as(
+            crate::query_as(
                 "SELECT * FROM project_counters WHERE project_id = ? AND name = ? ORDER BY name",
             )
             .bind(project_id)
@@ -40,7 +40,7 @@ pub async fn counters(
             .await
         }
         None => {
-            sqlx::query_as("SELECT * FROM project_counters WHERE project_id = ? ORDER BY name")
+            crate::query_as("SELECT * FROM project_counters WHERE project_id = ? ORDER BY name")
                 .bind(project_id)
                 .fetch_all(conn)
                 .await
@@ -48,8 +48,8 @@ pub async fn counters(
     }
 }
 
-pub async fn insert_counter(conn: &mut SqliteConnection, row: &ProjectCountersRow) -> R<()> {
-    sqlx::query(
+pub async fn insert_counter(conn: &mut Conn, row: &ProjectCountersRow) -> R<()> {
+    crate::query(
         "INSERT INTO project_counters (project_id, name, kind, width, floor, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
@@ -66,13 +66,13 @@ pub async fn insert_counter(conn: &mut SqliteConnection, row: &ProjectCountersRo
 }
 
 pub async fn set_floor(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
     floor: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE project_counters SET floor = ?, updated_at = ? WHERE project_id = ? AND name = ?",
     )
     .bind(floor)
@@ -86,11 +86,11 @@ pub async fn set_floor(
 
 /// Active reservations of a counter (unsorted: the service sorts by value).
 pub async fn active(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     counter: &str,
 ) -> R<Vec<NumberReservationsRow>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM number_reservations WHERE project_id = ? AND counter = ? AND status = 'active'",
     )
     .bind(project_id)
@@ -101,13 +101,13 @@ pub async fn active(
 
 /// The newest `limit` released reservations of a counter.
 pub async fn released(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     counter: &str,
     limit: i64,
 ) -> R<Vec<NumberReservationsRow>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM number_reservations WHERE project_id = ? AND counter = ? AND status = 'released' \
          ORDER BY released_at DESC, rowid DESC LIMIT ?",
     )
@@ -119,28 +119,22 @@ pub async fn released(
 }
 
 /// Active reservations of a task (any project / counter).
-pub async fn active_for_task(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<NumberReservationsRow>> {
-    sqlx::query_as("SELECT * FROM number_reservations WHERE task_id = ? AND status = 'active'")
+pub async fn active_for_task(conn: &mut Conn, task_id: &str) -> R<Vec<NumberReservationsRow>> {
+    crate::query_as("SELECT * FROM number_reservations WHERE task_id = ? AND status = 'active'")
         .bind(task_id)
         .fetch_all(conn)
         .await
 }
 
-pub async fn reservation(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> R<Option<NumberReservationsRow>> {
-    sqlx::query_as("SELECT * FROM number_reservations WHERE id = ?")
+pub async fn reservation(conn: &mut Conn, id: &str) -> R<Option<NumberReservationsRow>> {
+    crate::query_as("SELECT * FROM number_reservations WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn insert_reservation(conn: &mut SqliteConnection, row: &NumberReservationsRow) -> R<()> {
-    sqlx::query(
+pub async fn insert_reservation(conn: &mut Conn, row: &NumberReservationsRow) -> R<()> {
+    crate::query(
         "INSERT INTO number_reservations (id, project_id, counter, value, task_id, agent_id, user_id, note, status, \
          release_reason, created_at, released_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -161,8 +155,8 @@ pub async fn insert_reservation(conn: &mut SqliteConnection, row: &NumberReserva
     .map(|_| ())
 }
 
-pub async fn release(conn: &mut SqliteConnection, id: &str, reason: &str, ts: &str) -> R<()> {
-    sqlx::query(
+pub async fn release(conn: &mut Conn, id: &str, reason: &str, ts: &str) -> R<()> {
+    crate::query(
         "UPDATE number_reservations SET status = 'released', release_reason = ?, released_at = ? WHERE id = ?",
     )
     .bind(reason)
@@ -174,8 +168,8 @@ pub async fn release(conn: &mut SqliteConnection, id: &str, reason: &str, ts: &s
 }
 
 /// The task key (`taskKeySql`) of a task, trashed included; `None` while the project or the task has none.
-pub async fn task_key(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
-    let k: Option<Option<String>> = sqlx::query_scalar(
+pub async fn task_key(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
+    let k: Option<Option<String>> = crate::query_scalar(
         "SELECT (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number FROM tasks t WHERE t.id = ?",
     )
     .bind(task_id)
@@ -184,24 +178,24 @@ pub async fn task_key(conn: &mut SqliteConnection, task_id: &str) -> R<Option<St
     Ok(k.flatten())
 }
 
-pub async fn agent_ref(conn: &mut SqliteConnection, id: &str) -> R<Option<AgentRef>> {
-    sqlx::query_as("SELECT id, name, stale_at FROM agents WHERE id = ?")
+pub async fn agent_ref(conn: &mut Conn, id: &str) -> R<Option<AgentRef>> {
+    crate::query_as("SELECT id, name, stale_at FROM agents WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
 /// `Some(project_id)` of an existing agent.
-pub async fn agent_project(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT project_id FROM agents WHERE id = ?")
+pub async fn agent_project(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT project_id FROM agents WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
 /// A live (not trashed) task by id.
-pub async fn live_task(conn: &mut SqliteConnection, id: &str) -> R<Option<TaskRef>> {
-    sqlx::query_as("SELECT id, project_id FROM tasks WHERE id = ? AND deleted_at IS NULL")
+pub async fn live_task(conn: &mut Conn, id: &str) -> R<Option<TaskRef>> {
+    crate::query_as("SELECT id, project_id FROM tasks WHERE id = ? AND deleted_at IS NULL")
         .bind(id)
         .fetch_optional(conn)
         .await
@@ -209,14 +203,14 @@ pub async fn live_task(conn: &mut SqliteConnection, id: &str) -> R<Option<TaskRe
 
 /// A live task by key (`<project key>-<number>`, key case-insensitive).
 pub async fn live_task_by_key(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_key: &str,
     number: i64,
 ) -> R<Option<TaskRef>> {
     // -- dialect: sqlite (COLLATE NOCASE)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT t.id, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id \
-         WHERE p.key = ? COLLATE NOCASE AND t.number = ? AND t.deleted_at IS NULL",
+         WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ? AND t.deleted_at IS NULL",
     )
     .bind(project_key)
     .bind(number)

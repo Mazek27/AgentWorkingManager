@@ -18,7 +18,7 @@ struct Fx {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -107,7 +107,7 @@ impl Fx {
     }
 
     async fn task_col(&self, col: &str) -> String {
-        let (v,): (String,) = awm_db::sqlx::query_as(awm_db::sqlx::AssertSqlSafe(format!(
+        let (v,): (String,) = awm_db::query_as(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT {col} FROM tasks WHERE id = 't1'"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -121,7 +121,7 @@ impl Fx {
 /// alice holds.
 async fn setup(auto_resume: Value) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();

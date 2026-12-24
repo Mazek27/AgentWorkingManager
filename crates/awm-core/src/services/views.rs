@@ -79,7 +79,7 @@ impl Service for ViewsService {
 
 /// `mustGetIn` on a connection: NotFound when the view is missing or belongs to another project.
 async fn must_get_in(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: &str,
     id: &str,
 ) -> Result<SavedView, AwmError> {

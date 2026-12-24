@@ -16,7 +16,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -24,7 +24,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, key, created_at, updated_at) VALUES ('p1', 'demo', 'DEM', 't', 't'), ('p2', 'other', 'OTH', 't', 't')",
@@ -58,9 +58,9 @@ impl Fx {
         files: &[&str],
         subs: &[&[&str]],
     ) {
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO tasks (id, project_id, title, status, files, number, assigned_agent_id, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, 'a1', 't', 't')",
+             VALUES (?, ?, ?, ?, ?::jsonb, ?, 'a1', 't', 't')",
         )
         .bind(id)
         .bind(project)
@@ -72,8 +72,8 @@ impl Fx {
         .await
         .unwrap();
         for (i, s) in subs.iter().enumerate() {
-            awm_db::sqlx::query(
-                "INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES (?, ?, 's', ?, 't', 't')",
+            awm_db::query(
+                "INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES (?, ?, 's', ?::jsonb, 't', 't')",
             )
             .bind(format!("{id}-s{i}"))
             .bind(id)
@@ -85,7 +85,7 @@ impl Fx {
     }
 
     async fn set_files(&self, id: &str, files: &[&str]) {
-        awm_db::sqlx::query("UPDATE tasks SET files = ? WHERE id = ?")
+        awm_db::query("UPDATE tasks SET files = ?::jsonb WHERE id = ?")
             .bind(json_list(files))
             .bind(id)
             .execute(self.ctx.db.pool())
@@ -130,7 +130,7 @@ impl Fx {
     }
 
     async fn warn_notes(&self, task: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT body FROM note_entries WHERE task_id = ? AND body LIKE 'warn: %' ORDER BY created_at, rowid",
         )
         .bind(task)
@@ -140,8 +140,8 @@ impl Fx {
     }
 
     async fn warned_rows(&self, task: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
-            "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.overlap_warned' ORDER BY rowid",
+        awm_db::query_scalar(
+            "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.overlap_warned' ORDER BY rowid",
         )
         .bind(task)
         .fetch_all(self.ctx.db.pool())
@@ -150,7 +150,7 @@ impl Fx {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -278,11 +278,11 @@ async fn writes_notes_and_overlap_warned_on_both_tasks_deduped_per_pair_and_file
         f.warn_notes("other").await,
         ["warn: a.ts also linked by DEM-2 (in_progress)"]
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         f.warned_rows("me").await,
         [r#"{"taskId":"me","otherTaskId":"other","otherKey":"DEM-1","files":["a.ts"]}"#]
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         f.warned_rows("other").await,
         [r#"{"taskId":"other","otherTaskId":"me","otherKey":"DEM-2","files":["a.ts"]}"#]
     );

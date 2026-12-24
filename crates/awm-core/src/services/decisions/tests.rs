@@ -20,7 +20,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -28,7 +28,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -132,9 +132,9 @@ impl Fx {
     }
 
     async fn last_activity(&self, col: &str, id: &str) -> (String, Option<String>, Value) {
-        let (t, a, p): (String, Option<String>, String) = awm_db::sqlx::query_as(
+        let (t, a, p): (String, Option<String>, String) = awm_db::query_as(
             awm_db::sqlx::AssertSqlSafe(format!(
-                "SELECT type, agent_name, payload FROM activity WHERE {col} = '{id}' ORDER BY created_at DESC, rowid DESC LIMIT 1"
+                "SELECT type, agent_name, payload::text FROM activity WHERE {col} = '{id}' ORDER BY created_at DESC, rowid DESC LIMIT 1"
             )),
         )
         .fetch_one(self.ctx.db.pool())
@@ -144,7 +144,7 @@ impl Fx {
     }
 
     async fn activity_count(&self, project: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM activity WHERE project_id = '{project}'"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -572,7 +572,7 @@ async fn text_edits_record_field_names_and_noop_writes_nothing() {
         json!({"decisionId": d.id, "number": 1, "title": "b", "changed": ["title", "context", "taskId"]})
     );
     let row_task: Option<String> =
-        awm_db::sqlx::query_scalar("SELECT task_id FROM activity WHERE type = 'decision.updated'")
+        awm_db::query_scalar("SELECT task_id FROM activity WHERE type = 'decision.updated'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -890,12 +890,10 @@ async fn vote_records_activity_and_same_vote_writes_nothing() {
     let count = |f: &Fx| {
         let ctx = f.ctx.clone();
         async move {
-            awm_db::sqlx::query_scalar::<_, i64>(
-                "SELECT COUNT(*) FROM activity WHERE task_id = 't1'",
-            )
-            .fetch_one(ctx.db.pool())
-            .await
-            .unwrap()
+            awm_db::query_scalar::<_, i64>("SELECT COUNT(*) FROM activity WHERE task_id = 't1'")
+                .fetch_one(ctx.db.pool())
+                .await
+                .unwrap()
         }
     };
     f.clear_events();
@@ -1067,7 +1065,7 @@ async fn votes_are_removed_with_the_decision() {
         &format!("DELETE FROM decisions WHERE id = '{}'", d.id),
     )
     .await;
-    let n: i64 = awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM decision_votes")
+    let n: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM decision_votes")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();

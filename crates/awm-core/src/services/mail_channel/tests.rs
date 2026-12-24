@@ -18,7 +18,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = crate::services::context::ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone())
         .with_config(MailServiceConfig {
@@ -32,7 +32,7 @@ async fn fx() -> Fx {
         "INSERT INTO tasks (id, project_id, title, created_at, updated_at) VALUES ('t1', 'p1', 'Fix login', 't', 't')",
         "INSERT INTO users (id, name, token_hash, role, created_at, email) VALUES ('u1', 'Ola', 'h1', 'member', 't', 'ola@example.com'), ('bo', 'Bo', 'h2', 'member', 't', NULL)",
     ] {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(ctx.db.pool())
             .await
             .unwrap();
@@ -104,8 +104,8 @@ impl Fx {
     )> {
         #[allow(clippy::type_complexity)]
         let r: Vec<(String, String, String, Option<String>, String, String, String)> =
-            awm_db::sqlx::query_as(
-                "SELECT user_id, to_email, kind, project_id, payload, send_after, created_at FROM mail_deliveries ORDER BY rowid",
+            awm_db::query_as(
+                "SELECT user_id, to_email, kind, project_id, payload::text, send_after, created_at FROM mail_deliveries ORDER BY rowid",
             )
             .fetch_all(self.ctx.db.pool())
             .await

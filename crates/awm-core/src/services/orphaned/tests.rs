@@ -6,9 +6,9 @@ use super::*;
 use awm_db::Db;
 use awm_shared::model_d::ServerEvent;
 
-async fn fx() -> awm_db::sqlx::SqlitePool {
+async fn fx() -> awm_db::Pool {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let pool = db.pool().clone();
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't'), ('p2', 'two', 't', 't')",
@@ -23,15 +23,15 @@ async fn fx() -> awm_db::sqlx::SqlitePool {
     pool
 }
 
-async fn exec(pool: &awm_db::sqlx::SqlitePool, q: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+async fn exec(pool: &awm_db::Pool, q: &str) {
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
         .execute(pool)
         .await
         .unwrap();
 }
 
 async fn task(
-    pool: &awm_db::sqlx::SqlitePool,
+    pool: &awm_db::Pool,
     id: &str,
     project: &str,
     agent: Option<&str>,
@@ -52,7 +52,7 @@ async fn task(
     }
 }
 
-async fn orphaned(pool: &awm_db::sqlx::SqlitePool, project: &str, limit: i64) -> OrphanedTasks {
+async fn orphaned(pool: &awm_db::Pool, project: &str, limit: i64) -> OrphanedTasks {
     let mut c = pool.acquire().await.unwrap();
     orphaned_tasks(&mut c, project, limit).await.unwrap()
 }

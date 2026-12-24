@@ -24,7 +24,7 @@ struct Fx {
 
 async fn fx_with(agents: Option<AgentsConfig>) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -81,14 +81,14 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn count(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -106,7 +106,7 @@ impl Fx {
     async fn set_summary(&self, task_id: &str, changed: &str, remaining: &str, at: &str) {
         let s = json!({"changed": changed, "files": [], "remaining": remaining, "agentId": null,
                        "agentName": "alice", "userId": null, "userName": null, "createdAt": at});
-        awm_db::sqlx::query("UPDATE tasks SET summary = ? WHERE id = ?")
+        awm_db::query("UPDATE tasks SET summary = ?::jsonb WHERE id = ?")
             .bind(s.to_string())
             .bind(task_id)
             .execute(self.ctx.db.pool())
@@ -155,7 +155,7 @@ impl Fx {
     }
 
     async fn warn_notes(&self, task_id: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT body FROM note_entries WHERE task_id = ? AND body LIKE 'warn: %'",
         )
         .bind(task_id)
@@ -254,14 +254,14 @@ async fn claim_assigns_unassigned_todo() {
         )]
     );
     // stored payload key order is Node's
-    let text: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.claimed'",
+    let text: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.claimed'",
     )
     .bind(&task.task.id)
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(text, r#"{"previousAgentId":null,"stale":false}"#);
+    crate::assert_stored_eq!(text, r#"{"previousAgentId":null,"stale":false}"#);
 }
 
 // Ported from services.test.ts "claim of an unassigned in_progress task keeps the status and records only task.claimed"
@@ -412,7 +412,7 @@ async fn release_unassigns_and_appends_note() {
     assert_eq!(d.task.status, Status::Todo);
     assert_eq!(d.notes, None);
     let notes: Vec<(String, Option<String>)> =
-        awm_db::sqlx::query_as("SELECT body, agent_id FROM note_entries WHERE task_id = ?")
+        awm_db::query_as("SELECT body, agent_id FROM note_entries WHERE task_id = ?")
             .bind(&task.task.id)
             .fetch_all(f.ctx.db.pool())
             .await
@@ -700,6 +700,9 @@ async fn stale_after_ms_zero_keeps_holder() {
 // Ported from services.test.ts "corrupt stored JSON reads as null and is skipped by recentHandoffs"
 #[tokio::test]
 async fn corrupt_summary_is_skipped() {
+    if crate::on_pg() {
+        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
+    }
     let f = fx().await;
     let (_, _, project, task) = setup(&f).await;
     f.sql(&format!(
@@ -1239,7 +1242,7 @@ async fn unassign_days_of_the_project_applies_with_the_review_disabled() {
     gone(&f, &r.agent.id, "removed_at", 0).await;
     f.sql(&format!(
         "INSERT INTO project_reviews (project_id, enabled, cron, unassign_days, created_at, updated_at) \
-         VALUES ('{}', 0, '0 8 * * 1-5', 7, 't', 't')",
+         VALUES ('{}', FALSE, '0 8 * * 1-5', 7, 't', 't')",
         r.project.id
     ))
     .await;

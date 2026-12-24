@@ -21,7 +21,7 @@ const P: &str = "p1";
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -66,7 +66,7 @@ fn set(v: Value) -> SetTemplateInput {
 
 impl Fx {
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -119,7 +119,7 @@ impl Fx {
     }
 
     async fn steps_col(&self, id: &str) -> String {
-        awm_db::sqlx::query_scalar("SELECT steps FROM task_templates WHERE id = ?")
+        awm_db::query_scalar("SELECT steps::text FROM task_templates WHERE id = ?")
             .bind(id)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -279,7 +279,7 @@ async fn rich_steps_round_trip() {
     assert_eq!(serde_json::to_value(&t.steps).unwrap(), steps);
     assert_eq!(fx.svc.must_get(&t.id).await.unwrap(), t);
     // Byte for byte as Node's JSON.stringify of the same objects.
-    assert_eq!(
+    crate::assert_stored_eq!(
         fx.steps_col(&t.id).await,
         r#"[{"title":"Plan","estimate":null,"model":null},{"title":"Build","estimate":"M","model":"sonnet"},{"title":"Check","estimate":30,"model":null}]"#
     );

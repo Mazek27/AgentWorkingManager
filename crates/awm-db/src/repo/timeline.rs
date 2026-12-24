@@ -1,6 +1,6 @@
 //! Queries of the `timeline` service (`services/timeline.ts`).
 
-use sqlx::SqliteConnection;
+use crate::Conn;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -32,15 +32,15 @@ pub type QuestionTuple = (
 
 /// Newest first (the cap keeps the newest rows); `limit` is the cap plus one.
 pub async fn activity_rows(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     from: &str,
     to: &str,
     limit: i64,
 ) -> R<Vec<ActivityTuple>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond; PostgreSQL gets a sequence column)
-    sqlx::query_as(
-        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload, created_at FROM activity \
+    crate::query_as(
+        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload::text, created_at FROM activity \
          WHERE project_id = ? AND created_at >= ? AND created_at <= ? \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
@@ -52,25 +52,20 @@ pub async fn activity_rows(
     .await
 }
 
-pub async fn agents(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<AgentTuple>> {
-    sqlx::query_as("SELECT id, name, last_seen_at, stale_at FROM agents WHERE project_id = ?")
+pub async fn agents(conn: &mut Conn, project_id: &str) -> R<Vec<AgentTuple>> {
+    crate::query_as("SELECT id, name, last_seen_at, stale_at FROM agents WHERE project_id = ?")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// Effort JSON of live subtasks of live tasks whose `measuredAt` is in `[from, to]`.
-pub async fn efforts(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    from: &str,
-    to: &str,
-) -> R<Vec<String>> {
+pub async fn efforts(conn: &mut Conn, project_id: &str, from: &str, to: &str) -> R<Vec<String>> {
     // -- dialect: sqlite (json_extract on the effort JSON column)
-    let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT s.effort FROM subtasks s INNER JOIN tasks t ON s.task_id = t.id \
+    let rows: Vec<(String,)> = crate::query_as(
+        "SELECT s.effort::text FROM subtasks s INNER JOIN tasks t ON s.task_id = t.id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NULL AND s.effort IS NOT NULL \
-         AND json_extract(s.effort, '$.measuredAt') >= ? AND json_extract(s.effort, '$.measuredAt') <= ?",
+         AND (s.effort->>'measuredAt') COLLATE \"C\" >= ? AND (s.effort->>'measuredAt') COLLATE \"C\" <= ?",
     )
     .bind(project_id)
     .bind(from)
@@ -83,12 +78,12 @@ pub async fn efforts(
 /// Agent-asked questions of live tasks: every open one plus the closed ones overlapping `[from, to]`. Provisional ones
 /// are left out: the agent never waited for them.
 pub async fn questions(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     from: &str,
     to: &str,
 ) -> R<Vec<QuestionTuple>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT q.id, q.task_id, q.subtask_id, q.asked_by_agent_id, q.status, q.created_at, q.answered_at, q.updated_at \
          FROM questions q INNER JOIN tasks t ON q.task_id = t.id \
          WHERE q.project_id = ? AND t.deleted_at IS NULL AND q.asked_by_agent_id IS NOT NULL \

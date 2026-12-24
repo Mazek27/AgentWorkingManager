@@ -2,11 +2,11 @@
 //! `needsInputTask`): the conditions are SQL text over constants with `?` placeholders, every value is bound.
 //! `// -- dialect: sqlite` marks the SQLite-only constructs (rowid, COLLATE NOCASE, LIKE ... ESCAPE).
 
+use crate::Conn;
 use crate::repo::task_fields::{Bind, CursorValue, SortKey, SqlFrag};
 use awm_shared::model_a::MAX_TASK_DEPTH;
 use awm_shared::model_b::TASK_FILTER_MAX_TERMS;
 use awm_shared::model_d::NOT_ORPHANABLE_STATUSES;
-use sqlx::{Row, SqliteConnection};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -61,7 +61,7 @@ fn text(v: &str) -> Bind {
 /// `col IN (?, ..)`; matches nothing for an empty list.
 fn in_list(col: &str, values: &[String]) -> SqlFrag {
     if values.is_empty() {
-        return frag("0", vec![]);
+        return frag("1 = 0", vec![]);
     }
     frag(
         format!("{col} IN ({})", vec!["?"; values.len()].join(", ")),
@@ -362,9 +362,8 @@ fn board_after(p: i64, c: &str, i: &str) -> SqlFrag {
 
 /// A field sort key compared with its collation; the same expression in ORDER BY and keyset.
 fn field_expr(key: &SortKey) -> SqlFrag {
-    // -- dialect: sqlite (COLLATE NOCASE)
     let sql = if key.collate {
-        format!("{} COLLATE NOCASE", key.expr.sql)
+        format!("lower({})", key.expr.sql)
     } else {
         key.expr.sql.clone()
     };
@@ -421,9 +420,14 @@ fn after_cursor(cursor: &Cursor, key: Option<&SortKey>) -> SqlFrag {
                 ),
                 Some(v) => frag(
                     format!(
-                        "(({k}) > ? OR ({k}) IS NULL OR (({k}) = ? AND {b}))",
+                        "(({k}) > {p} OR ({k}) IS NULL OR (({k}) = {p} AND {b}))",
                         k = k.sql,
-                        b = b.sql
+                        b = b.sql,
+                        p = if key.is_some_and(|k| k.collate) {
+                            "lower(? COLLATE \"C\")"
+                        } else {
+                            "?"
+                        }
                     ),
                     [
                         k.binds.clone(),
@@ -457,6 +461,10 @@ fn order_by(order: &Order) -> (String, Vec<Bind>) {
         ),
         Order::Field(key) => {
             let k = field_expr(key);
+            // A choice field without options has no key; PostgreSQL refuses a bare constant in ORDER BY.
+            if k.sql == "NULL" {
+                return (BOARD_ORDER.to_string(), vec![]);
+            }
             (
                 format!("({k}) IS NULL, ({k}), {BOARD_ORDER}", k = k.sql),
                 [k.binds.clone(), k.binds].concat(),
@@ -485,10 +493,10 @@ pub fn count_sql(where_: &SqlFrag) -> String {
     format!("SELECT COUNT(*) FROM tasks WHERE {}", where_.sql)
 }
 
-pub async fn count(conn: &mut SqliteConnection, where_: &SqlFrag) -> R<i64> {
+pub async fn count(conn: &mut Conn, where_: &SqlFrag) -> R<i64> {
     let sql = count_sql(where_);
     let q = bind_all!(
-        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)),
+        crate::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)),
         &where_.binds
     );
     q.fetch_one(conn).await
@@ -537,7 +545,7 @@ pub fn page_keys_sql(
 
 /// Keys of the rows matching `where_` and after `cursor`, in `order`, at most `limit` rows when given.
 pub async fn page_keys(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     where_: &SqlFrag,
     order: &Order,
     cursor: Option<&Cursor>,
@@ -548,7 +556,7 @@ pub async fn page_keys(
         _ => None,
     };
     let SqlFrag { sql, binds } = page_keys_sql(where_, order, cursor, limit);
-    let rows = bind_all!(sqlx::query(sqlx::AssertSqlSafe(sql)), &binds)
+    let rows = bind_all!(crate::query(sqlx::AssertSqlSafe(sql)), &binds)
         .fetch_all(conn)
         .await?;
     let kind = key.map(|k| k.cursor_value);
@@ -564,10 +572,10 @@ pub async fn page_keys(
                 rowid: r.try_get("rid")?,
                 field_key: match kind {
                     Some(CursorValue::Text) => r
-                        .try_get::<Option<String>, _>("field_key")?
+                        .try_get::<Option<String>>("field_key")?
                         .map(KeyValue::Text),
                     Some(CursorValue::Number) => {
-                        r.try_get::<Option<f64>, _>("field_key")?.map(KeyValue::Num)
+                        r.try_get::<Option<f64>>("field_key")?.map(KeyValue::Num)
                     }
                     None => None,
                 },
@@ -578,10 +586,10 @@ pub async fn page_keys(
 
 /// The agent's live in_progress tasks, board order (`inProgressOf`).
 pub async fn in_progress_refs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent_id: &str,
 ) -> R<Vec<crate::repo::task_queries::RefRow>> {
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, ",
         key_sql!(),
         " AS key, t.title, t.status FROM tasks t \

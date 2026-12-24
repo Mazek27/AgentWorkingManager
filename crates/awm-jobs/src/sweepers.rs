@@ -264,7 +264,8 @@ pub async fn maintenance_tick(
             return None;
         }
     }
-    let result = run_maintenance(db.pool(), &VacuumThresholds::default()).await;
+    // SQLite maintenance (pragmas, VACUUM); PostgreSQL has autovacuum.
+    let result = run_maintenance(db.pool().sqlite()?, &VacuumThresholds::default()).await;
     let (l, f) = log("maintenance");
     let line = maintenance_summary(&result);
     if result.ok {

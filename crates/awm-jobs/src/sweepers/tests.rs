@@ -120,7 +120,7 @@ async fn stale_tick_keeps_an_agent_listed_until_its_todo_is_unassigned() {
 #[tokio::test]
 async fn stale_tick_reports_a_failing_step_and_still_counts_the_tick() {
     let f = fx().await;
-    f.sql("DROP TABLE agents").await;
+    f.sql("ALTER TABLE agents RENAME TO agents_gone").await;
     let r = stale_tick(&f.services, &f.metrics, now_ms()).await;
     assert!(r.failed);
     let text = f.metrics.render();
@@ -172,11 +172,10 @@ async fn archive_tick_archives_old_done_tasks_with_the_stored_setting() {
         0,
         "nothing left to archive"
     );
-    let row: String =
-        awm_db::sqlx::query_scalar("SELECT id FROM tasks WHERE archived_at IS NOT NULL")
-            .fetch_one(f.db.pool())
-            .await
-            .unwrap();
+    let row: String = awm_db::query_scalar("SELECT id FROM tasks WHERE archived_at IS NOT NULL")
+        .fetch_one(f.db.pool())
+        .await
+        .unwrap();
     assert_eq!(row, "old");
 }
 
@@ -249,12 +248,10 @@ fn maintenance_interval_ms_parses_the_variable() {
 }
 
 async fn due(f: &Fx) -> Option<String> {
-    awm_db::sqlx::query_scalar::<_, String>(
-        "SELECT expires_at FROM leases WHERE name = 'maintenance'",
-    )
-    .fetch_optional(f.db.pool())
-    .await
-    .unwrap()
+    awm_db::query_scalar::<_, String>("SELECT expires_at FROM leases WHERE name = 'maintenance'")
+        .fetch_optional(f.db.pool())
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

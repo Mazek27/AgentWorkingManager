@@ -16,9 +16,9 @@ use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::templates as repo;
 use awm_db::rows::TaskTemplatesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_db::{Tx, repo::projects as projects_repo};
 use awm_shared::model_a::{ActivityType, CRITERION_TEXT_MAX};
 use awm_shared::model_b::{
@@ -316,7 +316,7 @@ fn same_set(a: &[String], b: &[String]) -> bool {
 }
 
 async fn label_names_by_id(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<HashMap<String, String>, AwmError> {
     Ok(repo::label_names_by_id(conn, project_id)
@@ -328,7 +328,7 @@ async fn label_names_by_id(
 /// STAND-IN (labels, `resolveNames`): label ids for names, deduplicated, in input order; unknown name -> NotFound
 /// listing the available ones.
 async fn label_ids_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     names: &[String],
 ) -> Result<Vec<String>, AwmError> {
@@ -350,7 +350,7 @@ async fn label_ids_for(
 
 /// STAND-IN (app types, `mustGetByName`): the app type id for a name; NotFound listing the available names.
 async fn app_type_id_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<String, AwmError> {
@@ -365,7 +365,7 @@ async fn app_type_id_for(
 }
 
 async fn to_template(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     row: &TaskTemplatesRow,
     names: &HashMap<String, String>,
 ) -> Result<TaskTemplate, AwmError> {
@@ -409,7 +409,7 @@ async fn to_template(
 }
 
 async fn row_to_template(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     row: &TaskTemplatesRow,
 ) -> Result<TaskTemplate, AwmError> {
     let names = label_names_by_id(conn, &row.project_id).await?;
@@ -430,7 +430,7 @@ fn changed_event(tx: &mut Tx<ServerEvent>, project_id: &str) {
     ));
 }
 
-async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<TaskTemplatesRow, AwmError> {
+async fn must_get_row(conn: &mut Conn, id: &str) -> Result<TaskTemplatesRow, AwmError> {
     repo::get(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Template", id, None))
@@ -438,7 +438,7 @@ async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<TaskTempl
 
 /// The template row by name; NotFound whose message lists the available names, so an agent can self-correct.
 async fn must_get_row_by_name(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<TaskTemplatesRow, AwmError> {
@@ -453,7 +453,7 @@ async fn must_get_row_by_name(
     Err(not_found_listing("Template", name, &names))
 }
 
-async fn must_have_project(conn: &mut SqliteConnection, project_id: &str) -> Result<(), AwmError> {
+async fn must_have_project(conn: &mut Conn, project_id: &str) -> Result<(), AwmError> {
     if projects_repo::get(conn, project_id).await?.is_none() {
         return Err(AwmError::not_found("Project", project_id, None));
     }
@@ -464,10 +464,7 @@ impl TemplatesService {
     // --- reads (connection forms)
 
     /// Templates of the project ordered by name; NotFound for an unknown project.
-    pub async fn list_in(
-        conn: &mut SqliteConnection,
-        project_id: &str,
-    ) -> Result<Vec<TaskTemplate>, AwmError> {
+    pub async fn list_in(conn: &mut Conn, project_id: &str) -> Result<Vec<TaskTemplate>, AwmError> {
         must_have_project(conn, project_id).await?;
         let names = label_names_by_id(conn, project_id).await?;
         let mut out = Vec::new();
@@ -477,27 +474,21 @@ impl TemplatesService {
         Ok(out)
     }
 
-    pub async fn get_in(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<Option<TaskTemplate>, AwmError> {
+    pub async fn get_in(conn: &mut Conn, id: &str) -> Result<Option<TaskTemplate>, AwmError> {
         match repo::get(conn, id).await? {
             Some(row) => Ok(Some(row_to_template(conn, &row).await?)),
             None => Ok(None),
         }
     }
 
-    pub async fn must_get_in(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<TaskTemplate, AwmError> {
+    pub async fn must_get_in(conn: &mut Conn, id: &str) -> Result<TaskTemplate, AwmError> {
         let row = must_get_row(conn, id).await?;
         row_to_template(conn, &row).await
     }
 
     /// Case-insensitive.
     pub async fn get_by_name_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
     ) -> Result<Option<TaskTemplate>, AwmError> {
@@ -509,7 +500,7 @@ impl TemplatesService {
 
     /// NotFound whose message lists the available names (`Template not found: x (available: a, b)`).
     pub async fn must_get_by_name_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
     ) -> Result<TaskTemplate, AwmError> {
@@ -520,7 +511,7 @@ impl TemplatesService {
     /// For create-from-template: the template (NotFound listing the names), its label ids that still exist (labels
     /// deleted since are skipped) and its app type id (None = none).
     pub async fn for_task_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
     ) -> Result<TemplateForTask, AwmError> {

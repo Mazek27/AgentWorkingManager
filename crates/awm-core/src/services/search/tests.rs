@@ -25,7 +25,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let r = services
@@ -64,7 +64,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str, binds: &[&str]) {
-        let mut query = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
+        let mut query = awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
         for b in binds {
             query = query.bind(b.to_string());
         }
@@ -368,4 +368,57 @@ async fn related_matches_any_word_and_excludes_the_own_task() {
             .await
             .is_empty()
     );
+}
+
+/// The service on PostgreSQL: the exact hits, the full-text hits with their marks and the alert data. Rows are written
+/// by SQL, so this does not depend on the services that write them.
+#[tokio::test]
+async fn pg_search_finds_marks_and_alerts() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        let server = std::env::var("AWM_TEST_DATABASE_URL").unwrap();
+        let (server, _) = server.rsplit_once('/').unwrap();
+        let name: String = awm_db::sqlx::query_scalar("SELECT current_database()::text")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let db = Db::<ServerEvent>::open(format!("{server}/{name}"))
+            .await
+            .unwrap();
+        db.migrate().await.unwrap();
+        awm_db::sqlx::raw_sql(
+            "INSERT INTO projects (id, name, key, created_at, updated_at) VALUES ('p', 'demo', 'DEMO', 't', 't');
+             INSERT INTO tasks (id, project_id, title, description, number, created_at, updated_at)
+               VALUES ('task-one-0001', 'p', 'Paleta poleceń', 'The blue/green proxy drains', 7, 't', 't');
+             INSERT INTO questions (id, project_id, task_id, question, created_at, updated_at)
+               VALUES ('q1', 'p', 'task-one-0001', 'Which?', 't', 't');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let search = Services::new(ServiceContext::new(db.clone(), EventBus::new()))
+            .start()
+            .get::<SearchService>();
+        let find = async |input: Value, visible: &VisibleProjects| {
+            let query: SearchQuery = serde_json::from_value(input).unwrap();
+            search.search(&query, visible, false).await.unwrap().results
+        };
+        let all = VisibleProjects::All;
+
+        let hits = find(json!({"q": "polecen", "kinds": ["task"], "projectId": "p"}), &all).await;
+        assert_eq!(hits[0].title, format!("Paleta {S}poleceń{E}"));
+        assert_eq!(hits[0].snippet, "");
+        assert_eq!(hits[0].open_questions, Some(1));
+        assert_eq!(hits[0].task_key.as_deref(), Some("DEMO-7"));
+        let hits = find(json!({"q": "green prox"}), &all).await;
+        assert_eq!(hits[0].snippet, format!("The blue/{S}green{E} {S}proxy{E} drains"));
+        // the key in any case, and the id, name the task
+        for q in ["demo-7", "#task-one-0001"] {
+            assert_eq!(find(json!({"q": q}), &all).await[0].id, "task-one-0001");
+        }
+        let none = VisibleProjects::Some(Default::default());
+        assert!(find(json!({"q": "demo-7"}), &none).await.is_empty());
+        assert!(find(json!({"q": "proxy"}), &none).await.is_empty());
+        db.pool().close().await;
+    })
+    .await;
 }

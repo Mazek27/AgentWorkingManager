@@ -46,7 +46,7 @@ pub struct Fx {
 
 pub async fn fx_at(path: &str, build: impl FnOnce(Services) -> Services) -> Fx {
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let services = build(Services::new(ServiceContext::new(
         db.clone(),
         EventBus::new(),
@@ -65,14 +65,14 @@ pub async fn fx() -> Fx {
 
 impl Fx {
     pub async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.db.pool())
             .await
             .unwrap();
     }
 
     pub async fn count(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar::<_, i64>(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query_scalar::<_, i64>(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .fetch_one(self.db.pool())
             .await
             .unwrap()

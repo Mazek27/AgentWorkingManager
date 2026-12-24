@@ -26,7 +26,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone())
         .with_config(DueNotificationsConfig {
@@ -49,7 +49,7 @@ async fn fx() -> Fx {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -71,8 +71,8 @@ impl Fx {
 
     /// `(task_id, payload, agent_id)` of the activity rows of `ty`, in insertion order.
     async fn rows(&self, ty: &str) -> Vec<(String, Value, Option<String>)> {
-        let r: Vec<(String, String, Option<String>)> = awm_db::sqlx::query_as(
-            "SELECT task_id, payload, agent_id FROM activity WHERE type = ? ORDER BY rowid",
+        let r: Vec<(String, String, Option<String>)> = awm_db::query_as(
+            "SELECT task_id, payload::text, agent_id FROM activity WHERE type = ? ORDER BY rowid",
         )
         .bind(ty)
         .fetch_all(self.ctx.db.pool())

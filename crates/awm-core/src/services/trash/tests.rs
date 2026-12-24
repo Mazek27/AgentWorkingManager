@@ -13,14 +13,14 @@ struct Fx {
 }
 
 async fn sql(ctx: &ServiceContext, q: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
         .execute(ctx.db.pool())
         .await
         .unwrap();
 }
 
 async fn count(ctx: &ServiceContext, q: &str) -> i64 {
-    awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+    awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
         .fetch_one(ctx.db.pool())
         .await
         .unwrap()
@@ -32,7 +32,7 @@ const OLD: &str = "2026-01-01T00:00:00.000Z";
 /// a freshly trashed task `fresh`; project `second` (p2) with trashed old task `t2`.
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -129,8 +129,8 @@ async fn purge_removes_only_old_soft_deleted_rows_nulls_activity_ids_and_records
         1
     );
     let (ty, task_id, agent_id, payload): (String, Option<String>, Option<String>, String) =
-        awm_db::sqlx::query_as(
-            "SELECT type, task_id, agent_id, payload FROM activity WHERE project_id = 'p1' AND type = 'trash.purged'",
+        awm_db::query_as(
+            "SELECT type, task_id, agent_id, payload::text FROM activity WHERE project_id = 'p1' AND type = 'trash.purged'",
         )
         .fetch_one(c.db.pool())
         .await
@@ -139,7 +139,7 @@ async fn purge_removes_only_old_soft_deleted_rows_nulls_activity_ids_and_records
         (ty.as_str(), task_id, agent_id),
         ("trash.purged", None, None)
     );
-    assert_eq!(payload, r#"{"tasks":1,"subtasks":3,"olderThanDays":30}"#);
+    crate::assert_stored_eq!(payload, r#"{"tasks":1,"subtasks":3,"olderThanDays":30}"#);
     let evs = f.events.lock().unwrap().clone();
     assert!(evs.contains(&ServerEvent::new(ServerEventType::TaskChanged, "p1")));
     assert!(evs.contains(&ServerEvent::new(ServerEventType::TaskChanged, "p2")));
@@ -225,11 +225,11 @@ async fn purge_dry_run_counts_writes_nothing_and_project_id_scopes_it() {
 async fn purge_all_records_a_null_older_than_days() {
     let f = fx().await;
     f.svc.purge(PurgeOptions::default()).await.unwrap();
-    let payload: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE project_id = 'p1' AND type = 'trash.purged'",
+    let payload: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE project_id = 'p1' AND type = 'trash.purged'",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(payload, r#"{"tasks":2,"subtasks":3,"olderThanDays":null}"#);
+    crate::assert_stored_eq!(payload, r#"{"tasks":2,"subtasks":3,"olderThanDays":null}"#);
 }

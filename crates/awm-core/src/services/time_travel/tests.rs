@@ -554,7 +554,7 @@ impl Drop for Fx {
 async fn fx_with(config: Option<AgentsConfig>) -> Fx {
     let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
     let db = Db::<ServerEvent>::open(dir.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -731,7 +731,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -1123,8 +1123,8 @@ async fn equals_the_database_at_every_checkpoint() {
             .iter()
             .any(|(_, s, _)| without_purged(s, &now_state).len() < s.len())
     );
-    let payload: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    let payload: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
     .await
@@ -2131,7 +2131,7 @@ async fn notifies_live_holders() {
         .await
         .unwrap();
     assert_eq!(result.notified_agent_ids, std::slice::from_ref(&alice.id));
-    let texts: Vec<(Option<String>, Option<String>, String)> = awm_db::sqlx::query_as(
+    let texts: Vec<(Option<String>, Option<String>, String)> = awm_db::query_as(
         "SELECT from_agent_id, to_agent_id, text FROM messages WHERE project_id = ?",
     )
     .bind(&pid)
@@ -2178,8 +2178,8 @@ async fn logs_a_summary() {
     let c = id(&f.create(json!({"projectId": pid, "title": "C"})).await);
     tick().await;
     let result = f.preview_and_restore(&pid, &at).await;
-    let row: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE project_id = ? AND type = 'project.restored'",
+    let row: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE project_id = ? AND type = 'project.restored'",
     )
     .bind(&pid)
     .fetch_one(f.ctx.db.pool())
@@ -2246,6 +2246,7 @@ async fn failing_backup_is_conflict() {
                 &preview.restore.token,
                 RestoreOptions {
                     backup_dir: Some(blocker.join("sub")),
+                    ..Default::default()
                 },
             )
             .await,
@@ -2258,8 +2259,11 @@ async fn failing_backup_is_conflict() {
 // Ported from time-travel.test.ts "refuses an in-memory database (no backup possible)"
 #[tokio::test]
 async fn refuses_in_memory_database() {
+    if crate::on_pg() {
+        return; // SQLite-only: backs up a SQLite database.
+    }
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let p = services
@@ -2289,11 +2293,10 @@ async fn refuses_in_memory_database() {
         .await,
     );
     assert!(msg.contains("in-memory"), "{msg}");
-    let count: i64 =
-        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
-            .fetch_one(ctx.db.pool())
-            .await
-            .unwrap();
+    let count: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
+        .fetch_one(ctx.db.pool())
+        .await
+        .unwrap();
     assert_eq!(count, 1);
 }
 
@@ -2666,4 +2669,32 @@ async fn field_value_edit_changes_the_token() {
             .await,
     );
     assert!(m.contains("changed since the preview"), "{m}");
+}
+
+/// The copy step alone: the preview before it still needs `repo::time_travel` on PostgreSQL.
+#[tokio::test]
+async fn pg_pre_restore_copy_is_a_dump() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
+        let pg = PgBackup::from_env(&|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone()));
+        let db = Db::<ServerEvent>::open(&env[0].1).await.unwrap();
+        db.migrate().await.unwrap();
+        let tt = Services::new(ServiceContext::new(db, EventBus::new()))
+            .start()
+            .get::<TimeTravelService>();
+        let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
+        let opts = RestoreOptions {
+            backup_dir: Some(dir.clone()),
+            pg,
+        };
+        let path = PathBuf::from(tt.pre_restore_copy(None, opts).await.unwrap());
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(
+            name.starts_with("awm-pre-restore-") && name.ends_with(".dump"),
+            "{name}"
+        );
+        assert!(std::fs::read(&path).unwrap().starts_with(b"PGDMP"));
+        std::fs::remove_dir_all(dir).unwrap();
+    })
+    .await;
 }

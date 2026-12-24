@@ -32,7 +32,7 @@ impl Drop for TempDir {
 
 async fn open(dir: &TempDir) -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(dir.0.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     db
 }
 
@@ -54,7 +54,7 @@ fn iso_is_the_javascript_format() {
 async fn acquire_and_release_follow_the_node_rules() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let p = db.pool();
+    let p = db.sqlite_pool();
     assert!(acquire_lease(p, "leader", "a", TTL, 1_000).await.unwrap());
     assert!(!acquire_lease(p, "leader", "b", TTL, 2_000).await.unwrap());
     assert!(acquire_lease(p, "leader", "a", TTL, 10_000).await.unwrap()); // renew: now expires at 25 s
@@ -75,7 +75,7 @@ async fn acquire_and_release_follow_the_node_rules() {
 async fn a_node_written_row_is_honoured_and_ours_reads_like_node_wrote_it() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let p = db.pool();
+    let p = db.sqlite_pool();
     // What Node's acquireLease(sqlite, 'leader', 'host:1:abc', 15000, 10_000) writes.
     sqlx::query("INSERT INTO leases (name, holder, expires_at) VALUES (?, ?, ?)")
         .bind("leader")
@@ -132,7 +132,7 @@ fn holder_id_is_unique_and_carries_the_pid() {
 async fn claim_due_seeds_one_interval_out_and_one_caller_wins_each_run() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let due = || async { row(db.pool(), "job").await.unwrap() };
+    let due = || async { row(db.sqlite_pool(), "job").await.unwrap() };
     assert!(!claim_due(&db, "job", "a", 1_000, 0).await.unwrap()); // seeded: due at 1 s
     assert_eq!(due().await.1, iso(1_000));
     assert!(!claim_due(&db, "job", "b", 1_000, 500).await.unwrap());
@@ -148,7 +148,7 @@ type Events = Arc<Mutex<Vec<String>>>;
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 async fn lease(
-    pool: &SqlitePool,
+    pool: &(impl Clone + Into<LeaderStore>),
     holder: &str,
     events: &Events,
     now: Clock,
@@ -192,8 +192,8 @@ async fn two_processes_on_one_file_only_one_leads_and_release_hands_over() {
     let dir = TempDir::new();
     let (d1, d2) = (open(&dir).await, open(&dir).await);
     let events: Events = Default::default();
-    let a = lease(d1.pool(), "a", &events, Arc::new(now_ms), 50).await;
-    let b = lease(d2.pool(), "b", &events, Arc::new(now_ms), 50).await;
+    let a = lease(d1.sqlite_pool(), "a", &events, Arc::new(now_ms), 50).await;
+    let b = lease(d2.sqlite_pool(), "b", &events, Arc::new(now_ms), 50).await;
     assert!(a.is_leader()); // before start returns
     assert!(!b.is_leader());
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -211,7 +211,7 @@ async fn two_processes_on_one_file_only_one_leads_and_release_hands_over() {
     b.release().await;
     assert_eq!(log_of(&events), ["a+", "a-", "b+", "b-"]);
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM leases")
-        .fetch_one(d1.pool())
+        .fetch_one(d1.sqlite_pool())
         .await
         .unwrap();
     assert_eq!(n, 0);
@@ -223,8 +223,8 @@ async fn takes_over_an_expired_lease_and_the_old_leader_notices() {
     let db = open(&dir).await;
     let t = Arc::new(AtomicI64::new(0));
     let events: Events = Default::default();
-    let a = lease(db.pool(), "a", &events, manual(&t), 3_600_000).await;
-    let b = lease(db.pool(), "b", &events, manual(&t), 3_600_000).await;
+    let a = lease(db.sqlite_pool(), "a", &events, manual(&t), 3_600_000).await;
+    let b = lease(db.sqlite_pool(), "b", &events, manual(&t), 3_600_000).await;
     t.store(14_999, Ordering::SeqCst);
     b.tick().await;
     assert!(!b.is_leader());
@@ -242,9 +242,9 @@ async fn a_failing_renew_keeps_the_leader_until_its_lease_expires() {
     let db = open(&dir).await;
     let t = Arc::new(AtomicI64::new(0));
     let events: Events = Default::default();
-    let a = lease(db.pool(), "a", &events, manual(&t), 3_600_000).await;
+    let a = lease(db.sqlite_pool(), "a", &events, manual(&t), 3_600_000).await;
     sqlx::query("DROP TABLE leases")
-        .execute(db.pool())
+        .execute(db.sqlite_pool())
         .await
         .unwrap();
     t.store(10_000, Ordering::SeqCst);
@@ -254,4 +254,102 @@ async fn a_failing_renew_keeps_the_leader_until_its_lease_expires() {
     a.tick().await;
     assert!(!a.is_leader());
     a.release().await; // the DELETE fails too: logged, not raised
+}
+
+mod pg {
+    use super::*;
+    use awm_db::pgtest::with_pg;
+    use sqlx::postgres::PgPoolOptions;
+
+    const MANUAL: u64 = 3_600_000;
+
+    /// Another process on the database of `pool`. One connection: a lock that leaked into the pool would show.
+    fn process(pool: &PgPool) -> PgPool {
+        PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy_with((*pool.connect_options()).clone())
+    }
+
+    async fn pg_lease(pool: &PgPool, holder: &str, events: &Events, renew_ms: u64) -> LeaderLease {
+        lease(pool, holder, events, Arc::new(now_ms), renew_ms).await
+    }
+
+    /// Ends the session that has the lock and waits until the server is done with it.
+    async fn kill_leader_session(pool: &PgPool) {
+        let ended: Vec<bool> = sqlx::query_scalar(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_locks WHERE locktype = 'advisory' AND granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, [true]);
+    }
+
+    #[tokio::test]
+    async fn pg_only_one_leads_and_release_hands_over() {
+        with_pg(|db| async move {
+            let (p1, p2) = (process(&db), process(&db));
+            let events: Events = Default::default();
+            // Also the timeout of each attempt, so not shorter: a loaded host would lose the lease.
+            let a = pg_lease(&p1, "a", &events, 2_000).await;
+            let b = pg_lease(&p2, "b", &events, 2_000).await;
+            assert!(a.is_leader() && !b.is_leader());
+            for _ in 0..3 {
+                a.tick().await;
+                b.tick().await;
+            }
+            assert_eq!(log_of(&events), ["a+"]);
+            // The leader's connection is its own: the pool of one still serves queries.
+            sqlx::query("SELECT 1").execute(&p1).await.unwrap();
+
+            a.release().await;
+            assert!(!a.is_leader());
+            wait_until(|| b.is_leader()).await;
+            a.release().await; // idempotent
+            a.tick().await; // no-op once released
+            b.release().await;
+            assert_eq!(log_of(&events), ["a+", "a-", "b+", "b-"]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_a_leader_whose_session_ends_loses_and_one_process_leads_again() {
+        with_pg(|db| async move {
+            let events: Events = Default::default();
+            let a = pg_lease(&process(&db), "a", &events, MANUAL).await;
+            let b = pg_lease(&process(&db), "b", &events, MANUAL).await;
+
+            kill_leader_session(&db).await;
+            a.tick().await;
+            assert!(!a.is_leader() && !b.is_leader());
+            b.tick().await;
+            a.tick().await;
+            assert!(b.is_leader() && !a.is_leader());
+            assert_eq!(log_of(&events), ["a+", "a-", "b+"]);
+
+            // The other way round: `a` takes over before `b` has checked its session, which `b` does at its next tick.
+            kill_leader_session(&db).await;
+            a.tick().await;
+            b.tick().await;
+            assert!(a.is_leader() && !b.is_leader());
+            b.tick().await;
+            assert_eq!(log_of(&events), ["a+", "a-", "b+", "a+", "b-"]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_unreachable_database_means_no_leader_and_no_panic() {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://awm@127.0.0.1:1/awm")
+            .unwrap();
+        let events: Events = Default::default();
+        let a = pg_lease(&pool, "a", &events, 50).await;
+        a.tick().await;
+        assert!(!a.is_leader());
+        a.release().await;
+        assert!(log_of(&events).is_empty());
+    }
 }

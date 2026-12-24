@@ -327,12 +327,34 @@ pub fn error_message(status: u16, text: &str) -> String {
 }
 
 /// Local-database mode: opens the database file directly (no server), for the commands that work on the file
-/// (`migrate`, `backup`, `export`, `import`, `purge`, ...). `--db` > `AWM_DB_PATH` > `~/.awm/awm.db`.
+/// (`migrate`, `backup`, `export`, `import`, `purge`, ...). Which one: [`local_database`].
 pub async fn open_local_db(path: Option<&Path>) -> Result<awm_db::Db<ServerEvent>, CliError> {
     let path = path.map_or_else(awm_db::default_db_path, Path::to_path_buf);
-    awm_db::Db::open(&path)
-        .await
-        .map_err(|e| CliError::new(format!("cannot open database {}: {e}", path.display())))
+    awm_db::Db::open(&path).await.map_err(|e| {
+        CliError::new(format!(
+            "cannot open database {}: {e}",
+            database_label(&path)
+        ))
+    })
+}
+
+/// The database of local mode: `--db` > `AWM_DATABASE_URL` (a PostgreSQL URL) > `AWM_DB_PATH` > `~/.awm/awm.db`.
+pub fn local_database(ctx: &CliContext, db: Option<PathBuf>) -> PathBuf {
+    db.or_else(|| {
+        ctx.var("AWM_DATABASE_URL")
+            .filter(|u| awm_db::is_pg_url(u))
+            .map(PathBuf::from)
+    })
+    .unwrap_or_else(awm_db::default_db_path)
+}
+
+/// The database as messages name it: the file path, or just `PostgreSQL` (the URL holds the password).
+pub fn database_label(path: &Path) -> String {
+    if path.to_str().is_some_and(awm_db::is_pg_url) {
+        "PostgreSQL".into()
+    } else {
+        path.display().to_string()
+    }
 }
 
 /// Runs a command body and maps the outcome to an exit code (0 ok, the error's code, 1 for anything else).

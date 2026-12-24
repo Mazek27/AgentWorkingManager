@@ -1,8 +1,8 @@
 //! Queries of the `relations` service (`services/relations.ts`) and the relation reads of `task-queries.ts`
 //! (`relationRefs`, `projectRelations`).
 
+use crate::Conn;
 use crate::rows::TaskRelationsRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -51,7 +51,7 @@ fn marks(n: usize) -> String {
 }
 
 /// The tasks with these ids (any state); missing ids are absent.
-pub async fn tasks_by_ids(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<TaskLite>> {
+pub async fn tasks_by_ids(conn: &mut Conn, ids: &[String]) -> R<Vec<TaskLite>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -59,7 +59,7 @@ pub async fn tasks_by_ids(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<
         "SELECT id, project_id, title, status, deleted_at FROM tasks WHERE id IN ({})",
         marks(ids.len())
     );
-    let mut q = sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
+    let mut q = crate::query_as::<_, (String, String, String, String, Option<String>)>(
         sqlx::AssertSqlSafe(sql),
     );
     for id in ids {
@@ -79,12 +79,8 @@ pub async fn tasks_by_ids(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<
 }
 
 /// The stored relation between `a` and `b` in either direction (hidden ones included).
-pub async fn pair_row(
-    conn: &mut SqliteConnection,
-    a: &str,
-    b: &str,
-) -> R<Option<TaskRelationsRow>> {
-    let row = sqlx::query_as::<_, (String, String, String, String)>(
+pub async fn pair_row(conn: &mut Conn, a: &str, b: &str) -> R<Option<TaskRelationsRow>> {
+    let row = crate::query_as::<_, (String, String, String, String)>(
         "SELECT task_id, related_task_id, kind, created_at FROM task_relations \
          WHERE (task_id = ? AND related_task_id = ?) OR (task_id = ? AND related_task_id = ?) LIMIT 1",
     )
@@ -105,8 +101,8 @@ pub async fn pair_row(
 }
 
 /// The task's original (the `duplicates` row it owns), hidden ones included.
-pub async fn original_of(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
-    sqlx::query_scalar(
+pub async fn original_of(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
+    crate::query_scalar(
         "SELECT related_task_id FROM task_relations WHERE task_id = ? AND kind = 'duplicates' LIMIT 1",
     )
     .bind(task_id)
@@ -115,13 +111,13 @@ pub async fn original_of(conn: &mut SqliteConnection, task_id: &str) -> R<Option
 }
 
 pub async fn insert(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     related_task_id: &str,
     kind: &str,
     created_at: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "INSERT INTO task_relations (task_id, related_task_id, kind, created_at) VALUES (?, ?, ?, ?)",
     )
     .bind(task_id)
@@ -133,8 +129,8 @@ pub async fn insert(
     .map(|_| ())
 }
 
-pub async fn delete(conn: &mut SqliteConnection, task_id: &str, related_task_id: &str) -> R<()> {
-    sqlx::query("DELETE FROM task_relations WHERE task_id = ? AND related_task_id = ?")
+pub async fn delete(conn: &mut Conn, task_id: &str, related_task_id: &str) -> R<()> {
+    crate::query("DELETE FROM task_relations WHERE task_id = ? AND related_task_id = ?")
         .bind(task_id)
         .bind(related_task_id)
         .execute(conn)
@@ -143,7 +139,7 @@ pub async fn delete(conn: &mut SqliteConnection, task_id: &str, related_task_id:
 }
 
 /// `updated_at = ts` on each task.
-pub async fn touch_tasks(conn: &mut SqliteConnection, ids: &[String], ts: &str) -> R<()> {
+pub async fn touch_tasks(conn: &mut Conn, ids: &[String], ts: &str) -> R<()> {
     if ids.is_empty() {
         return Ok(());
     }
@@ -151,7 +147,7 @@ pub async fn touch_tasks(conn: &mut SqliteConnection, ids: &[String], ts: &str) 
         "UPDATE tasks SET updated_at = ? WHERE id IN ({})",
         marks(ids.len())
     );
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(ts);
+    let mut q = crate::query(sqlx::AssertSqlSafe(sql)).bind(ts);
     for id in ids {
         q = q.bind(id);
     }
@@ -159,9 +155,9 @@ pub async fn touch_tasks(conn: &mut SqliteConnection, ids: &[String], ts: &str) 
 }
 
 /// Both directions of a task's relations whose other end is live (unsorted: the service orders by side).
-pub async fn relation_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<RefRow>> {
+pub async fn relation_rows(conn: &mut Conn, task_id: &str) -> R<Vec<RefRow>> {
     // -- dialect: sqlite (rowid is the insertion order within one created_at)
-    let outgoing = sqlx::query_as::<_, RefTuple>(
+    let outgoing = crate::query_as::<_, RefTuple>(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.status, \
                 r.kind, r.created_at, r.rowid \
          FROM task_relations r JOIN tasks t ON t.id = r.related_task_id \
@@ -171,7 +167,7 @@ pub async fn relation_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<
     .fetch_all(&mut *conn)
     .await?;
     // -- dialect: sqlite (rowid is the insertion order within one created_at)
-    let incoming = sqlx::query_as::<_, RefTuple>(
+    let incoming = crate::query_as::<_, RefTuple>(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.status, \
                 r.kind, r.created_at, r.rowid \
          FROM task_relations r JOIN tasks t ON t.id = r.task_id \
@@ -188,12 +184,9 @@ pub async fn relation_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<
 }
 
 /// Every relation between two live tasks of the project, oldest first.
-pub async fn project_edges(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Vec<TaskRelationsRow>> {
+pub async fn project_edges(conn: &mut Conn, project_id: &str) -> R<Vec<TaskRelationsRow>> {
     // -- dialect: sqlite (rowid breaks ties of one created_at)
-    let rows = sqlx::query_as::<_, (String, String, String, String)>(
+    let rows = crate::query_as::<_, (String, String, String, String)>(
         "SELECT r.task_id, r.related_task_id, r.kind, r.created_at FROM task_relations r \
          JOIN tasks t ON t.id = r.task_id JOIN tasks o ON o.id = r.related_task_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND o.project_id = ? AND o.deleted_at IS NULL \

@@ -33,7 +33,7 @@ async fn fx_on(db: Db<ServerEvent>) -> Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     fx_on(db).await
 }
 
@@ -733,12 +733,12 @@ async fn records_activity_and_emits_reservation_changed() {
     assert_eq!(created[0].task_id.as_deref(), Some(t.as_str()));
     assert_eq!(created[0].agent_id.as_deref(), Some(a.id.as_str()));
     // stored payload text: JSON key order as Node's object literal
-    let text: String = awm_db::sqlx::query_scalar("SELECT payload FROM activity WHERE id = ?")
+    let text: String = awm_db::query_scalar("SELECT payload::text FROM activity WHERE id = ?")
         .bind(&created[0].id)
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         text,
         format!(
             r#"{{"counter":"migration","value":"0073","reservationId":"{}","note":"schema"}}"#,
@@ -824,9 +824,7 @@ async fn two_instances_on_one_file_never_share_a_value() {
     let path = std::env::temp_dir().join(format!("awm-counters-{}.db", crate::util::new_id()));
     let file = path.to_str().unwrap().to_string();
     let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    awm_db::migrations::run_migrations(one.pool())
-        .await
-        .unwrap();
+    one.migrate().await.unwrap();
     let two = Db::<ServerEvent>::open(&file).await.unwrap();
     let (f1, f2) = (fx_on(one).await, fx_on(two).await);
     let a = f1.agent("alice", "demo").await;
@@ -859,7 +857,7 @@ async fn two_instances_on_one_file_never_share_a_value() {
     assert_eq!(distinct.len(), 20);
     assert_eq!(seen[19], "0092");
     // the partial unique index is the last guard against a duplicate active value
-    let dup = awm_db::sqlx::query(
+    let dup = awm_db::query(
         "INSERT INTO number_reservations (id, project_id, counter, value, status, created_at) \
          VALUES ('dup', ?, 'migration', '0073', 'active', 'x')",
     )
@@ -1053,7 +1051,7 @@ async fn no_lease_mode_keeps_the_provisional_value() {
             .await,
     );
     // the lease expired
-    awm_db::sqlx::query("UPDATE project_leases SET expires_at = '2000-01-01T00:00:00.000Z'")
+    awm_db::query("UPDATE project_leases SET expires_at = '2000-01-01T00:00:00.000Z'")
         .execute(q.f.ctx.db.pool())
         .await
         .unwrap();

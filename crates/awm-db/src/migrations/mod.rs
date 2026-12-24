@@ -37,6 +37,7 @@ use std::fmt;
 
 #[rustfmt::skip] // generated
 mod list;
+pub mod pg;
 pub mod steps;
 
 /// One migration (a row of the generated list).

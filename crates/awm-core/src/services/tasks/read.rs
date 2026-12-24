@@ -191,7 +191,8 @@ impl TasksService {
     /// The live task with its counts, for the MCP status view. `updatedAt` is the newest of the task's, its live
     /// subtasks' and the last subtask write: most subtask writes do not bump the task row. NotFound like `must_get`.
     pub async fn status(&self, id: &str) -> Result<TaskWithCounts, AwmError> {
-        let mut conn = self.ctx.db.pool().acquire().await?;
+        // One snapshot: a commit between the reads would give old counts with a new `updated_at`.
+        let mut conn = self.ctx.db.pool().begin().await?;
         let row = Self::must_get_task(&mut conn, id).await?;
         let mut task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
         let subtasks = repo::subtasks_of(&mut conn, id).await?;

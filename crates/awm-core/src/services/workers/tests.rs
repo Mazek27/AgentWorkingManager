@@ -23,7 +23,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -227,7 +227,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str, binds: &[&str]) {
-        let mut query = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
+        let mut query = awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
         for b in binds {
             query = query.bind(b.to_string());
         }
@@ -235,7 +235,7 @@ impl Fx {
     }
 
     async fn scalar(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -261,7 +261,7 @@ async fn registers_the_slot_agent_and_records_worker_started() {
         })
         .await
         .unwrap();
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO labels (id, project_id, name, color, created_at, updated_at) VALUES ('l1', ?, 'ready-for-agent', 'blue', 't', 't')",
     )
     .bind(&p.id)
@@ -1104,15 +1104,17 @@ async fn list_adds_task_key_and_recent_runs() {
 // Ported from workers.test.ts "the recentRuns query reads idx_worker_runs_finished (no scan of worker_runs, no temp sort)"
 #[tokio::test]
 async fn the_recent_runs_query_reads_the_finished_index() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let f = fx().await;
     let st = f.setup().await;
     f.run_once(&st.agent_id, &st.task_id, "interrupted", false)
         .await;
-    use awm_db::sqlx::Row;
     let sql = repo::RECENT_RUNS_SQL
         .replacen('?', &format!("'{}'", st.agent_id), 1)
         .replacen('?', "5", 1);
-    let plan: Vec<String> = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(format!(
+    let plan: Vec<String> = awm_db::query(awm_db::sqlx::AssertSqlSafe(format!(
         "EXPLAIN QUERY PLAN {sql}"
     )))
     .fetch_all(f.ctx.db.pool())

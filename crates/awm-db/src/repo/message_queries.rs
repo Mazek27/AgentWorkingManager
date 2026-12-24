@@ -1,8 +1,8 @@
 //! Read queries shared by the messages and agents services (`services/message-queries.ts`): visibility, the read
 //! cursor, unread counts and slices. Numbered parameters: `?1` project, `?2` agent, `?3` read cursor.
 
+use crate::Conn;
 use crate::rows::MessagesRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -40,9 +40,9 @@ impl Slice {
 }
 
 /// Highest message seq the agent has read (0 when it never read).
-pub async fn cursor_of(conn: &mut SqliteConnection, agent_id: &str) -> R<i64> {
+pub async fn cursor_of(conn: &mut Conn, agent_id: &str) -> R<i64> {
     let row: Option<(i64,)> =
-        sqlx::query_as("SELECT last_read_seq FROM message_cursors WHERE agent_id = ?")
+        crate::query_as("SELECT last_read_seq FROM message_cursors WHERE agent_id = ?")
             .bind(agent_id)
             .fetch_optional(conn)
             .await?;
@@ -52,13 +52,13 @@ pub async fn cursor_of(conn: &mut SqliteConnection, agent_id: &str) -> R<i64> {
 /// Seeds the read cursor of a brand-new agent: messages of the project created before `before_iso` count as read.
 /// Inserts a row only when such a message exists (a missing row means 0). Call on first registration only.
 pub async fn seed_read_cursor(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent_id: &str,
     project_id: &str,
     before_iso: &str,
 ) -> R<()> {
     let row: Option<(Option<i64>,)> =
-        sqlx::query_as("SELECT MAX(seq) FROM messages WHERE project_id = ? AND created_at < ?")
+        crate::query_as("SELECT MAX(seq) FROM messages WHERE project_id = ? AND created_at < ?")
             .bind(project_id)
             .bind(before_iso)
             .fetch_optional(&mut *conn)
@@ -67,7 +67,7 @@ pub async fn seed_read_cursor(
         return Ok(());
     };
     // -- dialect: sqlite (INSERT OR IGNORE = onConflictDoNothing)
-    sqlx::query("INSERT OR IGNORE INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?)")
+    crate::query("INSERT INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?) ON CONFLICT DO NOTHING")
         .bind(agent_id)
         .bind(seq)
         .execute(conn)
@@ -77,7 +77,7 @@ pub async fn seed_read_cursor(
 
 /// Unread messages of `agent` (visible, newer than `cursor`) in `slice`: how many.
 pub async fn unread_count(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
     cursor: i64,
     slice: Slice,
@@ -86,7 +86,7 @@ pub async fn unread_count(
         "SELECT COUNT(*) FROM messages WHERE {VISIBLE} AND seq > ?3{}",
         slice.sql()
     );
-    let row: (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let row: (i64,) = crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(agent.project_id)
         .bind(agent.id)
         .bind(cursor)
@@ -97,7 +97,7 @@ pub async fn unread_count(
 
 /// The newest unread message of `agent` in `slice`.
 pub async fn latest_unread(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
     cursor: i64,
     slice: Slice,
@@ -106,7 +106,7 @@ pub async fn latest_unread(
         "SELECT * FROM messages WHERE {VISIBLE} AND seq > ?3{} ORDER BY seq DESC LIMIT 1",
         slice.sql()
     );
-    sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(agent.project_id)
         .bind(agent.id)
         .bind(cursor)
@@ -116,7 +116,7 @@ pub async fn latest_unread(
 
 /// Seq of the agent's oldest unread direct message.
 pub async fn oldest_unread_direct_seq(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
     cursor: i64,
 ) -> R<Option<i64>> {
@@ -124,7 +124,7 @@ pub async fn oldest_unread_direct_seq(
         "SELECT seq FROM messages WHERE {VISIBLE} AND seq > ?3{} ORDER BY seq LIMIT 1",
         Slice::Direct.sql()
     );
-    let row: Option<(i64,)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let row: Option<(i64,)> = crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(agent.project_id)
         .bind(agent.id)
         .bind(cursor)

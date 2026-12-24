@@ -2,9 +2,8 @@
 //! `normalizeFile` relativised rootPath / `.claude/worktrees/<name>/` prefixes (tasks, subtasks, handoff summaries)
 //! with the same logic, per project roots. Data-only; reads and writes the database file directly.
 
-use crate::client::{CliContext, CliError, open_local_db};
-use awm_db::migrations::run_migrations;
-use awm_db::sqlx::{self, Row};
+use crate::client::{CliContext, CliError, database_label, local_database, open_local_db};
+use awm_db::sqlx;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -154,21 +153,19 @@ async fn backfill(
                 dry_run,
                 ..BackfillResult::default()
             };
-            let projects = sqlx::query("SELECT id, root_path, root_paths FROM projects")
+            let projects = awm_db::query("SELECT id, root_path, root_paths FROM projects")
                 .fetch_all(&mut *tx.conn())
                 .await?;
             for p in projects {
                 let id: String = p.try_get("id")?;
                 let extra = parse_json(p.try_get("root_paths")?);
-                let roots = project_roots(
-                    p.try_get::<Option<String>, _>("root_path")?.as_deref(),
-                    &extra,
-                );
+                let roots =
+                    project_roots(p.try_get::<Option<String>>("root_path")?.as_deref(), &extra);
                 if roots.is_empty() {
                     continue;
                 }
                 let tasks =
-                    sqlx::query("SELECT id, files, summary FROM tasks WHERE project_id = ?")
+                    awm_db::query("SELECT id, files, summary FROM tasks WHERE project_id = ?")
                         .bind(&id)
                         .fetch_all(&mut *tx.conn())
                         .await?;
@@ -177,7 +174,7 @@ async fn backfill(
                     if let Some(files) = rewrite(&parse_json(t.try_get("files")?), &roots) {
                         res.tasks += 1;
                         if !dry_run {
-                            sqlx::query("UPDATE tasks SET files = ? WHERE id = ?")
+                            awm_db::query("UPDATE tasks SET files = ? WHERE id = ?")
                                 .bind(files_json(&files))
                                 .bind(&tid)
                                 .execute(&mut *tx.conn())
@@ -192,14 +189,14 @@ async fn backfill(
                         res.summaries += 1;
                         if !dry_run {
                             summary["files"] = serde_json::json!(sf);
-                            sqlx::query("UPDATE tasks SET summary = ? WHERE id = ?")
+                            awm_db::query("UPDATE tasks SET summary = ? WHERE id = ?")
                                 .bind(summary.to_string())
                                 .bind(&tid)
                                 .execute(&mut *tx.conn())
                                 .await?;
                         }
                     }
-                    let subs = sqlx::query("SELECT id, files FROM subtasks WHERE task_id = ?")
+                    let subs = awm_db::query("SELECT id, files FROM subtasks WHERE task_id = ?")
                         .bind(&tid)
                         .fetch_all(&mut *tx.conn())
                         .await?;
@@ -210,7 +207,7 @@ async fn backfill(
                         res.subtasks += 1;
                         if !dry_run {
                             let sid: String = s.try_get("id")?;
-                            sqlx::query("UPDATE subtasks SET files = ? WHERE id = ?")
+                            awm_db::query("UPDATE subtasks SET files = ? WHERE id = ?")
                                 .bind(files_json(&nf))
                                 .bind(sid)
                                 .execute(&mut *tx.conn())
@@ -246,14 +243,15 @@ pub fn backfill_summary(r: &BackfillResult) -> String {
 
 /// `awm backfill-links` on `path`; the database must exist (it is migrated like Node's `openDb` does).
 pub async fn run_backfill_links(path: PathBuf, dry_run: bool) -> Result<BackfillResult, CliError> {
-    if path.as_os_str() != ":memory:" && !path.exists() {
+    let is_pg = path.to_str().is_some_and(awm_db::is_pg_url);
+    if !is_pg && path.as_os_str() != ":memory:" && !path.exists() {
         return Err(CliError::new(format!(
             "Database not found: {} (use --db or AWM_DB_PATH)",
-            path.display()
+            database_label(&path)
         )));
     }
     let db = open_local_db(Some(&path)).await?;
-    run_migrations(db.pool())
+    db.migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     let res = backfill(&db, dry_run)
@@ -265,7 +263,7 @@ pub async fn run_backfill_links(path: PathBuf, dry_run: bool) -> Result<Backfill
 
 pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
     crate::client::run_cli_command(ctx, async {
-        let path = args.db.unwrap_or_else(awm_db::default_db_path);
+        let path = local_database(ctx, args.db);
         let res = run_backfill_links(path, args.dry_run).await?;
         ctx.out(&backfill_summary(&res));
         Ok(())
@@ -278,6 +276,8 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    use awm_db::migrations::run_migrations;
+
     fn seed(db_path: &std::path::Path) {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -285,15 +285,15 @@ mod tests {
             .unwrap();
         rt.block_on(async {
             let db = open_local_db(Some(db_path)).await.unwrap();
-            run_migrations(db.pool()).await.unwrap();
+            run_migrations(db.sqlite_pool()).await.unwrap();
             let now = "2026-01-01T00:00:00.000Z";
-            sqlx::query("INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES ('p','P','/repo',?,?)")
+            awm_db::query("INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES ('p','P','/repo',?,?)")
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
-            sqlx::query("INSERT INTO tasks (id, project_id, title, files, summary, created_at, updated_at) VALUES ('t','p','T',?,?,?,?)")
+            awm_db::query("INSERT INTO tasks (id, project_id, title, files, summary, created_at, updated_at) VALUES ('t','p','T',?,?,?,?)")
                 .bind(json!(["/repo/a.ts", "/repo/.claude/worktrees/w/b.ts", "c.ts", "/repo/a.ts"]).to_string())
                 .bind(json!({"changed": "x", "files": ["/repo/.claude/worktrees/w/d.ts", "/other/e.ts"], "remaining": ""}).to_string())
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
-            sqlx::query("INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES ('s','t','S',?,?,?)")
+            awm_db::query("INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES ('s','t','S',?,?,?)")
                 .bind(json!(["/repo/x.ts"]).to_string())
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
             db.pool().close().await;
@@ -302,11 +302,11 @@ mod tests {
 
     async fn read(db_path: &std::path::Path) -> (Value, Value, Value) {
         let db = open_local_db(Some(db_path)).await.unwrap();
-        let t = sqlx::query("SELECT files, summary FROM tasks WHERE id='t'")
+        let t = awm_db::query("SELECT files, summary FROM tasks WHERE id='t'")
             .fetch_one(db.pool())
             .await
             .unwrap();
-        let s = sqlx::query("SELECT files FROM subtasks WHERE id='s'")
+        let s = awm_db::query("SELECT files FROM subtasks WHERE id='s'")
             .fetch_one(db.pool())
             .await
             .unwrap();

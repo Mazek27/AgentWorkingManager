@@ -21,7 +21,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &'static str) {
-        awm_db::sqlx::query(q)
+        awm_db::query(q)
             .execute(self.svc.ctx.db.pool())
             .await
             .unwrap();
@@ -34,7 +34,7 @@ impl Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -313,8 +313,8 @@ async fn reject_answers_rejected_and_blocks_approval() {
 #[tokio::test]
 async fn approved_for_a_user_two_hosts_one_live_session_per_host() {
     let f = fx().await;
-    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at) VALUES ('u1', 'Anna', 'h1', 'member', 0, 't')").await;
-    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at, deactivated_at) VALUES ('u2', 'Gone', 'h2', 'member', 0, 't', 't')").await;
+    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at) VALUES ('u1', 'Anna', 'h1', 'member', FALSE, 't')").await;
+    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at, deactivated_at) VALUES ('u2', 'Gone', 'h2', 'member', FALSE, 't', 't')").await;
     let c = f.svc.create_request(req("Phone")).await.unwrap();
     let id = c.state.device_id.clone().unwrap();
     assert_eq!(
@@ -494,7 +494,7 @@ async fn stores_hashes_only() {
         .unwrap()
         .unwrap();
     let mut dump = String::new();
-    let hashes: Vec<String> = awm_db::sqlx::query_scalar(
+    let hashes: Vec<String> = awm_db::query_scalar(
         "SELECT token_hash FROM devices UNION ALL SELECT token_hash FROM device_sessions UNION ALL SELECT code_hash FROM device_codes",
     )
     .fetch_all(f.svc.ctx.db.pool())
@@ -503,19 +503,18 @@ async fn stores_hashes_only() {
     assert!(hashes.contains(&hash_token(&token)));
     assert!(hashes.contains(&hash_token(&session)));
     assert!(hashes.contains(&hash_token(&code)));
-    let secrets_left: i64 = awm_db::sqlx::query_scalar(
-        "SELECT count(*) FROM devices WHERE request_secret_hash IS NOT NULL",
-    )
-    .fetch_one(f.svc.ctx.db.pool())
-    .await
-    .unwrap();
+    let secrets_left: i64 =
+        awm_db::query_scalar("SELECT count(*) FROM devices WHERE request_secret_hash IS NOT NULL")
+            .fetch_one(f.svc.ctx.db.pool())
+            .await
+            .unwrap();
     assert_eq!(secrets_left, 0);
     dump.push_str(&hashes.join(""));
     for raw in [&token, &session, &secret, &code] {
         assert!(raw.len() > 20);
         assert!(!dump.contains(raw.as_str()));
     }
-    let ip: Option<String> = awm_db::sqlx::query_scalar("SELECT last_ip FROM device_sessions")
+    let ip: Option<String> = awm_db::query_scalar("SELECT last_ip FROM device_sessions")
         .fetch_one(f.svc.ctx.db.pool())
         .await
         .unwrap();
@@ -764,7 +763,7 @@ async fn rename_remove_and_sweep() {
         "SELECT count(*) FROM device_sessions",
         "SELECT count(*) FROM device_codes",
     ] {
-        let n: i64 = awm_db::sqlx::query_scalar(q)
+        let n: i64 = awm_db::query_scalar(q)
             .fetch_one(f.svc.ctx.db.pool())
             .await
             .unwrap();

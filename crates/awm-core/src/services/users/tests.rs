@@ -11,7 +11,7 @@ const SERVER_TOKEN: &str = "server-token-abcdefghijklmnop";
 
 async fn ctx() -> ServiceContext {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     ServiceContext::new(db, EventBus::new())
 }
 
@@ -124,7 +124,7 @@ async fn create_stores_only_the_hash_and_names_are_unique() {
     let json = serde_json::to_value(&user).unwrap();
     assert!(json.get("tokenHash").is_none());
     assert_eq!(path, login_path(&token));
-    let stored: String = awm_db::sqlx::query_scalar("SELECT token_hash FROM users WHERE id = ?")
+    let stored: String = awm_db::query_scalar("SELECT token_hash FROM users WHERE id = ?")
         .bind(&user.id)
         .fetch_one(users.ctx.db.pool())
         .await

@@ -18,7 +18,7 @@ struct Fx {
 }
 
 async fn sql(ctx: &ServiceContext, q: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -26,7 +26,7 @@ async fn sql(ctx: &ServiceContext, q: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -97,8 +97,8 @@ impl Fx {
     }
 
     async fn relation_activity(&self, task: &str) -> Vec<Value> {
-        let rows: Vec<String> = awm_db::sqlx::query_scalar(
-            "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.relations_changed' ORDER BY created_at DESC, rowid DESC",
+        let rows: Vec<String> = awm_db::query_scalar(
+            "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.relations_changed' ORDER BY created_at DESC, rowid DESC",
         )
         .bind(task)
         .fetch_all(self.ctx.db.pool())
@@ -110,7 +110,7 @@ impl Fx {
     }
 
     async fn count(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -217,17 +217,17 @@ async fn records_row_and_mirror_row_bumps_updated_at_and_emits_for_both_ends() {
         ]
     );
     // Key order of the stored JSON: added, removed, mirror.
-    let raw: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE task_id = 'b' AND type = 'task.relations_changed'",
+    let raw: String = awm_db::query_scalar(
+        "SELECT payload::text FROM activity WHERE task_id = 'b' AND type = 'task.relations_changed'",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         r#"{"added":[{"taskId":"a","title":"A","relation":"duplicatedBy"}],"removed":[],"mirror":true}"#
     );
-    let agent: Option<String> = awm_db::sqlx::query_scalar(
+    let agent: Option<String> = awm_db::query_scalar(
         "SELECT agent_id FROM activity WHERE task_id = 'b' AND type = 'task.relations_changed'",
     )
     .fetch_one(f.ctx.db.pool())
@@ -395,7 +395,7 @@ fn close_hook(fail: bool) -> CloseTaskHook {
             if fail {
                 return Err(AwmError::Conflict("review required".into()));
             }
-            awm_db::sqlx::query("UPDATE tasks SET status = 'done' WHERE id = ?")
+            awm_db::query("UPDATE tasks SET status = 'done' WHERE id = ?")
                 .bind(&id)
                 .execute(tx.conn())
                 .await?;
@@ -418,7 +418,7 @@ async fn close_true_sets_the_duplicate_to_done_once() {
         .await
         .unwrap();
     assert_eq!((res.added, res.closed), (1, true));
-    let st: String = awm_db::sqlx::query_scalar("SELECT status FROM tasks WHERE id = 'a'")
+    let st: String = awm_db::query_scalar("SELECT status FROM tasks WHERE id = 'a'")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();

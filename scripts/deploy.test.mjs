@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
@@ -38,6 +39,8 @@ else if (a[0] === 'info' && a.includes('{{.KernelVersion}}|{{.OperatingSystem}}|
 } else if (a[0] === 'info') process.stdout.write(process.env.FAKE_RUNTIMES ?? '{"nvidia":{},"runc":{}}');
 else if (a[0] === 'inspect' && a.includes('{{json .HostConfig.PortBindings}}')) process.stdout.write(process.env.FAKE_BINDINGS ?? '{}');
 else if (a[0] === 'compose' && a.includes('-q') && a.includes('proxy')) process.stdout.write(process.env.FAKE_PROXY_ID ?? '');
+else if (a[0] === 'inspect' && a.some((x) => x.includes('.Config.Env'))) process.stdout.write(process.env.FAKE_ENV ?? '');
+else if (a[0] === 'inspect' && a.some((x) => x.includes('.State.Health'))) process.stdout.write(process.env.FAKE_HEALTH ?? '');
 else if (a[0] === 'inspect' && a.includes('{{.Image}}')) process.stdout.write(process.env.FAKE_IMAGE ?? '');
 else if (a[0] === 'image' && a[1] === 'inspect' && a.includes('{{.Id}}')) process.stdout.write(process.env.FAKE_LOCAL_ID ?? '');
 else if (a[0] === 'compose' && a.includes('ps')) {
@@ -81,6 +84,8 @@ function run(args, env = {}, cwd = plainRoot) {
     'AWM_VOLUME',
     'AWM_BIND',
     'AWM_LOCAL_PEERS',
+    'AWM_DATABASE_URL',
+    'AWM_PG_PASSWORD',
     'AWM_DEPLOY_MIN_FREE_GB',
     'AWM_DEPLOY_WARN_FREE_GB',
   ])
@@ -381,4 +386,103 @@ test('local peers: a loopback bind changes nothing', { skip }, () => {
   assert.deepEqual(guard(DESKTOP), UNTOUCHED);
   for (const AWM_BIND of ['127.0.0.1', 'localhost', '::1', '[::1]'])
     assert.deepEqual(guard({ ...DESKTOP, AWM_BIND }), UNTOUCHED, AWM_BIND);
+});
+
+// PostgreSQL. The password is generated, and `pg()` asserts for every run that the output never shows it.
+const PG_PASSWORD = randomBytes(12).toString('hex');
+const pgUrl = (host) => `postgres://awm:${PG_PASSWORD}@${host}:5432/awm`;
+const ON_PG = { AWM_DATABASE_URL: pgUrl('postgres'), AWM_PG_PASSWORD: PG_PASSWORD };
+const OLD_PG = { FAKE_ENV: `PATH=/bin\nAWM_DATABASE_URL=${pgUrl('postgres')}\n` };
+const OLD_SQLITE = { FAKE_ENV: 'PATH=/bin\nAWM_DATABASE_URL=\n' };
+const PG_UP = 'up -d --no-deps --no-recreate postgres';
+
+function pg(args, env, cwd) {
+  const r = run(['--no-build', ...args], { ...RUNNING, ...env }, cwd);
+  assert.ok(!`${r.stdout}${r.stderr}${JSON.stringify(r.calls)}`.includes(PG_PASSWORD), 'the password was printed');
+  for (const l of [...r.dry, ...r.calls.map((c) => c.join(' '))]) {
+    assert.doesNotMatch(l, /(stop|rm|--force-recreate)\b.* postgres$/);
+    assert.doesNotMatch(l, /volume|down/);
+  }
+  return r;
+}
+
+/** Asserts that the lines containing `parts` appear in this order in the dry-run output. */
+function assertOrder(r, ...parts) {
+  assert.equal(r.status, 0, r.stderr);
+  const at = parts.map((p) => r.lines.findIndex((l) => l.includes(p)));
+  assert.ok(
+    at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])),
+    `${parts} at ${at}\n${r.stdout}`,
+  );
+}
+const NEW_UP = 'up -d --no-deps --force-recreate awm-blue';
+
+test('sqlite: postgres is never started and no database line is logged', { skip }, () => {
+  for (const env of [{}, OLD_SQLITE, { AWM_DATABASE_URL: '' }]) {
+    const r = pg(['--dry-run'], env);
+    assertOrder(r, '.db.gz --force', NEW_UP);
+    assert.doesNotMatch(r.stdout, /postgres|database/i);
+  }
+});
+
+test('postgres: healthy postgres, then a .dump backup, then the new colour; also with the URL in .env', {
+  skip,
+}, () => {
+  const dir = fakeRepo('pg-env');
+  writeFileSync(join(dir, '.env'), `AWM_PG_PASSWORD=${PG_PASSWORD}\nAWM_DATABASE_URL=${pgUrl('postgres')}\n`);
+  for (const r of [pg(['--dry-run'], { ...ON_PG, ...OLD_PG }), pg(['--dry-run'], OLD_PG, dir)]) {
+    assertOrder(
+      r,
+      PG_UP,
+      'wait until postgres is healthy',
+      '.dump --force',
+      'backup-prune',
+      NEW_UP,
+      'stop -t 40 awm-green',
+    );
+    assert.doesNotMatch(r.stdout, /\.db\.gz|--db |database switch/);
+  }
+});
+
+test('postgres: the switch deploy backs up the SQLite file of the old colour and warns', { skip }, () => {
+  const r = pg(['--dry-run'], { ...ON_PG, ...OLD_SQLITE });
+  assertOrder(r, 'WARNING: database switch SQLite -> PostgreSQL', PG_UP, '.db.gz --force', NEW_UP);
+  assert.doesNotMatch(r.stdout, /\.dump/);
+});
+
+test('postgres: a lost AWM_DATABASE_URL is refused, an empty one goes back to SQLite', { skip }, () => {
+  const lost = pg([], OLD_PG);
+  assert.equal(lost.status, 1);
+  assert.match(lost.stderr, /AWM_DATABASE_URL is not set/);
+  assert.deepEqual(mutatingCalls(lost.calls), []);
+  const back = pg(['--dry-run'], { ...OLD_PG, AWM_DATABASE_URL: '' });
+  assertOrder(back, 'WARNING: database switch PostgreSQL -> SQLite', '.dump --force', NEW_UP);
+});
+
+test('postgres: a missing password or a malformed URL stops before anything changes', { skip }, () => {
+  for (const [env, error] of [
+    [{ ...ON_PG, AWM_PG_PASSWORD: '' }, /AWM_PG_PASSWORD is not set/],
+    [{ ...ON_PG, AWM_DATABASE_URL: `postgres://awm:${PG_PASSWORD}/x@postgres:5432/awm` }, /not a valid URL/],
+  ]) {
+    const r = pg([], { ...env, ...OLD_PG });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, error);
+    assert.deepEqual(mutatingCalls(r.calls), []);
+  }
+});
+
+test('postgres: an unhealthy postgres stops the deploy, both it and the old colour stay', { skip }, () => {
+  const r = pg([], { ...ON_PG, ...OLD_PG, FAKE_HEALTH: 'stopped' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /postgres is not healthy and was left as it is; the old colour \(if any\) keeps serving/);
+  const lines = r.calls.map((c) => c.join(' '));
+  assert.ok(lines.includes(`compose ${PG_UP}`), lines.join('\n'));
+  assert.ok(!lines.some((l) => /backup|awm-blue| stop | rm /.test(l)), lines.join('\n'));
+});
+
+test('postgres: an external database is used but the compose service is not started', { skip }, () => {
+  const url = pgUrl('db.example.com');
+  const r = pg(['--dry-run'], { AWM_DATABASE_URL: url, FAKE_ENV: `AWM_DATABASE_URL=${url}\n` });
+  assertOrder(r, 'external PostgreSQL', '.dump --force', NEW_UP);
+  assert.ok(!r.stdout.includes(PG_UP), r.stdout);
 });

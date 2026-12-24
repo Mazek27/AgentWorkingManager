@@ -28,6 +28,7 @@ regex.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+awm-db = { workspace = true, features = ["pgtest"] }
 rcgen.workspace = true
 
 [lints]

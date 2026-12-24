@@ -1,7 +1,8 @@
 //! Queries of the notification router (`services/notifications.ts`): in-app rows, per-user settings, retention.
 
+use crate::Conn;
 use crate::rows::{NotificationsRow, UserNotificationSettingsRow};
-use sqlx::{AssertSqlSafe, SqliteConnection};
+use sqlx::AssertSqlSafe;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -19,46 +20,43 @@ fn marks(n: usize) -> String {
 }
 
 /// `Some(deleted_at)` of a task; `None` for an unknown id.
-pub async fn task_deleted_at(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Option<Option<String>>> {
-    sqlx::query_scalar("SELECT deleted_at FROM tasks WHERE id = ?")
+pub async fn task_deleted_at(conn: &mut Conn, task_id: &str) -> R<Option<Option<String>>> {
+    crate::query_scalar("SELECT deleted_at FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn task_title(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT title FROM tasks WHERE id = ?")
+pub async fn task_title(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT title FROM tasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn subtask_title(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT title FROM subtasks WHERE id = ?")
+pub async fn subtask_title(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT title FROM subtasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn project_name(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT name FROM projects WHERE id = ?")
+pub async fn project_name(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT name FROM projects WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
 /// A project id for a global `notification.changed` (the hub routes it by user, not project).
-pub async fn any_project_id(conn: &mut SqliteConnection) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT id FROM projects LIMIT 1")
+pub async fn any_project_id(conn: &mut Conn) -> R<Option<String>> {
+    crate::query_scalar("SELECT id FROM projects LIMIT 1")
         .fetch_optional(conn)
         .await
 }
 
-pub async fn project_exists(conn: &mut SqliteConnection, id: &str) -> R<bool> {
-    let found: Option<String> = sqlx::query_scalar("SELECT id FROM projects WHERE id = ?")
+pub async fn project_exists(conn: &mut Conn, id: &str) -> R<bool> {
+    let found: Option<String> = crate::query_scalar("SELECT id FROM projects WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await?;
@@ -66,42 +64,42 @@ pub async fn project_exists(conn: &mut SqliteConnection, id: &str) -> R<bool> {
 }
 
 /// `(id, name)` of every active user: the candidates of the router.
-pub async fn active_users(conn: &mut SqliteConnection) -> R<Vec<(String, String)>> {
-    sqlx::query_as("SELECT id, name FROM users WHERE deactivated_at IS NULL")
+pub async fn active_users(conn: &mut Conn) -> R<Vec<(String, String)>> {
+    crate::query_as("SELECT id, name FROM users WHERE deactivated_at IS NULL")
         .fetch_all(conn)
         .await
 }
 
 /// The settings rows of the global scope (`*`) and of `project_id`, of every user.
 pub async fn settings_rows(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> R<Vec<UserNotificationSettingsRow>> {
-    sqlx::query_as("SELECT * FROM user_notification_settings WHERE scope IN ('*', ?)")
+    crate::query_as("SELECT * FROM user_notification_settings WHERE scope IN ('*', ?)")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 pub async fn settings_of_user(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     user_id: &str,
 ) -> R<Vec<UserNotificationSettingsRow>> {
-    sqlx::query_as("SELECT * FROM user_notification_settings WHERE user_id = ?")
+    crate::query_as("SELECT * FROM user_notification_settings WHERE user_id = ?")
         .bind(user_id)
         .fetch_all(conn)
         .await
 }
 
 pub async fn upsert_settings(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     user_id: &str,
     scope: &str,
     settings: &str,
     at: &str,
 ) -> R<()> {
-    sqlx::query(
-        "INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?) \
+    crate::query(
+        "INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?::jsonb, ?) \
          ON CONFLICT (user_id, scope) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at",
     )
     .bind(user_id)
@@ -114,8 +112,8 @@ pub async fn upsert_settings(
 }
 
 /// Rows removed (0 or 1).
-pub async fn delete_settings(conn: &mut SqliteConnection, user_id: &str, scope: &str) -> R<u64> {
-    sqlx::query("DELETE FROM user_notification_settings WHERE user_id = ? AND scope = ?")
+pub async fn delete_settings(conn: &mut Conn, user_id: &str, scope: &str) -> R<u64> {
+    crate::query("DELETE FROM user_notification_settings WHERE user_id = ? AND scope = ?")
         .bind(user_id)
         .bind(scope)
         .execute(conn)
@@ -124,18 +122,17 @@ pub async fn delete_settings(conn: &mut SqliteConnection, user_id: &str, scope: 
 }
 
 /// Projects with an enabled personal webhook of the user (distinct, unsorted).
-pub async fn personal_webhook_projects(
-    conn: &mut SqliteConnection,
-    user_id: &str,
-) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT DISTINCT project_id FROM webhooks WHERE user_id = ? AND enabled = 1")
-        .bind(user_id)
-        .fetch_all(conn)
-        .await
+pub async fn personal_webhook_projects(conn: &mut Conn, user_id: &str) -> R<Vec<String>> {
+    crate::query_scalar(
+        "SELECT DISTINCT project_id FROM webhooks WHERE user_id = ? AND enabled = TRUE",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, r: &NotificationsRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, r: &NotificationsRow) -> R<()> {
+    crate::query(
         "INSERT INTO notifications (id, user_id, project_id, task_id, subtask_id, activity_id, kind, reason, title, body, url, actor_name, created_at, read_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -159,13 +156,9 @@ pub async fn insert(conn: &mut SqliteConnection, r: &NotificationsRow) -> R<()> 
 }
 
 /// `(created_at, rowid)` of the user's notification `id`: the keyset position of a feed page.
-pub async fn feed_cursor(
-    conn: &mut SqliteConnection,
-    user_id: &str,
-    id: &str,
-) -> R<Option<(String, i64)>> {
+pub async fn feed_cursor(conn: &mut Conn, user_id: &str, id: &str) -> R<Option<(String, i64)>> {
     // -- dialect: sqlite (rowid breaks ties between rows of one millisecond: insertion order)
-    sqlx::query_as("SELECT created_at, rowid FROM notifications WHERE user_id = ? AND id = ?")
+    crate::query_as("SELECT created_at, rowid FROM notifications WHERE user_id = ? AND id = ?")
         .bind(user_id)
         .bind(id)
         .fetch_optional(conn)
@@ -181,7 +174,7 @@ fn visible_sql(sql: &mut String, visible: &Visible) {
 
 /// The user's rows newest first (`limit` of them), optionally unread only / one kind / older than `before`.
 pub async fn feed(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     user_id: &str,
     unread: bool,
     kind: Option<&str>,
@@ -205,7 +198,7 @@ pub async fn feed(
     }
     visible_sql(&mut sql, visible);
     sql.push_str(" ORDER BY created_at DESC, rowid DESC LIMIT ?");
-    let mut q = sqlx::query_as(AssertSqlSafe(sql)).bind(user_id);
+    let mut q = crate::query_as(AssertSqlSafe(sql)).bind(user_id);
     if let Some(k) = kind {
         q = q.bind(k);
     }
@@ -220,14 +213,14 @@ pub async fn feed(
     q.bind(limit).fetch_all(conn).await
 }
 
-pub async fn unread_count(conn: &mut SqliteConnection, user_id: &str, visible: &Visible) -> R<i64> {
+pub async fn unread_count(conn: &mut Conn, user_id: &str, visible: &Visible) -> R<i64> {
     if matches!(visible, Visible::Only(ids) if ids.is_empty()) {
         return Ok(0);
     }
     let mut sql =
         String::from("SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL");
     visible_sql(&mut sql, visible);
-    let mut q = sqlx::query_scalar(AssertSqlSafe(sql)).bind(user_id);
+    let mut q = crate::query_scalar(AssertSqlSafe(sql)).bind(user_id);
     if let Visible::Only(ids) = visible {
         for id in ids {
             q = q.bind(id);
@@ -245,7 +238,7 @@ fn ids_sql(sql: &mut String, ids: Option<&[String]>) {
 
 /// Projects of the user's unread rows (of `ids`, or all).
 pub async fn unread_projects(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     user_id: &str,
     ids: Option<&[String]>,
 ) -> R<Vec<String>> {
@@ -253,23 +246,18 @@ pub async fn unread_projects(
         "SELECT DISTINCT project_id FROM notifications WHERE user_id = ? AND read_at IS NULL",
     );
     ids_sql(&mut sql, ids);
-    let mut q = sqlx::query_scalar(AssertSqlSafe(sql)).bind(user_id);
+    let mut q = crate::query_scalar(AssertSqlSafe(sql)).bind(user_id);
     for id in ids.unwrap_or_default() {
         q = q.bind(id);
     }
     q.fetch_all(conn).await
 }
 
-pub async fn mark_read(
-    conn: &mut SqliteConnection,
-    user_id: &str,
-    ids: Option<&[String]>,
-    at: &str,
-) -> R<()> {
+pub async fn mark_read(conn: &mut Conn, user_id: &str, ids: Option<&[String]>, at: &str) -> R<()> {
     let mut sql =
         String::from("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL");
     ids_sql(&mut sql, ids);
-    let mut q = sqlx::query(AssertSqlSafe(sql)).bind(at).bind(user_id);
+    let mut q = crate::query(AssertSqlSafe(sql)).bind(at).bind(user_id);
     for id in ids.unwrap_or_default() {
         q = q.bind(id);
     }
@@ -277,8 +265,8 @@ pub async fn mark_read(
 }
 
 /// Deletes read rows created before `cutoff`; the count removed.
-pub async fn delete_old_read(conn: &mut SqliteConnection, cutoff: &str) -> R<u64> {
-    sqlx::query("DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?")
+pub async fn delete_old_read(conn: &mut Conn, cutoff: &str) -> R<u64> {
+    crate::query("DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?")
         .bind(cutoff)
         .execute(conn)
         .await
@@ -286,9 +274,9 @@ pub async fn delete_old_read(conn: &mut SqliteConnection, cutoff: &str) -> R<u64
 }
 
 /// Deletes everything beyond the newest `keep` rows per user; the count removed.
-pub async fn delete_over_cap(conn: &mut SqliteConnection, keep: i64) -> R<u64> {
+pub async fn delete_over_cap(conn: &mut Conn, keep: i64) -> R<u64> {
     // -- dialect: sqlite (rowid in the window order)
-    sqlx::query(
+    crate::query(
         "DELETE FROM notifications WHERE id IN (\
            SELECT id FROM (\
              SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, rowid DESC) AS n FROM notifications\

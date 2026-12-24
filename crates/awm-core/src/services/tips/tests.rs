@@ -21,7 +21,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -50,7 +50,7 @@ fn window() -> (String, String) {
 
 impl Fx {
     async fn sql(&self, sql: String) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();

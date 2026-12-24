@@ -15,7 +15,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone()).start();
     Fx {
@@ -136,7 +136,7 @@ async fn user_subscriptions_are_separate_from_anonymous_ones() {
     for sql in [
         "INSERT INTO users (id, name, token_hash, role, created_at) VALUES ('ola', 'Ola', 'h1', 'member', 't'), ('ada', 'Ada', 'h2', 'admin', 't')",
     ] {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(f.ctx.db.pool())
             .await
             .unwrap();
@@ -188,7 +188,7 @@ async fn user_subscriptions_are_separate_from_anonymous_ones() {
 
 impl Fx {
     async fn sql_deactivate(&self, id: &str) {
-        awm_db::sqlx::query("UPDATE users SET deactivated_at = 't' WHERE id = ?")
+        awm_db::query("UPDATE users SET deactivated_at = 't' WHERE id = ?")
             .bind(id)
             .execute(self.ctx.db.pool())
             .await

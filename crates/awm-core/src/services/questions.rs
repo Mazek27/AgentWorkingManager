@@ -18,10 +18,10 @@ use super::task_events::emit_task_changed;
 use super::task_queries::task_ref;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::questions::{self as repo, Filter, QuestionView};
 use awm_db::rows::QuestionsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, MAX_OPEN_QUESTIONS_PER_TASK, Question, QuestionKind, QuestionProvisional,
     QuestionStatus, TaskRef,
@@ -80,7 +80,7 @@ fn project_filter(visible: &VisibleProjects) -> Option<Option<Vec<String>>> {
 
 /// Adds `project_name`, `task_key` and `task_title` to the questions, keeping their order.
 async fn with_project(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: Vec<Question>,
 ) -> Result<Vec<QuestionWithProject>, AwmError> {
     let mut pids: Vec<String> = rows.iter().map(|q| q.project_id.clone()).collect();
@@ -266,7 +266,7 @@ fn to_question(v: QuestionView) -> Result<Question, AwmError> {
     })
 }
 
-async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> Result<Vec<Question>, AwmError> {
+async fn query(conn: &mut Conn, f: &Filter<'_>) -> Result<Vec<Question>, AwmError> {
     repo::query(conn, f)
         .await?
         .into_iter()
@@ -274,11 +274,11 @@ async fn query(conn: &mut SqliteConnection, f: &Filter<'_>) -> Result<Vec<Questi
         .collect()
 }
 
-async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Question>, AwmError> {
+async fn get_in(conn: &mut Conn, id: &str) -> Result<Option<Question>, AwmError> {
     repo::get(conn, id).await?.map(to_question).transpose()
 }
 
-async fn must_get_in(conn: &mut SqliteConnection, id: &str) -> Result<Question, AwmError> {
+async fn must_get_in(conn: &mut Conn, id: &str) -> Result<Question, AwmError> {
     get_in(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Question", id, None))
@@ -286,7 +286,7 @@ async fn must_get_in(conn: &mut SqliteConnection, id: &str) -> Result<Question, 
 
 /// Questions of a deleted task keep their rows (status unchanged) but are hidden: answering, cancelling and waiting
 /// fail with the task's NotFound until the task is restored (CONTRACT "Soft delete").
-async fn assert_task_live(conn: &mut SqliteConnection, task_id: &str) -> Result<(), AwmError> {
+async fn assert_task_live(conn: &mut Conn, task_id: &str) -> Result<(), AwmError> {
     if let Some(Some(_)) = awm_db::repo::tasks::deleted_at_of(conn, task_id).await? {
         return Err(AwmError::not_found(
             "Task",
@@ -298,10 +298,7 @@ async fn assert_task_live(conn: &mut SqliteConnection, task_id: &str) -> Result<
 }
 
 /// STAND-IN (users: `resolveActive` on the caller's connection): `(id, name)` of the active user named `name`.
-async fn resolve_active_in(
-    conn: &mut SqliteConnection,
-    name: &str,
-) -> Result<(String, String), AwmError> {
+async fn resolve_active_in(conn: &mut Conn, name: &str) -> Result<(String, String), AwmError> {
     match awm_db::repo::users::by_name(conn, name.trim()).await? {
         Some(r) if r.deactivated_at.is_none() => Ok((r.id, r.name)),
         _ => {
@@ -758,11 +755,7 @@ impl QuestionsService {
         Ok(())
     }
 
-    async fn open_of(
-        &self,
-        conn: &mut SqliteConnection,
-        task_id: &str,
-    ) -> Result<Vec<Question>, AwmError> {
+    async fn open_of(&self, conn: &mut Conn, task_id: &str) -> Result<Vec<Question>, AwmError> {
         let f = Filter {
             task_id: Some(task_id),
             status: Some("open"),

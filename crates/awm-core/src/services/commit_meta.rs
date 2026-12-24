@@ -80,7 +80,7 @@ fn to_iso(x: &str) -> String {
 /// when none exists, or when `source` is not `manual` and ranks at least as high as the stored one. A row identical to
 /// the stored one is left alone. Returns the SHAs whose row was inserted or changed.
 pub async fn upsert_commit_meta(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: &str,
     rows: &[CommitMetaIn],
     source: CommitMetaSource,
@@ -130,7 +130,7 @@ pub async fn upsert_commit_meta(
 /// one or is a prefix of it / has it as prefix. One query on the first 7 chars, matched with `sha_matches`; order of
 /// `shas`.
 pub async fn commit_meta_of(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: &str,
     shas: &[String],
 ) -> Result<Vec<CommitMeta>, AwmError> {

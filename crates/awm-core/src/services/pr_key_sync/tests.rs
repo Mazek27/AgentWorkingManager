@@ -106,7 +106,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -256,7 +256,7 @@ impl Fx {
         task_id: &str,
         url: &str,
     ) -> Option<(String, Option<String>, Option<String>, Option<String>)> {
-        awm_db::sqlx::query_as(
+        awm_db::query_as(
             "SELECT source, matched_key, matched_in, removed_at FROM task_pr_sources WHERE task_id = ? AND url = ?",
         )
         .bind(task_id)
@@ -339,7 +339,7 @@ async fn links_a_pr_by_its_branch_name() {
         .iter()
         .find(|a| a.activity_type == awm_shared::model_a::ActivityType::PrLinked)
         .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&row.payload).unwrap(),
         format!(
             "{{\"url\":\"{}\",\"repo\":\"octo/demo\",\"number\":7,\"title\":\"Login page\",\"source\":\"key-match\",\"matchedKey\":\"AWM-1\",\"matchedIn\":\"branch\"}}",
@@ -534,7 +534,7 @@ async fn stores_the_etag_and_answers_304() {
     f.set_prs(vec![pr(16, "awm-1", "Some change", REPO)]);
     f.sync(&pid).await.unwrap();
     let stored: Option<String> =
-        awm_db::sqlx::query_scalar("SELECT pr_sync_etag FROM projects WHERE id = ?")
+        awm_db::query_scalar("SELECT pr_sync_etag FROM projects WHERE id = ?")
             .bind(&pid)
             .fetch_one(f.ctx.db.pool())
             .await

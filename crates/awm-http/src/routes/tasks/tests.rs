@@ -19,7 +19,7 @@ use tower::ServiceExt;
 async fn app() -> axum::Router {
     let cfg = Config::from_env(|_| None, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     router(Arc::new(AppState::new(
         services,

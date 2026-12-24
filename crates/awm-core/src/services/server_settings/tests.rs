@@ -10,7 +10,7 @@ type Events = Arc<Mutex<Vec<ServerEvent>>>;
 
 async fn fx() -> (Arc<ServerSettingsService>, ServiceContext, Events) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events: Events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -46,7 +46,7 @@ async fn update_persists_and_leaves_other_keys() {
     assert_eq!(s.stale_after_ms().await.unwrap(), 30 * 60_000);
     assert_eq!(s.archive_after_days().await.unwrap(), 14);
     let rows: Vec<(String, String)> =
-        awm_db::sqlx::query_as("SELECT key, value FROM server_settings")
+        awm_db::query_as("SELECT key, value::text FROM server_settings")
             .fetch_all(ctx.db.pool())
             .await
             .unwrap();
@@ -80,7 +80,7 @@ async fn empty_patch_emits_nothing() {
 #[tokio::test]
 async fn non_number_row_keeps_default() {
     let (s, ctx, _) = fx().await;
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO server_settings (key, value, updated_at) VALUES ('staleAfterMin', '\"x\"', 't')",
     )
     .execute(ctx.db.pool())

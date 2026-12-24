@@ -12,9 +12,9 @@ use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::labels as repo;
 use awm_db::rows::LabelsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_db::{Tx, repo::projects as projects_repo};
 use awm_shared::model_a::{
     ActivityType, CreateLabelInput, LABEL_COLORS, Label, LabelColor, LabelWithCount,
@@ -68,10 +68,7 @@ pub(crate) fn to_label(r: LabelsRow) -> Result<Label, AwmError> {
 }
 
 /// `projects.mustGet` inside the caller's connection.
-pub(crate) async fn assert_project(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<(), AwmError> {
+pub(crate) async fn assert_project(conn: &mut Conn, project_id: &str) -> Result<(), AwmError> {
     projects_repo::get(conn, project_id)
         .await?
         .map(|_| ())
@@ -80,7 +77,7 @@ pub(crate) async fn assert_project(
 
 /// `labels.mustGetByName` on `conn`: NotFound listing the available names, so an agent can self-correct.
 pub async fn must_get_by_name_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<Label, AwmError> {
@@ -105,7 +102,7 @@ pub async fn must_get_by_name_in(
 /// `labels.resolveNames` on `conn`: the project's labels named `names` (case-insensitive), deduplicated, in input
 /// order (a repeated label keeps its first position). An unknown name is a NotFound listing the available names.
 pub async fn resolve_names_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     names: &[String],
 ) -> Result<Vec<Label>, AwmError> {
@@ -124,7 +121,7 @@ pub async fn resolve_names_in(
 /// `labels.resolveIds` on `conn`: the labels with these ids, deduplicated, in input order. Unknown id -> NotFound;
 /// a label of another project -> Conflict.
 pub async fn resolve_ids_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     ids: &[String],
 ) -> Result<Vec<Label>, AwmError> {

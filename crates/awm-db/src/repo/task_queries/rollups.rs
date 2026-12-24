@@ -2,9 +2,9 @@
 //! one per task. Every statement takes the ids as one JSON array bind (`json_each`, no bind-count limit) and reaches
 //! the child tables through their `task_id` index, as Node's `queryTasks` does over its `inArray` scope.
 
+use crate::Conn;
 use crate::rows::{ActivityRow, TasksRow};
 use awm_shared::model_a::MAX_TASK_DEPTH;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -20,8 +20,8 @@ pub fn ids_json(ids: &[String]) -> String {
 /// The task rows of `ids` (any order).
 pub const TASK_ROWS_SQL: &str = "SELECT * FROM tasks WHERE id IN (SELECT value FROM json_each(?))";
 
-pub async fn task_rows(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<TasksRow>> {
-    sqlx::query_as(TASK_ROWS_SQL)
+pub async fn task_rows(conn: &mut Conn, ids: &[String]) -> R<Vec<TasksRow>> {
+    crate::query_as(TASK_ROWS_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -47,11 +47,11 @@ pub fn row_rollups_sql() -> String {
     let has_prs = "json_valid(t.prs) AND t.prs <> '[]'";
     format!(
         "SELECT t.id, {key} AS key, lp.id AS live_parent_id, \
-         CASE WHEN json_valid(t.prs) THEN json_array_length(t.prs) ELSE 0 END AS pr_count, \
+         CASE WHEN json_valid(t.prs) THEN json_array_length(t.prs) ELSE 0 END::bigint AS pr_count, \
          CASE WHEN {has_prs} THEN (SELECT CASE \
-           WHEN SUM(ps.state = 'open') > 0 THEN 'open' \
-           WHEN SUM(ps.state = 'draft') > 0 THEN 'draft' \
-           WHEN SUM(ps.state = 'merged') > 0 THEN 'merged' \
+           WHEN COUNT(*) FILTER (WHERE ps.state = 'open') > 0 THEN 'open' \
+           WHEN COUNT(*) FILTER (WHERE ps.state = 'draft') > 0 THEN 'draft' \
+           WHEN COUNT(*) FILTER (WHERE ps.state = 'merged') > 0 THEN 'merged' \
            WHEN COUNT(*) > 0 THEN 'closed' END {linked}) END AS pr_state, \
          CASE WHEN {has_prs} THEN (SELECT CASE \
            MAX(CASE ps.checks WHEN 'failure' THEN 3 WHEN 'pending' THEN 2 WHEN 'success' THEN 1 ELSE 0 END) \
@@ -70,7 +70,7 @@ pub fn row_rollups_sql() -> String {
     )
 }
 
-pub async fn row_rollups(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<RowRollup>> {
+pub async fn row_rollups(conn: &mut Conn, ids: &[String]) -> R<Vec<RowRollup>> {
     type Raw = (
         String,
         Option<String>,
@@ -81,7 +81,7 @@ pub async fn row_rollups(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<R
         Option<String>,
         Option<String>,
     );
-    let rows: Vec<Raw> = sqlx::query_as(sqlx::AssertSqlSafe(row_rollups_sql()))
+    let rows: Vec<Raw> = crate::query_as(sqlx::AssertSqlSafe(row_rollups_sql()))
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await?;
@@ -107,10 +107,10 @@ pub const SUBTASK_COUNTS_SQL: &str = "SELECT task_id, status, model, COUNT(*) FR
      WHERE task_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL GROUP BY task_id, status, model";
 
 pub async fn subtask_counts(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     ids: &[String],
 ) -> R<Vec<(String, String, Option<String>, i64)>> {
-    sqlx::query_as(SUBTASK_COUNTS_SQL)
+    crate::query_as(SUBTASK_COUNTS_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -123,11 +123,8 @@ pub const DEPENDENCIES_SQL: &str = "SELECT d.task_id, t.id, t.status FROM task_d
      JOIN tasks t ON t.id = d.depends_on_task_id \
      WHERE d.task_id IN (SELECT value FROM json_each(?)) AND t.deleted_at IS NULL ORDER BY d.created_at, d.rowid";
 
-pub async fn dependencies(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String, String)>> {
-    sqlx::query_as(DEPENDENCIES_SQL)
+pub async fn dependencies(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String, String)>> {
+    crate::query_as(DEPENDENCIES_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -137,8 +134,8 @@ pub async fn dependencies(
 pub const OPEN_QUESTIONS_SQL: &str = "SELECT task_id, COUNT(*) FROM questions \
      WHERE task_id IN (SELECT value FROM json_each(?)) AND status = 'open' GROUP BY task_id";
 
-pub async fn open_questions(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(String, i64)>> {
-    sqlx::query_as(OPEN_QUESTIONS_SQL)
+pub async fn open_questions(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, i64)>> {
+    crate::query_as(OPEN_QUESTIONS_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -146,24 +143,21 @@ pub async fn open_questions(conn: &mut SqliteConnection, ids: &[String]) -> R<Ve
 
 /// `(task_id, label id, name, color)`, labels by name (`labelsByTask`).
 pub const LABELS_SQL: &str = "SELECT tl.task_id, l.id, l.name, l.color FROM task_labels tl \
-     JOIN labels l ON l.id = tl.label_id WHERE tl.task_id IN (SELECT value FROM json_each(?)) ORDER BY l.name, l.id";
+     JOIN labels l ON l.id = tl.label_id WHERE tl.task_id IN (SELECT value FROM json_each(?)) ORDER BY lower(l.name), l.id";
 
-pub async fn labels(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, String, String, String)>> {
-    sqlx::query_as(LABELS_SQL)
+pub async fn labels(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String, String, String)>> {
+    crate::query_as(LABELS_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
 }
 
 /// `(task_id, total, done)` of the acceptance criteria (`criteriaCountsByTask`).
-pub const CRITERIA_SQL: &str = "SELECT task_id, COUNT(*), COALESCE(SUM(done), 0) FROM task_criteria \
+pub const CRITERIA_SQL: &str = "SELECT task_id, COUNT(*), COUNT(*) FILTER (WHERE done) FROM task_criteria \
      WHERE task_id IN (SELECT value FROM json_each(?)) GROUP BY task_id";
 
-pub async fn criteria(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(String, i64, i64)>> {
-    sqlx::query_as(CRITERIA_SQL)
+pub async fn criteria(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, i64, i64)>> {
+    crate::query_as(CRITERIA_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -174,8 +168,8 @@ pub const CHILDREN_SQL: &str = "SELECT parent_id, COUNT(*), \
      COALESCE(SUM(CASE WHEN status = 'done' OR archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) FROM tasks \
      WHERE parent_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL GROUP BY parent_id";
 
-pub async fn children(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(String, i64, i64)>> {
-    sqlx::query_as(CHILDREN_SQL)
+pub async fn children(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, i64, i64)>> {
+    crate::query_as(CHILDREN_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -187,8 +181,8 @@ pub const TIME_ROWS_SQL: &str = "SELECT * FROM activity WHERE task_id IN (SELECT
      AND subtask_id IS NULL AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', \
      'task.deleted', 'task.restored') ORDER BY created_at, rowid";
 
-pub async fn time_rows(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<ActivityRow>> {
-    sqlx::query_as(TIME_ROWS_SQL)
+pub async fn time_rows(conn: &mut Conn, ids: &[String]) -> R<Vec<ActivityRow>> {
+    crate::query_as(TIME_ROWS_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -196,11 +190,11 @@ pub async fn time_rows(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<Act
 
 /// `(task_id, summed effort seconds)` of the live subtasks with effort; NULL sum when none has seconds.
 // -- dialect: sqlite (json_extract)
-pub const EFFORT_SQL: &str = "SELECT task_id, CAST(sum(json_extract(effort, '$.seconds')) AS REAL) FROM subtasks \
+pub const EFFORT_SQL: &str = "SELECT task_id, CAST(sum((effort->>'seconds')::double precision) AS DOUBLE PRECISION) FROM subtasks \
      WHERE task_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL AND effort IS NOT NULL GROUP BY task_id";
 
-pub async fn effort(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(String, Option<f64>)>> {
-    sqlx::query_as(EFFORT_SQL)
+pub async fn effort(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, Option<f64>)>> {
+    crate::query_as(EFFORT_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await
@@ -210,11 +204,8 @@ pub async fn effort(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<(Strin
 pub const AUTO_RESUMES_SQL: &str = "SELECT task_id, COUNT(*) FROM activity WHERE type = 'task.auto_resumed' \
      AND task_id IN (SELECT value FROM json_each(?)) GROUP BY task_id";
 
-pub async fn auto_resume_attempts(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> R<Vec<(String, i64)>> {
-    sqlx::query_as(AUTO_RESUMES_SQL)
+pub async fn auto_resume_attempts(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, i64)>> {
+    crate::query_as(AUTO_RESUMES_SQL)
         .bind(ids_json(ids))
         .fetch_all(conn)
         .await

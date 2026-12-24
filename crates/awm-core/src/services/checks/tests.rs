@@ -22,7 +22,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -86,7 +86,7 @@ impl Fx {
     }
 
     async fn count(&self, table: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table}"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -144,16 +144,16 @@ async fn stores_a_reported_run_records_the_activity_and_emits_task_changed() {
     );
     // The stored row text: JSON.stringify of the input arrays.
     let (failures, retried): (String, String) =
-        awm_db::sqlx::query_as("SELECT failures, retried_pass FROM task_checks WHERE id = ?")
+        awm_db::query_as("SELECT failures::text, retried_pass::text FROM task_checks WHERE id = ?")
             .bind(&c.id)
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         failures,
         r#"[{"file":"src/a.test.ts","name":"a > breaks","message":"expected 1 to be 2"}]"#
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         retried,
         r#"[{"file":"src/b.test.ts","name":"b > timing"},{"file":"src/b.test.ts","name":"b > timing"}]"#
     );
@@ -168,7 +168,7 @@ async fn stores_a_reported_run_records_the_activity_and_emits_task_changed() {
         .find(|a| a.activity_type == ActivityType::TaskCheckReported)
         .unwrap();
     assert_eq!(act.subtask_id.as_deref(), Some(sub.as_str()));
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&act.payload).unwrap(),
         format!(
             r#"{{"checkId":"{}","kind":"test","status":"failed","failures":1,"retriedPass":2,"subtaskId":"{sub}"}}"#,

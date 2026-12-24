@@ -85,6 +85,8 @@ pub struct AppMetrics {
     sweeps: Mutex<[u64; 5]>,
     last_sweep: Mutex<f64>,
     last_backup_ok: Mutex<f64>,
+    /// `[in use, idle, max]`, refreshed by the scrape handler; `None` on SQLite (no pool metrics).
+    db_pool: Mutex<Option<[u64; 3]>>,
     agent_auth: Mutex<BTreeMap<String, u64>>,
     unhandled: Mutex<BTreeMap<String, u64>>,
 }
@@ -107,6 +109,7 @@ impl AppMetrics {
             sweeps: Mutex::new([0; 5]),
             last_sweep: Mutex::new(0.0),
             last_backup_ok: Mutex::new(0.0),
+            db_pool: Mutex::new(None),
             agent_auth: Mutex::new(
                 AGENT_AUTH_OUTCOMES
                     .iter()
@@ -195,6 +198,11 @@ impl AppMetrics {
     }
 
     /// Text exposition, metrics in the registration order of `createAppMetrics`.
+    /// The PostgreSQL pool at scrape time.
+    pub fn set_db_pool(&self, size: u64, idle: u64, max: u64) {
+        *lock(&self.db_pool) = Some([size.saturating_sub(idle), idle, max]);
+    }
+
     pub fn render(&self) -> String {
         let mut o = String::new();
         head(
@@ -386,15 +394,33 @@ impl AppMetrics {
             "Unix time of the last successful backup run seen by this instance (0 = none yet).",
             *lock(&self.last_backup_ok),
         );
+        if let Some([in_use, idle, max]) = *lock(&self.db_pool) {
+            head(
+                &mut o,
+                "awm_db_pool_connections",
+                "PostgreSQL connections of this instance's pool.",
+                "gauge",
+            );
+            let _ = writeln!(
+                o,
+                "awm_db_pool_connections{{state=\"in_use\"}} {in_use}\nawm_db_pool_connections{{state=\"idle\"}} {idle}"
+            );
+            gauge(
+                &mut o,
+                "awm_db_pool_max_connections",
+                "Upper limit of the PostgreSQL pool.",
+                max,
+            );
+        }
         o
     }
 }
 
 /// `((mail pending, mail failed), (webhook pending, webhook failed))`; `sending` webhook rows count as pending. A
 /// failing query reports 0 (the scrape must answer).
-pub async fn outbox_counts(pool: &sqlx::SqlitePool) -> ((i64, i64), (i64, i64)) {
-    async fn counts(pool: &sqlx::SqlitePool, sql: &'static str) -> (i64, i64) {
-        let rows: Vec<(String, i64)> = sqlx::query_as(sql)
+pub async fn outbox_counts(pool: &awm_db::Pool) -> ((i64, i64), (i64, i64)) {
+    async fn counts(pool: &awm_db::Pool, sql: &'static str) -> (i64, i64) {
+        let rows: Vec<(String, i64)> = awm_db::query_as(sql)
             .fetch_all(pool)
             .await
             .unwrap_or_default();
@@ -438,6 +464,17 @@ fn rss_bytes() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pool_metrics_only_after_a_pool_was_set() {
+        let m = AppMetrics::new();
+        assert!(!m.render().contains("awm_db_pool"));
+        m.set_db_pool(5, 3, 10);
+        let text = m.render();
+        assert!(text.contains("awm_db_pool_connections{state=\"in_use\"} 2\n"));
+        assert!(text.contains("awm_db_pool_connections{state=\"idle\"} 3\n"));
+        assert!(text.ends_with("awm_db_pool_max_connections 10\n"));
+    }
 
     #[test]
     fn renders_node_shaped_text() {

@@ -16,7 +16,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -24,7 +24,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -60,7 +60,7 @@ impl Fx {
     }
 
     async fn count(&self) -> i64 {
-        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM note_versions")
+        awm_db::query_scalar("SELECT COUNT(*) FROM note_versions")
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()

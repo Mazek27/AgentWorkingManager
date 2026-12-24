@@ -56,9 +56,7 @@ pub(crate) fn bad_at(field: &str, msg: impl Into<String>) -> ApiError {
 }
 
 /// A pooled connection for the services that read on the caller's connection.
-async fn conn(
-    app: &AppState,
-) -> Result<awm_db::sqlx::pool::PoolConnection<awm_db::sqlx::Sqlite>, ApiError> {
+async fn conn(app: &AppState) -> Result<awm_db::Conn, ApiError> {
     Ok(app
         .services
         .ctx()

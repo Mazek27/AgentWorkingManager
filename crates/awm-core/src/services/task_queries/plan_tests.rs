@@ -8,18 +8,18 @@ use awm_db::Db;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode, field_values_sql, sort_key};
 use awm_db::repo::task_queries::{self as qrepo, Cursor, IdsOrNone, ListFilter, Order, rollups};
 use awm_db::repo::tasks::{INDEX_LABEL_IDS_SQL, INDEX_ROWS_SQL};
-use awm_db::sqlx::{self, Row};
+use awm_db::sqlx;
 use awm_shared::model_d::ServerEvent;
 
 async fn db() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    db.migrate().await.unwrap();
     db
 }
 
 /// The `detail` lines of the statement's plan.
 async fn plan(db: &Db<ServerEvent>, sql: &str, binds: &[Bind]) -> Vec<String> {
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+    let mut q = awm_db::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
     for b in binds {
         q = match b {
             Bind::Text(s) => q.bind(s.clone()),
@@ -61,6 +61,9 @@ fn filter(f: ListFilter) -> SqlFrag {
 
 #[tokio::test]
 async fn list_pages_and_counts_use_the_project_indexes() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let board = Cursor::Board {
         p: 1,
@@ -163,6 +166,9 @@ async fn list_pages_and_counts_use_the_project_indexes() {
 
 #[tokio::test]
 async fn index_rows_use_the_project_indexes() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let binds = [Bind::Text("p".into()), Bind::Num(0.0)];
     for (name, sql) in [
@@ -177,6 +183,9 @@ async fn index_rows_use_the_project_indexes() {
 
 #[tokio::test]
 async fn query_tasks_rollups_search_by_task() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let ids = rollups::ids_json(&["a".into(), "b".into()]);
     let scope = SqlFrag {
