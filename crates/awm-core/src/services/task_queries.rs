@@ -2,7 +2,7 @@
 //! statuses, commit metadata, checks, relations, questions, the note entry / comment / document reads of the detail,
 //! effort totals (with cost), actual time, handoff summaries and briefs, plus the small shared helpers
 //! (`mustGetLiveTaskRef`, `assertLiveSubtaskOf`, `authorOf`, the name lists). The list / page queries follow in a
-//! later step. Every function is a read over `&mut SqliteConnection` (or, `upsert_commit_meta`, runs in the caller's
+//! later step. Every function is a read over `&mut Conn` (or, `upsert_commit_meta`, runs in the caller's
 //! transaction).
 //!
 //! STAND-INs: note entries, comments (with their mentions and reactions), documents, questions and checks are read here, as
@@ -13,9 +13,9 @@ use crate::services::metrics::{MetricsRow, MetricsSubtask, MetricsTask, in_progr
 use crate::services::request_user::{current_user, human_user_columns};
 use crate::services::tasks::clip_utf16;
 use crate::util::iso;
+use awm_db::Conn;
 use awm_db::repo::task_queries as repo;
 use awm_db::rows::{ActivityRow, CommitMetaRow, TasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::commit_meta::sha_matches;
 use awm_shared::helpers::model_prices::{
     EffortTokens, ModelPrices, effort_cost_usd, price_for_model,
@@ -62,7 +62,7 @@ macro_rules! parse_enum {
 /// The live task's `(id, project_id)`; NotFound (with the restore hint when it is in the trash) otherwise
 /// (`mustGetLiveTaskRef`).
 pub async fn must_get_live_task_ref(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<(String, String), AwmError> {
     match repo::task_ref(conn, task_id).await? {
@@ -79,7 +79,7 @@ pub async fn must_get_live_task_ref(
 /// NotFound unless `subtask_id` is a live subtask of `task_id` (with the restore hint when it is in the trash;
 /// `assertLiveSubtaskOf`).
 pub async fn assert_live_subtask_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subtask_id: &str,
 ) -> Result<(), AwmError> {
@@ -102,7 +102,7 @@ pub async fn assert_live_subtask_of(
 /// Author columns `(agent_id, agent_name, user_id, user_name)` of a row written by the agent `agent_id` (names
 /// denormalised like activity); a human row carries the request's user (`authorOf`).
 pub async fn author_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent_id: Option<&str>,
 ) -> Result<
     (
@@ -123,38 +123,29 @@ pub async fn author_of(
 
 /// Names of the project's milestones, sorted (`milestoneNamesOf`).
 pub async fn milestone_names_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<Vec<String>, AwmError> {
     Ok(repo::milestone_names_of(conn, project_id).await?)
 }
 
 /// Names of the project's labels, sorted (`labelNamesOf`).
-pub async fn label_names_of(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Vec<String>, AwmError> {
+pub async fn label_names_of(conn: &mut Conn, project_id: &str) -> Result<Vec<String>, AwmError> {
     Ok(repo::label_names_of(conn, project_id).await?)
 }
 
 /// Names of the project's app types, sorted (`appTypeNamesOf`).
-pub async fn app_type_names_of(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Vec<String>, AwmError> {
+pub async fn app_type_names_of(conn: &mut Conn, project_id: &str) -> Result<Vec<String>, AwmError> {
     Ok(repo::app_type_names_of(conn, project_id).await?)
 }
 
 /// Names of the project's task templates, sorted (`templateNamesOf`).
-pub async fn template_names_of(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Vec<String>, AwmError> {
+pub async fn template_names_of(conn: &mut Conn, project_id: &str) -> Result<Vec<String>, AwmError> {
     Ok(repo::template_names_of(conn, project_id).await?)
 }
 
 /// Names of the active users, sorted case-insensitively (`activeUserNames`).
-pub async fn active_user_names(conn: &mut SqliteConnection) -> Result<Vec<String>, AwmError> {
+pub async fn active_user_names(conn: &mut Conn) -> Result<Vec<String>, AwmError> {
     Ok(repo::active_user_names(conn).await?)
 }
 
@@ -163,10 +154,7 @@ pub async fn active_user_names(conn: &mut SqliteConnection) -> Result<Vec<String
 // ---------------------------------------------------------------------------
 
 /// Cached status of each URL in `prs` that has a `pr_statuses` row, in `prs` order (`prStatusesOf`).
-pub async fn pr_statuses_of(
-    conn: &mut SqliteConnection,
-    prs: &[String],
-) -> Result<Vec<PrStatus>, AwmError> {
+pub async fn pr_statuses_of(conn: &mut Conn, prs: &[String]) -> Result<Vec<PrStatus>, AwmError> {
     let mut out = Vec::new();
     for url in prs {
         let Some(r) = repo::pr_status(conn, url).await? else {
@@ -191,7 +179,7 @@ pub async fn pr_statuses_of(
 /// Link sources of the PRs still linked to the task: rows without `removed_at` whose URL is in `prs`, in `prs` order.
 /// A PR without a row is `manual` and has no entry (`prSourcesOf`).
 pub async fn pr_sources_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     prs: &[String],
 ) -> Result<Vec<PrSource>, AwmError> {
@@ -221,7 +209,7 @@ pub async fn pr_sources_of(
 /// Stored metadata of the given linked SHAs: rows of the project whose SHA equals a linked one or is a prefix of it /
 /// has it as prefix, in the order of `shas` (`commitMetaOf`).
 pub async fn commit_meta_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     shas: &[String],
 ) -> Result<Vec<CommitMeta>, AwmError> {
@@ -285,7 +273,7 @@ fn commit_meta_rank(source: &str) -> u8 {
 /// when none exists, or when `source` is not `manual` and ranks at least as high as the stored one. A row identical to
 /// the stored one is left alone. Returns the SHAs whose row was inserted or changed (`upsertCommitMeta`).
 pub async fn upsert_commit_meta(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     rows: &[CommitMetaUpsert],
     source: CommitMetaSource,
@@ -341,7 +329,7 @@ pub async fn upsert_commit_meta(
 
 /// The task's checks, newest first, at most `limit` (`checksOf`).
 pub async fn checks_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     limit: i64,
 ) -> Result<Vec<TaskCheck>, AwmError> {
@@ -371,7 +359,7 @@ pub async fn checks_of(
 /// pointing at it give `relates` or `duplicatedBy`. Relations whose other task is in the trash are left out. Order:
 /// relates, duplicates, duplicatedBy; within each by createdAt, then insertion order (`relationRefs`).
 pub async fn relation_refs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<Vec<TaskRelationRef>, AwmError> {
     // (side order, row, relation name)
@@ -412,10 +400,7 @@ pub async fn relation_refs(
 }
 
 /// The task's questions, newest first, with the asker's, addressee's and answerer's names (`questionsOf`).
-pub async fn questions_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<Question>, AwmError> {
+pub async fn questions_of(conn: &mut Conn, task_id: &str) -> Result<Vec<Question>, AwmError> {
     repo::questions_of(conn, task_id)
         .await?
         .into_iter()
@@ -467,7 +452,7 @@ pub async fn questions_of(
 /// `TaskDetail.noteEntries` / `noteEntriesTotal`: the newest `NOTE_ENTRIES_IN_DETAIL` visible entries (oldest first)
 /// and the count of all. No liveness check: the trash view shows a deleted task's entries.
 pub async fn note_entries_for_detail(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<(Vec<NoteEntry>, i64), AwmError> {
     let mut entries: Vec<NoteEntry> =
@@ -522,7 +507,7 @@ fn summarize_reactions(
 /// `TaskDetail.comments` / `commentsTotal`: the newest `COMMENTS_IN_DETAIL` not-deleted comments (oldest first) with
 /// their mentions and reactions, and their count. No liveness check.
 pub async fn comments_for_detail(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<(Vec<Comment>, i64), AwmError> {
     let viewer = current_user().map(|u| u.id);
@@ -566,7 +551,7 @@ pub async fn comments_for_detail(
 
 /// `TaskDetail.documents`: the visible documents' metas (task-level first, then by subtask id and name).
 pub async fn documents_for_detail(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<Vec<DocumentMeta>, AwmError> {
     Ok(repo::document_metas(conn, task_id)
@@ -718,7 +703,7 @@ pub fn task_actual(
 /// A task's actual time and where it comes from (`TaskDetail.actualMinutes` / `actualSource`); `None` when it has none
 /// (`actualOfTask`).
 pub async fn actual_of_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     t: &TasksRow,
 ) -> Result<Option<(i64, ActualSource)>, AwmError> {
     actual_of_task_at(conn, t, Utc::now().timestamp_millis()).await
@@ -726,7 +711,7 @@ pub async fn actual_of_task(
 
 /// Actual time per task of `rows` (`actualByTask`): one activity and one effort read for all; tasks without are absent.
 pub(crate) async fn actual_by_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: &[TasksRow],
     ids: &[String],
 ) -> Result<HashMap<String, (i64, ActualSource)>, AwmError> {
@@ -755,7 +740,7 @@ pub(crate) async fn actual_by_task(
 
 /// `actual_of_task` with open intervals running to `now_ms`.
 pub async fn actual_of_task_at(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     t: &TasksRow,
     now_ms: i64,
 ) -> Result<Option<(i64, ActualSource)>, AwmError> {
@@ -774,7 +759,7 @@ pub async fn actual_of_task_at(
 /// Actual minutes of a task's live subtasks (`TaskDetail.subtaskActualMinutes`): measured effort, else time spent
 /// `in_progress` replayed from the subtask's status rows. Subtasks with neither are absent (`subtaskActuals`).
 pub async fn subtask_actuals(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subs: &[Subtask],
 ) -> Result<BTreeMap<String, i64>, AwmError> {
@@ -783,7 +768,7 @@ pub async fn subtask_actuals(
 
 /// `subtask_actuals` with open intervals running to `now_ms`.
 pub async fn subtask_actuals_at(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subs: &[Subtask],
     now_ms: i64,
@@ -847,17 +832,14 @@ pub fn parse_summary(raw: Option<&str>) -> Option<TaskSummary> {
 
 /// The task's stored summary column (raw JSON text); outer `None` for an unknown task (`rawSummaryOf`).
 pub async fn raw_summary_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<Option<Option<String>>, AwmError> {
     Ok(repo::raw_summary(conn, task_id).await?)
 }
 
 /// The task's handoff summary (`TaskDetail.summary`; `summaryOf`).
-pub async fn summary_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Option<TaskSummary>, AwmError> {
+pub async fn summary_of(conn: &mut Conn, task_id: &str) -> Result<Option<TaskSummary>, AwmError> {
     let raw = raw_summary_of(conn, task_id).await?.flatten();
     Ok(parse_summary(raw.as_deref()))
 }
@@ -882,7 +864,7 @@ fn to_brief(
 /// Latest handoffs of a project's tasks, newest first (by summary createdAt, then rowid), texts truncated. Invalid
 /// stored values are skipped (`recentHandoffs`).
 pub async fn recent_handoffs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     limit: i64,
 ) -> Result<Vec<HandoffBrief>, AwmError> {
@@ -898,7 +880,7 @@ pub async fn recent_handoffs(
 /// Handoffs of the task's prerequisites (blockedBy order) that have one, at most `limit`, texts truncated
 /// (`dependencyHandoffs`).
 pub async fn dependency_handoffs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     limit: usize,
 ) -> Result<Vec<HandoffBrief>, AwmError> {

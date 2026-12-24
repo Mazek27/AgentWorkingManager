@@ -10,11 +10,11 @@ use super::task_fields::{field_values_by_task, named_field_values};
 use super::task_queries::{TaskListItems, effort_totals_of, parse_summary, task_items};
 use crate::errors::AwmError;
 use crate::webhooks::js::clip;
+use awm_db::Conn;
 use awm_db::repo::changelog as repo;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode};
 use awm_db::repo::task_queries::rollups;
 use awm_db::rows::{ActivityRow, CustomFieldsRow};
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::helpers::model_prices::{DEFAULT_MODEL_PRICES, ModelPrices};
 use awm_shared::model_a::{CustomField, Effort, FieldValue, Status};
 use awm_shared::model_c::{
@@ -351,8 +351,7 @@ impl ChangelogService {
         now_ms: i64,
     ) -> Result<ProjectChangelog, AwmError> {
         // One read transaction: tasks, summaries, activity and subtasks come from the same snapshot.
-        let mut c = self.ctx.db.pool().acquire().await?;
-        let mut rx = c.begin().await?;
+        let mut rx = self.ctx.db.pool().begin().await?;
         let out = self
             .build_changelog_on(&mut rx, project_id, opts, now_ms)
             .await?;
@@ -363,7 +362,7 @@ impl ChangelogService {
     /// [`Self::build_changelog_at`] on the caller's connection (inside its transaction, as the digest does).
     pub async fn build_changelog_on(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         opts: &ChangelogOptions,
         now_ms: i64,

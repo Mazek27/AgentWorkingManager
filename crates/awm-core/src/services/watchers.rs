@@ -109,10 +109,7 @@ fn signed_in_user() -> Result<super::request_user::RequestUser, AwmError> {
 }
 
 /// The live (not trashed) task's project id, or NotFound.
-async fn live_task(
-    conn: &mut awm_db::sqlx::SqliteConnection,
-    task_id: &str,
-) -> Result<String, AwmError> {
+async fn live_task(conn: &mut awm_db::Conn, task_id: &str) -> Result<String, AwmError> {
     match repo::task_ref(conn, task_id).await? {
         Some((project_id, None)) => Ok(project_id),
         _ => Err(AwmError::not_found("Task", task_id, None)),
@@ -218,7 +215,7 @@ impl WatchersService {
 
     /// `active_watcher_ids` on a connection (the router runs inside the producer's transaction).
     pub async fn active_watcher_ids_in(
-        conn: &mut awm_db::sqlx::SqliteConnection,
+        conn: &mut awm_db::Conn,
         task_id: &str,
     ) -> Result<Vec<String>, AwmError> {
         Ok(repo::active_rows(conn, task_id)

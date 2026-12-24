@@ -23,7 +23,9 @@ fn t(s: &str) -> DateTime<Utc> {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -56,14 +58,14 @@ const NO_ACTOR: fn() -> Actor = Actor::default;
 
 impl Fx {
     async fn sql(&self, sql: impl Into<String>) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.into()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.into()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -446,7 +448,7 @@ async fn run_now_stores_the_result_posts_one_message_as_awm_and_records_review_r
         Option<String>,
         Option<String>,
         String,
-    ) = awm_db::sqlx::query_as(
+    ) = awm_db::query_as(
         "SELECT from_agent_id, from_user_id, from_name, text FROM messages WHERE id = ?",
     )
     .bind(&message_id)
@@ -462,7 +464,7 @@ async fn run_now_stores_the_result_posts_one_message_as_awm_and_records_review_r
         "{text}"
     );
     let (agent, payload): (Option<String>, String) =
-        awm_db::sqlx::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
+        awm_db::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -530,7 +532,7 @@ async fn run_due_runs_a_due_review_once_advances_next_run_and_skips_disabled_one
     assert_eq!(s.last_run_at.as_deref(), Some("2026-10-07T10:00:00.000Z"));
     assert_eq!(s.next_run_at.as_deref(), Some("2026-10-08T09:00:00.000Z"));
     let (agent, payload): (Option<String>, String) =
-        awm_db::sqlx::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
+        awm_db::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -582,7 +584,7 @@ async fn run_due_backs_off_after_a_failure_and_switches_off_after_ten_in_a_row()
     assert!(s.enabled);
     assert_eq!(s.next_run_at, None);
     let payload: String =
-        awm_db::sqlx::query_scalar("SELECT payload FROM activity WHERE type = 'review.disabled'")
+        awm_db::query_scalar("SELECT payload FROM activity WHERE type = 'review.disabled'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();

@@ -112,7 +112,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -204,7 +206,7 @@ impl Fx {
                 .unwrap();
         }
         if let Some(a) = action {
-            awm_db::sqlx::query("UPDATE projects SET pr_merge_action = ? WHERE id = ?")
+            awm_db::query("UPDATE projects SET pr_merge_action = ? WHERE id = ?")
                 .bind(a)
                 .bind(&p.id)
                 .execute(self.ctx.db.pool())

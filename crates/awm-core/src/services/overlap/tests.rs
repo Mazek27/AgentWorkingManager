@@ -16,7 +16,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -24,7 +24,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, key, created_at, updated_at) VALUES ('p1', 'demo', 'DEM', 't', 't'), ('p2', 'other', 'OTH', 't', 't')",
@@ -58,7 +60,7 @@ impl Fx {
         files: &[&str],
         subs: &[&[&str]],
     ) {
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO tasks (id, project_id, title, status, files, number, assigned_agent_id, created_at, updated_at) \
              VALUES (?, ?, ?, ?, ?, ?, 'a1', 't', 't')",
         )
@@ -72,7 +74,7 @@ impl Fx {
         .await
         .unwrap();
         for (i, s) in subs.iter().enumerate() {
-            awm_db::sqlx::query(
+            awm_db::query(
                 "INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES (?, ?, 's', ?, 't', 't')",
             )
             .bind(format!("{id}-s{i}"))
@@ -85,7 +87,7 @@ impl Fx {
     }
 
     async fn set_files(&self, id: &str, files: &[&str]) {
-        awm_db::sqlx::query("UPDATE tasks SET files = ? WHERE id = ?")
+        awm_db::query("UPDATE tasks SET files = ? WHERE id = ?")
             .bind(json_list(files))
             .bind(id)
             .execute(self.ctx.db.pool())
@@ -130,7 +132,7 @@ impl Fx {
     }
 
     async fn warn_notes(&self, task: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT body FROM note_entries WHERE task_id = ? AND body LIKE 'warn: %' ORDER BY created_at, rowid",
         )
         .bind(task)
@@ -140,7 +142,7 @@ impl Fx {
     }
 
     async fn warned_rows(&self, task: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.overlap_warned' ORDER BY rowid",
         )
         .bind(task)
@@ -150,7 +152,7 @@ impl Fx {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()

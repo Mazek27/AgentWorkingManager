@@ -8,18 +8,20 @@ use awm_db::Db;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode, field_values_sql, sort_key};
 use awm_db::repo::task_queries::{self as qrepo, Cursor, IdsOrNone, ListFilter, Order, rollups};
 use awm_db::repo::tasks::{INDEX_LABEL_IDS_SQL, INDEX_ROWS_SQL};
-use awm_db::sqlx::{self, Row};
+use awm_db::sqlx;
 use awm_shared::model_d::ServerEvent;
 
 async fn db() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db
 }
 
 /// The `detail` lines of the statement's plan.
 async fn plan(db: &Db<ServerEvent>, sql: &str, binds: &[Bind]) -> Vec<String> {
-    let mut q = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+    let mut q = awm_db::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
     for b in binds {
         q = match b {
             Bind::Text(s) => q.bind(s.clone()),

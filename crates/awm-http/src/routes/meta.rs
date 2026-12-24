@@ -63,11 +63,15 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         return res;
     }
     let rt = &app.runtimes;
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM _migrations ORDER BY id")
+    let ids: Vec<String> = awm_db::query_scalar("SELECT id FROM _migrations ORDER BY id")
         .fetch_all(app.services.ctx().db.pool())
         .await
         .unwrap_or_default();
-    let unknown = awm_db::migrations::unknown_migrations(app.services.ctx().db.pool())
+    let unknown = app
+        .services
+        .ctx()
+        .db
+        .unknown_migrations()
         .await
         .unwrap_or_default();
     let counts = |p: i64, f: i64| json!({ "pending": p, "failed": f });

@@ -19,7 +19,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -73,7 +75,7 @@ impl Fx {
     }
 
     async fn sql(&self, sql: &'static str, bind: &[&str]) {
-        let mut q = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql));
+        let mut q = awm_db::query(awm_db::sqlx::AssertSqlSafe(sql));
         for b in bind {
             q = q.bind(*b);
         }
@@ -654,7 +656,7 @@ async fn records_activity_and_emits_once_per_write() {
         .filter(|e| e.r#type == ServerEventType::ProjectChanged)
         .count();
     assert_eq!(changed, 5);
-    let rows: Vec<(String, String)> = awm_db::sqlx::query_as(
+    let rows: Vec<(String, String)> = awm_db::query_as(
         "SELECT type, payload FROM activity WHERE project_id = ? AND type LIKE 'project.%' ORDER BY rowid",
     )
     .bind(&p)

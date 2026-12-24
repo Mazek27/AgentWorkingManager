@@ -102,7 +102,7 @@ fn status_of(s: &str) -> Result<Status, AwmError> {
 /// task is in the trash are left out. Order: relates, then duplicates (the original), then duplicatedBy; within each
 /// by createdAt, then insertion order. (`relationRefs` of `task-queries.ts`.)
 pub async fn relation_refs(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     task_id: &str,
 ) -> Result<Vec<TaskRelationRef>, AwmError> {
     let mut rows = Vec::new();
@@ -137,7 +137,7 @@ pub async fn relation_refs(
 
 /// Every relation between two live tasks of the project, oldest first (`projectRelations` of `task-queries.ts`).
 pub async fn project_relations(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: &str,
 ) -> Result<Vec<TaskRelationEdge>, AwmError> {
     repo::project_edges(conn, project_id)

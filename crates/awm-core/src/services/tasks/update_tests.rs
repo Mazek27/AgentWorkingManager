@@ -25,7 +25,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -182,7 +184,7 @@ impl Fx {
 
     /// The stored payload text of the task's newest row of `kind` (key order).
     async fn raw_payload(&self, task_id: &str, kind: &str) -> String {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT payload FROM activity WHERE task_id = ? AND type = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
         )
         .bind(task_id)
@@ -193,21 +195,21 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn scalar_i(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
     }
 
     async fn strings(&self, q: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
             .fetch_all(self.ctx.db.pool())
             .await
             .unwrap()
@@ -223,7 +225,7 @@ impl Fx {
     }
 
     async fn positions(&self, project_id: &str) -> Vec<i64> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT position FROM tasks WHERE project_id = ? AND deleted_at IS NULL ORDER BY position, created_at, id",
         )
         .bind(project_id)
@@ -1874,7 +1876,7 @@ async fn move_renumbers_archived_rows() {
 // --- note versions
 
 async fn versions(f: &Fx, task_id: &str) -> Vec<(String, Option<String>, String)> {
-    awm_db::sqlx::query_as(
+    awm_db::query_as(
         "SELECT body, agent_name, id FROM note_versions WHERE task_id = ? ORDER BY created_at DESC, rowid DESC",
     )
     .bind(task_id)
@@ -2350,23 +2352,22 @@ async fn return_from_review_sends_a_task_back() {
     );
     assert_eq!(r.task.dod_check, None);
     let body = format!("**Sent back from review:** {comment}");
-    let entry: (String, Option<String>) = awm_db::sqlx::query_as(
-        "SELECT id, agent_id FROM note_entries WHERE task_id = ? AND body = ?",
-    )
-    .bind(id)
-    .bind(&body)
-    .fetch_one(f.ctx.db.pool())
-    .await
-    .unwrap();
-    assert_eq!(entry.1, None);
-    let comment_id: String =
-        awm_db::sqlx::query_scalar("SELECT id FROM task_comments WHERE task_id = ? AND body = ?")
+    let entry: (String, Option<String>) =
+        awm_db::query_as("SELECT id, agent_id FROM note_entries WHERE task_id = ? AND body = ?")
             .bind(id)
             .bind(&body)
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
-    let msg: (String, Option<String>, Option<String>, String) = awm_db::sqlx::query_as(
+    assert_eq!(entry.1, None);
+    let comment_id: String =
+        awm_db::query_scalar("SELECT id FROM task_comments WHERE task_id = ? AND body = ?")
+            .bind(id)
+            .bind(&body)
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap();
+    let msg: (String, Option<String>, Option<String>, String) = awm_db::query_as(
         "SELECT id, from_agent_id, to_agent_id, text FROM messages WHERE project_id = ?",
     )
     .bind(&g.project.id)
@@ -2904,7 +2905,7 @@ async fn an_over_long_handoff_is_cut_and_attached_as_a_document() {
     );
     assert_eq!(s.remaining, "small");
     let (doc_id, content): (String, String) =
-        awm_db::sqlx::query_as("SELECT id, content FROM task_documents WHERE task_id = ?")
+        awm_db::query_as("SELECT id, content FROM task_documents WHERE task_id = ?")
             .bind(id)
             .fetch_one(f.ctx.db.pool())
             .await

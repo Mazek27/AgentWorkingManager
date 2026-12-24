@@ -1,8 +1,8 @@
 //! Queries of the commit-metadata store and job (`services/commit-meta.ts`, `upsertCommitMeta` / `commitMetaOf` of
 //! `task-queries.ts`).
 
+use crate::Conn;
 use crate::rows::CommitMetaRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -17,20 +17,16 @@ pub type LinkedShaRow = (
     Option<String>,
 );
 
-pub async fn find(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    sha: &str,
-) -> R<Option<CommitMetaRow>> {
-    sqlx::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
+pub async fn find(conn: &mut Conn, project_id: &str, sha: &str) -> R<Option<CommitMetaRow>> {
+    crate::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
         .bind(project_id)
         .bind(sha)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
+    crate::query(
         "INSERT INTO commit_meta (project_id, sha, subject, author, author_login, committed_at, source, fetched_at, \
          error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -48,8 +44,8 @@ pub async fn insert(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
     .map(|_| ())
 }
 
-pub async fn update(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
+pub async fn update(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
+    crate::query(
         "UPDATE commit_meta SET subject = ?, author = ?, author_login = ?, committed_at = ?, source = ?, \
          fetched_at = ?, error = ? WHERE project_id = ? AND sha = ?",
     )
@@ -69,12 +65,12 @@ pub async fn update(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
 
 /// Moves only the attempt time of a `github` row (an identical error again).
 pub async fn touch_github_fetched_at(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     sha: &str,
     at: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE commit_meta SET fetched_at = ? WHERE project_id = ? AND sha = ? AND source = 'github'",
     )
     .bind(at)
@@ -87,12 +83,12 @@ pub async fn touch_github_fetched_at(
 
 /// Rows of the project whose first 7 characters are one of `heads_json` (a JSON array of strings).
 pub async fn by_heads(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     heads_json: &str,
 ) -> R<Vec<CommitMetaRow>> {
     // -- dialect: sqlite (json_each over a bound JSON array replaces drizzle's IN list; rowid = insertion order)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM commit_meta WHERE project_id = ? AND substr(sha, 1, 7) IN (SELECT value FROM json_each(?)) \
          ORDER BY rowid",
     )
@@ -103,9 +99,9 @@ pub async fn by_heads(
 }
 
 /// SHAs linked to live, non-archived, not-done tasks (and their live subtasks).
-pub async fn linked_shas(conn: &mut SqliteConnection) -> R<Vec<LinkedShaRow>> {
+pub async fn linked_shas(conn: &mut Conn) -> R<Vec<LinkedShaRow>> {
     // -- dialect: sqlite (json_each / json_valid)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT t.project_id AS project_id, t.id AS task_id, CAST(j.value AS TEXT) AS sha, j.type AS kind, \
                 p.github_repo AS github_repo, p.repo_url AS repo_url \
          FROM tasks t JOIN projects p ON p.id = t.project_id, \

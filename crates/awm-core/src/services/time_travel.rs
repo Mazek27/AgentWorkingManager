@@ -26,11 +26,11 @@ use super::tasks::{agent_of, dod_on_status_change, dod_summary};
 use crate::errors::AwmError;
 use crate::util::{iso, now};
 use crate::webhooks::js::stringify;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::task_fields::ValueCols;
 use awm_db::repo::time_travel::{self as repo, Bind};
 use awm_db::rows::{SubtasksRow, TasksRow};
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::model_a::{
     ActivityType, CustomField, DOD_STATUSES, DodCheck, FieldType, FieldValue, Links, Status,
     TaskLabelRef,
@@ -180,10 +180,7 @@ fn subtask_state(s: SubtasksRow) -> SubtaskState {
 }
 
 /// Reads the project's current state: the starting point of the undo, and "now" of every diff.
-pub async fn load_board_state(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<BoardState, AwmError> {
+pub async fn load_board_state(conn: &mut Conn, project_id: &str) -> Result<BoardState, AwmError> {
     let mut state: BoardState = BoardState::new();
     for t in repo::project_tasks(conn, project_id).await? {
         state.insert(t.id.clone(), task_state(t));
@@ -229,11 +226,7 @@ pub async fn load_board_state(
 /// The activity rows written after `at` that change tracked state, newest first by insertion. A row replayed from
 /// the hook outbox is dated at its original time but carries `recordedAt` (when it was written, at most
 /// REPLAY_MAX_AGE_MS later): its undo data describes that moment, so it counts and is undone by insertion order.
-async fn rows_after(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    at: &str,
-) -> Result<Vec<UndoRow>, AwmError> {
+async fn rows_after(conn: &mut Conn, project_id: &str, at: &str) -> Result<Vec<UndoRow>, AwmError> {
     let at_ms = DateTime::parse_from_rfc3339(at)
         .map_err(|_| AwmError::Internal("Invalid time value".into()))?
         .timestamp_millis();
@@ -256,11 +249,7 @@ async fn rows_after(
 
 /// The project's state at `at` (target) and now (current), and what a restore can point at, read on one connection
 /// (the caller's transaction).
-async fn states(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    at: &str,
-) -> Result<States, AwmError> {
+async fn states(conn: &mut Conn, project_id: &str, at: &str) -> Result<States, AwmError> {
     let live_fields = FieldsService::live_of_in(conn, project_id).await?;
     let current = load_board_state(conn, project_id).await?;
     let mut target = current.clone();
@@ -426,8 +415,7 @@ impl TimeTravelService {
     /// The board at `at` with its difference to now and the restore preview. NotFound for an unknown project.
     pub async fn board(&self, project_id: &str, at: &str) -> Result<TimeTravelBoard, AwmError> {
         self.projects.must_get(project_id).await?;
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut read = conn.begin().await?;
+        let mut read = self.ctx.db.pool().begin().await?;
         let st = states(&mut read, project_id, at).await?;
         let plan = plan_restore(at, &st.target, &st.current, &st.refs);
         let project_labels: Vec<TaskLabelRef> = repo::project_labels(&mut read, project_id)
@@ -470,8 +458,7 @@ impl TimeTravelService {
     /// The project's reconstructed state at `at`. NotFound for an unknown project.
     pub async fn reconstruct(&self, project_id: &str, at: &str) -> Result<BoardState, AwmError> {
         self.projects.must_get(project_id).await?;
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut read = conn.begin().await?;
+        let mut read = self.ctx.db.pool().begin().await?;
         let st = states(&mut read, project_id, at).await?;
         read.rollback().await?;
         Ok(st.target)
@@ -494,9 +481,14 @@ impl TimeTravelService {
         opts: RestoreOptions,
     ) -> Result<RestoreBoardResult, AwmError> {
         self.projects.must_get(project_id).await?;
+        // shortcut: the pre-restore backup is a SQLite file copy; PostgreSQL backups are AWM-777.
+        if self.ctx.db.is_pg() {
+            return Err(AwmError::Conflict(
+                "Cannot back up a PostgreSQL database yet; nothing was changed".into(),
+            ));
+        }
         let db_file = {
-            let mut conn = self.ctx.db.pool().acquire().await?;
-            let mut read = conn.begin().await?;
+            let mut read = self.ctx.db.pool().begin().await?;
             let first = states(&mut read, project_id, at).await?;
             let file = repo::main_db_file(&mut read).await?;
             read.rollback().await?;
@@ -518,7 +510,9 @@ impl TimeTravelService {
             "awm-pre-restore-{}.db",
             awm_db::backup::timestamp_for_file(Local::now())
         )));
-        if let Err(e) = awm_db::backup::backup_db(self.ctx.db.pool(), &backup_path, false).await {
+        if let Err(e) =
+            awm_db::backup::backup_db(self.ctx.db.sqlite_pool(), &backup_path, false).await
+        {
             return Err(AwmError::Conflict(format!(
                 "Cannot write the backup {}: {e}; nothing was changed",
                 backup_path.display()
@@ -596,7 +590,7 @@ impl TimeTravelService {
     /// removed, not stale (`agents.is_stale`). In plan order, one entry per task.
     async fn live_agent_tasks(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         plan: &RestorePlan,
         current: &BoardState,
     ) -> Result<Vec<RestoreLiveTask>, AwmError> {
@@ -729,7 +723,7 @@ impl TimeTravelService {
     /// (the `task.updated` payload's `labels`) and the replaced ids, sorted (its `before.labels`).
     async fn write_labels(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         ids: &[String],
         ts: &str,
@@ -770,7 +764,7 @@ impl TimeTravelService {
     /// field missing from `target` is unset), written. Values of other fields are untouched.
     async fn write_field_values(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         target: &Map<String, Value>,
         live: &[CustomField],

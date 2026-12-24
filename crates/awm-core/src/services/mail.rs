@@ -237,16 +237,13 @@ fn to_delivery(
     })
 }
 
-async fn user_of(
-    conn: &mut sqlx::SqliteConnection,
-    id: &str,
-) -> Result<Option<UsersRow>, AwmError> {
+async fn user_of(conn: &mut awm_db::Conn, id: &str) -> Result<Option<UsersRow>, AwmError> {
     Ok(users_repo::by_id(conn, id).await?)
 }
 
 /// Active user with an address, else `None`.
 async fn recipient_of(
-    conn: &mut sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     id: &str,
 ) -> Result<Option<(UsersRow, String)>, AwmError> {
     Ok(user_of(conn, id)

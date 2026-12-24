@@ -13,10 +13,10 @@ use super::context::{Actor, ServiceContext};
 use super::labels::{assert_project, color_str, first_unused_color, map_unique, parse_color};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::app_types as repo;
 use awm_db::rows::AppTypesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, AppType, AppTypeWithCount, CreateAppTypeInput, MAX_APP_TYPES_PER_PROJECT,
     SetAppTypeInput, UpdateAppTypeInput,
@@ -38,7 +38,7 @@ pub(crate) fn to_app_type(r: AppTypesRow) -> Result<AppType, AwmError> {
 }
 
 /// `appTypes.mustGet` on `conn`.
-pub async fn must_get_in(conn: &mut SqliteConnection, id: &str) -> Result<AppType, AwmError> {
+pub async fn must_get_in(conn: &mut Conn, id: &str) -> Result<AppType, AwmError> {
     repo::get(conn, id)
         .await?
         .map(to_app_type)
@@ -48,7 +48,7 @@ pub async fn must_get_in(conn: &mut SqliteConnection, id: &str) -> Result<AppTyp
 
 /// `appTypes.mustGetByName` on `conn`: NotFound listing the available names, so an agent can self-correct.
 pub async fn must_get_by_name_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<AppType, AwmError> {
@@ -72,7 +72,7 @@ pub async fn must_get_by_name_in(
 
 /// `appTypes.mustGetIn` on `conn`: NotFound when unknown, Conflict for another project's type.
 pub async fn must_get_in_project(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     id: &str,
 ) -> Result<AppType, AwmError> {
@@ -90,7 +90,7 @@ pub async fn must_get_in_project(
 /// `Some(None)` clears; the outer `None` = neither given. Unknown name / id -> NotFound, another project's id ->
 /// Conflict.
 pub async fn resolve_ref_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     app_type: Option<Option<&str>>,
     app_type_id: Option<Option<&str>>,

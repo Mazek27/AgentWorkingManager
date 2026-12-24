@@ -302,7 +302,7 @@ impl TraceService {
     pub async fn get(&self, task_id: &str, now_ms: Option<i64>) -> Result<TaskTrace, AwmError> {
         let now_ms = now_ms.unwrap_or_else(|| Utc::now().timestamp_millis());
         let mut tx = self.ctx.db.pool().begin().await?;
-        let c = &mut *tx;
+        let c = &mut tx;
         let (project_id, deleted_at) = repo::task_head(c, task_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Task", task_id, None))?;

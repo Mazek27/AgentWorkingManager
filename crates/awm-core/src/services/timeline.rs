@@ -573,7 +573,7 @@ impl TimelineService {
         self.projects.must_get(project_id).await?;
         let effort_from = iso_ms(parse_ms(&from).unwrap_or(0) - window.gap_ms);
         let mut tx = self.ctx.db.pool().begin().await?;
-        let c = &mut *tx;
+        let c = &mut tx;
         // Newest first so the cap keeps the newest rows; one extra row tells whether the window was truncated.
         let mut raw_rows =
             repo::activity_rows(c, project_id, &from, &to, TIMELINE_MAX_ROWS as i64 + 1).await?;

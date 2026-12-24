@@ -1,6 +1,6 @@
 //! Queries of the `orphaned` service (`services/orphaned.ts`).
 
-use sqlx::SqliteConnection;
+use crate::Conn;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -15,8 +15,8 @@ macro_rules! live {
 }
 
 /// Live (not archived, not deleted) tasks of the project held by a stale agent: the count of all of them.
-pub async fn count(conn: &mut SqliteConnection, project_id: &str) -> R<i64> {
-    let (n,): (i64,) = sqlx::query_as(concat!(
+pub async fn count(conn: &mut Conn, project_id: &str) -> R<i64> {
+    let (n,): (i64,) = crate::query_as(concat!(
         "SELECT COUNT(*) FROM tasks t INNER JOIN agents a ON a.id = t.assigned_agent_id WHERE ",
         live!()
     ))
@@ -27,12 +27,8 @@ pub async fn count(conn: &mut SqliteConnection, project_id: &str) -> R<i64> {
 }
 
 /// The first `limit` of them, longest stale first.
-pub async fn list(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    limit: i64,
-) -> R<Vec<OrphanedRow>> {
-    sqlx::query_as(concat!(
+pub async fn list(conn: &mut Conn, project_id: &str, limit: i64) -> R<Vec<OrphanedRow>> {
+    crate::query_as(concat!(
         "SELECT t.id, t.title, a.name, a.stale_at FROM tasks t INNER JOIN agents a ON a.id = t.assigned_agent_id WHERE ",
         live!(),
         " ORDER BY a.stale_at ASC, t.id ASC LIMIT ?"

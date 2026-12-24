@@ -27,7 +27,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -91,7 +93,7 @@ fn review_input(over: Value) -> ReviewRecordInput {
 
 impl Fx {
     async fn stored(&self) -> Option<String> {
-        awm_db::sqlx::query_scalar("SELECT gate_check FROM tasks WHERE id = ?")
+        awm_db::query_scalar("SELECT gate_check FROM tasks WHERE id = ?")
             .bind(&self.task)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -99,7 +101,7 @@ impl Fx {
     }
 
     async fn updated_at(&self) -> String {
-        awm_db::sqlx::query_scalar("SELECT updated_at FROM tasks WHERE id = ?")
+        awm_db::query_scalar("SELECT updated_at FROM tasks WHERE id = ?")
             .bind(&self.task)
             .fetch_one(self.ctx.db.pool())
             .await

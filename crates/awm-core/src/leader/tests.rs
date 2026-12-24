@@ -32,7 +32,9 @@ impl Drop for TempDir {
 
 async fn open(dir: &TempDir) -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(dir.0.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db
 }
 
@@ -54,7 +56,7 @@ fn iso_is_the_javascript_format() {
 async fn acquire_and_release_follow_the_node_rules() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let p = db.pool();
+    let p = db.sqlite_pool();
     assert!(acquire_lease(p, "leader", "a", TTL, 1_000).await.unwrap());
     assert!(!acquire_lease(p, "leader", "b", TTL, 2_000).await.unwrap());
     assert!(acquire_lease(p, "leader", "a", TTL, 10_000).await.unwrap()); // renew: now expires at 25 s
@@ -75,7 +77,7 @@ async fn acquire_and_release_follow_the_node_rules() {
 async fn a_node_written_row_is_honoured_and_ours_reads_like_node_wrote_it() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let p = db.pool();
+    let p = db.sqlite_pool();
     // What Node's acquireLease(sqlite, 'leader', 'host:1:abc', 15000, 10_000) writes.
     sqlx::query("INSERT INTO leases (name, holder, expires_at) VALUES (?, ?, ?)")
         .bind("leader")
@@ -132,7 +134,7 @@ fn holder_id_is_unique_and_carries_the_pid() {
 async fn claim_due_seeds_one_interval_out_and_one_caller_wins_each_run() {
     let dir = TempDir::new();
     let db = open(&dir).await;
-    let due = || async { row(db.pool(), "job").await.unwrap() };
+    let due = || async { row(db.sqlite_pool(), "job").await.unwrap() };
     assert!(!claim_due(&db, "job", "a", 1_000, 0).await.unwrap()); // seeded: due at 1 s
     assert_eq!(due().await.1, iso(1_000));
     assert!(!claim_due(&db, "job", "b", 1_000, 500).await.unwrap());
@@ -192,8 +194,8 @@ async fn two_processes_on_one_file_only_one_leads_and_release_hands_over() {
     let dir = TempDir::new();
     let (d1, d2) = (open(&dir).await, open(&dir).await);
     let events: Events = Default::default();
-    let a = lease(d1.pool(), "a", &events, Arc::new(now_ms), 50).await;
-    let b = lease(d2.pool(), "b", &events, Arc::new(now_ms), 50).await;
+    let a = lease(d1.sqlite_pool(), "a", &events, Arc::new(now_ms), 50).await;
+    let b = lease(d2.sqlite_pool(), "b", &events, Arc::new(now_ms), 50).await;
     assert!(a.is_leader()); // before start returns
     assert!(!b.is_leader());
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -211,7 +213,7 @@ async fn two_processes_on_one_file_only_one_leads_and_release_hands_over() {
     b.release().await;
     assert_eq!(log_of(&events), ["a+", "a-", "b+", "b-"]);
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM leases")
-        .fetch_one(d1.pool())
+        .fetch_one(d1.sqlite_pool())
         .await
         .unwrap();
     assert_eq!(n, 0);
@@ -223,8 +225,8 @@ async fn takes_over_an_expired_lease_and_the_old_leader_notices() {
     let db = open(&dir).await;
     let t = Arc::new(AtomicI64::new(0));
     let events: Events = Default::default();
-    let a = lease(db.pool(), "a", &events, manual(&t), 3_600_000).await;
-    let b = lease(db.pool(), "b", &events, manual(&t), 3_600_000).await;
+    let a = lease(db.sqlite_pool(), "a", &events, manual(&t), 3_600_000).await;
+    let b = lease(db.sqlite_pool(), "b", &events, manual(&t), 3_600_000).await;
     t.store(14_999, Ordering::SeqCst);
     b.tick().await;
     assert!(!b.is_leader());
@@ -242,9 +244,9 @@ async fn a_failing_renew_keeps_the_leader_until_its_lease_expires() {
     let db = open(&dir).await;
     let t = Arc::new(AtomicI64::new(0));
     let events: Events = Default::default();
-    let a = lease(db.pool(), "a", &events, manual(&t), 3_600_000).await;
+    let a = lease(db.sqlite_pool(), "a", &events, manual(&t), 3_600_000).await;
     sqlx::query("DROP TABLE leases")
-        .execute(db.pool())
+        .execute(db.sqlite_pool())
         .await
         .unwrap();
     t.store(10_000, Ordering::SeqCst);

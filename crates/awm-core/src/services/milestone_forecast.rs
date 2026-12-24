@@ -5,8 +5,8 @@
 //! the due date. Any status other than `done` counts as open. [`forecast_of`] reads the inputs from the database.
 
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::repo::milestone_forecast as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_b::{
     FORECAST_INTRADAY_MAX_HOURS, FORECAST_INTRADAY_STEP_MINUTES, FORECAST_MIN_DATA_DAYS,
     FORECAST_VELOCITY_DAYS, ForecastIdealPoint, ForecastIntradayIdealPoint, MilestoneForecast,
@@ -363,7 +363,7 @@ pub fn compute_milestone_forecast(input: &ForecastInput) -> MilestoneForecast {
 
 /// `forecastOf`: the forecast of one milestone from its live tasks' activity (pure read).
 pub async fn forecast_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     m: &ForecastMilestone,
     project_id: &str,
     now_ms: i64,

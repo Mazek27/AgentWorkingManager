@@ -17,10 +17,10 @@ use super::projects::{ProjectsService, utc_after};
 use super::request_user::{current_user, human_user_columns};
 use crate::errors::{AwmError, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::decisions as repo;
 use awm_db::rows::{DecisionVotesRow, DecisionsRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, PROJECT_NOTES_SHORT_MAX, ProjectNotesShort};
 use awm_shared::model_b::{
     CreateDecisionInput, CreateDecisionStatus, CreateGrantInput, DECISION_LINE_MAX,
@@ -226,7 +226,7 @@ struct Voter {
     name: Option<String>,
 }
 
-async fn voter_of(conn: &mut SqliteConnection, actor: &Actor) -> Result<Voter, AwmError> {
+async fn voter_of(conn: &mut Conn, actor: &Actor) -> Result<Voter, AwmError> {
     if let Some(id) = &actor.agent_id {
         let name = awm_db::repo::activity::agent_name(conn, id).await?;
         return Ok(Voter {
@@ -249,7 +249,7 @@ async fn voter_of(conn: &mut SqliteConnection, actor: &Actor) -> Result<Voter, A
     })
 }
 
-async fn rows_of(conn: &mut SqliteConnection, project_id: &str) -> Result<Vec<Row>, AwmError> {
+async fn rows_of(conn: &mut Conn, project_id: &str) -> Result<Vec<Row>, AwmError> {
     let titles: HashMap<String, String> = repo::task_titles(conn, project_id)
         .await?
         .into_iter()
@@ -264,7 +264,7 @@ async fn rows_of(conn: &mut SqliteConnection, project_id: &str) -> Result<Vec<Ro
         .collect())
 }
 
-async fn row_of(conn: &mut SqliteConnection, id: &str) -> Result<Option<Row>, AwmError> {
+async fn row_of(conn: &mut Conn, id: &str) -> Result<Option<Row>, AwmError> {
     let Some(r) = repo::find(conn, id).await? else {
         return Ok(None);
     };
@@ -277,7 +277,7 @@ async fn row_of(conn: &mut SqliteConnection, id: &str) -> Result<Option<Row>, Aw
 
 /// Adds the numbers of the superseded / superseding decisions (`all` = every decision of the project) and the votes.
 async fn enrich(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: &[Row],
     all: &[Row],
     actor: &Actor,
@@ -364,11 +364,7 @@ async fn enrich(
         .collect()
 }
 
-async fn get_on(
-    conn: &mut SqliteConnection,
-    id: &str,
-    actor: &Actor,
-) -> Result<Option<Decision>, AwmError> {
+async fn get_on(conn: &mut Conn, id: &str, actor: &Actor) -> Result<Option<Decision>, AwmError> {
     let Some(row) = row_of(conn, id).await? else {
         return Ok(None);
     };
@@ -376,11 +372,7 @@ async fn get_on(
     Ok(enrich(conn, &[row], &all, actor).await?.pop())
 }
 
-async fn must_get_on(
-    conn: &mut SqliteConnection,
-    id: &str,
-    actor: &Actor,
-) -> Result<Decision, AwmError> {
+async fn must_get_on(conn: &mut Conn, id: &str, actor: &Actor) -> Result<Decision, AwmError> {
     get_on(conn, id, actor)
         .await?
         .ok_or_else(|| AwmError::not_found("Decision", id, None))
@@ -388,7 +380,7 @@ async fn must_get_on(
 
 /// A decision of the project by id; NotFound for an unknown id or one of another project.
 async fn must_get_row_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     id: &str,
 ) -> Result<DecisionsRow, AwmError> {
@@ -400,11 +392,7 @@ async fn must_get_row_in(
 
 /// NotFound for a missing / deleted task, Conflict for a task of another project (`mustGetLiveTaskRef`, STAND-IN
 /// task_queries, AWM-728).
-async fn assert_task_in(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    task_id: &str,
-) -> Result<(), AwmError> {
+async fn assert_task_in(conn: &mut Conn, project_id: &str, task_id: &str) -> Result<(), AwmError> {
     match repo::task_ref(conn, task_id).await? {
         None => Err(AwmError::not_found("Task", task_id, None)),
         Some((_, Some(_))) => Err(AwmError::not_found(
@@ -445,7 +433,7 @@ fn is_live_grant(r: &DecisionsRow, now: &str) -> bool {
 
 /// The live grant on exactly `topic` in the project, inside the caller's transaction.
 pub async fn live_grant_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     topic: &str,
 ) -> Result<Option<Decision>, AwmError> {
@@ -889,7 +877,7 @@ impl DecisionsService {
     }
 
     async fn id_by_number_on(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         number: i64,
     ) -> Result<String, AwmError> {
@@ -1062,7 +1050,7 @@ impl DecisionsService {
     }
 
     /// The decision row, NotFound if unknown, Conflict unless it is `proposed` (votes are frozen once decided).
-    async fn must_votable(conn: &mut SqliteConnection, id: &str) -> Result<DecisionsRow, AwmError> {
+    async fn must_votable(conn: &mut Conn, id: &str) -> Result<DecisionsRow, AwmError> {
         let cur = repo::find(conn, id)
             .await?
             .ok_or_else(|| AwmError::not_found("Decision", id, None))?;

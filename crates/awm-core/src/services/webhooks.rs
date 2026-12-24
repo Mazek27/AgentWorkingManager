@@ -397,10 +397,7 @@ impl WebhooksService {
             .ok_or_else(|| AwmError::not_found("Project", id, None))
     }
 
-    async fn to_webhook(
-        conn: &mut sqlx::SqliteConnection,
-        row: &WebhooksRow,
-    ) -> Result<Webhook, AwmError> {
+    async fn to_webhook(conn: &mut awm_db::Conn, row: &WebhooksRow) -> Result<Webhook, AwmError> {
         let (url_display, url_host) = mask_webhook_url(&row.url);
         let headers: Option<Map<String, Value>> = match &row.headers {
             None => None,

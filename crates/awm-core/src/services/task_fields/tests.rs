@@ -345,7 +345,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -353,7 +353,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -364,7 +366,7 @@ async fn fx() -> Fx {
     // The six fields (options as stored: a JSON list).
     for f in all_fields().list() {
         let opts = serde_json::to_string(&f.options).unwrap();
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
              VALUES (?, 'p1', ?, ?, ?, ?, ?, 1, 0, ?, 't', 't')",
         )
@@ -383,12 +385,12 @@ async fn fx() -> Fx {
 }
 
 impl Fx {
-    async fn conn(&self) -> awm_db::sqlx::pool::PoolConnection<awm_db::sqlx::Sqlite> {
+    async fn conn(&self) -> awm_db::Conn {
         self.ctx.db.pool().acquire().await.unwrap()
     }
 
     async fn rows(&self, task: &str) -> Vec<(String, Option<String>, Option<f64>, Option<String>)> {
-        awm_db::sqlx::query_as(
+        awm_db::query_as(
             "SELECT field_id, value_text, value_num, value_json FROM task_field_values WHERE task_id = ? ORDER BY field_id",
         )
         .bind(task)
@@ -417,7 +419,7 @@ impl Fx {
     /// Ids of the tasks matching `frag`, sorted.
     async fn matching(&self, frag: &SqlFrag) -> Vec<String> {
         let sql = format!("SELECT id FROM tasks WHERE {} ORDER BY id", frag.sql);
-        let mut q = awm_db::sqlx::query_scalar::<_, String>(awm_db::sqlx::AssertSqlSafe(sql));
+        let mut q = awm_db::query_scalar::<_, String>(awm_db::sqlx::AssertSqlSafe(sql));
         for b in &frag.binds {
             q = match b {
                 Bind::Text(s) => q.bind(s.clone()),
@@ -534,7 +536,7 @@ async fn copy_copies_every_value_row_archived_fields_included() {
     let (a, b) = (f.rows("t1").await, f.rows("t3").await);
     assert_eq!(a, b);
     assert_eq!(b.len(), 3);
-    let stamp: String = awm_db::sqlx::query_scalar(
+    let stamp: String = awm_db::query_scalar(
         "SELECT DISTINCT updated_at FROM task_field_values WHERE task_id = 't3'",
     )
     .fetch_one(f.ctx.db.pool())
@@ -744,7 +746,7 @@ async fn sort_keys_order_per_type() {
                 "SELECT id FROM tasks WHERE {} IS NOT NULL ORDER BY {}{nocase}, id",
                 key.expr.sql, key.expr.sql
             );
-            let mut q = awm_db::sqlx::query_scalar::<_, String>(awm_db::sqlx::AssertSqlSafe(sql));
+            let mut q = awm_db::query_scalar::<_, String>(awm_db::sqlx::AssertSqlSafe(sql));
             for _ in 0..2 {
                 for b in &key.expr.binds {
                     q = match b {

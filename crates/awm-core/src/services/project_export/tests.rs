@@ -30,7 +30,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
         .execute(ctx.db.pool())
         .await
         .unwrap_or_else(|e| panic!("{sql}: {e}"));
@@ -39,7 +39,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 /// An empty migrated database and the export service on it.
 async fn open() -> (ServiceContext, ProjectExportService) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     exec(&ctx, "PRAGMA foreign_keys = OFF").await;
     let mut svc = ProjectExportService::build(&Services::new(ctx.clone()));
@@ -64,7 +66,7 @@ async fn seeded() -> Fx {
                 cols.join(", "),
                 vec!["?"; cols.len()].join(", ")
             );
-            let mut q = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql));
+            let mut q = awm_db::query(awm_db::sqlx::AssertSqlSafe(sql));
             for v in row.values() {
                 q = match v {
                     Value::Null => q.bind(None::<String>),

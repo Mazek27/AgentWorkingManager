@@ -6,11 +6,11 @@ use chrono::TimeZone;
 
 async fn seeded(dir: &TempDir, tasks: usize) -> Db<()> {
     let db = Db::<()>::open(dir.path().join("awm.db")).await.unwrap();
-    run_migrations(db.pool()).await.unwrap();
+    run_migrations(db.sqlite_pool()).await.unwrap();
     sqlx::query(
         "insert into projects (id, name, created_at, updated_at) values ('p1', 'Live', 'x', 'x')",
     )
-    .execute(db.pool())
+    .execute(db.sqlite_pool())
     .await
     .unwrap();
     add_tasks(&db, "b", tasks).await;
@@ -18,7 +18,7 @@ async fn seeded(dir: &TempDir, tasks: usize) -> Db<()> {
 }
 
 async fn add_tasks(db: &Db<()>, prefix: &str, n: usize) {
-    let mut tx = db.pool().begin().await.unwrap();
+    let mut tx = db.sqlite_pool().begin().await.unwrap();
     for i in 0..n {
         sqlx::query("insert into tasks (id, project_id, title, description, created_at, updated_at) values (?, 'p1', ?, ?, 'x', 'x')")
             .bind(format!("{prefix}{i}"))
@@ -68,7 +68,7 @@ async fn snapshot_includes_wal_data_and_is_a_valid_delete_mode_db() {
     let dir = TempDir::new("bk");
     let db = seeded(&dir, 0).await;
     sqlx::query("pragma wal_autocheckpoint = 0")
-        .execute(db.pool())
+        .execute(db.sqlite_pool())
         .await
         .unwrap();
     add_tasks(&db, "w", 5).await;
@@ -79,7 +79,7 @@ async fn snapshot_includes_wal_data_and_is_a_valid_delete_mode_db() {
             > 0
     );
     let out = dir.path().join("backups").join("b.db");
-    let r = backup_db(db.pool(), &out, false).await.unwrap();
+    let r = backup_db(db.sqlite_pool(), &out, false).await.unwrap();
     assert_eq!((r.projects, r.tasks), (1, 5));
     assert_eq!(r.bytes, std::fs::metadata(&out).unwrap().len());
     assert_eq!(inspect(&out).await, ("delete".into(), vec!["ok".into()], 5));
@@ -92,12 +92,15 @@ async fn refuses_existing_out_without_force_and_overwrites_with_force() {
     let db = seeded(&dir, 1).await;
     let out = dir.path().join("b.db");
     std::fs::write(&out, "old").unwrap();
-    let e = backup_db(db.pool(), &out, false).await.unwrap_err();
+    let e = backup_db(db.sqlite_pool(), &out, false).await.unwrap_err();
     assert!(
         e.0.contains("already exists") && e.0.contains("--force"),
         "{e}"
     );
-    assert_eq!(backup_db(db.pool(), &out, true).await.unwrap().tasks, 1);
+    assert_eq!(
+        backup_db(db.sqlite_pool(), &out, true).await.unwrap().tasks,
+        1
+    );
 }
 
 #[tokio::test]
@@ -106,7 +109,7 @@ async fn a_failure_leaves_no_tmp_or_partial_out() {
     let db = seeded(&dir, 1).await;
     let out = dir.path().join("isadir");
     std::fs::create_dir(&out).unwrap(); // rename onto a directory fails after the tmp file was verified
-    assert!(backup_db(db.pool(), &out, true).await.is_err());
+    assert!(backup_db(db.sqlite_pool(), &out, true).await.is_err());
     assert!(!names(dir.path()).iter().any(|n| n.contains(".tmp-")));
     assert!(out.is_dir());
 }
@@ -116,7 +119,7 @@ async fn rejects_an_in_memory_source() {
     let db = Db::<()>::open(":memory:").await.unwrap();
     let dir = TempDir::new("bk");
     let out = dir.path().join("m.db");
-    let e = backup_db(db.pool(), &out, false).await.unwrap_err();
+    let e = backup_db(db.sqlite_pool(), &out, false).await.unwrap_err();
     assert!(e.0.contains("in-memory"));
     assert!(!out.exists());
 }
@@ -138,7 +141,7 @@ async fn copy_is_consistent_while_another_connection_writes() {
         }
         n
     });
-    let r = backup_db(db.pool(), &dir.path().join("c.db"), false)
+    let r = backup_db(db.sqlite_pool(), &dir.path().join("c.db"), false)
         .await
         .unwrap();
     stop.store(true, Ordering::Relaxed);
@@ -200,7 +203,7 @@ async fn gz_backup_is_gzip_smaller_than_the_db_and_leaves_no_temp_files() {
     let dir = TempDir::new("bk");
     let db = seeded(&dir, 200).await;
     let out = dir.path().join("out").join("awm-20260101-000000.db.gz");
-    let r = backup_db(db.pool(), &out, false).await.unwrap();
+    let r = backup_db(db.sqlite_pool(), &out, false).await.unwrap();
     assert_eq!((r.projects, r.tasks), (1, 200));
     assert_eq!(r.bytes, std::fs::metadata(&out).unwrap().len());
     assert!(r.bytes < std::fs::metadata(dir.path().join("awm.db")).unwrap().len() / 3);

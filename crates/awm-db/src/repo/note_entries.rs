@@ -2,45 +2,39 @@
 //!
 //! "Visible" entries: the task's own and those of its live subtasks (a trashed subtask hides its entries).
 
+use crate::Conn;
 use crate::rows::NoteEntriesRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
 /// Position of an entry in the newest-first order: `(created_at, rowid)`.
 pub type Cursor = (String, i64);
 
-pub async fn agent_name(conn: &mut SqliteConnection, agent_id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT name FROM agents WHERE id = ?")
+pub async fn agent_name(conn: &mut Conn, agent_id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT name FROM agents WHERE id = ?")
         .bind(agent_id)
         .fetch_optional(conn)
         .await
 }
 
 /// `Some(deleted_at)` of the task, `None` when it does not exist.
-pub async fn task_deleted_at(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Option<Option<String>>> {
-    sqlx::query_scalar("SELECT deleted_at FROM tasks WHERE id = ?")
+pub async fn task_deleted_at(conn: &mut Conn, task_id: &str) -> R<Option<Option<String>>> {
+    crate::query_scalar("SELECT deleted_at FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
 }
 
 /// `(task_id, deleted_at)` of the subtask, `None` when it does not exist.
-pub async fn subtask_ref(
-    conn: &mut SqliteConnection,
-    subtask_id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
+pub async fn subtask_ref(conn: &mut Conn, subtask_id: &str) -> R<Option<(String, Option<String>)>> {
+    crate::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
         .bind(subtask_id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn insert(conn: &mut SqliteConnection, row: &NoteEntriesRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, row: &NoteEntriesRow) -> R<()> {
+    crate::query(
         "INSERT INTO note_entries (id, task_id, subtask_id, body, agent_id, agent_name, user_id, user_name, created_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -59,9 +53,9 @@ pub async fn insert(conn: &mut SqliteConnection, row: &NoteEntriesRow) -> R<()> 
 }
 
 /// Cursor of entry `id` when it belongs to the task.
-pub async fn cursor_of(conn: &mut SqliteConnection, task_id: &str, id: &str) -> R<Option<Cursor>> {
+pub async fn cursor_of(conn: &mut Conn, task_id: &str, id: &str) -> R<Option<Cursor>> {
     // -- dialect: sqlite (rowid)
-    sqlx::query_as("SELECT created_at, rowid FROM note_entries WHERE id = ? AND task_id = ?")
+    crate::query_as("SELECT created_at, rowid FROM note_entries WHERE id = ? AND task_id = ?")
         .bind(id)
         .bind(task_id)
         .fetch_optional(conn)
@@ -70,7 +64,7 @@ pub async fn cursor_of(conn: &mut SqliteConnection, task_id: &str, id: &str) -> 
 
 /// Visible entries, newest first; `before`: only older than that time, `after_cursor`: only after that cursor.
 pub async fn page(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subtask_id: Option<&str>,
     before: Option<&str>,
@@ -80,7 +74,7 @@ pub async fn page(
     let (cur_at, cur_rowid) =
         after_cursor.map_or((None, None), |(a, r)| (Some(a.as_str()), Some(*r)));
     // -- dialect: sqlite (rowid tie-break of one millisecond)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT e.* FROM note_entries e LEFT JOIN subtasks s ON s.id = e.subtask_id \
          WHERE e.task_id = ? AND (? IS NULL OR e.subtask_id = ?) AND s.deleted_at IS NULL \
          AND (? IS NULL OR e.created_at < ?) \
@@ -102,8 +96,8 @@ pub async fn page(
 }
 
 /// Count of every visible entry (of one subtask when `subtask_id` is set).
-pub async fn total(conn: &mut SqliteConnection, task_id: &str, subtask_id: Option<&str>) -> R<i64> {
-    sqlx::query_scalar(
+pub async fn total(conn: &mut Conn, task_id: &str, subtask_id: Option<&str>) -> R<i64> {
+    crate::query_scalar(
         "SELECT COUNT(*) FROM note_entries e LEFT JOIN subtasks s ON s.id = e.subtask_id \
          WHERE e.task_id = ? AND (? IS NULL OR e.subtask_id = ?) AND s.deleted_at IS NULL",
     )

@@ -1,8 +1,8 @@
 //! Queries of the `review` service (`services/review.ts`): the heuristics' reads over a project's live tasks and the
 //! `project_reviews` row (settings, schedule, last result).
 
+use crate::Conn;
 use crate::rows::ProjectReviewsRow;
-use sqlx::SqliteConnection;
 use std::collections::HashMap;
 
 type R<T> = Result<T, sqlx::Error>;
@@ -14,11 +14,8 @@ macro_rules! live {
     };
 }
 
-pub async fn get_row(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> R<Option<ProjectReviewsRow>> {
-    sqlx::query_as(concat!(
+pub async fn get_row(conn: &mut Conn, project_id: &str) -> R<Option<ProjectReviewsRow>> {
+    crate::query_as(concat!(
         "SELECT project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, ",
         "allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, ",
         "last_failed_at, created_at, updated_at, unassign_days FROM project_reviews WHERE project_id = ?"
@@ -33,11 +30,11 @@ pub async fn get_row(
 /// In progress, not held by a stale agent, whose last activity (else `updated_at`) is before `cutoff`: `(id, title,
 /// last)`, oldest first.
 pub async fn stale_in_progress(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     cutoff: &str,
 ) -> R<Vec<(String, String, String)>> {
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, t.title, coalesce(max(a.created_at), t.updated_at) AS last FROM tasks t ",
         "LEFT JOIN activity a ON a.task_id = t.id LEFT JOIN agents g ON g.id = t.assigned_agent_id ",
         "WHERE ",
@@ -55,11 +52,11 @@ pub async fn stale_in_progress(
 /// the assignee's removal, else the last claim / release / status / assignee change (else the creation): notes and links
 /// do not reset it.
 pub async fn unassigned_in_progress(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     cutoff: &str,
 ) -> R<Vec<(String, String, String)>> {
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT id, title, since FROM (SELECT t.id, t.title, coalesce(g.removed_at, ",
         "(SELECT max(a.created_at) FROM activity a WHERE a.task_id = t.id AND (a.type IN ",
         "('task.claimed', 'task.released', 'task.status_changed') OR (a.type = 'task.updated' AND EXISTS ",
@@ -78,8 +75,8 @@ pub async fn unassigned_in_progress(
 /// A todo (owner-action tasks left out: they are the human's one-liners) with its live step count: `(id, title, description, created_at, steps)`, oldest first.
 pub type TodoRow = (String, String, Option<String>, String, i64);
 
-pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoRow>> {
-    sqlx::query_as(concat!(
+pub async fn todos(conn: &mut Conn, project_id: &str) -> R<Vec<TodoRow>> {
+    crate::query_as(concat!(
         "SELECT t.id, t.title, t.description, t.created_at, ",
         "(SELECT count(*) FROM subtasks s WHERE s.task_id = t.id AND s.deleted_at IS NULL) AS steps ",
         "FROM tasks t WHERE ",
@@ -93,11 +90,11 @@ pub async fn todos(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<TodoR
 
 /// The newest `limit` open (todo / in progress / blocked) tasks: `(id, title, created_at)`.
 pub async fn open_tasks(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     limit: i64,
 ) -> R<Vec<(String, String, String)>> {
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, t.title, t.created_at FROM tasks t WHERE ",
         live!(),
         " AND t.status IN ('todo', 'in_progress', 'blocked') ORDER BY t.created_at DESC, t.id DESC LIMIT ?"
@@ -109,12 +106,8 @@ pub async fn open_tasks(
 }
 
 /// Open questions asked before `cutoff` on live tasks: the count of all of them.
-pub async fn old_questions_count(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    cutoff: &str,
-) -> R<i64> {
-    let (n,): (i64,) = sqlx::query_as(concat!(
+pub async fn old_questions_count(conn: &mut Conn, project_id: &str, cutoff: &str) -> R<i64> {
+    let (n,): (i64,) = crate::query_as(concat!(
         "SELECT count(*) FROM questions q INNER JOIN tasks t ON t.id = q.task_id WHERE q.project_id = ? ",
         "AND q.status = 'open' AND q.created_at < ? AND ",
         live!()
@@ -129,12 +122,12 @@ pub async fn old_questions_count(
 
 /// The oldest `limit` of them: `(task_id, title, question, created_at)`.
 pub async fn old_questions(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     cutoff: &str,
     limit: i64,
 ) -> R<Vec<(String, String, String, String)>> {
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, t.title, q.question, q.created_at FROM questions q INNER JOIN tasks t ON t.id = q.task_id ",
         "WHERE q.project_id = ? AND q.status = 'open' AND q.created_at < ? AND ",
         live!(),
@@ -150,11 +143,11 @@ pub async fn old_questions(
 
 /// Milestones due before `today` (`YYYY-MM-DD`) with their open live task count: `(id, name, due_date, open)`.
 pub async fn overdue_milestones(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     today: &str,
 ) -> R<Vec<(String, String, String, i64)>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT m.id, m.name, m.due_date, (SELECT count(*) FROM tasks t WHERE t.milestone_id = m.id \
          AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done') AS open \
          FROM milestones m WHERE m.project_id = ? AND m.due_date IS NOT NULL AND m.due_date < ? \
@@ -167,7 +160,7 @@ pub async fn overdue_milestones(
 }
 
 /// `id -> number` of the tasks `ids` (bounded by the report's finding count).
-pub async fn task_numbers(conn: &mut SqliteConnection, ids: &[String]) -> R<HashMap<String, i64>> {
+pub async fn task_numbers(conn: &mut Conn, ids: &[String]) -> R<HashMap<String, i64>> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
@@ -176,7 +169,7 @@ pub async fn task_numbers(conn: &mut SqliteConnection, ids: &[String]) -> R<Hash
         "SELECT id, number FROM tasks WHERE id IN ({})",
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(sql));
     for id in ids {
         q = q.bind(id);
     }
@@ -201,13 +194,13 @@ pub struct SettingsFields<'a> {
 
 /// Inserts the settings, or on conflict replaces them (restarting the failure streak; the last run is kept).
 pub async fn upsert_settings(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     f: &SettingsFields<'_>,
     next_run_at: Option<&str>,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "INSERT INTO project_reviews (project_id, enabled, cron, timezone, stale_days, question_days, min_steps, \
          duplicate_threshold, allow_proposals, post_message, unassign_days, next_run_at, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
@@ -239,9 +232,9 @@ pub async fn upsert_settings(
 }
 
 /// Deletes the stored settings; the number of rows removed.
-pub async fn delete(conn: &mut SqliteConnection, project_id: &str) -> R<u64> {
+pub async fn delete(conn: &mut Conn, project_id: &str) -> R<u64> {
     Ok(
-        sqlx::query("DELETE FROM project_reviews WHERE project_id = ?")
+        crate::query("DELETE FROM project_reviews WHERE project_id = ?")
             .bind(project_id)
             .execute(conn)
             .await?
@@ -251,13 +244,13 @@ pub async fn delete(conn: &mut SqliteConnection, project_id: &str) -> R<u64> {
 
 /// A run's result on the stored row.
 pub async fn set_last_result(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     last_run_at: &str,
     last_result: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE project_reviews SET last_run_at = ?, last_result = ?, updated_at = ? WHERE project_id = ?",
     )
     .bind(last_run_at)
@@ -271,7 +264,7 @@ pub async fn set_last_result(
 
 /// "Run now" without stored settings: a row with the default thresholds (schedule off) keeps the result.
 pub async fn insert_with_result(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     cron: &str,
     timezone: &str,
@@ -279,7 +272,7 @@ pub async fn insert_with_result(
     last_result: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "INSERT INTO project_reviews (project_id, cron, timezone, last_run_at, last_result, created_at, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
@@ -296,8 +289,8 @@ pub async fn insert_with_result(
 }
 
 /// Due reviews (enabled, `next_run_at` <= `iso`), oldest first: `(project_id, consecutive_failures, last_failed_at)`.
-pub async fn due(conn: &mut SqliteConnection, iso: &str) -> R<Vec<(String, i64, Option<String>)>> {
-    sqlx::query_as(
+pub async fn due(conn: &mut Conn, iso: &str) -> R<Vec<(String, i64, Option<String>)>> {
+    crate::query_as(
         "SELECT project_id, consecutive_failures, last_failed_at FROM project_reviews \
          WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC, project_id ASC",
     )
@@ -307,12 +300,8 @@ pub async fn due(conn: &mut SqliteConnection, iso: &str) -> R<Vec<(String, i64, 
 }
 
 /// After a successful scheduled run: the next time, and the failure streak cleared.
-pub async fn advance(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    next_run_at: Option<&str>,
-) -> R<()> {
-    sqlx::query(
+pub async fn advance(conn: &mut Conn, project_id: &str, next_run_at: Option<&str>) -> R<()> {
+    crate::query(
         "UPDATE project_reviews SET next_run_at = ?, consecutive_failures = 0, last_error = NULL, \
          last_failed_at = NULL WHERE project_id = ?",
     )
@@ -325,7 +314,7 @@ pub async fn advance(
 
 /// A failed scheduled run; `disabled` also clears `next_run_at` (and stamps `updated_at` with `ts`).
 pub async fn record_failure(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     failures: i64,
     last_error: &str,
@@ -333,7 +322,7 @@ pub async fn record_failure(
     disabled: bool,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE project_reviews SET consecutive_failures = ?, last_error = ?, last_failed_at = ?, \
          next_run_at = CASE WHEN ? THEN NULL ELSE next_run_at END, \
          updated_at = CASE WHEN ? THEN ? ELSE updated_at END WHERE project_id = ?",

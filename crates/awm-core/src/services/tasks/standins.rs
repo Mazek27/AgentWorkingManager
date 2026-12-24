@@ -4,9 +4,9 @@
 
 use crate::errors::AwmError;
 use crate::services::links;
+use awm_db::Conn;
 use awm_db::repo::tasks::standins as sql;
 use awm_db::rows::{AgentsRow, SubtasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{Agent, DodItem, Subtask};
 use serde_json::Value;
 
@@ -23,10 +23,7 @@ pub(crate) struct ProjectGate {
 }
 
 /// STAND-IN (projects: expose `must_get_in`): the project row read in the caller's transaction; NotFound when missing.
-pub(crate) async fn project_in(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<ProjectGate, AwmError> {
+pub(crate) async fn project_in(conn: &mut Conn, id: &str) -> Result<ProjectGate, AwmError> {
     let r = awm_db::repo::projects::get(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Project", id, None))?;
@@ -74,7 +71,7 @@ pub(crate) use crate::services::milestones::{
 /// `resolveSprintId` (CONTRACT "Sprints"): `sprint` (a name, any case, or `active`) wins over `sprint_id`;
 /// `Some(None)` = backlog; `None` = not mentioned. A completed target sprint is read-only unless it is `current`.
 pub(crate) async fn resolve_sprint_id(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     sprint: Option<Option<&str>>,
     sprint_id: Option<Option<&str>>,
@@ -128,7 +125,7 @@ pub(crate) async fn resolve_sprint_id(
     Ok(Some(Some(row.id)))
 }
 
-pub(crate) async fn sprint_name(conn: &mut SqliteConnection, id: &str) -> Result<String, AwmError> {
+pub(crate) async fn sprint_name(conn: &mut Conn, id: &str) -> Result<String, AwmError> {
     Ok(sql::sprint_by_id(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Sprint", id, None))?
@@ -139,7 +136,7 @@ pub(crate) async fn sprint_name(conn: &mut SqliteConnection, id: &str) -> Result
 
 /// `resolveLabels`: `labels` (names) win over `label_ids`; deduplicated `(id, name)`; `None` = not mentioned.
 pub(crate) async fn resolve_labels(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     labels: Option<&[String]>,
     label_ids: Option<&[String]>,
@@ -156,7 +153,7 @@ pub(crate) async fn resolve_labels(
 
 /// `labels.resolveIds`: unknown id -> NotFound, another project's label -> Conflict.
 pub(crate) async fn resolve_label_ids(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     ids: &[String],
 ) -> Result<Vec<(String, String)>, AwmError> {
@@ -168,7 +165,7 @@ pub(crate) async fn resolve_label_ids(
 
 /// `appTypes.resolveRef`: `app_type` (name) wins over `app_type_id`; `Some(None)` clears; `None` = not mentioned.
 pub(crate) async fn resolve_app_type(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     app_type: Option<Option<&str>>,
     app_type_id: Option<Option<&str>>,
@@ -176,10 +173,7 @@ pub(crate) async fn resolve_app_type(
     crate::services::app_types::resolve_ref_in(conn, project_id, app_type, app_type_id).await
 }
 
-pub(crate) async fn app_type_name(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<String, AwmError> {
+pub(crate) async fn app_type_name(conn: &mut Conn, id: &str) -> Result<String, AwmError> {
     Ok(crate::services::app_types::must_get_in(conn, id)
         .await?
         .name)
@@ -205,7 +199,7 @@ pub(crate) fn merge_prs(existing: &[String], incoming: &[String]) -> Vec<String>
 
 /// `rootPathOf`: `rootPath` first, then `rootPaths`, trimmed, unique.
 pub(crate) async fn root_paths_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<Vec<String>, AwmError> {
     links::root_path_of(conn, project_id).await

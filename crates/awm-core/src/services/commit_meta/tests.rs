@@ -104,7 +104,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -264,18 +266,18 @@ impl Fx {
 
 async fn sqlx_row(ctx: &ServiceContext, sql: &'static str, id: &str) -> (String, String) {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_as(sql)
+    awm_db::query_as(sql)
         .bind(id.to_string())
-        .fetch_one(&mut *c)
+        .fetch_one(&mut c)
         .await
         .unwrap()
 }
 
 async fn sqlx_col(ctx: &ServiceContext, sql: &'static str, id: &str) -> Vec<String> {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_scalar(sql)
+    awm_db::query_scalar(sql)
         .bind(id.to_string())
-        .fetch_all(&mut *c)
+        .fetch_all(&mut c)
         .await
         .unwrap()
 }
@@ -372,10 +374,7 @@ async fn duplicate_commit_still_stores_meta_and_emits_task_changed() {
 
 async fn sqlx_scalar(ctx: &ServiceContext, sql: &'static str) -> i64 {
     let mut c = ctx.db.pool().acquire().await.unwrap();
-    awm_db::sqlx::query_scalar(sql)
-        .fetch_one(&mut *c)
-        .await
-        .unwrap()
+    awm_db::query_scalar(sql).fetch_one(&mut c).await.unwrap()
 }
 
 // Ported from commit-meta.test.ts "precedence: manual never overwrites plugin, plugin overwrites manual"
