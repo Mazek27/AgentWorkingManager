@@ -18,6 +18,9 @@ x-awm: &awm
     # Agent identity verification (CONTRACT "Agent credentials"): off | warn | on; empty = warn.
     AWM_AGENT_AUTH: ${AWM_AGENT_AUTH:-}
     AWM_HOME: /data               # token file /data/token (and worker logs) on the volume, not in the container
+    # Database: empty = the SQLite file /data/awm.db. A postgres:// URL selects PostgreSQL; for the `postgres` service
+    # below it is postgres://awm:<AWM_PG_PASSWORD>@postgres:5432/awm, set in the host `.env` only (docs/DEPLOY.md).
+    AWM_DATABASE_URL: ${AWM_DATABASE_URL:-}
     AWM_DRAIN_DELAY_MS: "3000"    # SIGTERM -> keep accepting 3 s while the proxy notices, then drain
     # Per-IP request limit (CONTRACT "Limits"). Requests arrive from the proxy's container IP, so the server must read
     # the real client from the proxy's X-Forwarded-For: AWM_TRUST_PROXY=subnet trusts the compose network (the proxy is
@@ -104,6 +107,29 @@ services:
   awm-green:
     <<: *awm
 
+  # Shared by both colours. Behind a profile, so a SQLite board never starts it: `deploy.mjs` starts it by name when
+  # AWM_DATABASE_URL points at it. The password is applied only when the volume is first initialised.
+  postgres:
+    image: postgres:17-alpine
+    profiles: [postgres]
+    environment:
+      POSTGRES_USER: awm
+      POSTGRES_DB: awm
+      POSTGRES_PASSWORD: ${AWM_PG_PASSWORD:-}   # empty: the image refuses to initialise
+    volumes:
+      - awm-pg-data:/var/lib/postgresql/data    # no published port; `docker compose exec postgres psql -U awm awm`
+    restart: unless-stopped
+    stop_grace_period: 60s
+    healthcheck:
+      # over TCP: the temporary server of the image's init phase listens on the unix socket only
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "awm", "-d", "awm"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 1s
+
 volumes:
   awm-data:
     name: ${AWM_VOLUME:-agentworkingmanager_awm-data}
+  # no `name:`: scoped to the compose project, so a `-p` test stack never touches the board's database
+  awm-pg-data:
