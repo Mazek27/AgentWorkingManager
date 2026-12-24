@@ -28,6 +28,7 @@ use crate::util::{iso, now};
 use crate::webhooks::js::stringify;
 use awm_db::Conn;
 use awm_db::Tx;
+use awm_db::pg_backup::PgBackup;
 use awm_db::repo::task_fields::ValueCols;
 use awm_db::repo::time_travel::{self as repo, Bind};
 use awm_db::rows::{SubtasksRow, TasksRow};
@@ -53,10 +54,12 @@ pub const REPLAY_MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// Tasks listed in one restore message; the rest are counted.
 const MESSAGE_TASKS_MAX: usize = 10;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Default)]
 pub struct RestoreOptions {
     /// Directory of the pre-restore copy (default `backup_dir(db path)`: `AWM_BACKUP_DIR` or `<db dir>/backups`).
     pub backup_dir: Option<PathBuf>,
+    /// The `pg_dump` source of a PostgreSQL database (default: `PgBackup::from_env`).
+    pub pg: Option<PgBackup>,
 }
 
 #[derive(Clone)]
@@ -466,7 +469,7 @@ impl TimeTravelService {
 
     /// Restores the project's tasks and subtasks to `at` (CONTRACT "Time travel"). Nothing to restore, or a `token`
     /// that is not the current preview's -> Conflict, nothing written. Then writes a copy of the database
-    /// (`awm-pre-restore-<ts>.db` in the backup directory; a failure is a Conflict, nothing written) and re-plans and
+    /// (`awm-pre-restore-<ts>.db`, on PostgreSQL a `pg_dump` `.dump`, in the backup directory; a failure is a Conflict, nothing written) and re-plans and
     /// writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
     /// regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
     /// `project.restored {at, backupPath, changes, tasks, subtasks, counts, affectedTasks, affectedTasksTotal}`, then
@@ -481,16 +484,14 @@ impl TimeTravelService {
         opts: RestoreOptions,
     ) -> Result<RestoreBoardResult, AwmError> {
         self.projects.must_get(project_id).await?;
-        // shortcut: the pre-restore backup is a SQLite file copy; PostgreSQL backups are AWM-777.
-        if self.ctx.db.is_pg() {
-            return Err(AwmError::Conflict(
-                "Cannot back up a PostgreSQL database yet; nothing was changed".into(),
-            ));
-        }
         let db_file = {
             let mut read = self.ctx.db.pool().begin().await?;
             let first = states(&mut read, project_id, at).await?;
-            let file = repo::main_db_file(&mut read).await?;
+            let file = if self.ctx.db.is_pg() {
+                None
+            } else {
+                repo::main_db_file(&mut read).await?
+            };
             read.rollback().await?;
             check_plan(
                 &plan_restore(at, &first.target, &first.current, &first.refs),
@@ -498,27 +499,7 @@ impl TimeTravelService {
             )?;
             file
         };
-        let Some(db_file) = db_file else {
-            return Err(AwmError::Conflict(
-                "Cannot back up an in-memory database; nothing was changed".into(),
-            ));
-        };
-        let dir = opts.backup_dir.unwrap_or_else(|| {
-            awm_db::backup::backup_dir(std::path::Path::new(&db_file), &awm_db::backup::process_env)
-        });
-        let backup_path = awm_db::backup::unique_path(&dir.join(format!(
-            "awm-pre-restore-{}.db",
-            awm_db::backup::timestamp_for_file(Local::now())
-        )));
-        if let Err(e) =
-            awm_db::backup::backup_db(self.ctx.db.sqlite_pool(), &backup_path, false).await
-        {
-            return Err(AwmError::Conflict(format!(
-                "Cannot write the backup {}: {e}; nothing was changed",
-                backup_path.display()
-            )));
-        }
-        let backup_path = backup_path.to_string_lossy().to_string();
+        let backup_path = self.pre_restore_copy(db_file, opts).await?;
 
         let (this, project_id, at, token) = (
             self.clone(),
@@ -584,6 +565,55 @@ impl TimeTravelService {
                 })
             })
             .await
+    }
+
+    /// Copies the database before a restore and returns the copy's path; `db_file` is SQLite's main file, `None` for an
+    /// in-memory database and on PostgreSQL.
+    async fn pre_restore_copy(
+        &self,
+        db_file: Option<String>,
+        opts: RestoreOptions,
+    ) -> Result<String, AwmError> {
+        let is_pg = self.ctx.db.is_pg();
+        // On PostgreSQL the file path only locates the default backup directory.
+        let source = match db_file {
+            Some(file) => PathBuf::from(file),
+            None if is_pg => awm_db::default_db_path(),
+            None => {
+                return Err(AwmError::Conflict(
+                    "Cannot back up an in-memory database; nothing was changed".into(),
+                ));
+            }
+        };
+        let env = &awm_db::backup::process_env;
+        let dir = opts
+            .backup_dir
+            .unwrap_or_else(|| awm_db::backup::backup_dir(&source, env));
+        let extension = if is_pg { "dump" } else { "db" };
+        let backup_path = awm_db::backup::unique_path(&dir.join(format!(
+            "awm-pre-restore-{}.{extension}",
+            awm_db::backup::timestamp_for_file(Local::now())
+        )));
+        let written = if is_pg {
+            match opts.pg.or_else(|| PgBackup::from_env(env)) {
+                Some(pg) => pg
+                    .backup(&backup_path, false)
+                    .await
+                    .map_err(|e| e.to_string()),
+                None => Err("AWM_DATABASE_URL does not name the PostgreSQL database".into()),
+            }
+        } else {
+            awm_db::backup::backup_db(self.ctx.db.sqlite_pool(), &backup_path, false)
+                .await
+                .map_err(|e| e.to_string())
+        };
+        if let Err(e) = written {
+            return Err(AwmError::Conflict(format!(
+                "Cannot write the backup {}: {e}; nothing was changed",
+                backup_path.display()
+            )));
+        }
+        Ok(backup_path.to_string_lossy().to_string())
     }
 
     /// Tasks `plan` writes (a task change, or a subtask change of it) whose current assignee is a live agent: not
