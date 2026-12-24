@@ -132,5 +132,57 @@ p50 / p99 in ms:
   types still above 100 ms, on few samples). The cause of the first tail is not established; load from other work on
   the host is the likely one.
 
-Possible next step (not done, it changes how writes are serialised): write the heartbeat without the global lock, or
-only when `lastSeenAt` is older than a few seconds; then rerun on an idle machine.
+The heartbeat was taken off the lock in AWM-907; the rerun follows.
+
+### After AWM-907: heartbeat off the write lock (2026-12-24)
+
+A live agent's heartbeat no longer takes the advisory lock. Same setup as above (release build, PostgreSQL 17 with
+default durability, generated data: 260,513 rows copied, a fresh database per level, 90 s, server and load generator
+on 3 CPUs, PostgreSQL not pinned). The machine was again shared with other work:
+
+| level | 1-minute load before / after |
+|---|---|
+| 100 | 11.4 / 10.6 |
+| 500 | 12.5 / 20.0 |
+
+| agents | achieved calls/s | writes/s | errors | health p50 / p99 | worst p99 of a call type |
+|---|---|---|---|---|---|
+| 100 | 96.9 | 24.5 | 0 | 0.2 / 14.4 ms | about 1.9 s (writes) |
+| 500 | 270.1 | 66.6 | 0 | 0.5 / 68.7 ms | about 5.4 s (writes) |
+
+| target | 100 agents | 500 agents |
+|---|---|---|
+| 0 errors | met | met |
+| calls/s (>= 95; >= 400) | met (96.9) | **missed** (270.1) |
+| health p99 (<= 50 ms; <= 100 ms) | met (14.4 ms) | met (68.7 ms) |
+| p99 per call type (<= 250 ms; <= 1 s) | **missed** (writes) | **missed** (writes) |
+
+p50 / p99 in ms:
+
+| call | 100 agents | 500 agents |
+|---|---|---|
+| add_links | 12 / 1,907 | 1,958 / 5,054 |
+| add_note | 6 / 1,761 | 1,881 / 5,043 |
+| create_task | 42 / 525 | 2,050 / 5,340 |
+| get_task | 11 / 39 | 76 / 581 |
+| lease | 7 / 566 | 1,777 / 4,846 |
+| lease_release | 6 / 52 | 1,875 / 4,610 |
+| list_tasks | 14 / 53 | 77 / 591 |
+| post_message | 7 / 1,902 | 1,888 / 5,065 |
+| read_messages | 4 / 1,323 | 1,883 / 5,002 |
+| register_agent | 93 / 145 | 2,143 / 5,351 |
+| report_check | 6 / 20 | 1,993 / 5,192 |
+| rest:activity | 2 / 21 | 25 / 187 |
+| rest:task | 9 / 36 | 53 / 364 |
+| rest:tasks_page | 18 / 54 | 59 / 276 |
+| update_criterion | 6 / 1,935 | 1,920 / 5,174 |
+| update_subtask | 12 / 1,155 | 1,921 / 5,057 |
+| update_task | 12 / 1,816 | 1,956 / 4,797 |
+
+- **Reads no longer queue.** `get_task` / `list_tasks` p50 at 500 agents fell from about 574 ms to about 77 ms, close to
+  the REST reads; at 100 agents their p99 fell from 663 / 112 ms to 39 / 53 ms.
+- **500 agents is still limited by the single writer.** The calls that write (and `read_messages`, which marks messages
+  read) now queue at p50 about 1.9 s, and the total rate did not rise (294 before, 270 now, under a different machine
+  load). Removing the heartbeat's short transactions did not free enough of the writer. A likely reading, not measured:
+  the other locked transactions take most of its time, so reaching 400 calls/s needs them to be shorter.
+- At 100 agents the write calls still show a p99 of 0.5-1.9 s at a p50 of 6-12 ms. The cause is not established.
