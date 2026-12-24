@@ -78,13 +78,21 @@ async function waitHealthy(baseURL: string, proc: ChildProcess, timeoutMs = 30_0
   throw new Error('target did not become healthy');
 }
 
-/** Spawns a throwaway server on a free loopback port with a temp database (empty, or a copy of `seedDb`) and a token; `dispose()` kills it and removes the temp dir. */
-export async function startTarget(extraEnv: Record<string, string> = {}, seedDb?: string): Promise<Target> {
+/**
+ * Spawns a throwaway server on a free loopback port with a temp database (empty, or a copy of `seedDb`) and a token;
+ * `dispose()` kills it and removes the temp dir. `sharedDb`: the database file of another target instead (two server
+ * processes on one database).
+ */
+export async function startTarget(
+  extraEnv: Record<string, string> = {},
+  seedDb?: string,
+  sharedDb?: string,
+): Promise<Target> {
   const home = mkdtempSync(join(tmpdir(), 'awm-parity-'));
   const port = await freePort();
   const token = randomBytes(16).toString('hex');
   const baseURL = `http://127.0.0.1:${port}`;
-  const dbPath = join(home, 'awm.db');
+  const dbPath = sharedDb ?? join(home, 'awm.db');
   // The load test starts from a copy of a backup file (never the live database).
   if (seedDb) copyFileSync(seedDb, dbPath);
   const { cmd, args } = targetCommand();

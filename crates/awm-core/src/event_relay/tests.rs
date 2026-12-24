@@ -559,3 +559,140 @@ mod pg {
         .await;
     }
 }
+
+/// Blocking waits of one process are woken by writes of another through the relay alone: every wait's own re-check
+/// is set far beyond the test's time limit, so only the relayed event can end it.
+#[tokio::test]
+async fn blocking_waits_are_woken_by_another_process() {
+    use crate::services::Services;
+    use crate::services::agents::{AgentsService, RegisterOptions};
+    use crate::services::context::{Actor, ServiceContext};
+    use crate::services::leases::{AcquireOptions, LeasesConfig, LeasesService};
+    use crate::services::questions::QuestionsService;
+    use crate::services::tasks::{CreateOpts, TasksService};
+    use serde_json::{Value, from_value};
+
+    const NEVER: Duration = Duration::from_secs(3600);
+    let dir = TempDir::new();
+    let file = dir.0.join("awm.db");
+    let process = async |origin: &str| {
+        let db = open(&file).await;
+        let bus = EventBus::new();
+        let outbox = attach_outbox(&bus, &db, origin);
+        let mut o = EventRelayOptions::new(origin);
+        o.poll = Duration::from_millis(20);
+        let relay = start_event_relay(&bus, &db, o).await;
+        let services = Services::new(ServiceContext::new(db, bus.clone()))
+            .with_config(LeasesConfig {
+                now: None,
+                poll_ms: Some(NEVER.as_millis() as u64),
+            })
+            .start();
+        (services, bus, outbox, relay)
+    };
+    let (a, _bus_a, _out_a, _relay_a) = process("a").await;
+    let (b, bus_b, _out_b, _relay_b) = process("b").await;
+
+    let register = async |name: &str| {
+        a.get::<AgentsService>()
+            .register(
+                from_value(json!({"name": name, "project": "demo"})).unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+    };
+    let (alice, bob) = (register("alice").await, register("bob").await);
+    let actor = Actor::agent(alice.agent.id.clone());
+    let task = a
+        .get::<TasksService>()
+        .create(
+            from_value(json!({"projectId": alice.project.id, "title": "T"})).unwrap(),
+            &actor,
+            CreateOpts::default(),
+        )
+        .await
+        .unwrap();
+    let task: Value = serde_json::to_value(task).unwrap();
+    let task_id = task["id"].as_str().unwrap().to_string();
+    let question = a
+        .get::<QuestionsService>()
+        .ask(
+            &task_id,
+            from_value(json!({"question": "go?"})).unwrap(),
+            &actor,
+        )
+        .await
+        .unwrap()
+        .question;
+    let lease = || from_value(json!({"name": "merge-deploy"})).unwrap();
+    a.get::<LeasesService>()
+        .acquire(&alice.agent.id, lease(), AcquireOptions::default())
+        .await
+        .unwrap();
+    let since = a
+        .get::<TasksService>()
+        .statuses(std::slice::from_ref(&task_id))
+        .await
+        .unwrap()[0]
+        .updated_at
+        .clone();
+
+    // The waits, all in process b.
+    let listeners = bus_b.listener_count();
+    let (svc, id) = (b.get::<QuestionsService>(), question.id.clone());
+    let answer = tokio::spawn(async move {
+        svc.wait_for_answer(&id, NEVER, std::future::pending(), NEVER)
+            .await
+    });
+    let (svc, ids, s) = (b.get::<TasksService>(), vec![task_id], since);
+    let change = tokio::spawn(async move {
+        svc.wait_for_change(&ids, &s, NEVER, std::future::pending(), NEVER)
+            .await
+    });
+    let (svc, id) = (b.get::<LeasesService>(), bob.agent.id.clone());
+    let acquire = tokio::spawn(async move {
+        let input = from_value(json!({"name": "merge-deploy", "wait": true, "timeoutSec": 50}));
+        svc.acquire(&id, input.unwrap(), AcquireOptions::default())
+            .await
+    });
+    while bus_b.listener_count() < listeners + 3 {
+        tokio::task::yield_now().await;
+    }
+    // Past their first read, so only an event can wake them; also a later millisecond than `since`.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!answer.is_finished() && !change.is_finished() && !acquire.is_finished());
+
+    // The writes, all in process a.
+    a.get::<TasksService>()
+        .answer_question(
+            &question.id,
+            from_value(json!({"answer": "yes"})).unwrap(),
+            &Actor::default(),
+            false,
+        )
+        .await
+        .unwrap();
+    a.get::<LeasesService>()
+        .release(
+            &alice.agent.id,
+            from_value(json!({"name": "merge-deploy"})).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let limit = Duration::from_secs(10);
+    let r = tokio::time::timeout(limit, answer).await;
+    let r = r.expect("wait_for_answer not woken").unwrap().unwrap();
+    assert_eq!(r.question.answer.as_deref(), Some("yes"));
+    let r = tokio::time::timeout(limit, change).await;
+    let (_, timed_out) = r.expect("wait_for_change not woken").unwrap().unwrap();
+    assert!(!timed_out);
+    let r = tokio::time::timeout(limit, acquire).await;
+    assert!(
+        r.expect("lease acquire not woken")
+            .unwrap()
+            .unwrap()
+            .acquired
+    );
+}
