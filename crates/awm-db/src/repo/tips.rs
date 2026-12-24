@@ -19,7 +19,7 @@ pub async fn check_rows(
 ) -> R<Vec<CheckRow>> {
     // -- dialect: sqlite (rowid as the tie-break of one millisecond)
     crate::query_as(
-        "SELECT c.task_id, t.project_id, c.kind, c.status, c.failures, c.retried_pass \
+        "SELECT c.task_id, t.project_id, c.kind, c.status, c.failures::text, c.retried_pass::text \
          FROM task_checks c INNER JOIN tasks t ON t.id = c.task_id \
          WHERE (?1 IS NULL OR t.project_id = ?1) AND c.created_at >= ?2 AND c.created_at < ?3 \
          ORDER BY c.created_at ASC, c.rowid ASC",
@@ -43,7 +43,7 @@ pub async fn warning_rows(
 ) -> R<Vec<ActRow>> {
     // -- dialect: sqlite (rowid as the tie-break of one millisecond)
     crate::query_as(
-        "SELECT project_id, task_id, type, payload, created_at FROM activity \
+        "SELECT project_id, task_id, type, payload::text, created_at FROM activity \
          WHERE (?1 IS NULL OR project_id = ?1) AND created_at >= ?2 AND created_at < ?3 \
          AND type IN ('task.handoff', 'task.overlap_warned', 'task.path_conflict', 'task.budget_warned', \
                       'task.auto_resumed', 'task.auto_resume_gave_up') \
@@ -134,7 +134,7 @@ pub async fn find_report(
     day: &str,
 ) -> R<Option<TipsReportsRow>> {
     crate::query_as(
-        "SELECT id, project_id, day, json, markdown, created_at, updated_at FROM tips_reports \
+        "SELECT id, project_id, day, json::text, markdown, created_at, updated_at FROM tips_reports \
          WHERE ((?1 IS NULL AND project_id IS NULL) OR project_id = ?1) AND day = ?2",
     )
     .bind(project_id)
@@ -146,7 +146,7 @@ pub async fn find_report(
 pub async fn insert_report(conn: &mut Conn, r: &TipsReportsRow) -> R<()> {
     crate::query(
         "INSERT INTO tips_reports (id, project_id, day, json, markdown, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?::jsonb, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -168,13 +168,15 @@ pub async fn update_report(
     markdown: &str,
     updated_at: &str,
 ) -> R<()> {
-    crate::query("UPDATE tips_reports SET json = ?, markdown = ?, updated_at = ? WHERE id = ?")
-        .bind(json)
-        .bind(markdown)
-        .bind(updated_at)
-        .bind(id)
-        .execute(conn)
-        .await?;
+    crate::query(
+        "UPDATE tips_reports SET json = ?::jsonb, markdown = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(json)
+    .bind(markdown)
+    .bind(updated_at)
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -185,7 +187,7 @@ pub async fn list_reports(
     limit: i64,
 ) -> R<Vec<TipsReportsRow>> {
     crate::query_as(
-        "SELECT id, project_id, day, json, markdown, created_at, updated_at FROM tips_reports \
+        "SELECT id, project_id, day, json::text, markdown, created_at, updated_at FROM tips_reports \
          WHERE ((?1 IS NULL AND project_id IS NULL) OR project_id = ?1) ORDER BY day DESC LIMIT ?2",
     )
     .bind(project_id)

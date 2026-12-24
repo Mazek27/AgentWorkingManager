@@ -18,9 +18,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = crate::services::context::ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone())
         .with_config(MailServiceConfig {
@@ -107,7 +105,7 @@ impl Fx {
         #[allow(clippy::type_complexity)]
         let r: Vec<(String, String, String, Option<String>, String, String, String)> =
             awm_db::query_as(
-                "SELECT user_id, to_email, kind, project_id, payload, send_after, created_at FROM mail_deliveries ORDER BY rowid",
+                "SELECT user_id, to_email, kind, project_id, payload::text, send_after, created_at FROM mail_deliveries ORDER BY rowid",
             )
             .fetch_all(self.ctx.db.pool())
             .await

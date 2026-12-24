@@ -227,9 +227,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -492,17 +490,20 @@ async fn import_creates_todo_and_done_tasks() {
     assert_eq!(act.len(), 1);
     assert_eq!(act[0].0, ActivityType::TaskCreated);
     let keys: Vec<&String> = act[0].1.keys().collect();
-    assert_eq!(
-        keys,
-        [
-            "title",
-            "key",
-            "subtaskCount",
-            "status",
-            "priority",
-            "externalRef"
-        ]
-    );
+    // `jsonb` does not keep the order of object keys.
+    if !crate::on_pg() {
+        assert_eq!(
+            keys,
+            [
+                "title",
+                "key",
+                "subtaskCount",
+                "status",
+                "priority",
+                "externalRef"
+            ]
+        );
+    }
     assert_eq!(act[0].1["title"], "Issue 1");
     assert!(act[0].1["key"].is_string());
     assert_eq!(
@@ -689,6 +690,9 @@ async fn import_requires_a_repo() {
 // Ported from github.test.ts "rolls back every row on a DB error" (the second insert fails in a trigger)
 #[tokio::test]
 async fn import_rolls_back_every_row_on_a_db_error() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     let p = f.project().await;
     f.gh.add(1, |_| {});

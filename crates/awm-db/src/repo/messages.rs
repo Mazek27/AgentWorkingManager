@@ -64,7 +64,8 @@ pub async fn move_read_cursor(conn: &mut Conn, agent_id: &str, seq: i64) -> R<()
     // -- dialect: sqlite (scalar max(a, b) in DO UPDATE)
     crate::query(
         "INSERT INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?) \
-         ON CONFLICT(agent_id) DO UPDATE SET last_read_seq = max(last_read_seq, excluded.last_read_seq)",
+         ON CONFLICT(agent_id) DO UPDATE SET last_read_seq = CASE WHEN message_cursors.last_read_seq > excluded.last_read_seq \
+         THEN message_cursors.last_read_seq ELSE excluded.last_read_seq END",
     )
     .bind(agent_id)
     .bind(seq)

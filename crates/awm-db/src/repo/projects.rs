@@ -1,7 +1,7 @@
 //! Queries of the `projects` service (`services/projects.ts`). Rows come back as `awm_db::rows` types; the service
 //! converts them to `awm-shared` entities.
 
-use super::questions::HANDOFF_ACTIONS;
+use super::questions::{HANDOFF_ACTIONS, HANDOFF_ACTIONS_PG};
 use crate::Conn;
 use crate::rows::{ProjectNotesRow, ProjectsRow};
 use sqlx::AssertSqlSafe;
@@ -17,7 +17,7 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<ProjectsRow>> {
 
 /// `projects.name` is declared COLLATE NOCASE, so this lookup is case-insensitive.
 pub async fn get_by_name(conn: &mut Conn, name: &str) -> R<Option<ProjectsRow>> {
-    crate::query_as("SELECT * FROM projects WHERE name = ?")
+    crate::query_as("SELECT * FROM projects WHERE lower(name) = lower(? COLLATE \"C\")")
         .bind(name)
         .fetch_optional(conn)
         .await
@@ -25,7 +25,7 @@ pub async fn get_by_name(conn: &mut Conn, name: &str) -> R<Option<ProjectsRow>> 
 
 pub async fn get_by_key(conn: &mut Conn, key: &str) -> R<Option<ProjectsRow>> {
     // -- dialect: sqlite (COLLATE NOCASE, like the unique index projects_key_uq)
-    crate::query_as("SELECT * FROM projects WHERE key = ? COLLATE NOCASE")
+    crate::query_as("SELECT * FROM projects WHERE lower(key) = lower(? COLLATE \"C\")")
         .bind(key)
         .fetch_optional(conn)
         .await
@@ -47,7 +47,7 @@ pub async fn repo_urls(conn: &mut Conn) -> R<Vec<(String, String)>> {
 }
 
 pub async fn list(conn: &mut Conn) -> R<Vec<ProjectsRow>> {
-    crate::query_as("SELECT * FROM projects ORDER BY name")
+    crate::query_as("SELECT * FROM projects ORDER BY lower(name)")
         .fetch_all(conn)
         .await
 }
@@ -58,7 +58,7 @@ pub async fn insert(conn: &mut Conn, r: &ProjectsRow) -> R<()> {
         "INSERT INTO projects (id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, \
          github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, \
          pr_merge_action, pr_key_match, gates, require_criteria, auto_resume, budget_usd, tool_trace, owner_away) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?::jsonb, ?, ?::jsonb, ?, ?, ?::jsonb)",
     )
     .bind(&r.id)
     .bind(&r.name)
@@ -92,10 +92,10 @@ pub async fn insert(conn: &mut Conn, r: &ProjectsRow) -> R<()> {
 /// Writes the settings columns of `r` (not the task counter, visibility or the PR sync etag, which other services own).
 pub async fn update(conn: &mut Conn, r: &ProjectsRow) -> R<()> {
     crate::query(
-        "UPDATE projects SET name = ?, key = ?, root_path = ?, root_paths = ?, repo_url = ?, github_repo = ?, \
-         description = ?, definition_of_done = ?, agent_cleanup = ?, auto_resume = ?, wip_limit = ?, \
-         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, owner_away = ?, \
-         pr_merge_action = ?, gates = ?, updated_at = ? WHERE id = ?",
+        "UPDATE projects SET name = ?, key = ?, root_path = ?, root_paths = ?::jsonb, repo_url = ?, github_repo = ?, \
+         description = ?, definition_of_done = ?::jsonb, agent_cleanup = ?::jsonb, auto_resume = ?::jsonb, wip_limit = ?, \
+         review_required = ?, require_criteria = ?, pr_key_match = ?, tool_trace = ?, budget_usd = ?, owner_away = ?::jsonb, \
+         pr_merge_action = ?, gates = ?::jsonb, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(&r.key)
@@ -126,7 +126,7 @@ pub async fn update(conn: &mut Conn, r: &ProjectsRow) -> R<()> {
 /// `(type, payload)` of the `project.dod_seeded` / `project.updated` rows (the history the DoD seeding checks).
 pub async fn dod_history(conn: &mut Conn, project_id: &str) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT type, payload FROM activity WHERE project_id = ? AND type IN ('project.dod_seeded', 'project.updated')",
+        "SELECT type, payload::text FROM activity WHERE project_id = ? AND type IN ('project.dod_seeded', 'project.updated')",
     )
     .bind(project_id)
     .fetch_all(conn)
@@ -199,9 +199,14 @@ pub async fn open_question_counts(conn: &mut Conn) -> R<Vec<(String, i64)>> {
 /// Owner-action tasks and handoff owner actions per project, the non-question part of `GET /api/waiting` (same rules as
 /// `questions::owner_tasks` / `questions::handoff_actions`).
 pub async fn owner_action_counts(conn: &mut Conn) -> R<Vec<(String, i64)>> {
+    let handoffs = if conn.is_pg() {
+        HANDOFF_ACTIONS_PG
+    } else {
+        HANDOFF_ACTIONS
+    };
     let sql = format!(
-        "SELECT project_id, COUNT(*) FROM (SELECT project_id FROM tasks WHERE owner_action = 1 AND status <> 'done' \
-         AND archived_at IS NULL AND deleted_at IS NULL UNION ALL SELECT t.project_id {HANDOFF_ACTIONS}) \
+        "SELECT project_id, COUNT(*) FROM (SELECT project_id FROM tasks WHERE owner_action = TRUE AND status <> 'done' \
+         AND archived_at IS NULL AND deleted_at IS NULL UNION ALL SELECT t.project_id {handoffs}) AS waiting \
          GROUP BY project_id"
     );
     crate::query_as(AssertSqlSafe(sql)).fetch_all(conn).await
@@ -241,12 +246,13 @@ pub async fn visibility(conn: &mut Conn, id: &str) -> R<Option<String>> {
 
 /// Whether `user_id` has a membership row in the project.
 pub async fn is_member(conn: &mut Conn, project_id: &str, user_id: &str) -> R<bool> {
-    let r: Option<(i64,)> =
-        crate::query_as("SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?")
-            .bind(project_id)
-            .bind(user_id)
-            .fetch_optional(conn)
-            .await?;
+    let r: Option<(i64,)> = crate::query_as(
+        "SELECT 1::bigint FROM project_members WHERE project_id = ? AND user_id = ?",
+    )
+    .bind(project_id)
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?;
     Ok(r.is_some())
 }
 
@@ -324,6 +330,10 @@ pub async fn delete(conn: &mut Conn, id: &str) -> R<()> {
         "DELETE FROM projects WHERE id = ?",
         "DELETE FROM search_docs WHERE project_id = ?",
     ] {
+        // shortcut: PostgreSQL has no search tables yet (AWM-775).
+        if conn.is_pg() && sql.contains("search_docs") {
+            continue;
+        }
         crate::query(sql).bind(id).execute(&mut *conn).await?;
     }
     Ok(())

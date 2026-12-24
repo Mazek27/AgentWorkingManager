@@ -14,7 +14,7 @@ pub async fn find(
 ) -> R<Option<HandoffFeedbackRow>> {
     crate::query_as(
         "SELECT id, task_id, project_id, handoff_created_at, kind, reason, comment, user_id, created_at, updated_at \
-         FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS ?",
+         FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS NOT DISTINCT FROM ?",
     )
     .bind(task_id)
     .bind(handoff_created_at)
@@ -72,7 +72,7 @@ pub async fn delete(
     user_id: Option<&str>,
 ) -> R<u64> {
     Ok(crate::query(
-        "DELETE FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS ?",
+        "DELETE FROM handoff_feedback WHERE task_id = ? AND handoff_created_at = ? AND user_id IS NOT DISTINCT FROM ?",
     )
     .bind(task_id)
     .bind(handoff_created_at)

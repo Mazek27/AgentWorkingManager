@@ -181,7 +181,7 @@ const META_SELECT: &str = "SELECT d.id, d.project_id, d.task_id, d.subtask_id, d
 pub async fn metas(conn: &mut Conn, task_id: &str) -> R<Vec<TaskDocumentsRow>> {
     // -- dialect: sqlite (NULL subtask ids sort first in ASC order)
     crate::query_as(sqlx::AssertSqlSafe(format!(
-        "{META_SELECT} WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id ASC, d.name ASC"
+        "{META_SELECT} WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id ASC NULLS FIRST, d.name ASC"
     )))
     .bind(task_id)
     .fetch_all(conn)
@@ -197,7 +197,7 @@ pub async fn metas_of_subtask(
     // -- dialect: sqlite (NULL subtask ids sort first in ASC order)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "{META_SELECT} WHERE d.task_id = ? AND d.subtask_id = ? AND s.deleted_at IS NULL \
-         ORDER BY d.subtask_id ASC, d.name ASC"
+         ORDER BY d.subtask_id ASC NULLS FIRST, d.name ASC"
     )))
     .bind(task_id)
     .bind(subtask_id)

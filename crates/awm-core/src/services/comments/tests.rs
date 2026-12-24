@@ -56,9 +56,7 @@ fn boss() -> RequestUser {
 /// Ola and Boss (admin) and the task t1 "Fix login".
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -139,7 +137,7 @@ impl Fx {
     async fn activity(&self) -> Vec<(String, Value)> {
         let r: Vec<(String, String)> = rows(
             &self.ctx,
-            "SELECT type, payload FROM activity WHERE project_id = 'p1' AND type LIKE 'comment.%' ORDER BY rowid",
+            "SELECT type, payload::text FROM activity WHERE project_id = 'p1' AND type LIKE 'comment.%' ORDER BY rowid",
         )
         .await;
         r.into_iter()
@@ -230,10 +228,10 @@ async fn adds_a_comment_as_an_agent_or_a_human() {
     // JSON key order is part of the stored row.
     let raw: Vec<(String,)> = rows(
         &f.ctx,
-        "SELECT payload FROM activity WHERE type = 'comment.added' ORDER BY rowid LIMIT 1",
+        "SELECT payload::text FROM activity WHERE type = 'comment.added' ORDER BY rowid LIMIT 1",
     )
     .await;
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw[0].0,
         format!(r#"{{"commentId":"{c1}","excerpt":"Looks good","mentions":[]}}"#)
     );
@@ -449,10 +447,13 @@ async fn sends_each_mentioned_agent_one_direct_message_from_the_author() {
     // Each DM leaves a message.posted row, like `messages.post`.
     let posted: Vec<(String,)> = rows(
         &f.ctx,
-        "SELECT payload FROM activity WHERE type = 'message.posted' ORDER BY rowid LIMIT 1",
+        "SELECT payload::text FROM activity WHERE type = 'message.posted' ORDER BY rowid LIMIT 1",
     )
     .await;
-    assert!(posted[0].0.starts_with(r#"{"messageId":""#));
+    // `jsonb` does not keep the order of object keys.
+    if !crate::on_pg() {
+        assert!(posted[0].0.starts_with(r#"{"messageId":""#));
+    }
 }
 
 // Ported from comments.test.ts "adds one-level replies to a top-level comment of the same task; the DM names the thread root"

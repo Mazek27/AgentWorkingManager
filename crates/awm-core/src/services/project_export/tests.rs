@@ -39,11 +39,16 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 /// An empty migrated database and the export service on it.
 async fn open() -> (ServiceContext, ProjectExportService) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
-    exec(&ctx, "PRAGMA foreign_keys = OFF").await;
+    // The seed is not in foreign key order.
+    let off = if crate::on_pg() {
+        "DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' \
+         LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER ALL', t); END LOOP; END $$"
+    } else {
+        "PRAGMA foreign_keys = OFF"
+    };
+    exec(&ctx, off).await;
     let mut svc = ProjectExportService::build(&Services::new(ctx.clone()));
     svc.generator_version = golden_json("meta.json")["serverVersion"]
         .as_str()
@@ -61,13 +66,23 @@ async fn seeded() -> Fx {
         for row in table["rows"].as_array().unwrap() {
             let row = row.as_object().unwrap();
             let cols: Vec<&str> = row.keys().map(String::as_str).collect();
+            // PostgreSQL gets quoted literals, which take the type of their column; bound text does not.
+            let values: Vec<String> = row
+                .values()
+                .map(|v| match v {
+                    _ if !crate::on_pg() => "?".to_string(),
+                    Value::Null => "NULL".to_string(),
+                    Value::String(s) => format!("'{}'", s.replace('\'', "''")),
+                    other => format!("'{}'", other.to_string().replace('\'', "''")),
+                })
+                .collect();
             let sql = format!(
                 "INSERT INTO {name} ({}) VALUES ({})",
                 cols.join(", "),
-                vec!["?"; cols.len()].join(", ")
+                values.join(", ")
             );
             let mut q = awm_db::query(awm_db::sqlx::AssertSqlSafe(sql));
-            for v in row.values() {
+            for v in row.values().filter(|_| !crate::on_pg()) {
                 q = match v {
                     Value::Null => q.bind(None::<String>),
                     Value::String(s) => q.bind(s.clone()),

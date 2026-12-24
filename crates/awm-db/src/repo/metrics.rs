@@ -39,7 +39,7 @@ pub type AgentRec = (String, String, String);
 pub async fn activity_rows(conn: &mut Conn, project_id: &str) -> R<Vec<ActivityRec>> {
     // -- dialect: sqlite (rowid as the tie-break of one millisecond)
     crate::query_as(
-        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload, created_at FROM activity \
+        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload::text, created_at FROM activity \
          WHERE project_id = ? ORDER BY created_at ASC, rowid ASC",
     )
     .bind(project_id)
@@ -51,7 +51,7 @@ pub async fn activity_rows(conn: &mut Conn, project_id: &str) -> R<Vec<ActivityR
 pub async fn task_rows(conn: &mut Conn, project_id: &str) -> R<Vec<TaskRec>> {
     crate::query_as(
         "SELECT t.id, t.title, t.status, t.created_at, t.archived_at, t.estimate, t.assigned_agent_id, \
-         CAST(COALESCE(t.budget_usd, (SELECT p.budget_usd FROM projects p WHERE p.id = t.project_id)) AS REAL), \
+         CAST(COALESCE(t.budget_usd, (SELECT p.budget_usd FROM projects p WHERE p.id = t.project_id)) AS DOUBLE PRECISION), \
          (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number \
          FROM tasks t WHERE t.project_id = ? AND t.deleted_at IS NULL",
     )
@@ -63,7 +63,7 @@ pub async fn task_rows(conn: &mut Conn, project_id: &str) -> R<Vec<TaskRec>> {
 /// Live subtasks of live tasks of the project.
 pub async fn subtask_rows(conn: &mut Conn, project_id: &str) -> R<Vec<SubtaskRec>> {
     crate::query_as(
-        "SELECT s.id, s.task_id, s.title, s.status, s.position, s.created_at, s.effort FROM subtasks s \
+        "SELECT s.id, s.task_id, s.title, s.status, s.position, s.created_at, s.effort::text FROM subtasks s \
          INNER JOIN tasks t ON s.task_id = t.id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NULL",
     )

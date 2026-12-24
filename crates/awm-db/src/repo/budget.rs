@@ -26,7 +26,7 @@ pub async fn task_budget_row(conn: &mut Conn, task_id: &str) -> R<Option<(String
 // `subtasksOf` order (priced by `task_queries::effort_totals_of`).
 pub async fn live_subtask_efforts(conn: &mut Conn, task_id: &str) -> R<Vec<Option<String>>> {
     crate::query_scalar(
-        "SELECT effort FROM subtasks WHERE task_id = ? AND deleted_at IS NULL \
+        "SELECT effort::text FROM subtasks WHERE task_id = ? AND deleted_at IS NULL \
          ORDER BY position, created_at, id",
     )
     .bind(task_id)
@@ -39,7 +39,7 @@ pub async fn already_warned(conn: &mut Conn, task_id: &str, threshold: i64) -> R
     // -- dialect: sqlite (json_extract)
     let found: Option<String> = crate::query_scalar(
         "SELECT id FROM activity WHERE task_id = ? AND type = 'task.budget_warned' \
-         AND json_extract(payload, '$.threshold') = ? LIMIT 1",
+         AND (payload->>'threshold')::bigint = ? LIMIT 1",
     )
     .bind(task_id)
     .bind(threshold)

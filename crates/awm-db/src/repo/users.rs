@@ -15,7 +15,7 @@ pub async fn by_id(conn: &mut Conn, id: &str) -> R<Option<UsersRow>> {
 /// The user named `name` (already trimmed), case-insensitively.
 pub async fn by_name(conn: &mut Conn, name: &str) -> R<Option<UsersRow>> {
     // -- dialect: sqlite (COLLATE NOCASE; PostgreSQL: lower() = lower() or citext)
-    crate::query_as("SELECT * FROM users WHERE name = ? COLLATE NOCASE")
+    crate::query_as("SELECT * FROM users WHERE lower(name) = lower(? COLLATE \"C\")")
         .bind(name)
         .fetch_optional(conn)
         .await
@@ -30,7 +30,7 @@ pub async fn by_token_hash(conn: &mut Conn, hash: &str) -> R<Option<UsersRow>> {
 }
 
 pub async fn bootstrap(conn: &mut Conn) -> R<Option<UsersRow>> {
-    crate::query_as("SELECT * FROM users WHERE is_bootstrap = 1")
+    crate::query_as("SELECT * FROM users WHERE is_bootstrap = TRUE")
         .fetch_optional(conn)
         .await
 }
@@ -107,7 +107,7 @@ pub async fn set_token_hash(conn: &mut Conn, id: &str, hash: &str) -> R<UsersRow
 }
 
 pub async fn clear_bootstrap(conn: &mut Conn, id: &str) -> R<()> {
-    crate::query("UPDATE users SET is_bootstrap = 0 WHERE id = ?")
+    crate::query("UPDATE users SET is_bootstrap = FALSE WHERE id = ?")
         .bind(id)
         .execute(conn)
         .await
@@ -117,7 +117,7 @@ pub async fn clear_bootstrap(conn: &mut Conn, id: &str) -> R<()> {
 /// Makes `id` the bootstrap user: the server token's hash, an active admin.
 pub async fn make_bootstrap(conn: &mut Conn, id: &str, hash: &str) -> R<UsersRow> {
     crate::query_as(
-        "UPDATE users SET token_hash = ?, is_bootstrap = 1, role = 'admin', deactivated_at = NULL WHERE id = ? RETURNING *",
+        "UPDATE users SET token_hash = ?, is_bootstrap = TRUE, role = 'admin', deactivated_at = NULL WHERE id = ? RETURNING *",
     )
     .bind(hash)
     .bind(id)

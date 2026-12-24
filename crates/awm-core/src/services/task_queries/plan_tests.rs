@@ -13,9 +13,7 @@ use awm_shared::model_d::ServerEvent;
 
 async fn db() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db
 }
 
@@ -63,6 +61,9 @@ fn filter(f: ListFilter) -> SqlFrag {
 
 #[tokio::test]
 async fn list_pages_and_counts_use_the_project_indexes() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let board = Cursor::Board {
         p: 1,
@@ -165,6 +166,9 @@ async fn list_pages_and_counts_use_the_project_indexes() {
 
 #[tokio::test]
 async fn index_rows_use_the_project_indexes() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let binds = [Bind::Text("p".into()), Bind::Num(0.0)];
     for (name, sql) in [
@@ -179,6 +183,9 @@ async fn index_rows_use_the_project_indexes() {
 
 #[tokio::test]
 async fn query_tasks_rollups_search_by_task() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let db = db().await;
     let ids = rollups::ids_json(&["a".into(), "b".into()]);
     let scope = SqlFrag {

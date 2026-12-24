@@ -49,8 +49,8 @@ pub async fn completed_since(conn: &mut Conn, since: &str) -> R<Vec<(String, Str
     crate::query_as(
         "SELECT max(a.created_at) AS at, t.project_id AS project_id FROM activity a JOIN tasks t ON t.id = a.task_id \
          WHERE t.deleted_at IS NULL AND t.status = 'done' AND a.type = 'task.status_changed' \
-           AND json_extract(a.payload, '$.to') = 'done' \
-         GROUP BY a.task_id HAVING max(a.created_at) >= ?",
+           AND a.payload->>'to' = 'done' \
+         GROUP BY a.task_id, t.project_id HAVING max(a.created_at) >= ?",
     )
     .bind(since)
     .fetch_all(conn)
@@ -64,7 +64,7 @@ pub async fn claimed_at(conn: &mut Conn, ids: &str) -> R<Vec<(String, String)>> 
     crate::query_as(
         "SELECT task_id, max(created_at) FROM activity WHERE task_id IN (SELECT value FROM json_each(?)) \
            AND subtask_id IS NULL AND (type = 'task.claimed' OR (type = 'task.updated' \
-           AND EXISTS (SELECT 1 FROM json_each(payload, '$.changed') WHERE value = 'assignedAgentId'))) \
+           AND EXISTS (SELECT 1 FROM json_each(payload->'changed') WHERE value = 'assignedAgentId'))) \
          GROUP BY task_id",
     )
     .bind(ids)

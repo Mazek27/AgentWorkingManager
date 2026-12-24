@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { closeSync, openSync, readSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
 const SKIP_TABLE = /^(sqlite_|_migrations|__drizzle|search_|leases$|.*_fts|.*_vec|vec_|embeddings?$|server_events$)/;
@@ -32,7 +32,7 @@ export function dumpDb(dbPath: string, tables?: string[]): Record<string, unknow
       }).toString(),
     );
   } else {
-    if (!isSqlite(dbPath)) return null;
+    if (!existsSync(dbPath) || !isSqlite(dbPath)) return null; // a PostgreSQL target keeps no file
     const db = new Database(dbPath, { readonly: true });
     try {
       const names = (

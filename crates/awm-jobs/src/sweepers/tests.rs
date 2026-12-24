@@ -120,7 +120,7 @@ async fn stale_tick_keeps_an_agent_listed_until_its_todo_is_unassigned() {
 #[tokio::test]
 async fn stale_tick_reports_a_failing_step_and_still_counts_the_tick() {
     let f = fx().await;
-    f.sql("DROP TABLE agents").await;
+    f.sql("ALTER TABLE agents RENAME TO agents_gone").await;
     let r = stale_tick(&f.services, &f.metrics, now_ms()).await;
     assert!(r.failed);
     let text = f.metrics.render();

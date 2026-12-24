@@ -41,7 +41,7 @@ pub async fn last_status_change_at(
 /// `updated_at`); the caller changed the fields it meant to and left the rest as read.
 pub async fn write(conn: &mut Conn, r: &SubtasksRow) -> R<()> {
     crate::query(
-        "UPDATE subtasks SET title = ?, status = ?, notes = ?, position = ?, files = ?, commits = ?, effort = ?, \
+        "UPDATE subtasks SET title = ?, status = ?, notes = ?, position = ?, files = ?::jsonb, commits = ?::jsonb, effort = ?::jsonb, \
          estimate = ?, model = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.title)

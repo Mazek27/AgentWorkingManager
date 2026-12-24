@@ -35,9 +35,7 @@ async fn fx() -> Fx {
 /// `mail_on`: SMTP "configured" (the digest mails on).
 async fn fx_with(mail_on: bool) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -353,7 +351,7 @@ impl Fx {
 
     async fn envelope(&self, delivery_id: &str) -> Value {
         let s: String =
-            awm_db::query_scalar("SELECT envelope FROM webhook_deliveries WHERE id = ?")
+            awm_db::query_scalar("SELECT envelope::text FROM webhook_deliveries WHERE id = ?")
                 .bind(delivery_id)
                 .fetch_one(self.ctx.db.pool())
                 .await
@@ -1557,8 +1555,10 @@ async fn send_now_conflicts_without_or_with_a_disabled_webhook_and_rejects_a_for
     let f = fx().await;
     is_conflict(f.send(json!({})).await.unwrap_err());
     let w = f.hook("digest-hook").await;
-    f.sql(format!("UPDATE webhooks SET enabled = 0 WHERE id = '{w}'"))
-        .await;
+    f.sql(format!(
+        "UPDATE webhooks SET enabled = FALSE WHERE id = '{w}'"
+    ))
+    .await;
     is_conflict(f.send(json!({"webhookId": w})).await.unwrap_err());
     f.sql(
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p2', 'other', 't', 't')",
@@ -1632,8 +1632,10 @@ async fn run_due_skips_a_disabled_webhook_but_still_advances_the_schedule() {
     let f = fx().await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
-    f.sql(format!("UPDATE webhooks SET enabled = 0 WHERE id = '{w}'"))
-        .await;
+    f.sql(format!(
+        "UPDATE webhooks SET enabled = FALSE WHERE id = '{w}'"
+    ))
+    .await;
     let r = f.run("2026-10-05T09:30:00Z").await;
     assert_eq!(
         r,
@@ -1665,6 +1667,9 @@ fn boom(webhook: &str) -> String {
 // Ported from digest.test.ts "a failing project is reported, rolled back (retried next tick) and does not stop the others"
 #[tokio::test]
 async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     f.sql(
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p2', 'second', 't', 't')",
@@ -1720,6 +1725,9 @@ async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others(
 // Ported from digest.test.ts "records the failure, waits 1 min, doubles, and a success resets the streak"
 #[tokio::test]
 async fn a_failure_waits_one_minute_then_doubles_and_a_success_resets_the_streak() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
@@ -1764,6 +1772,9 @@ async fn a_failure_waits_one_minute_then_doubles_and_a_success_resets_the_streak
 // Ported from digest.test.ts "switches the digest off at the 10th failure in a row (activity digest.disabled) and saving re-enables it"
 #[tokio::test]
 async fn the_tenth_failure_in_a_row_switches_the_digest_off_and_saving_re_enables_it() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
@@ -1781,7 +1792,7 @@ async fn the_tenth_failure_in_a_row_switches_the_digest_off_and_saving_re_enable
     let s = f.settings().await;
     assert_eq!((s.next_run_at, s.consecutive_failures), (None, 10));
     let payloads = f
-        .strings("SELECT payload FROM activity WHERE type = 'digest.disabled'")
+        .strings("SELECT payload::text FROM activity WHERE type = 'digest.disabled'")
         .await;
     assert_eq!(payloads.len(), 1);
     let p: Value = serde_json::from_str(&payloads[0]).unwrap();
@@ -1862,11 +1873,12 @@ async fn run_due_mails_the_same_report_to_the_opted_in_users_with_an_address_onl
             delivery_ids: vec![mails[0].0.clone()]
         }]
     );
-    let payload: String = awm_db::query_scalar("SELECT payload FROM mail_deliveries WHERE id = ?")
-        .bind(&mails[0].0)
-        .fetch_one(f.ctx.db.pool())
-        .await
-        .unwrap();
+    let payload: String =
+        awm_db::query_scalar("SELECT payload::text FROM mail_deliveries WHERE id = ?")
+            .bind(&mails[0].0)
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap();
     let digest: ProjectDigest = serde_json::from_str(&payload).unwrap();
     assert_eq!(
         (
@@ -1896,8 +1908,10 @@ async fn a_disabled_webhook_with_mail_recipients_is_not_skipped() {
     people(&f).await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
-    f.sql(format!("UPDATE webhooks SET enabled = 0 WHERE id = '{w}'"))
-        .await;
+    f.sql(format!(
+        "UPDATE webhooks SET enabled = FALSE WHERE id = '{w}'"
+    ))
+    .await;
     let r = f.run("2026-10-05T09:30:00Z").await;
     assert!(r.sent.is_empty() && r.skipped.is_empty() && r.failed.is_empty());
     assert_eq!(r.mailed.len(), 1);
@@ -1933,8 +1947,10 @@ async fn a_project_override_mutes_the_digest_mail() {
     // Bo opted in but has no address: the router still lists him, the mailer skips him.
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
-    f.sql(format!("UPDATE webhooks SET enabled = 0 WHERE id = '{w}'"))
-        .await;
+    f.sql(format!(
+        "UPDATE webhooks SET enabled = FALSE WHERE id = '{w}'"
+    ))
+    .await;
     let r = f.run("2026-10-05T09:30:00Z").await;
     assert_eq!(
         r,
@@ -2019,7 +2035,7 @@ async fn send_now_mails_the_opted_in_users_unless_email_is_false() {
     let mails = f.digest_mails().await;
     assert_eq!(mails.iter().map(|m| m.1.clone()).collect::<Vec<_>>(), [ola]);
     let payload: Value = serde_json::from_str(
-        &f.strings("SELECT payload FROM mail_deliveries WHERE kind = 'digest'")
+        &f.strings("SELECT payload::text FROM mail_deliveries WHERE kind = 'digest'")
             .await[0],
     )
     .unwrap();
@@ -2030,8 +2046,10 @@ async fn send_now_mails_the_opted_in_users_unless_email_is_false() {
         .unwrap();
     assert_eq!(f.digest_mails().await.len(), 1);
     // A disabled webhook still fails the whole "Send now" (409), mails included.
-    f.sql(format!("UPDATE webhooks SET enabled = 0 WHERE id = '{w}'"))
-        .await;
+    f.sql(format!(
+        "UPDATE webhooks SET enabled = FALSE WHERE id = '{w}'"
+    ))
+    .await;
     is_conflict(f.send(json!({"webhookId": w})).await.unwrap_err());
     assert_eq!(f.digest_mails().await.len(), 1);
 }

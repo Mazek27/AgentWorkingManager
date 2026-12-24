@@ -70,7 +70,7 @@ pub async fn query(conn: &mut Conn, f: &Filter<'_>) -> R<Vec<QuestionView>> {
     if let Some(id) = f.asked_by_or_under {
         // UNION (not UNION ALL) also ends a corrupt parent cycle.
         sql.push_str(
-            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (?) UNION \
+            " AND q.asked_by_agent_id IN (WITH RECURSIVE tree(id) AS (VALUES (? COLLATE \"C\") UNION \
              SELECT c.id FROM agents c JOIN tree ON c.parent_agent_id = tree.id) SELECT id FROM tree)",
         );
         binds.push(id);
@@ -124,7 +124,7 @@ pub async fn open_asked_at(
 ) -> R<Vec<String>> {
     crate::query_scalar(
         "SELECT q.created_at FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.asked_by_agent_id = ? \
-         AND q.to_user_id IS ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
+         AND q.to_user_id IS NOT DISTINCT FROM ? AND q.status = 'open' AND q.provisional IS NULL AND t.deleted_at IS NULL \
          ORDER BY q.created_at",
     )
     .bind(agent_id)
@@ -146,7 +146,7 @@ pub async fn insert(conn: &mut Conn, r: &QuestionsRow) -> R<()> {
         "INSERT INTO questions (id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, \
          answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, \
          recommended, if_no_answer, provisional, topic) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -257,7 +257,7 @@ pub async fn owner_tasks(
     project_ids: Option<&[String]>,
 ) -> R<Vec<(String, String, String)>> {
     let mut sql = String::from(
-        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = 1 AND status <> 'done' \
+        "SELECT id, project_id, created_at FROM tasks WHERE owner_action = TRUE AND status <> 'done' \
          AND archived_at IS NULL AND deleted_at IS NULL",
     );
     if let Some(ids) = project_ids {
@@ -278,6 +278,13 @@ pub(super) const HANDOFF_ACTIONS: &str = "FROM tasks t, \
      WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
      AND json_type(t.summary, a.fullkey || '.text') = 'text'";
 
+/// [`HANDOFF_ACTIONS`] on PostgreSQL: `a` has `value` (the item) and `n` (its place, from 1).
+pub(super) const HANDOFF_ACTIONS_PG: &str = "FROM tasks t, \
+     jsonb_array_elements(CASE WHEN jsonb_typeof(t.summary->'ownerActions') = 'array' \
+     THEN t.summary->'ownerActions' ELSE '[]' END) WITH ORDINALITY AS a(value, n) \
+     WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
+     AND jsonb_typeof(a.value->'text') = 'string'";
+
 /// `(task id, project_id, task key, task title, since, index of the action, text)`.
 pub type HandoffAction = (String, String, Option<String>, String, String, i64, String);
 
@@ -287,11 +294,26 @@ pub async fn handoff_actions(
     conn: &mut Conn,
     project_ids: Option<&[String]>,
 ) -> R<Vec<HandoffAction>> {
+    let (since, index, text, from) = if conn.is_pg() {
+        (
+            "t.summary->>'createdAt'",
+            "a.n - 1",
+            "a.value->>'text'",
+            HANDOFF_ACTIONS_PG,
+        )
+    } else {
+        (
+            "json_extract(t.summary, '$.createdAt')",
+            "a.key",
+            "json_extract(t.summary, a.fullkey || '.text')",
+            HANDOFF_ACTIONS,
+        )
+    };
     let mut sql = format!(
         "SELECT t.id, t.project_id, \
          (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
-         t.title, COALESCE(json_extract(t.summary, '$.createdAt'), t.updated_at), \
-         a.key, json_extract(t.summary, a.fullkey || '.text') {HANDOFF_ACTIONS}"
+         t.title, COALESCE({since}, t.updated_at), \
+         {index}, {text} {from}"
     );
     if let Some(ids) = project_ids {
         let marks = vec!["?"; ids.len()].join(", ");

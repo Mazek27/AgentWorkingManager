@@ -37,7 +37,7 @@ const WITH_TASK: &str = "SELECT wr.*, t.title AS task_title, t.number AS task_nu
 /// The finished runs of one agent, newest first, bounded (`?` = agent id, limit). Reads `idx_worker_runs_finished`.
 pub const RECENT_RUNS_SQL: &str = "SELECT wr.*, t.title AS task_title, t.number AS task_number, p.key AS project_key \
      FROM worker_runs wr JOIN tasks t ON t.id = wr.task_id JOIN projects p ON p.id = t.project_id \
-     WHERE wr.agent_id = ? AND wr.outcome IS NOT NULL ORDER BY wr.finished_at DESC, wr.started_at DESC LIMIT ?";
+     WHERE wr.agent_id = ? AND wr.outcome IS NOT NULL ORDER BY wr.finished_at DESC NULLS LAST, wr.started_at DESC LIMIT ?";
 
 pub async fn worker(conn: &mut Conn, agent_id: &str) -> R<Option<WorkersRow>> {
     crate::query_as("SELECT * FROM workers WHERE agent_id = ?")
@@ -49,7 +49,7 @@ pub async fn worker(conn: &mut Conn, agent_id: &str) -> R<Option<WorkersRow>> {
 /// Whether the slot agent `name` of the project is a worker whose process reported its exit.
 pub async fn is_stopped_slot(conn: &mut Conn, project_id: &str, name: &str) -> R<bool> {
     crate::query_scalar::<_, i64>(
-        "SELECT 1 FROM agents a JOIN workers w ON w.agent_id = a.id \
+        "SELECT 1::bigint FROM agents a JOIN workers w ON w.agent_id = a.id \
          WHERE a.project_id = ? AND a.name = ? AND w.stopped_at IS NOT NULL",
     )
     .bind(project_id)
@@ -63,7 +63,7 @@ pub async fn is_stopped_slot(conn: &mut Conn, project_id: &str, name: &str) -> R
 pub async fn upsert_worker(conn: &mut Conn, w: &WorkersRow) -> R<()> {
     crate::query(
         "INSERT INTO workers (agent_id, project_id, host, slot, pid, version, label_id, config, started_at, stopped_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) \
          ON CONFLICT (agent_id) DO UPDATE SET project_id = excluded.project_id, host = excluded.host, \
          slot = excluded.slot, pid = excluded.pid, version = excluded.version, label_id = excluded.label_id, \
          config = excluded.config, started_at = excluded.started_at, stopped_at = excluded.stopped_at",
@@ -192,7 +192,7 @@ pub async fn live_task(conn: &mut Conn, task_id: &str) -> R<Option<LiveTask>> {
 /// Start of the task's latest escalated run.
 pub async fn last_escalated_at(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
     crate::query_scalar(
-        "SELECT started_at FROM worker_runs WHERE task_id = ? AND escalated = 1 ORDER BY started_at DESC LIMIT 1",
+        "SELECT started_at FROM worker_runs WHERE task_id = ? AND escalated = TRUE ORDER BY started_at DESC LIMIT 1",
     )
     .bind(task_id)
     .fetch_optional(conn)

@@ -44,7 +44,7 @@ pub async fn project_id_by_task_key(conn: &mut Conn, key: &str, number: i64) -> 
     // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id \
-         WHERE p.key = ? COLLATE NOCASE AND t.number = ?",
+         WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ?",
     )
     .bind(key)
     .bind(number)

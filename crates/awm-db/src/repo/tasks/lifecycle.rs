@@ -172,14 +172,16 @@ pub async fn set_subtask_links(
     commits: &str,
     updated_at: &str,
 ) -> R<()> {
-    crate::query("UPDATE subtasks SET files = ?, commits = ?, updated_at = ? WHERE id = ?")
-        .bind(files)
-        .bind(commits)
-        .bind(updated_at)
-        .bind(id)
-        .execute(conn)
-        .await
-        .map(|_| ())
+    crate::query(
+        "UPDATE subtasks SET files = ?::jsonb, commits = ?::jsonb, updated_at = ? WHERE id = ?",
+    )
+    .bind(files)
+    .bind(commits)
+    .bind(updated_at)
+    .bind(id)
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 pub async fn set_task_links(
@@ -190,7 +192,7 @@ pub async fn set_task_links(
     prs: &str,
     updated_at: &str,
 ) -> R<()> {
-    crate::query("UPDATE tasks SET files = ?, commits = ?, prs = ?, updated_at = ? WHERE id = ?")
+    crate::query("UPDATE tasks SET files = ?::jsonb, commits = ?::jsonb, prs = ?::jsonb, updated_at = ? WHERE id = ?")
         .bind(files)
         .bind(commits)
         .bind(prs)

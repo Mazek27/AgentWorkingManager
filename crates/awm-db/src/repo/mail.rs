@@ -12,7 +12,7 @@ const COLS: &str = MailDeliveriesRow::COLS;
 pub async fn insert(conn: &mut Conn, r: &MailDeliveriesRow) -> R<()> {
     crate::query(
         "INSERT INTO mail_deliveries (id, user_id, to_email, kind, project_id, payload, status, send_after, next_attempt_at, created_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.user_id)

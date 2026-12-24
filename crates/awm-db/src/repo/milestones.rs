@@ -1,5 +1,5 @@
 //! Queries of the milestones service (`services/milestones.ts`). `milestones.name` is declared COLLATE NOCASE, so a
-//! name lookup is case-insensitive and `ORDER BY name` sorts without regard to case.
+//! name lookup is case-insensitive and `ORDER BY lower(name)` sorts without regard to case.
 
 use crate::Conn;
 use crate::rows::MilestonesRow;
@@ -20,15 +20,17 @@ pub async fn get_by_name(
     name: &str,
 ) -> R<Option<MilestonesRow>> {
     // -- dialect: sqlite (COLLATE NOCASE column)
-    crate::query_as("SELECT * FROM milestones WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM milestones WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn list_plain(conn: &mut Conn, project_id: &str) -> R<Vec<MilestonesRow>> {
-    crate::query_as("SELECT * FROM milestones WHERE project_id = ? ORDER BY name ASC")
+    crate::query_as("SELECT * FROM milestones WHERE project_id = ? ORDER BY lower(name) ASC")
         .bind(project_id)
         .fetch_all(conn)
         .await

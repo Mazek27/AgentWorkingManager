@@ -25,9 +25,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -185,7 +183,7 @@ impl Fx {
     /// The stored payload text of the task's newest row of `kind` (key order).
     async fn raw_payload(&self, task_id: &str, kind: &str) -> String {
         awm_db::query_scalar(
-            "SELECT payload FROM activity WHERE task_id = ? AND type = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            "SELECT payload::text FROM activity WHERE task_id = ? AND type = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
         )
         .bind(task_id)
         .bind(kind)
@@ -353,7 +351,7 @@ async fn update_records_status_changed_vs_updated() {
         json!({"from": "todo", "to": "in_progress"})
     );
     // Key order of the stored payload (JSON.stringify of the Node object).
-    assert_eq!(
+    crate::assert_stored_eq!(
         f.raw_payload(&t.task.id, "task.updated").await,
         r#"{"changed":["title","description"],"before":{"title":"T","description":null}}"#
     );
@@ -2767,7 +2765,7 @@ async fn severity_field(f: &Fx, project_id: &str, required: bool) -> String {
            VALUES ('{id}', '{project_id}', 'Severity', 'choice',
                    '[{{"id":"o-low","name":"low","color":"gray"}},{{"id":"o-high","name":"high","color":"red"}}]',
                    {}, 1, 't', 't')"#,
-        i32::from(required)
+        if required { "TRUE" } else { "FALSE" }
     ))
     .await;
     id
@@ -2846,7 +2844,7 @@ async fn clearing_a_required_field_conflicts() {
         .create(json!({"projectId": project.id, "title": "Bare"}), &actor)
         .await;
     f.sql(&format!(
-        "UPDATE custom_fields SET required = 1 WHERE id = '{sev}'"
+        "UPDATE custom_fields SET required = TRUE WHERE id = '{sev}'"
     ))
     .await;
     assert_eq!(

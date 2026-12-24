@@ -29,9 +29,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -191,7 +189,7 @@ async fn ask_creates_an_open_question() {
     assert_eq!(a.agent_id, f.actor.agent_id);
     assert_eq!(a.subtask_id.as_deref(), Some(f.subtask_id.as_str()));
     // Key order is the Node payload's.
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&a.payload).unwrap(),
         serde_json::to_string(
             &json!({"questionId": q.id, "question": "Which DB?", "options": ["sqlite", "pg"]})
@@ -295,7 +293,7 @@ async fn answer_stores_and_rejects_a_second_answer() {
     let act = &f.activity().await[0];
     assert_eq!(act.activity_type, ActivityType::QuestionAnswered);
     assert_eq!(act.agent_id, None);
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&act.payload).unwrap(),
         serde_json::to_string(&json!({"questionId": q.id, "answer": "yes"})).unwrap()
     );
@@ -343,7 +341,7 @@ async fn cancel_with_a_reason() {
     );
     let act = &f.activity().await[0];
     assert_eq!(act.activity_type, ActivityType::QuestionCancelled);
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&act.payload).unwrap(),
         serde_json::to_string(
             &json!({"questionId": q.id, "reason": "cancelled", "cancelReason": text})
@@ -813,7 +811,7 @@ async fn to_user_and_the_answering_user() {
     assert_eq!(q.to_user_name.as_deref(), Some("Ola"));
     assert_eq!(q.answered_by_user_id, None);
     let acts = f.activity().await;
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&acts[0].payload).unwrap(),
         serde_json::to_string(&json!({
             "questionId": q.id, "question": "Which?", "options": null, "toUserId": user.id, "toUserName": "Ola"
@@ -1407,6 +1405,9 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
 
 #[tokio::test]
 async fn waiting_lists_handoff_owner_actions_of_done_tasks() {
+    if crate::on_pg() {
+        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
+    }
     let f = fx().await;
     let update = |id: String, v: Value| {
         let tasks = f.tasks();

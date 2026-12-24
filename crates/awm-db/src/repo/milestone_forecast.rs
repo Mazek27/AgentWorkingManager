@@ -20,7 +20,7 @@ pub async fn left_task_ids(
     // -- dialect: sqlite (json_extract)
     crate::query_scalar(
         "SELECT DISTINCT task_id FROM activity WHERE project_id = ? AND type = 'task.updated' \
-         AND task_id IS NOT NULL AND json_extract(payload, '$.milestoneId.from') = ?",
+         AND task_id IS NOT NULL AND payload->'milestoneId'->>'from' = ?",
     )
     .bind(project_id)
     .bind(milestone_id)
@@ -58,9 +58,9 @@ pub async fn tasks(
 pub async fn history(conn: &mut Conn, task_ids: &[String]) -> R<Vec<ForecastHistoryRow>> {
     // -- dialect: sqlite (json_each, rowid)
     let sql = format!(
-        "SELECT type, task_id, payload, created_at FROM activity \
+        "SELECT type, task_id, payload::text, created_at FROM activity \
          WHERE type IN ('task.created', 'task.status_changed', 'task.updated') \
-         AND (type <> 'task.updated' OR EXISTS (SELECT 1 FROM json_each(payload, '$.changed') WHERE value = 'milestoneId')) \
+         AND (type <> 'task.updated' OR EXISTS (SELECT 1 FROM json_each(payload->'changed') WHERE value = 'milestoneId')) \
          AND task_id IN ({}) ORDER BY created_at ASC, rowid ASC",
         marks(task_ids.len())
     );

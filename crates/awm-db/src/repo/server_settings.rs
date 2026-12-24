@@ -25,7 +25,7 @@ pub async fn list(conn: &mut Conn, keys: &[&str]) -> R<Vec<ServerSettingsRow>> {
 
 pub async fn upsert(conn: &mut Conn, key: &str, value: &str, updated_at: &str) -> R<()> {
     crate::query(
-        "INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) \
+        "INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?::jsonb, ?) \
          ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
     )
     .bind(key)

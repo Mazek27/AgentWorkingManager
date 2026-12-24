@@ -35,9 +35,7 @@ async fn fx_with(
     sender: Option<MailSender>,
 ) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let clock = Arc::new(AtomicI64::new(t0()));
     let c = clock.clone();
@@ -170,7 +168,7 @@ impl Fx {
 
     async fn activity(&self) -> Vec<Act> {
         awm_db::query_as(
-            "SELECT project_id, type, user_name, payload FROM activity \
+            "SELECT project_id, type, user_name, payload::text FROM activity \
              WHERE type IN ('user.invited', 'invite.accepted') ORDER BY rowid",
         )
         .fetch_all(self.ctx.db.pool())
@@ -389,7 +387,7 @@ async fn accept_creates_the_user_joins_projects_single_use() {
             (s.secret.as_str(), "invite.accepted")
         ]
     );
-    assert_eq!(
+    crate::assert_stored_eq!(
         acts[0].3,
         format!(
             "{{\"inviteId\":\"{}\",\"role\":\"viewer\",\"email\":null}}",
@@ -397,7 +395,7 @@ async fn accept_creates_the_user_joins_projects_single_use() {
         )
     );
     assert_eq!(acts[0].2.as_deref(), Some("Olga"));
-    assert_eq!(
+    crate::assert_stored_eq!(
         acts[1].3,
         format!(
             "{{\"inviteId\":\"{}\",\"userId\":\"{}\",\"userName\":\"Nowy\"}}",
@@ -750,6 +748,9 @@ async fn a_deleted_project_is_skipped() {
 // Ported from invites.test.ts "the conditional UPDATE refuses an invite used concurrently (rollback, no second user)"
 #[tokio::test]
 async fn the_conditional_update_refuses_a_concurrent_use() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     let res = f.svc.create(plain(), &a()).await.unwrap();
     // Another accept that committed between the read and the update: flip used_at under it via a trigger.
@@ -876,7 +877,7 @@ async fn deliver_queues_into_the_mail_outbox_by_default() {
         }
     );
     let (to, kind, payload): (String, String, String) =
-        awm_db::query_as("SELECT to_email, kind, payload FROM mail_deliveries")
+        awm_db::query_as("SELECT to_email, kind, payload::text FROM mail_deliveries")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();

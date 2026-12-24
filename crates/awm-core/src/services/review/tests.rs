@@ -23,9 +23,7 @@ fn t(s: &str) -> DateTime<Utc> {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -464,7 +462,7 @@ async fn run_now_stores_the_result_posts_one_message_as_awm_and_records_review_r
         "{text}"
     );
     let (agent, payload): (Option<String>, String) =
-        awm_db::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
+        awm_db::query_as("SELECT agent_id, payload::text FROM activity WHERE type = 'review.run'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -475,7 +473,7 @@ async fn run_now_stores_the_result_posts_one_message_as_awm_and_records_review_r
         (Some(1), Some("manual"))
     );
     assert_eq!(p["messageId"].as_str(), Some(message_id.as_str()));
-    assert_eq!(
+    crate::assert_stored_eq!(
         payload,
         format!(
             r#"{{"total":1,"counts":{{"stale_in_progress":0,"thin_todo":1,"duplicate_title":0,"orphaned":0,"old_question":0,"overdue_milestone":0,"unassigned_in_progress":0}},"scheduleRun":"manual","messageId":"{message_id}"}}"#
@@ -532,12 +530,18 @@ async fn run_due_runs_a_due_review_once_advances_next_run_and_skips_disabled_one
     assert_eq!(s.last_run_at.as_deref(), Some("2026-10-07T10:00:00.000Z"));
     assert_eq!(s.next_run_at.as_deref(), Some("2026-10-08T09:00:00.000Z"));
     let (agent, payload): (Option<String>, String) =
-        awm_db::query_as("SELECT agent_id, payload FROM activity WHERE type = 'review.run'")
+        awm_db::query_as("SELECT agent_id, payload::text FROM activity WHERE type = 'review.run'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
     assert_eq!(agent, None);
-    assert!(payload.contains(r#""scheduleRun":"auto""#), "{payload}");
+    assert!(
+        // `jsonb` prints a space after the colon.
+        payload
+            .replace(": ", ":")
+            .contains(r#""scheduleRun":"auto""#),
+        "{payload}"
+    );
     assert!(f.svc.run_due(None).await.unwrap().ran.is_empty());
     f.settings(serde_json::json!({"enabled": false, "cron": "0 9 * * *"}))
         .await;
@@ -548,6 +552,9 @@ async fn run_due_runs_a_due_review_once_advances_next_run_and_skips_disabled_one
 // Ported from review.test.ts "backs off after a failure and switches the schedule off after SCHEDULE_AUTO_DISABLE_AFTER in a row"
 #[tokio::test]
 async fn run_due_backs_off_after_a_failure_and_switches_off_after_ten_in_a_row() {
+    if crate::on_pg() {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     f.task("thin", "Thin", "todo", "2026-10-05T07:00:00.000Z", "")
         .await;
@@ -584,7 +591,7 @@ async fn run_due_backs_off_after_a_failure_and_switches_off_after_ten_in_a_row()
     assert!(s.enabled);
     assert_eq!(s.next_run_at, None);
     let payload: String =
-        awm_db::query_scalar("SELECT payload FROM activity WHERE type = 'review.disabled'")
+        awm_db::query_scalar("SELECT payload::text FROM activity WHERE type = 'review.disabled'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -675,7 +682,7 @@ async fn in_progress_without_a_live_assignee_is_unassigned_not_stale() {
 async fn thin_todo_skips_owner_action_tasks() {
     let f = fx().await;
     let at = "2026-10-05T07:00:00.000Z";
-    f.task("mine", "Buy a domain", "todo", at, "owner_action = 1")
+    f.task("mine", "Buy a domain", "todo", at, "owner_action = TRUE")
         .await;
     f.task("thin", "Thin", "todo", at, "").await;
 

@@ -67,7 +67,7 @@ pub async fn seed_read_cursor(
         return Ok(());
     };
     // -- dialect: sqlite (INSERT OR IGNORE = onConflictDoNothing)
-    crate::query("INSERT OR IGNORE INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?)")
+    crate::query("INSERT INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?) ON CONFLICT DO NOTHING")
         .bind(agent_id)
         .bind(seq)
         .execute(conn)

@@ -99,7 +99,7 @@ pub async fn upsert_settings(
     at: &str,
 ) -> R<()> {
     crate::query(
-        "INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?, ?) \
+        "INSERT INTO user_notification_settings (user_id, scope, settings, updated_at) VALUES (?, ?, ?::jsonb, ?) \
          ON CONFLICT (user_id, scope) DO UPDATE SET settings = excluded.settings, updated_at = excluded.updated_at",
     )
     .bind(user_id)
@@ -124,7 +124,7 @@ pub async fn delete_settings(conn: &mut Conn, user_id: &str, scope: &str) -> R<u
 /// Projects with an enabled personal webhook of the user (distinct, unsorted).
 pub async fn personal_webhook_projects(conn: &mut Conn, user_id: &str) -> R<Vec<String>> {
     crate::query_scalar(
-        "SELECT DISTINCT project_id FROM webhooks WHERE user_id = ? AND enabled = 1",
+        "SELECT DISTINCT project_id FROM webhooks WHERE user_id = ? AND enabled = TRUE",
     )
     .bind(user_id)
     .fetch_all(conn)

@@ -554,9 +554,7 @@ impl Drop for Fx {
 async fn fx_with(config: Option<AgentsConfig>) -> Fx {
     let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
     let db = Db::<ServerEvent>::open(dir.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1126,7 +1124,7 @@ async fn equals_the_database_at_every_checkpoint() {
             .any(|(_, s, _)| without_purged(s, &now_state).len() < s.len())
     );
     let payload: String = awm_db::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        "SELECT payload::text FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
     .await
@@ -2181,7 +2179,7 @@ async fn logs_a_summary() {
     tick().await;
     let result = f.preview_and_restore(&pid, &at).await;
     let row: String = awm_db::query_scalar(
-        "SELECT payload FROM activity WHERE project_id = ? AND type = 'project.restored'",
+        "SELECT payload::text FROM activity WHERE project_id = ? AND type = 'project.restored'",
     )
     .bind(&pid)
     .fetch_one(f.ctx.db.pool())
@@ -2261,10 +2259,11 @@ async fn failing_backup_is_conflict() {
 // Ported from time-travel.test.ts "refuses an in-memory database (no backup possible)"
 #[tokio::test]
 async fn refuses_in_memory_database() {
+    if crate::on_pg() {
+        return; // SQLite-only: backs up a SQLite database.
+    }
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let p = services

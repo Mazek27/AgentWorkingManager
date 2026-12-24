@@ -14,11 +14,13 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<ViewsRow>> {
 
 /// `name` is COLLATE NOCASE in the DDL; trimmed like Node.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<ViewsRow>> {
-    crate::query_as("SELECT * FROM views WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name.trim())
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM views WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name.trim())
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn list(conn: &mut Conn, project_id: &str) -> R<Vec<ViewsRow>> {
@@ -43,7 +45,7 @@ pub async fn clear_default(
     updated_at: &str,
 ) -> R<()> {
     crate::query(
-        "UPDATE views SET is_default = 0, updated_at = ? WHERE project_id = ? AND is_default = 1 AND id != ?",
+        "UPDATE views SET is_default = FALSE, updated_at = ? WHERE project_id = ? AND is_default = TRUE AND id != ?",
     )
     .bind(updated_at)
     .bind(project_id)
@@ -56,7 +58,7 @@ pub async fn clear_default(
 pub async fn insert(conn: &mut Conn, r: &ViewsRow) -> R<()> {
     crate::query(
         "INSERT INTO views (id, project_id, name, tab, query, is_default, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -73,7 +75,7 @@ pub async fn insert(conn: &mut Conn, r: &ViewsRow) -> R<()> {
 
 pub async fn update(conn: &mut Conn, r: &ViewsRow) -> R<()> {
     crate::query(
-        "UPDATE views SET name = ?, tab = ?, query = ?, is_default = ?, updated_at = ? WHERE id = ?",
+        "UPDATE views SET name = ?, tab = ?, query = ?::jsonb, is_default = ?, updated_at = ? WHERE id = ?",
     )
     .bind(&r.name)
     .bind(&r.tab)

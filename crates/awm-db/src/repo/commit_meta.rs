@@ -98,11 +98,18 @@ pub async fn by_heads(
     .await
 }
 
+/// `json_each(column) j` of a `jsonb` array on PostgreSQL: the columns `value` (text) and `type` (SQLite's names).
+pub(super) fn pg_elements(column: &str) -> String {
+    format!(
+        "LATERAL (SELECT e #>> '{{}}' AS value, CASE jsonb_typeof(e) WHEN 'string' THEN 'text' \
+         ELSE jsonb_typeof(e) END AS type FROM jsonb_array_elements({column}) e) j"
+    )
+}
+
 /// SHAs linked to live, non-archived, not-done tasks (and their live subtasks).
 pub async fn linked_shas(conn: &mut Conn) -> R<Vec<LinkedShaRow>> {
-    // -- dialect: sqlite (json_each / json_valid)
-    crate::query_as(
-        "SELECT t.project_id AS project_id, t.id AS task_id, CAST(j.value AS TEXT) AS sha, j.type AS kind, \
+    // SQLite's `json_each` also names the type of the element; PostgreSQL needs it spelled out.
+    let lite = "SELECT t.project_id AS project_id, t.id AS task_id, CAST(j.value AS TEXT) AS sha, j.type AS kind, \
                 p.github_repo AS github_repo, p.repo_url AS repo_url \
          FROM tasks t JOIN projects p ON p.id = t.project_id, \
            json_each(CASE WHEN json_valid(t.commits) THEN t.commits ELSE '[]' END) j \
@@ -111,8 +118,20 @@ pub async fn linked_shas(conn: &mut Conn) -> R<Vec<LinkedShaRow>> {
          SELECT t.project_id, t.id, CAST(j.value AS TEXT), j.type, p.github_repo, p.repo_url \
          FROM subtasks s JOIN tasks t ON t.id = s.task_id JOIN projects p ON p.id = t.project_id, \
            json_each(CASE WHEN json_valid(s.commits) THEN s.commits ELSE '[]' END) j \
-         WHERE s.deleted_at IS NULL AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done'",
-    )
-    .fetch_all(conn)
-    .await
+         WHERE s.deleted_at IS NULL AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done'";
+    let sql = if conn.is_pg() {
+        lite.replace(
+            "json_each(CASE WHEN json_valid(t.commits) THEN t.commits ELSE '[]' END) j",
+            &pg_elements("t.commits"),
+        )
+        .replace(
+            "json_each(CASE WHEN json_valid(s.commits) THEN s.commits ELSE '[]' END) j",
+            &pg_elements("s.commits"),
+        )
+    } else {
+        lite.to_string()
+    };
+    crate::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(conn)
+        .await
 }

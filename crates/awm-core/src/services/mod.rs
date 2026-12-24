@@ -271,3 +271,7 @@ pub mod webhooks;
 
 // --- workers
 pub mod workers;
+
+// --- concurrent writers (AWM-774)
+#[cfg(test)]
+mod race_tests;

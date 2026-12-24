@@ -6,7 +6,7 @@ type R<T> = Result<T, sqlx::Error>;
 
 /// `(id, auto_resume JSON)` of every project.
 pub async fn projects(conn: &mut Conn) -> R<Vec<(String, String)>> {
-    crate::query_as("SELECT id, auto_resume FROM projects")
+    crate::query_as("SELECT id, auto_resume::text FROM projects")
         .fetch_all(conn)
         .await
 }
@@ -20,21 +20,27 @@ pub async fn due_tasks(
     cutoff: &str,
     now: &str,
 ) -> R<Vec<(String, String, String)>> {
-    crate::query_as(
+    // julianday(), not text order: a client's deadline may omit the milliseconds `now` has.
+    let deadline_ahead = if conn.is_pg() {
+        "p.deadline::timestamptz > ?::timestamptz"
+    } else {
+        "julianday(p.deadline) > julianday(?)"
+    };
+    let sql = format!(
         "SELECT t.id, a.id, a.stale_at FROM tasks t INNER JOIN agents a ON a.id = t.assigned_agent_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status = 'in_progress' \
          AND a.stale_at IS NOT NULL AND a.stale_at <= ? \
          AND NOT EXISTS (SELECT 1 FROM agent_parks p INNER JOIN agents pa ON pa.id = p.agent_id \
          LEFT JOIN agents pp ON pp.id = pa.parent_agent_id \
-         WHERE p.task_id = t.id AND julianday(p.deadline) > julianday(?) \
-         AND a.id IN (pa.id, pa.parent_agent_id, pp.parent_agent_id)) ORDER BY a.stale_at ASC, t.id ASC",
-    )
-    .bind(project_id)
-    .bind(cutoff)
-    // julianday(), not text order: a client's deadline may omit the milliseconds `now` has.
-    .bind(now)
-    .fetch_all(conn)
-    .await
+         WHERE p.task_id = t.id AND {deadline_ahead} \
+         AND a.id IN (pa.id, pa.parent_agent_id, pp.parent_agent_id)) ORDER BY a.stale_at ASC, t.id ASC"
+    );
+    crate::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(project_id)
+        .bind(cutoff)
+        .bind(now)
+        .fetch_all(conn)
+        .await
 }
 
 /// The marker label of the project's first live worker (by host, slot), `None` when none runs.
@@ -71,7 +77,7 @@ pub async fn has_activity_after(
 /// Payload JSON of the task's `task.auto_resumed` rows, newest first.
 pub async fn resumed_payloads(conn: &mut Conn, task_id: &str) -> R<Vec<String>> {
     let rows: Vec<(String,)> = crate::query_as(
-        "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.auto_resumed' ORDER BY created_at DESC",
+        "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.auto_resumed' ORDER BY created_at DESC",
     )
     .bind(task_id)
     .fetch_all(conn)

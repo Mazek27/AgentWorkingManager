@@ -34,7 +34,7 @@ pub async fn agent_exists(conn: &mut Conn, agent_id: &str) -> R<bool> {
 pub async fn insert_check(conn: &mut Conn, r: &TaskChecksRow) -> R<()> {
     crate::query(
         "INSERT INTO task_checks (id, task_id, subtask_id, agent_id, kind, status, command, duration_ms, total, \
-         failures, retried_pass, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         failures, retried_pass, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)",
     )
     .bind(&r.id)
     .bind(&r.task_id)
@@ -59,12 +59,12 @@ pub async fn checks_of(
     task_id: &str,
     limit: Option<i64>,
 ) -> R<Vec<TaskChecksRow>> {
-    // -- dialect: sqlite (rowid breaks ties of equal created_at; LIMIT -1 = no limit)
+    // -- dialect: sqlite (rowid breaks ties of equal created_at)
     crate::query_as(
         "SELECT * FROM task_checks WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
     .bind(task_id)
-    .bind(limit.unwrap_or(-1))
+    .bind(limit.unwrap_or(i64::MAX))
     .fetch_all(conn)
     .await
 }
@@ -98,7 +98,7 @@ pub async fn find_flaky(
 pub async fn insert_flaky(conn: &mut Conn, r: &FlakyTestsRow) -> R<()> {
     crate::query(
         "INSERT INTO flaky_tests (id, project_id, file, name, count, first_seen, last_seen, task_ids) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)",
     )
     .bind(&r.id)
     .bind(&r.project_id)
@@ -120,14 +120,16 @@ pub async fn update_flaky(
     last_seen: &str,
     task_ids: &str,
 ) -> R<()> {
-    crate::query("UPDATE flaky_tests SET count = ?, last_seen = ?, task_ids = ? WHERE id = ?")
-        .bind(count)
-        .bind(last_seen)
-        .bind(task_ids)
-        .bind(id)
-        .execute(conn)
-        .await
-        .map(|_| ())
+    crate::query(
+        "UPDATE flaky_tests SET count = ?, last_seen = ?, task_ids = ?::jsonb WHERE id = ?",
+    )
+    .bind(count)
+    .bind(last_seen)
+    .bind(task_ids)
+    .bind(id)
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 /// The project's flaky tests, most retried first, then most recently seen.

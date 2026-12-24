@@ -40,9 +40,7 @@ fn karol() -> RequestUser {
 
 async fn fx() -> (Fx, Setup) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -287,12 +285,12 @@ async fn toggles_a_reaction_on_a_comment_per_author() {
     assert_eq!(f.count(ServerEventType::CommentChanged), 4);
     // the stored payload keeps Node's key order
     let stored: String = awm_db::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'reaction.toggled' ORDER BY rowid LIMIT 1",
+        "SELECT payload::text FROM activity WHERE type = 'reaction.toggled' ORDER BY rowid LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         stored,
         format!(
             "{{\"targetKind\":\"comment\",\"targetId\":\"{}\",\"emoji\":\"👍\",\"added\":true}}",

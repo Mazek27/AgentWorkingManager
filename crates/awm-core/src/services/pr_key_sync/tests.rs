@@ -106,9 +106,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -341,7 +339,7 @@ async fn links_a_pr_by_its_branch_name() {
         .iter()
         .find(|a| a.activity_type == awm_shared::model_a::ActivityType::PrLinked)
         .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&row.payload).unwrap(),
         format!(
             "{{\"url\":\"{}\",\"repo\":\"octo/demo\",\"number\":7,\"title\":\"Login page\",\"source\":\"key-match\",\"matchedKey\":\"AWM-1\",\"matchedIn\":\"branch\"}}",

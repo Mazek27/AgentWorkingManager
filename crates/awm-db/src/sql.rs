@@ -2,7 +2,8 @@
 //! [`Pool`] have the shape of their sqlx namesakes and run on whichever database [`crate::Db::open`] was given.
 //!
 //! A statement is written once: `?` / `?N` placeholders (`$n` on PostgreSQL), and the PostgreSQL casts and
-//! `COLLATE "C"` inline (stripped for SQLite). Branch on [`Conn::is_pg`] only when that is not enough.
+//! `COLLATE "C"` inline (stripped for SQLite). SQLite's `json_each`, `json_array_length`, `json_group_array` and
+//! `json_valid` are renamed for PostgreSQL ([`PG_JSON`]). Branch on [`Conn::is_pg`] only when that is not enough.
 
 use crate::cols::{Cols, Column};
 use sqlx::postgres::{PgConnection, PgPool, PgRow, Postgres};
@@ -257,10 +258,18 @@ const PG_ONLY: &[&str] = &[
     " COLLATE \"C\"",
 ];
 
+/// SQLite's JSON functions and their PostgreSQL namesakes. `json_each` yields the column `value` on both (arrays of
+/// strings only: a number would differ); a `?` as its argument is bound as text, so it gets `::jsonb`.
+const PG_JSON: &[(&str, &str)] = &[
+    ("json_each(", "jsonb_array_elements_text("),
+    ("json_array_length(", "jsonb_array_length("),
+    ("json_group_array(", "jsonb_agg("),
+];
+
 /// The statement for one database. Quoted text and `--` comments are left alone.
 pub fn dialect_sql(sql: Cow<'static, str>, pg: bool) -> Cow<'static, str> {
     let touched = if pg {
-        sql.contains('?')
+        sql.contains('?') || sql.contains("json_")
     } else {
         PG_ONLY.iter().any(|p| sql.contains(p))
     };
@@ -274,6 +283,37 @@ pub fn dialect_sql(sql: Cow<'static, str>, pg: bool) -> Cow<'static, str> {
         if !pg && let Some(p) = PG_ONLY.iter().find(|p| rest.starts_with(**p)) {
             rest = &rest[p.len()..];
             continue;
+        }
+        // Every `LIKE` with an `ESCAPE` is a user search, which ignores ASCII case as SQLite's `LIKE` does.
+        if pg && rest.starts_with("LIKE ? ESCAPE") {
+            out.push('I');
+        }
+        if pg && c == 'j' {
+            if let Some((from, to)) = PG_JSON.iter().find(|(from, _)| rest.starts_with(from)) {
+                out.push_str(to);
+                rest = &rest[from.len()..];
+                if *from == "json_each(" && rest.starts_with('?') {
+                    let end = 1 + rest[1..].bytes().take_while(u8::is_ascii_digit).count();
+                    n += 1;
+                    let number = if end == 1 {
+                        n.to_string()
+                    } else {
+                        rest[1..end].to_string()
+                    };
+                    out.push_str(&format!("${number}::jsonb"));
+                    rest = &rest[end..];
+                }
+                continue;
+            }
+            // `json_valid(column)`: a column name only.
+            if let Some((arg, tail)) = rest
+                .strip_prefix("json_valid(")
+                .and_then(|r| r.split_once(')'))
+            {
+                out.push_str(&format!("({arg} IS JSON)"));
+                rest = tail;
+                continue;
+            }
         }
         let mut len = c.len_utf8();
         match c {
@@ -562,5 +602,15 @@ mod tests {
             dialect_sql(sql.into(), false),
             "SELECT a, '?::text' FROM t -- why?\nWHERE b = ? AND c = ?1 AND d = lower(?) AND e = ?"
         );
+    }
+
+    #[test]
+    fn json_functions_are_renamed_for_postgresql() {
+        let sql = "SELECT json_array_length(a) FROM t, json_each(a) j, json_each(?) k WHERE json_valid(t.a) AND b IN (SELECT value FROM json_each(?2)) AND c LIKE ? ESCAPE '!' AND d LIKE 'x.%'";
+        assert_eq!(
+            dialect_sql(sql.into(), true),
+            "SELECT jsonb_array_length(a) FROM t, jsonb_array_elements_text(a) j, jsonb_array_elements_text($1::jsonb) k WHERE (t.a IS JSON) AND b IN (SELECT value FROM jsonb_array_elements_text($2::jsonb)) AND c ILIKE $3 ESCAPE '!' AND d LIKE 'x.%'"
+        );
+        assert_eq!(dialect_sql(sql.into(), false), sql);
     }
 }

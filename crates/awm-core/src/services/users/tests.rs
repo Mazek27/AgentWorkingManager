@@ -11,9 +11,7 @@ const SERVER_TOKEN: &str = "server-token-abcdefghijklmnop";
 
 async fn ctx() -> ServiceContext {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     ServiceContext::new(db, EventBus::new())
 }
 

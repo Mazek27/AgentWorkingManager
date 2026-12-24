@@ -42,7 +42,7 @@ pub async fn list_by_creator(conn: &mut Conn, user_id: &str) -> R<Vec<InvitesRow
 pub async fn insert(conn: &mut Conn, row: &InvitesRow) -> R<InvitesRow> {
     crate::query_as(
         "INSERT INTO invites (id, token_hash, role, project_ids, email, created_by, created_at, expires_at, used_at, used_by_user_id, revoked_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
+         VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
     )
     .bind(&row.id)
     .bind(&row.token_hash)

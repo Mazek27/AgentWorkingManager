@@ -40,7 +40,7 @@ pub async fn activity_rows(
 ) -> R<Vec<ActivityTuple>> {
     // -- dialect: sqlite (rowid breaks ties of one millisecond; PostgreSQL gets a sequence column)
     crate::query_as(
-        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload, created_at FROM activity \
+        "SELECT type, task_id, subtask_id, agent_id, agent_name, payload::text, created_at FROM activity \
          WHERE project_id = ? AND created_at >= ? AND created_at <= ? \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
@@ -63,9 +63,9 @@ pub async fn agents(conn: &mut Conn, project_id: &str) -> R<Vec<AgentTuple>> {
 pub async fn efforts(conn: &mut Conn, project_id: &str, from: &str, to: &str) -> R<Vec<String>> {
     // -- dialect: sqlite (json_extract on the effort JSON column)
     let rows: Vec<(String,)> = crate::query_as(
-        "SELECT s.effort FROM subtasks s INNER JOIN tasks t ON s.task_id = t.id \
+        "SELECT s.effort::text FROM subtasks s INNER JOIN tasks t ON s.task_id = t.id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NULL AND s.effort IS NOT NULL \
-         AND json_extract(s.effort, '$.measuredAt') >= ? AND json_extract(s.effort, '$.measuredAt') <= ?",
+         AND (s.effort->>'measuredAt') COLLATE \"C\" >= ? AND (s.effort->>'measuredAt') COLLATE \"C\" <= ?",
     )
     .bind(project_id)
     .bind(from)

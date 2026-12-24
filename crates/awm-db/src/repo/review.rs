@@ -17,7 +17,7 @@ macro_rules! live {
 pub async fn get_row(conn: &mut Conn, project_id: &str) -> R<Option<ProjectReviewsRow>> {
     crate::query_as(concat!(
         "SELECT project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, ",
-        "allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, ",
+        "allow_proposals, post_message, last_run_at, next_run_at, last_result::text, consecutive_failures, last_error, ",
         "last_failed_at, created_at, updated_at, unassign_days FROM project_reviews WHERE project_id = ?"
     ))
     .bind(project_id)
@@ -60,7 +60,7 @@ pub async fn unassigned_in_progress(
         "SELECT id, title, since FROM (SELECT t.id, t.title, coalesce(g.removed_at, ",
         "(SELECT max(a.created_at) FROM activity a WHERE a.task_id = t.id AND (a.type IN ",
         "('task.claimed', 'task.released', 'task.status_changed') OR (a.type = 'task.updated' AND EXISTS ",
-        "(SELECT 1 FROM json_each(a.payload, '$.changed') c WHERE c.value = 'assignedAgentId')))), ",
+        "(SELECT 1 FROM json_each(a.payload->'changed') c WHERE c.value = 'assignedAgentId')))), ",
         "t.created_at) AS since FROM tasks t LEFT JOIN agents g ON g.id = t.assigned_agent_id WHERE ",
         live!(),
         " AND t.status = 'in_progress' AND (t.assigned_agent_id IS NULL OR g.removed_at IS NOT NULL)) ",
@@ -81,7 +81,7 @@ pub async fn todos(conn: &mut Conn, project_id: &str) -> R<Vec<TodoRow>> {
         "(SELECT count(*) FROM subtasks s WHERE s.task_id = t.id AND s.deleted_at IS NULL) AS steps ",
         "FROM tasks t WHERE ",
         live!(),
-        " AND t.status = 'todo' AND t.owner_action = 0 ORDER BY t.created_at ASC, t.id ASC"
+        " AND t.status = 'todo' AND t.owner_action = FALSE ORDER BY t.created_at ASC, t.id ASC"
     ))
     .bind(project_id)
     .fetch_all(conn)
@@ -151,7 +151,7 @@ pub async fn overdue_milestones(
         "SELECT m.id, m.name, m.due_date, (SELECT count(*) FROM tasks t WHERE t.milestone_id = m.id \
          AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done') AS open \
          FROM milestones m WHERE m.project_id = ? AND m.due_date IS NOT NULL AND m.due_date < ? \
-         ORDER BY m.due_date ASC, m.name ASC",
+         ORDER BY m.due_date ASC, lower(m.name) ASC",
     )
     .bind(project_id)
     .bind(today)
@@ -251,7 +251,7 @@ pub async fn set_last_result(
     ts: &str,
 ) -> R<()> {
     crate::query(
-        "UPDATE project_reviews SET last_run_at = ?, last_result = ?, updated_at = ? WHERE project_id = ?",
+        "UPDATE project_reviews SET last_run_at = ?, last_result = ?::jsonb, updated_at = ? WHERE project_id = ?",
     )
     .bind(last_run_at)
     .bind(last_result)
@@ -274,7 +274,7 @@ pub async fn insert_with_result(
 ) -> R<()> {
     crate::query(
         "INSERT INTO project_reviews (project_id, cron, timezone, last_run_at, last_result, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?::jsonb, ?, ?)",
     )
     .bind(project_id)
     .bind(cron)
@@ -292,7 +292,7 @@ pub async fn insert_with_result(
 pub async fn due(conn: &mut Conn, iso: &str) -> R<Vec<(String, i64, Option<String>)>> {
     crate::query_as(
         "SELECT project_id, consecutive_failures, last_failed_at FROM project_reviews \
-         WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC, project_id ASC",
+         WHERE enabled = TRUE AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC, project_id ASC",
     )
     .bind(iso)
     .fetch_all(conn)

@@ -46,9 +46,7 @@ async fn fx_with(env: &[(&str, &str)], tweak: impl FnOnce(&mut AppOptions)) -> F
     let get = move |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let cfg = Config::from_env(get, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     tweak(&mut o);
@@ -134,8 +132,11 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     let r = f.get("/api/health").await;
     assert_eq!(r.status, 200);
     assert_eq!(r.headers["cache-control"], "no-store");
+    // PostgreSQL also reports its pool (AWM-777).
+    let mut body = r.json();
+    body.as_object_mut().unwrap().remove("pool");
     assert_eq!(
-        r.json(),
+        body,
         json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 60,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})

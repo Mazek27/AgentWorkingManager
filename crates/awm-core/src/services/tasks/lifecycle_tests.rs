@@ -20,9 +20,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, crate::events::EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -596,7 +594,7 @@ async fn clone_copies_content_not_state() {
     );
     let crit = f
         .scalar::<String>(&format!(
-            "SELECT group_concat(text || ':' || done) FROM task_criteria WHERE task_id = '{}'",
+            "SELECT string_agg(text || ':' || CASE WHEN done THEN '1' ELSE '0' END, ',') FROM task_criteria WHERE task_id = '{}'",
             copy.task.id
         ))
         .await;
@@ -1258,7 +1256,7 @@ async fn add_note_writes_entries_for_task_and_subtask() {
     // The detail's `noteEntries` come with the note_entries wiring of the read step (empty until then): read the rows.
     let rows: String = f
         .scalar(&format!(
-            "SELECT group_concat(body || '|' || COALESCE(agent_name, '') || '|' || COALESCE(subtask_id, ''), ';') \
+            "SELECT string_agg(body || '|' || COALESCE(agent_name, '') || '|' || COALESCE(subtask_id, ''), ';') \
              FROM (SELECT * FROM note_entries WHERE task_id = '{}' ORDER BY rowid)",
             t.task.id
         ))

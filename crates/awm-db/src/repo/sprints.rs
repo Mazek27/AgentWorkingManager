@@ -16,11 +16,13 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<SprintsRow>> {
 /// `name` must be trimmed by the caller.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<SprintsRow>> {
     // -- dialect: sqlite (COLLATE NOCASE column: the equality is case-insensitive)
-    crate::query_as("SELECT * FROM sprints WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name)
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM sprints WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn active(conn: &mut Conn, project_id: &str) -> R<Option<SprintsRow>> {
@@ -94,7 +96,7 @@ pub async fn set_active(conn: &mut Conn, id: &str, ts: &str) -> R<()> {
 
 pub async fn set_completed(conn: &mut Conn, id: &str, ts: &str, completed_stats: &str) -> R<()> {
     crate::query(
-        "UPDATE sprints SET state = 'completed', completed_at = ?, completed_stats = ?, updated_at = ? WHERE id = ?",
+        "UPDATE sprints SET state = 'completed', completed_at = ?, completed_stats = ?::jsonb, updated_at = ? WHERE id = ?",
     )
     .bind(ts)
     .bind(completed_stats)

@@ -1,12 +1,11 @@
 use super::*;
 use crate::Db;
-use crate::migrations::run_migrations;
 use crate::testutil::TempDir;
 use chrono::TimeZone;
 
 async fn seeded(dir: &TempDir, tasks: usize) -> Db<()> {
     let db = Db::<()>::open(dir.path().join("awm.db")).await.unwrap();
-    run_migrations(db.sqlite_pool()).await.unwrap();
+    db.migrate().await.unwrap();
     sqlx::query(
         "insert into projects (id, name, created_at, updated_at) values ('p1', 'Live', 'x', 'x')",
     )

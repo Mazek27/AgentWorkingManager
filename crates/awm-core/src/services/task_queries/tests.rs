@@ -25,9 +25,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -105,7 +103,7 @@ impl Fx {
     ) {
         self.sqlo(
             "INSERT INTO activity (id, project_id, task_id, subtask_id, type, payload, created_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)",
             &[
                 Some(&crate::util::new_id()),
                 Some(project),
@@ -285,7 +283,7 @@ async fn detail_effort_sums_the_live_subtasks() {
     ];
     for (id, e) in ids.iter().zip(efforts) {
         f.sql(
-            "UPDATE subtasks SET effort = ? WHERE id = ?",
+            "UPDATE subtasks SET effort = ?::jsonb WHERE id = ?",
             &[&effort_json(e), id],
         )
         .await;
@@ -317,7 +315,7 @@ async fn detail_effort_cost_prices_the_entries_with_a_priced_model() {
     ];
     for (s, e) in t.subtasks.iter().zip(efforts) {
         f.sql(
-            "UPDATE subtasks SET effort = ? WHERE id = ?",
+            "UPDATE subtasks SET effort = ?::jsonb WHERE id = ?",
             &[&effort_json(e), &s.id],
         )
         .await;
@@ -401,7 +399,7 @@ async fn actual_minutes_is_time_in_progress_else_effort() {
     }
     // Never in progress: the measured effort of its subtasks.
     f.sql(
-        "UPDATE subtasks SET effort = ? WHERE id = ?",
+        "UPDATE subtasks SET effort = ?::jsonb WHERE id = ?",
         &[&effort_json(json!({"seconds": 600})), &other.subtasks[0].id],
     )
     .await;
@@ -475,7 +473,7 @@ async fn subtask_actual_minutes_effort_first_else_time_in_progress() {
     f.sql("UPDATE subtasks SET status = 'done' WHERE id = ?", &[&a.id])
         .await;
     f.sql(
-        "UPDATE subtasks SET status = 'in_progress', effort = ? WHERE id = ?",
+        "UPDATE subtasks SET status = 'in_progress', effort = ?::jsonb WHERE id = ?",
         &[&effort_json(json!({"seconds": 300})), &b.id],
     )
     .await;
@@ -509,11 +507,14 @@ fn task_actual_rounds_halves_up() {
 // Ported from services.test.ts "corrupt stored JSON reads as null and is skipped by recentHandoffs" (the detail part)
 #[tokio::test]
 async fn corrupt_summary_reads_as_null() {
+    if crate::on_pg() {
+        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
+    }
     let f = fx().await;
     let (_, p) = f.register().await;
     let t = f.task(&p.id, "T", &[]).await;
     f.sql(
-        "UPDATE tasks SET summary = ? WHERE id = ?",
+        "UPDATE tasks SET summary = ?::jsonb WHERE id = ?",
         &["{not json", &t.task.id],
     )
     .await;
@@ -861,7 +862,7 @@ async fn pr_statuses_sources_and_rollup() {
     let id = t.task.id.as_str();
     let u = |n: u32| format!("https://github.com/o/r/pull/{n}");
     let prs = json!([u(2), "https://gitlab.com/x/y/-/merge_requests/1", u(1)]).to_string();
-    f.sql("UPDATE tasks SET prs = ? WHERE id = ?", &[&prs, id])
+    f.sql("UPDATE tasks SET prs = ?::jsonb WHERE id = ?", &[&prs, id])
         .await;
     {
         let d = f.get(id).await;
@@ -871,7 +872,7 @@ async fn pr_statuses_sources_and_rollup() {
     for (n, state, checks) in [(1, "open", "success"), (2, "draft", "failure")] {
         f.sql(
             "INSERT INTO pr_statuses (url, repo, number, title, state, checks, fetched_at, checked_at) \
-             VALUES (?, 'o/r', ?, NULL, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+             VALUES (?, 'o/r', ?::bigint, NULL, ?, ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
             &[&u(n), &n.to_string(), state, checks],
         )
         .await;
@@ -941,12 +942,12 @@ async fn handoff_briefs_truncate_and_skip_corrupt() {
         .to_string()
     };
     f.sql(
-        "UPDATE tasks SET summary = ? WHERE id = ?",
+        "UPDATE tasks SET summary = ?::jsonb WHERE id = ?",
         &[&s(&long, "2026-01-01T00:01:00.000Z"), &a],
     )
     .await;
     f.sql(
-        "UPDATE tasks SET summary = ? WHERE id = ?",
+        "UPDATE tasks SET summary = ?::jsonb WHERE id = ?",
         &[&s("newest", "2026-01-01T00:02:00.000Z"), &b],
     )
     .await;

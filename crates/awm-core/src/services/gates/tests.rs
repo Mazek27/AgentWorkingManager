@@ -27,9 +27,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -93,7 +91,7 @@ fn review_input(over: Value) -> ReviewRecordInput {
 
 impl Fx {
     async fn stored(&self) -> Option<String> {
-        awm_db::query_scalar("SELECT gate_check FROM tasks WHERE id = ?")
+        awm_db::query_scalar("SELECT gate_check::text FROM tasks WHERE id = ?")
             .bind(&self.task)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -276,7 +274,7 @@ async fn record_check_stores_notes_and_records_the_activity() {
     let entry_id = res.note_entry_id.clone().unwrap();
     // The stored text is the Node JSON.stringify order: input keys, ok, checkedAt.
     let raw = f.stored().await.unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         format!(
             r#"{{"step":"push","sha":"{SHA}","base":"origin/main","dirty":false,"mode":"warn","results":[{{"gate":"size","status":"pass","detail":"3 files, 40 lines"}},{{"gate":"test","status":"fail","detail":"exit 1"}}],"ok":false,"checkedAt":"{}"}}"#,
@@ -291,7 +289,7 @@ async fn record_check_stores_notes_and_records_the_activity() {
     );
     assert!(body.contains("FAIL src/a.test.ts"));
     let acts = f.acts(ActivityType::TaskGateChecked).await;
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&acts[0].payload).unwrap(),
         r#"{"ok":false,"step":"push","sha":"aaaaaaa","base":"origin/main","failed":["test"]}"#
     );
@@ -451,16 +449,19 @@ async fn record_review_creates_a_stub_check_with_the_project_mode() {
     assert_eq!(gc.checked_at, review.reviewed_at);
     // Stored text: the stub's key order of the Node object.
     let raw = f.stored().await.unwrap();
-    assert!(raw.starts_with(&format!(
+    // `jsonb` does not keep the order of object keys.
+    if !crate::on_pg() {
+        assert!(raw.starts_with(&format!(
         r#"{{"checkedAt":"{}","step":"manual","sha":"{SHA}","base":"","dirty":false,"mode":"block","ok":true,"results":[],"review":{{"reviewedAt":"#,
         review.reviewed_at
     )));
+    }
     assert_eq!(f.updated_at().await, before);
     let notes = f.notes(None).await;
     assert_eq!(notes[0].0, res.note_entry_id.clone().unwrap());
     assert_eq!(notes[0].1, format_review_note(&review));
     let acts = f.acts(ActivityType::TaskReviewRecorded).await;
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&acts[0].payload).unwrap(),
         r#"{"verdict":"pass","sha":"aaaaaaa","focus":"security","model":"opus","confirmed":1,"filed":1}"#
     );

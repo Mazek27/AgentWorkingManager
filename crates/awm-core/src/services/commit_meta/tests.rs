@@ -104,9 +104,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -197,7 +195,7 @@ impl Fx {
         if let (Some(source), Some(meta)) = (source, plugin_meta) {
             let (project_id, _) = sqlx_row(
                 &self.ctx,
-                "SELECT project_id, commits FROM tasks WHERE id = ?",
+                "SELECT project_id, commits::text FROM tasks WHERE id = ?",
                 task_id,
             )
             .await;
@@ -233,14 +231,14 @@ impl Fx {
     async fn meta_of(&self, task_id: &str) -> Vec<CommitMeta> {
         let (project_id, commits): (String, String) = sqlx_row(
             &self.ctx,
-            "SELECT project_id, commits FROM tasks WHERE id = ?",
+            "SELECT project_id, commits::text FROM tasks WHERE id = ?",
             task_id,
         )
         .await;
         let mut shas: Vec<String> = serde_json::from_str(&commits).unwrap();
         let subs: Vec<String> = sqlx_col(
             &self.ctx,
-            "SELECT commits FROM subtasks WHERE task_id = ? ORDER BY position",
+            "SELECT commits::text FROM subtasks WHERE task_id = ? ORDER BY position",
             task_id,
         )
         .await;

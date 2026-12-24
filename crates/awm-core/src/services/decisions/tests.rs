@@ -28,9 +28,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -136,7 +134,7 @@ impl Fx {
     async fn last_activity(&self, col: &str, id: &str) -> (String, Option<String>, Value) {
         let (t, a, p): (String, Option<String>, String) = awm_db::query_as(
             awm_db::sqlx::AssertSqlSafe(format!(
-                "SELECT type, agent_name, payload FROM activity WHERE {col} = '{id}' ORDER BY created_at DESC, rowid DESC LIMIT 1"
+                "SELECT type, agent_name, payload::text FROM activity WHERE {col} = '{id}' ORDER BY created_at DESC, rowid DESC LIMIT 1"
             )),
         )
         .fetch_one(self.ctx.db.pool())

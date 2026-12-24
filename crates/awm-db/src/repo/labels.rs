@@ -14,15 +14,17 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<LabelsRow>> {
 
 /// `name` is COLLATE NOCASE in the DDL, so the comparison is case-insensitive; `name` is trimmed like Node.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<LabelsRow>> {
-    crate::query_as("SELECT * FROM labels WHERE project_id = ? AND name = ?")
-        .bind(project_id)
-        .bind(name.trim())
-        .fetch_optional(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM labels WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
+    )
+    .bind(project_id)
+    .bind(name.trim())
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn list_plain(conn: &mut Conn, project_id: &str) -> R<Vec<LabelsRow>> {
-    crate::query_as("SELECT * FROM labels WHERE project_id = ? ORDER BY name, id")
+    crate::query_as("SELECT * FROM labels WHERE project_id = ? ORDER BY lower(name), id")
         .bind(project_id)
         .fetch_all(conn)
         .await

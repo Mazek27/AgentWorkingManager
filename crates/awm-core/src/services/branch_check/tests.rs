@@ -80,9 +80,7 @@ struct Fx {
 
 async fn fx(timeout_ms: Option<u64>) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone())
         .with_config(BranchCheckConfig {

@@ -51,9 +51,7 @@ async fn fx_on(db: Db<ServerEvent>, poll_ms: u64) -> Fx {
 
 async fn fx_poll(poll_ms: u64) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     fx_on(db, poll_ms).await
 }
 
@@ -215,7 +213,7 @@ async fn a_free_lease_is_acquired() {
     assert_eq!(type_of(&rows[0]), "lease.acquired");
     assert_eq!(rows[0].agent_id.as_deref(), Some(a.id.as_str()));
     // Stored JSON key order is part of the row.
-    assert_eq!(
+    crate::assert_stored_eq!(
         serde_json::to_string(&rows[0].payload).unwrap(),
         serde_json::to_string(&json!({
             "name": NAME,
@@ -1172,9 +1170,7 @@ fn temp_db_path() -> std::path::PathBuf {
 async fn two_processes(poll_ms: u64) -> (Fx, Fx, std::path::PathBuf) {
     let file = temp_db_path();
     let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    awm_db::migrations::run_migrations(one.sqlite_pool())
-        .await
-        .unwrap();
+    one.migrate().await.unwrap();
     let two = Db::<ServerEvent>::open(&file).await.unwrap();
     (fx_on(one, poll_ms).await, fx_on(two, poll_ms).await, file)
 }

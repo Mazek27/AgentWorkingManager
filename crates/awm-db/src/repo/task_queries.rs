@@ -40,7 +40,7 @@ pub async fn subtask_ref(conn: &mut Conn, subtask_id: &str) -> R<Option<(String,
 
 /// Milestone names, sorted (`milestoneNamesOf`).
 pub async fn milestone_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
-    crate::query_scalar("SELECT name FROM milestones WHERE project_id = ? ORDER BY name")
+    crate::query_scalar("SELECT name FROM milestones WHERE project_id = ? ORDER BY lower(name)")
         .bind(project_id)
         .fetch_all(conn)
         .await
@@ -48,7 +48,7 @@ pub async fn milestone_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<Stri
 
 /// Label names, sorted (`labelNamesOf`).
 pub async fn label_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
-    crate::query_scalar("SELECT name FROM labels WHERE project_id = ? ORDER BY name")
+    crate::query_scalar("SELECT name FROM labels WHERE project_id = ? ORDER BY lower(name)")
         .bind(project_id)
         .fetch_all(conn)
         .await
@@ -56,7 +56,7 @@ pub async fn label_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>>
 
 /// App type names, sorted (`appTypeNamesOf`).
 pub async fn app_type_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
-    crate::query_scalar("SELECT name FROM app_types WHERE project_id = ? ORDER BY name")
+    crate::query_scalar("SELECT name FROM app_types WHERE project_id = ? ORDER BY lower(name)")
         .bind(project_id)
         .fetch_all(conn)
         .await
@@ -64,7 +64,7 @@ pub async fn app_type_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<Strin
 
 /// Task template names, sorted (`templateNamesOf`).
 pub async fn template_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
-    crate::query_scalar("SELECT name FROM task_templates WHERE project_id = ? ORDER BY name")
+    crate::query_scalar("SELECT name FROM task_templates WHERE project_id = ? ORDER BY lower(name)")
         .bind(project_id)
         .fetch_all(conn)
         .await
@@ -81,7 +81,7 @@ pub async fn active_user_names(conn: &mut Conn) -> R<Vec<String>> {
 
 /// The task's stored summary column (raw JSON text); outer `None` for an unknown task (`rawSummaryOf`).
 pub async fn raw_summary(conn: &mut Conn, task_id: &str) -> R<Option<Option<String>>> {
-    crate::query_scalar("SELECT summary FROM tasks WHERE id = ?")
+    crate::query_scalar("SELECT summary::text FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
@@ -98,9 +98,9 @@ pub async fn recent_handoff_rows(
 ) -> R<Vec<BriefRow>> {
     // -- dialect: sqlite (json_valid / json_extract, rowid breaks ties)
     crate::query_as(
-        "SELECT id, title, status, summary FROM tasks WHERE project_id = ? AND deleted_at IS NULL \
+        "SELECT id, title, status, summary::text FROM tasks WHERE project_id = ? AND deleted_at IS NULL \
          AND summary IS NOT NULL AND json_valid(summary) \
-         ORDER BY json_extract(summary, '$.createdAt') DESC, rowid DESC LIMIT ?",
+         ORDER BY (summary->>'createdAt') COLLATE \"C\" DESC NULLS LAST, rowid DESC LIMIT ?",
     )
     .bind(project_id)
     .bind(limit)
@@ -112,7 +112,7 @@ pub async fn recent_handoff_rows(
 pub async fn dependency_handoff_rows(conn: &mut Conn, task_id: &str) -> R<Vec<BriefRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
     crate::query_as(
-        "SELECT t.id, t.title, t.status, t.summary FROM task_dependencies d \
+        "SELECT t.id, t.title, t.status, t.summary::text FROM task_dependencies d \
          JOIN tasks t ON t.id = d.depends_on_task_id \
          WHERE d.task_id = ? AND t.deleted_at IS NULL AND t.summary IS NOT NULL ORDER BY d.created_at, d.rowid",
     )
@@ -378,7 +378,7 @@ pub async fn document_metas(conn: &mut Conn, task_id: &str) -> R<Vec<DocumentMet
     let rows = crate::query(
         "SELECT d.id, d.task_id, d.subtask_id, d.name, d.size, d.version, d.agent_id, d.agent_name, d.user_id, \
          d.user_name, d.created_at, d.updated_at FROM task_documents d LEFT JOIN subtasks s ON s.id = d.subtask_id \
-         WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id, d.name",
+         WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id NULLS FIRST, d.name",
     )
     .bind(task_id)
     .fetch_all(conn)
@@ -434,7 +434,7 @@ pub async fn subtask_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<Activity
 pub async fn effort_seconds(conn: &mut Conn, task_id: &str) -> R<Option<f64>> {
     // -- dialect: sqlite (json_extract)
     crate::query_scalar(
-        "SELECT CAST(sum(json_extract(effort, '$.seconds')) AS REAL) FROM subtasks \
+        "SELECT CAST(sum((effort->>'seconds')::double precision) AS DOUBLE PRECISION) FROM subtasks \
          WHERE task_id = ? AND deleted_at IS NULL AND effort IS NOT NULL GROUP BY task_id",
     )
     .bind(task_id)

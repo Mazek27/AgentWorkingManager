@@ -56,6 +56,9 @@ async fn a_tick_creates_the_task_of_a_due_schedule_and_catches_up_once() {
 
 #[tokio::test]
 async fn a_failing_schedule_is_reported_and_counted_without_stopping_the_tick() {
+    if std::env::var("AWM_TEST_ON_PG").as_deref() == Ok("1") {
+        return; // SQLite-only: sets up an SQLite trigger.
+    }
     let f = fx().await;
     let (_, project) = f.register("alice", "demo").await;
     schedule(&f, &project).await;
@@ -144,7 +147,7 @@ async fn a_due_digest_is_queued_with_the_public_url_and_runs_once() {
     let q = "SELECT count(*) FROM webhook_deliveries WHERE event = 'project.digest'";
     assert_eq!(f.count(q).await, 1);
     let envelope: String = awm_db::query_scalar(
-        "SELECT envelope FROM webhook_deliveries WHERE event = 'project.digest'",
+        "SELECT envelope::text FROM webhook_deliveries WHERE event = 'project.digest'",
     )
     .fetch_one(f.db.pool())
     .await

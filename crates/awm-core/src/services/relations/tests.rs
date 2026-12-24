@@ -26,9 +26,7 @@ async fn sql(ctx: &ServiceContext, q: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.sqlite_pool())
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -100,7 +98,7 @@ impl Fx {
 
     async fn relation_activity(&self, task: &str) -> Vec<Value> {
         let rows: Vec<String> = awm_db::query_scalar(
-            "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.relations_changed' ORDER BY created_at DESC, rowid DESC",
+            "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.relations_changed' ORDER BY created_at DESC, rowid DESC",
         )
         .bind(task)
         .fetch_all(self.ctx.db.pool())
@@ -220,12 +218,12 @@ async fn records_row_and_mirror_row_bumps_updated_at_and_emits_for_both_ends() {
     );
     // Key order of the stored JSON: added, removed, mirror.
     let raw: String = awm_db::query_scalar(
-        "SELECT payload FROM activity WHERE task_id = 'b' AND type = 'task.relations_changed'",
+        "SELECT payload::text FROM activity WHERE task_id = 'b' AND type = 'task.relations_changed'",
     )
     .fetch_one(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         raw,
         r#"{"added":[{"taskId":"a","title":"A","relation":"duplicatedBy"}],"removed":[],"mirror":true}"#
     );
