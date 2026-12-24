@@ -23,6 +23,7 @@ unicode-normalization.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+awm-db = { workspace = true, features = ["pgtest"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
