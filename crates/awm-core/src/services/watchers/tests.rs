@@ -19,7 +19,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -27,7 +27,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -140,7 +142,7 @@ async fn watch_and_unwatch_for_the_signed_in_user() {
         2
     );
     // Watching writes no activity.
-    let n: i64 = awm_db::sqlx::query_scalar("SELECT count(*) FROM activity")
+    let n: i64 = awm_db::query_scalar("SELECT count(*) FROM activity")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();

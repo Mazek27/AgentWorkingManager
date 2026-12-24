@@ -24,7 +24,9 @@ async fn fx() -> Fx {
 
 async fn fx_with(cfg: AgentsConfig) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -61,7 +63,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -702,12 +704,10 @@ async fn sweep_stale_emits_events_without_touching_tasks() {
     let f = fx().await;
     let s = stale_setup(&f).await;
     let task_row = async || -> (String, String, Option<String>) {
-        awm_db::sqlx::query_as(
-            "SELECT status, updated_at, assigned_agent_id FROM tasks WHERE id = 't1'",
-        )
-        .fetch_one(f.ctx.db.pool())
-        .await
-        .unwrap()
+        awm_db::query_as("SELECT status, updated_at, assigned_agent_id FROM tasks WHERE id = 't1'")
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap()
     };
     let before = task_row().await;
     f.last_seen(&s.a.id, 16.0).await;
@@ -959,7 +959,7 @@ async fn list_hides_removed_agents_unless_included() {
         ids(f.svc.list_with_removed_relatives(None).await.unwrap()),
         vec![b.id.clone()]
     );
-    sqlx::query("UPDATE agents SET parent_agent_id = ? WHERE id = ?")
+    awm_db::query("UPDATE agents SET parent_agent_id = ? WHERE id = ?")
         .bind(&a.id)
         .bind(&b.id)
         .execute(f.svc.ctx.db.pool())

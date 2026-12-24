@@ -29,7 +29,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let s = Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start();
     let input: RegisterAgentInput =
         serde_json::from_value(json!({"name": "a", "project": "p"})).unwrap();
@@ -212,7 +214,7 @@ async fn a_live_grant_answers_ask_human_without_a_question() {
     assert_eq!(ask(Some("run-budget")).await["status"], "open");
 
     let expired = grant(&f.project, "deploy").await;
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(format!(
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(format!(
         "UPDATE decisions SET valid_until = '2020-01-01T00:00:00Z' WHERE id = '{}'",
         expired.id
     )))

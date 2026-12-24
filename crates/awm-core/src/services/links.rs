@@ -4,8 +4,8 @@
 //! of keeping private copies.
 
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::repo::links as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::Links;
 
 /// JS `String.prototype.trim`.
@@ -275,10 +275,7 @@ pub fn project_roots(root_path: Option<&str>, root_paths: &[String]) -> Vec<Stri
 
 /// The project's checkout roots (`rootPath` first, then `rootPaths`; empty when unknown), used to relativise linked
 /// paths.
-pub async fn root_path_of(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Vec<String>, AwmError> {
+pub async fn root_path_of(conn: &mut Conn, project_id: &str) -> Result<Vec<String>, AwmError> {
     let Some((root, roots)) = repo::project_roots(conn, project_id).await? else {
         return Ok(Vec::new());
     };

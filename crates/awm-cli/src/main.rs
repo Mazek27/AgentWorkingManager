@@ -176,15 +176,17 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         .map(mail_boot::MailBoot::new)
         .transpose()?;
     let tls = cfg.tls.as_ref().map(tls::load).transpose()?;
-    let db = Db::<ServerEvent>::open(&cfg.db_path)
+    // A PostgreSQL URL wins over the SQLite file.
+    let database = env("AWM_DATABASE_URL")
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| cfg.db_path.clone(), std::path::PathBuf::from);
+    let db = Db::<ServerEvent>::open(&database)
         .await
         .map_err(|e| e.to_string())?;
-    awm_db::migrations::run_migrations(db.pool())
-        .await
-        .map_err(|e| e.to_string())?;
+    db.migrate().await.map_err(|e| e.to_string())?;
     let log = logger("server");
     // Rollback to an older image: the newer release's migrations stay applied (CONTRACT "Migrations: expand/contract").
-    if let Ok(unknown) = awm_db::migrations::unknown_migrations(db.pool()).await
+    if let Ok(unknown) = db.unknown_migrations().await
         && !unknown.is_empty()
     {
         log.warn(
@@ -488,7 +490,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     let (start_jobs, stop_jobs) = (jobs.clone(), jobs.clone());
     let lease = Arc::new(
         start_leader_lease(
-            db.pool().clone(),
+            db.sqlite_pool().clone(),
             LeaderLeaseOptions::new(
                 Arc::new(move || {
                     if acquired.load(Ordering::SeqCst) {

@@ -13,11 +13,11 @@ use super::labels::map_unique;
 use super::milestone_forecast::{ForecastMilestone, forecast_of};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::milestone_forecast as fc_repo;
 use awm_db::repo::milestones as repo;
 use awm_db::rows::MilestonesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::ActivityType;
 use awm_shared::model_b::{
     CreateMilestoneInput, Milestone, MilestoneForecast, MilestoneForecastSummary, MilestoneRisk,
@@ -82,13 +82,13 @@ fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
         .then_with(|| b.cmp(a))
 }
 
-async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<MilestonesRow, AwmError> {
+async fn must_get_row(conn: &mut Conn, id: &str) -> Result<MilestonesRow, AwmError> {
     repo::get(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Milestone", id, None))
 }
 
-async fn must_get_project(conn: &mut SqliteConnection, id: &str) -> Result<(), AwmError> {
+async fn must_get_project(conn: &mut Conn, id: &str) -> Result<(), AwmError> {
     awm_db::repo::projects::get(conn, id)
         .await?
         .map(|_| ())
@@ -97,7 +97,7 @@ async fn must_get_project(conn: &mut SqliteConnection, id: &str) -> Result<(), A
 
 /// `mustGetByName` on `conn`: NotFound whose message lists the available names, so an agent can self-correct.
 pub async fn must_get_by_name_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> Result<Milestone, AwmError> {
@@ -120,17 +120,14 @@ pub async fn must_get_by_name_in(
 }
 
 /// `milestones.mustGet(id).name` on `conn`.
-pub(crate) async fn milestone_name_in(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<String, AwmError> {
+pub(crate) async fn milestone_name_in(conn: &mut Conn, id: &str) -> Result<String, AwmError> {
     Ok(must_get_row(conn, id).await?.name)
 }
 
 /// tasks.ts `resolveMilestoneId`: `milestone` (a name) wins over `milestone_id`; `Some(None)` clears; `None` = not
 /// mentioned. Unknown id -> NotFound, another project's milestone -> Conflict.
 pub(crate) async fn resolve_milestone_id_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     milestone: Option<Option<&str>>,
     milestone_id: Option<Option<&str>>,
@@ -158,7 +155,7 @@ pub(crate) async fn resolve_milestone_id_in(
 
 /// Live task counts per milestone of the project (archived tasks included, deleted ones excluded).
 async fn counts_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<HashMap<String, MilestoneTaskCounts>, AwmError> {
     let mut out: HashMap<String, MilestoneTaskCounts> = HashMap::new();

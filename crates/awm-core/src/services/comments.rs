@@ -21,10 +21,10 @@ use super::reactions::{ReactionViewer, summaries_on, viewer_of};
 use super::request_user::{current_user, human_user_columns};
 use crate::errors::{AwmError, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::comments as repo;
 use awm_db::rows::TaskCommentsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::mentions as parse;
 use awm_shared::model_a::{ActivityType, ReactionTargetKind};
 use awm_shared::model_b::{
@@ -144,7 +144,7 @@ struct TaskRef {
 }
 
 /// STAND-IN (task_queries): `mustGetLiveTaskRef` + title; NotFound with the restore hint when it is trashed.
-async fn live_task(conn: &mut SqliteConnection, id: &str) -> Result<TaskRef, AwmError> {
+async fn live_task(conn: &mut Conn, id: &str) -> Result<TaskRef, AwmError> {
     match repo::task_ref(conn, id).await? {
         None => Err(AwmError::not_found("Task", id, None)),
         Some((_, _, Some(_))) => Err(AwmError::not_found("Task", id, Some(DELETED_TASK_HINT))),
@@ -164,7 +164,7 @@ type Author = (
 );
 
 /// STAND-IN (task_queries): `authorOf`: `(agent_id, agent_name, user_id, user_name)` of a row written by `actor`.
-async fn author_of(conn: &mut SqliteConnection, actor: &Actor) -> Result<Author, AwmError> {
+async fn author_of(conn: &mut Conn, actor: &Actor) -> Result<Author, AwmError> {
     let name = match &actor.agent_id {
         Some(id) => awm_db::repo::activity::agent_name(conn, id).await?,
         None => None,
@@ -175,7 +175,7 @@ async fn author_of(conn: &mut SqliteConnection, actor: &Actor) -> Result<Author,
 
 /// Mention refs per comment id, in insertion (= parse) order.
 async fn mentions_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     ids: &[String],
 ) -> Result<HashMap<String, Vec<MentionRef>>, AwmError> {
     let mut map: HashMap<String, Vec<MentionRef>> = HashMap::new();
@@ -194,7 +194,7 @@ async fn mentions_of(
 
 /// Rows as comments: deleted ones are placeholders without mentions and reactions.
 async fn to_comments(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: Vec<TaskCommentsRow>,
     viewer: &ReactionViewer,
 ) -> Result<Vec<Comment>, AwmError> {
@@ -236,20 +236,20 @@ async fn to_comments(
         .collect())
 }
 
-async fn must_get_row(conn: &mut SqliteConnection, id: &str) -> Result<TaskCommentsRow, AwmError> {
+async fn must_get_row(conn: &mut Conn, id: &str) -> Result<TaskCommentsRow, AwmError> {
     repo::find(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Comment", id, None))
 }
 
-async fn total_of(conn: &mut SqliteConnection, task_id: &str) -> Result<i64, AwmError> {
+async fn total_of(conn: &mut Conn, task_id: &str) -> Result<i64, AwmError> {
     Ok(repo::total(conn, task_id).await?)
 }
 
 /// TaskDetail fields: the newest COMMENTS_IN_DETAIL not-deleted comments (oldest first) and their count. No liveness
 /// check: the trash view shows a deleted task's comments.
 pub async fn for_detail_on(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<(Vec<Comment>, i64), AwmError> {
     let rows = repo::page(conn, task_id, true, None, COMMENTS_IN_DETAIL as i64).await?;
@@ -299,7 +299,7 @@ impl CommentsService {
     /// Active users (who can see the project) plus the project's agents that were not removed.
     async fn candidates_of(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<Vec<MentionRef>, AwmError> {
         let mut out = Vec::new();
@@ -397,7 +397,7 @@ impl CommentsService {
     /// The parent of a reply: a live top-level comment of the same task. NotFound for an unknown id, Conflict for a
     /// comment of another task, a reply (one level only) or a deleted comment.
     async fn reply_parent_of(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         parent_id: &str,
     ) -> Result<String, AwmError> {
@@ -580,11 +580,7 @@ impl CommentsService {
     }
 
     /// One comment (a deleted one as its placeholder) read on `conn`. NotFound for an unknown id.
-    pub async fn get_on(
-        &self,
-        conn: &mut SqliteConnection,
-        comment_id: &str,
-    ) -> Result<Comment, AwmError> {
+    pub async fn get_on(&self, conn: &mut Conn, comment_id: &str) -> Result<Comment, AwmError> {
         let row = must_get_row(conn, comment_id).await?;
         Ok(to_comments(conn, vec![row], &viewer_of(&Actor::default()))
             .await?

@@ -1,7 +1,7 @@
 //! Queries of the activity log (`services/activity.ts`). The worked example of the porting recipe.
 
+use crate::Conn;
 use crate::rows::ActivityRow;
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -15,8 +15,8 @@ pub enum Scope<'a> {
 /// Position of a row in the newest-first order: `(created_at, rowid)`; `rowid` breaks ties of one millisecond.
 pub type Cursor = (String, i64);
 
-pub async fn insert(conn: &mut SqliteConnection, row: &ActivityRow) -> R<()> {
-    sqlx::query(
+pub async fn insert(conn: &mut Conn, row: &ActivityRow) -> R<()> {
+    crate::query(
         "INSERT INTO activity (id, project_id, task_id, subtask_id, agent_id, agent_name, user_id, user_name, type, payload, created_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -37,11 +37,7 @@ pub async fn insert(conn: &mut SqliteConnection, row: &ActivityRow) -> R<()> {
 }
 
 /// Cursor of activity `id` when it lies within `scope` (the `before` parameter of a listing).
-pub async fn cursor_of(
-    conn: &mut SqliteConnection,
-    scope: Scope<'_>,
-    id: &str,
-) -> R<Option<Cursor>> {
+pub async fn cursor_of(conn: &mut Conn, scope: Scope<'_>, id: &str) -> R<Option<Cursor>> {
     // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     let (sql, scope_id) = match scope {
         Scope::Task(s) => (
@@ -53,7 +49,7 @@ pub async fn cursor_of(
             s,
         ),
     };
-    sqlx::query_as(sql)
+    crate::query_as(sql)
         .bind(scope_id)
         .bind(id)
         .fetch_optional(conn)
@@ -62,7 +58,7 @@ pub async fn cursor_of(
 
 /// The scope's rows, newest first; with `before`, only rows strictly older than that cursor.
 pub async fn list(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     scope: Scope<'_>,
     limit: i64,
     before: Option<&Cursor>,
@@ -88,7 +84,7 @@ pub async fn list(
             s,
         ),
     };
-    let q = sqlx::query_as::<_, ActivityRow>(sql).bind(scope_id);
+    let q = crate::query_as::<_, ActivityRow>(sql).bind(scope_id);
     let q = match before {
         Some((at, rowid)) => q.bind(at).bind(at).bind(*rowid),
         None => q,
@@ -97,29 +93,29 @@ pub async fn list(
 }
 
 /// Name of agent `id`, `None` when the agent is gone.
-pub async fn agent_name(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT name FROM agents WHERE id = ?")
+pub async fn agent_name(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT name FROM agents WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn task_title(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT title FROM tasks WHERE id = ?")
+pub async fn task_title(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT title FROM tasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn subtask_title(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT title FROM subtasks WHERE id = ?")
+pub async fn subtask_title(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT title FROM subtasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn project_ids(conn: &mut SqliteConnection) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT id FROM projects")
+pub async fn project_ids(conn: &mut Conn) -> R<Vec<String>> {
+    crate::query_scalar("SELECT id FROM projects")
         .fetch_all(conn)
         .await
 }

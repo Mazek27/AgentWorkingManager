@@ -29,7 +29,7 @@ pub fn summary(db_path: &str, applied: &[String]) -> String {
 async fn migrate(ctx: &CliContext, args: Args) -> Result<(), CliError> {
     let path = args.db.unwrap_or_else(awm_db::default_db_path);
     let db = open_local_db(Some(&path)).await?;
-    let applied = run_migrations(db.pool())
+    let applied = run_migrations(db.sqlite_pool())
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     db.pool().close().await;

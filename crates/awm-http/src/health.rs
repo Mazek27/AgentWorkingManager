@@ -41,7 +41,7 @@ async fn health(State(state): State<Arc<AppState>>, req: Request) -> Response {
     let (code, status) = if ready && state.draining.load(Ordering::Relaxed) {
         (StatusCode::SERVICE_UNAVAILABLE, "draining")
     } else if ready
-        && awm_db::sqlx::query("SELECT 1")
+        && awm_db::query("SELECT 1")
             .execute(state.services.ctx().db.pool())
             .await
             .is_err()

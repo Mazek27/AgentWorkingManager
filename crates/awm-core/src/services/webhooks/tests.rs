@@ -24,7 +24,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -119,14 +121,14 @@ fn fail(status: i64, error: &str, retryable: bool) -> AttemptResult {
 
 impl Fx {
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn scalar(&self, sql: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -169,7 +171,7 @@ impl Fx {
     }
 
     async fn rows(&self) -> Vec<WebhookDeliveriesRow> {
-        awm_db::sqlx::query_as("SELECT * FROM webhook_deliveries ORDER BY rowid")
+        awm_db::query_as("SELECT * FROM webhook_deliveries ORDER BY rowid")
             .fetch_all(self.ctx.db.pool())
             .await
             .unwrap()
@@ -296,7 +298,7 @@ async fn stores_secret_headers_and_url_but_the_shape_exposes_only_masked_fields(
     }
     // What is stored.
     let (url, secret, headers): (String, Option<String>, Option<String>) =
-        awm_db::sqlx::query_as("SELECT url, secret, headers FROM webhooks")
+        awm_db::query_as("SELECT url, secret, headers FROM webhooks")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -390,7 +392,7 @@ async fn update_with_null_clears_secret_and_headers_and_reenabling_resets_failur
     assert!(!cleared.has_secret);
     assert!(cleared.header_names.is_empty());
     let (secret, headers): (Option<String>, Option<String>) =
-        awm_db::sqlx::query_as("SELECT secret, headers FROM webhooks")
+        awm_db::query_as("SELECT secret, headers FROM webhooks")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -1153,12 +1155,11 @@ async fn prune_keeps_the_newest_200_finished_per_webhook_and_drops_those_older_t
     f.sql(&insert("oldPending".into(), "pending", 8 * 86_400_000))
         .await;
     assert_eq!(f.svc.prune(T0).await.unwrap(), 51);
-    let left: Vec<String> = awm_db::sqlx::query_scalar(
-        "SELECT id FROM webhook_deliveries WHERE id LIKE 'r%' ORDER BY id",
-    )
-    .fetch_all(f.ctx.db.pool())
-    .await
-    .unwrap();
+    let left: Vec<String> =
+        awm_db::query_scalar("SELECT id FROM webhook_deliveries WHERE id LIKE 'r%' ORDER BY id")
+            .fetch_all(f.ctx.db.pool())
+            .await
+            .unwrap();
     assert_eq!(left.len(), webhook_limits::KEEP_PER_WEBHOOK as usize);
     assert_eq!(left[0], "r050");
     assert_eq!(
@@ -1333,7 +1334,7 @@ async fn deleting_a_digest_webhook_leaves_a_notice() {
     .await;
     f.events.lock().unwrap().clear();
     f.svc.delete(&w.id, &Actor::default()).await.unwrap();
-    let (reason, name): (String, String) = awm_db::sqlx::query_as(
+    let (reason, name): (String, String) = awm_db::query_as(
         "SELECT reason, webhook_name FROM project_digest_notices WHERE project_id = 'p1'",
     )
     .fetch_one(f.ctx.db.pool())

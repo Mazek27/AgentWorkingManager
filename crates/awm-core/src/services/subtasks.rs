@@ -19,10 +19,10 @@ use super::tasks::standins::{assert_ready, merge_commits, merge_files, root_path
 use super::tasks::{GetTaskOptions, TasksService, obj};
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::{subtasks as repo, tasks as tasks_repo};
 use awm_db::rows::{SubtasksRow, TasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, Effort, Links, Status, Subtask, SubtaskStatus};
 use awm_shared::model_b::TaskDetail;
 use awm_shared::model_c::{
@@ -147,13 +147,13 @@ fn spec_of(
 // --- reads shared by the writes
 
 /// The live task; a trashed one is NotFound with the restore hint.
-async fn must_get_task(conn: &mut SqliteConnection, id: &str) -> Result<TasksRow, AwmError> {
+async fn must_get_task(conn: &mut Conn, id: &str) -> Result<TasksRow, AwmError> {
     TasksService::must_get_task(conn, id).await
 }
 
 /// A live subtask of a live task (a deleted parent reports the task's NotFound first).
 async fn must_get_with_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
 ) -> Result<(SubtasksRow, TasksRow), AwmError> {
     let sub = repo::get(conn, id)
@@ -171,10 +171,7 @@ async fn must_get_with_task(
 }
 
 /// When the subtask's status last changed: its newest `subtask.status_changed` row, else its `created_at`.
-async fn last_status_change_at(
-    conn: &mut SqliteConnection,
-    sub: &SubtasksRow,
-) -> Result<String, AwmError> {
+async fn last_status_change_at(conn: &mut Conn, sub: &SubtasksRow) -> Result<String, AwmError> {
     let m = repo::last_status_change_at(conn, &sub.task_id, &sub.id).await?;
     Ok(match m {
         Some(m) if millis(&m) > millis(&sub.created_at) => m,
@@ -184,7 +181,7 @@ async fn last_status_change_at(
 
 /// A replayed status older than the subtask's last status change (false for a live write).
 async fn is_stale_status(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     sub: &SubtasksRow,
     at: Option<&str>,
 ) -> Result<bool, AwmError> {

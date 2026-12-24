@@ -38,7 +38,9 @@ async fn fx_at(path: &str) -> Fx {
 async fn fx_with(path: &str, options: AppOptions) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services, &cfg, options));
     Fx {
@@ -715,7 +717,9 @@ async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
 async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let o = AppOptions {
         auth: AuthConfig {
@@ -869,7 +873,7 @@ async fn park_routes_are_the_agents_own_and_a_wake_is_claimed_once() {
         .call(Method::PUT, &park, Some(&a), Some(body.clone()))
         .await;
     assert_eq!(s, 200, "{v}");
-    awm_db::sqlx::query(
+    awm_db::query(
         "UPDATE agents SET stale_at = '2000-01-01T00:00:00.000Z', \
          last_seen_at = '2000-01-01T00:00:00.000Z' WHERE name = 'alice'",
     )
@@ -901,7 +905,9 @@ async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
     let db = Db::<ServerEvent>::open(path.to_str().unwrap())
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let admin = "0123456789abcdef0123456789abcdef";

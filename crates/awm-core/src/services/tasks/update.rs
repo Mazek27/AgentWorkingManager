@@ -27,12 +27,12 @@ use crate::services::task_fields::{
     FieldCatalog, apply_field_changes, field_diff_payload, plan_field_changes, resolve_field_input,
 };
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::standins as ssql;
 use awm_db::repo::tasks::update as sql;
 use awm_db::rows::{SubtasksRow, TasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, DodCheck, DodItem, DodNotApplicable, LINK_LIMITS, MESSAGE_TEXT_MAX, Question,
     Status,
@@ -1566,7 +1566,7 @@ fn field_json(v: Option<&awm_shared::model_a::FieldValue>) -> Value {
 /// The project's fields plus the fields `field_values` names by id (a foreign id must reach `resolve_field_input`
 /// to get its Conflict).
 pub(super) async fn field_catalog(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     field_values: Option<&BTreeMap<String, Value>>,
 ) -> Result<FieldCatalog, AwmError> {
@@ -1583,10 +1583,7 @@ pub(super) async fn field_catalog(
 
 /// STAND-IN (agents: an in-transaction `assertAgentActive`; `AgentsService::assert_agent_active` reads through the
 /// pool, which a `:memory:` database cannot do inside a transaction). Same messages.
-async fn assert_agent_active_in(
-    conn: &mut SqliteConnection,
-    agent_id: &str,
-) -> Result<(), AwmError> {
+async fn assert_agent_active_in(conn: &mut Conn, agent_id: &str) -> Result<(), AwmError> {
     let agent = awm_db::repo::agents::get(conn, agent_id)
         .await?
         .map(si::agent_of)
@@ -1617,7 +1614,7 @@ async fn assert_agent_active_in(
 /// STAND-IN (note_versions: `NoteVersionsService::snapshot`; TasksService holds no handle to it yet): the same
 /// insert + prune through its repo.
 async fn snapshot_notes(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     previous: Option<&str>,
     actor: &Actor,
@@ -1655,7 +1652,7 @@ async fn snapshot_notes(
 
 /// STAND-IN (note_entries: `NoteEntriesService::add`; no handle yet): inserts a task-level entry, returns its id.
 async fn add_note_entry(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     text: &str,
     actor: &Actor,

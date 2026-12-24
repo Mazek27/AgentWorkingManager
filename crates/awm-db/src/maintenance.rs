@@ -210,14 +210,14 @@ mod tests {
     async fn open(dir: &TempDir) -> Db<()> {
         let db = Db::<()>::open(dir.path().join("awm.db")).await.unwrap();
         sqlx::query("create table t(id integer primary key, v text)")
-            .execute(db.pool())
+            .execute(db.sqlite_pool())
             .await
             .unwrap();
         db
     }
 
     async fn fill(db: &Db<()>, rows: usize) {
-        let mut tx = db.pool().begin().await.unwrap();
+        let mut tx = db.sqlite_pool().begin().await.unwrap();
         for _ in 0..rows {
             sqlx::query("insert into t(v) values (?)")
                 .bind("x".repeat(2000))
@@ -235,7 +235,7 @@ mod tests {
         fill(&db, 20).await;
         let wal = dir.path().join("awm.db-wal");
         assert!(std::fs::metadata(&wal).unwrap().len() > 0);
-        let r = run_maintenance(db.pool(), &VacuumThresholds::default()).await;
+        let r = run_maintenance(db.sqlite_pool(), &VacuumThresholds::default()).await;
         assert!(r.ok && !r.vacuumed, "{r:?}");
         assert_eq!(r.checkpoint, Some(Checkpoint::Truncate));
         assert_eq!(std::fs::metadata(&wal).unwrap().len(), 0);
@@ -250,18 +250,18 @@ mod tests {
         let dir = TempDir::new("maint");
         let db = open(&dir).await;
         assert!(
-            !run_maintenance(db.pool(), &VacuumThresholds::default())
+            !run_maintenance(db.sqlite_pool(), &VacuumThresholds::default())
                 .await
                 .vacuumed
         );
         fill(&db, 1500).await;
         sqlx::query("delete from t")
-            .execute(db.pool())
+            .execute(db.sqlite_pool())
             .await
             .unwrap();
         // Checkpoint through maintenance with an impossible byte threshold: no VACUUM, free pages visible.
         let skipped = run_maintenance(
-            db.pool(),
+            db.sqlite_pool(),
             &VacuumThresholds {
                 min_free_bytes: u64::MAX,
                 ..Default::default()
@@ -273,12 +273,12 @@ mod tests {
         assert!(s.free_pages * s.page_size >= VACUUM_MIN_FREE_BYTES);
         let before = std::fs::metadata(dir.path().join("awm.db")).unwrap().len();
 
-        let r = run_maintenance(db.pool(), &VacuumThresholds::default()).await;
+        let r = run_maintenance(db.sqlite_pool(), &VacuumThresholds::default()).await;
         assert!(r.ok && r.vacuumed, "{r:?}");
         assert!(std::fs::metadata(dir.path().join("awm.db")).unwrap().len() < before / 4);
         assert!(r.bytes_after.unwrap() < r.bytes_before.unwrap());
         let free: i64 = sqlx::query_scalar("pragma freelist_count")
-            .fetch_one(db.pool())
+            .fetch_one(db.sqlite_pool())
             .await
             .unwrap();
         assert_eq!(free, 0);
@@ -290,14 +290,14 @@ mod tests {
         let dir = TempDir::new("maint");
         let db = open(&dir).await;
         fill(&db, 1).await;
-        let mut reader = db.pool().acquire().await.unwrap();
+        let mut reader = db.sqlite_pool().acquire().await.unwrap();
         sqlx::query("begin").execute(&mut *reader).await.unwrap();
         let _: i64 = sqlx::query_scalar("select count(*) from t")
             .fetch_one(&mut *reader)
             .await
             .unwrap(); // holds a read snapshot
         fill(&db, 1).await; // a WAL frame the reader still needs
-        let mut conn = db.pool().acquire().await.unwrap();
+        let mut conn = db.sqlite_pool().acquire().await.unwrap();
         sqlx::query("pragma busy_timeout = 0")
             .execute(&mut *conn)
             .await
@@ -313,8 +313,8 @@ mod tests {
     async fn never_fails_on_a_closed_pool() {
         let dir = TempDir::new("maint");
         let db = open(&dir).await;
-        db.pool().close().await;
-        let r = run_maintenance(db.pool(), &VacuumThresholds::default()).await;
+        db.sqlite_pool().close().await;
+        let r = run_maintenance(db.sqlite_pool(), &VacuumThresholds::default()).await;
         assert!(!r.ok);
         assert!(r.error.is_some());
         assert!(maintenance_summary(&r).starts_with("maintenance failed: "));
@@ -353,7 +353,7 @@ mod tests {
         let db = Db::<()>::open(&path).await.unwrap();
         let has_vec: i64 =
             sqlx::query_scalar("select count(*) from sqlite_master where name = 'search_vec'")
-                .fetch_one(db.pool())
+                .fetch_one(db.sqlite_pool())
                 .await
                 .unwrap();
         eprintln!("search_vec present: {has_vec}");
@@ -361,11 +361,11 @@ mod tests {
             min_free_ratio: 0.0,
             min_free_bytes: 0,
         };
-        let r = run_maintenance(db.pool(), &forced).await;
+        let r = run_maintenance(db.sqlite_pool(), &forced).await;
         eprintln!("{}", maintenance_summary(&r));
         assert!(r.ok && r.vacuumed, "{r:?}");
         let out = dir.path().join("b").join("x.db.gz");
-        let b = crate::backup::backup_db(db.pool(), &out, false)
+        let b = crate::backup::backup_db(db.sqlite_pool(), &out, false)
             .await
             .unwrap();
         eprintln!("backup {b:?}");

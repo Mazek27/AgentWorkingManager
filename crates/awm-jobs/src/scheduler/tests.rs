@@ -143,7 +143,7 @@ async fn a_due_digest_is_queued_with_the_public_url_and_runs_once() {
     assert_eq!((r.sent.len(), r.failed.len()), (1, 0));
     let q = "SELECT count(*) FROM webhook_deliveries WHERE event = 'project.digest'";
     assert_eq!(f.count(q).await, 1);
-    let envelope: String = awm_db::sqlx::query_scalar(
+    let envelope: String = awm_db::query_scalar(
         "SELECT envelope FROM webhook_deliveries WHERE event = 'project.digest'",
     )
     .fetch_one(f.db.pool())

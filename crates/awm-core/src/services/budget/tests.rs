@@ -14,7 +14,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -22,7 +22,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -42,7 +44,7 @@ impl Fx {
         let json = format!(
             r#"{{"seconds":60,"inputTokens":{input_tokens},"model":"claude-opus-4-5","measuredAt":"t","agentId":null}}"#
         );
-        awm_db::sqlx::query("UPDATE subtasks SET effort = ? WHERE id = ?")
+        awm_db::query("UPDATE subtasks SET effort = ? WHERE id = ?")
             .bind(json)
             .bind(sub)
             .execute(self.ctx.db.pool())
@@ -51,7 +53,7 @@ impl Fx {
     }
 
     async fn project_budget(&self, usd: Option<f64>) {
-        awm_db::sqlx::query("UPDATE projects SET budget_usd = ? WHERE id = 'p1'")
+        awm_db::query("UPDATE projects SET budget_usd = ? WHERE id = 'p1'")
             .bind(usd)
             .execute(self.ctx.db.pool())
             .await
@@ -59,7 +61,7 @@ impl Fx {
     }
 
     async fn task_budget(&self, usd: Option<f64>) {
-        awm_db::sqlx::query("UPDATE tasks SET budget_usd = ? WHERE id = 't1'")
+        awm_db::query("UPDATE tasks SET budget_usd = ? WHERE id = 't1'")
             .bind(usd)
             .execute(self.ctx.db.pool())
             .await
@@ -86,7 +88,7 @@ impl Fx {
 
     /// `(threshold, payload text)` of the `task.budget_warned` rows, oldest first.
     async fn warned(&self) -> Vec<(i64, String)> {
-        let rows: Vec<String> = awm_db::sqlx::query_scalar(
+        let rows: Vec<String> = awm_db::query_scalar(
             "SELECT payload FROM activity WHERE type = 'task.budget_warned' ORDER BY created_at, rowid",
         )
         .fetch_all(self.ctx.db.pool())
@@ -101,7 +103,7 @@ impl Fx {
     }
 
     async fn notes(&self) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT body FROM note_entries WHERE task_id = 't1' AND body LIKE 'budget: %' ORDER BY created_at, rowid",
         )
         .fetch_all(self.ctx.db.pool())
@@ -164,7 +166,7 @@ async fn crossing_80_percent_warns_once() {
         ["budget: 82% of $5.00 used ($4.10 spent, 80% threshold reached)"]
     );
     let sub: Option<String> =
-        awm_db::sqlx::query_scalar("SELECT subtask_id FROM note_entries WHERE task_id = 't1'")
+        awm_db::query_scalar("SELECT subtask_id FROM note_entries WHERE task_id = 't1'")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -206,12 +208,12 @@ async fn never_asks_a_question_pauses_the_agent_or_changes_the_status() {
     f.task_budget(Some(1.0)).await;
     f.effort("s1", 1_000_000).await;
     f.evaluate().await;
-    let status: String = awm_db::sqlx::query_scalar("SELECT status FROM tasks WHERE id = 't1'")
+    let status: String = awm_db::query_scalar("SELECT status FROM tasks WHERE id = 't1'")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
     assert_eq!(status, "todo");
-    let types: Vec<String> = awm_db::sqlx::query_scalar("SELECT type FROM activity ORDER BY rowid")
+    let types: Vec<String> = awm_db::query_scalar("SELECT type FROM activity ORDER BY rowid")
         .fetch_all(f.ctx.db.pool())
         .await
         .unwrap();
@@ -224,7 +226,7 @@ async fn never_asks_a_question_pauses_the_agent_or_changes_the_status() {
             "task.budget_warned"
         ]
     );
-    let questions: i64 = awm_db::sqlx::query_scalar("SELECT count(*) FROM questions")
+    let questions: i64 = awm_db::query_scalar("SELECT count(*) FROM questions")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();

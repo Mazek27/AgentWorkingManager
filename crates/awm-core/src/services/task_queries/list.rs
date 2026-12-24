@@ -14,12 +14,12 @@ use crate::services::overlap::{OverlapRow, overlap_refs_for};
 use crate::services::task_fields::field_values_by_task;
 use crate::services::task_queries;
 use crate::services::tasks::agent_of;
+use awm_db::Conn;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode};
 use awm_db::repo::task_queries as qrepo;
 use awm_db::repo::task_queries::rollups;
 use awm_db::repo::tasks as repo;
 use awm_db::rows::TasksRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     Agent, ChildCounts, CriteriaCounts, CustomField, Priority, Status, SubtaskCounts,
     SubtaskModelCounts, TaskAppTypeRef, TaskCard, TaskGraphNode, TaskLabelRef, TaskRef,
@@ -52,7 +52,7 @@ pub(crate) fn task_ref((id, key, title, status): repo::RefRow) -> Result<TaskRef
 
 /// `assertReady`: an agent actor may not start a task whose live prerequisites are not all done.
 pub(crate) async fn assert_ready(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     agent_id: Option<&str>,
     hint: Option<&str>,
@@ -76,10 +76,7 @@ pub(crate) async fn assert_ready(
 }
 
 /// The ancestor chain, root first (`ancestorsOf`): stops at a trashed / missing ancestor and after MAX_TASK_DEPTH.
-pub(crate) async fn ancestors_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<TaskRef>, AwmError> {
+pub(crate) async fn ancestors_of(conn: &mut Conn, task_id: &str) -> Result<Vec<TaskRef>, AwmError> {
     let mut chain = Vec::new();
     let mut seen = HashSet::from([task_id.to_string()]);
     let mut parent = repo::raw_parent_of(conn, task_id).await?.flatten();
@@ -107,7 +104,7 @@ pub(crate) async fn ancestors_of(
 
 /// One `TaskWithCounts` (`queryTasks` for one row) with the list field values.
 pub(crate) async fn task_with_counts(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     t: &TasksRow,
 ) -> Result<TaskWithCounts, AwmError> {
     task_with_counts_in(conn, t, ValuesMode::List).await
@@ -115,7 +112,7 @@ pub(crate) async fn task_with_counts(
 
 /// `queryTasks` for one row; `fields`: `List` (cards and rows) or `All` (the detail).
 pub(crate) async fn task_with_counts_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     t: &TasksRow,
     fields: ValuesMode,
 ) -> Result<TaskWithCounts, AwmError> {
@@ -127,7 +124,7 @@ pub(crate) async fn task_with_counts_in(
 
 /// `queryTasks` over `rows` (output in their order): each rollup is one grouped statement for all rows, as in Node.
 pub(crate) async fn tasks_with_counts_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: &[TasksRow],
     fields: ValuesMode,
 ) -> Result<Vec<TaskWithCounts>, AwmError> {
@@ -357,16 +354,13 @@ fn refs(rows: Vec<repo::RefRow>) -> Result<Vec<TaskRef>, AwmError> {
 }
 
 /// Live prerequisites of `task_id` that are not `done` (insertion order).
-pub async fn unmet_dependencies(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<TaskRef>, AwmError> {
+pub async fn unmet_dependencies(conn: &mut Conn, task_id: &str) -> Result<Vec<TaskRef>, AwmError> {
     refs(repo::prerequisites(conn, task_id, true).await?)
 }
 
 /// Prerequisites (`blockedByTasks`, insertion order) and dependents (`blocks`) of a task, for TaskDetail.
 pub async fn dependency_refs(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<(Vec<TaskRef>, Vec<TaskRef>), AwmError> {
     Ok((
@@ -376,26 +370,17 @@ pub async fn dependency_refs(
 }
 
 /// The task's live direct children (archived ones included), board order.
-pub async fn children_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<TaskRef>, AwmError> {
+pub async fn children_of(conn: &mut Conn, task_id: &str) -> Result<Vec<TaskRef>, AwmError> {
     refs(repo::children(conn, task_id).await?)
 }
 
 /// The agent's live in_progress tasks, board order (WIP warning).
-pub async fn in_progress_of(
-    conn: &mut SqliteConnection,
-    agent_id: &str,
-) -> Result<Vec<TaskRef>, AwmError> {
+pub async fn in_progress_of(conn: &mut Conn, agent_id: &str) -> Result<Vec<TaskRef>, AwmError> {
     refs(qrepo::in_progress_refs(conn, agent_id).await?)
 }
 
 /// Ids of the tasks that wait on `task_id`.
-pub async fn dependent_ids(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<Vec<String>, AwmError> {
+pub async fn dependent_ids(conn: &mut Conn, task_id: &str) -> Result<Vec<String>, AwmError> {
     Ok(repo::dependent_ids(conn, task_id).await?)
 }
 
@@ -471,7 +456,7 @@ fn graph_of(t: &TaskWithCounts) -> TaskGraphNode {
 
 /// The tasks `ids` (in that order; missing ids are skipped) as items of `view`.
 pub async fn task_items(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     ids: &[String],
     view: Option<TaskListView>,
 ) -> Result<TaskListItems, AwmError> {
@@ -493,7 +478,7 @@ pub async fn task_items(
 
 /// The tasks matching `where_` in board order (`order_deleted`: newest deleted first) as items of `view`.
 pub async fn query_task_list(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     where_: &SqlFrag,
     order_deleted: bool,
     view: Option<TaskListView>,
@@ -510,7 +495,7 @@ pub async fn query_task_list(
 
 /// Live tasks of a project (optionally only `statuses`); archived ones only with `include_archived`.
 pub async fn tasks_in_project(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     statuses: Option<&[Status]>,
     include_archived: bool,
@@ -533,7 +518,7 @@ pub async fn tasks_in_project(
 
 /// Deleted tasks of a project (archived ones included), newest deleted first (the trash).
 pub async fn deleted_tasks_in_project(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
 ) -> Result<Vec<TaskWithCounts>, AwmError> {
     let filter = ListFilter {
@@ -703,7 +688,7 @@ pub fn decode_task_cursor(
 /// One page of the tasks matching `where_` in `order` (`queryTaskPage`): a lean keyset query picks the page's ids
 /// (`limit` + 1 to know whether more follow), then only those rows are enriched. `total` counts every match.
 pub async fn query_task_page(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     where_: &SqlFrag,
     order: TaskOrder,
     limit: i64,

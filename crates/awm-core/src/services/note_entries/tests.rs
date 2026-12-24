@@ -14,7 +14,7 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -22,7 +22,9 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -85,7 +87,7 @@ async fn add_writes_an_entry_with_its_author_and_no_events_or_activity() {
         (Some("s1"), None, None)
     );
     assert!(f.events.lock().unwrap().is_empty());
-    let n: i64 = awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM activity")
+    let n: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM activity")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
@@ -245,7 +247,7 @@ async fn a_trashed_subtask_hides_its_entries_until_restored() {
     assert_eq!(f.svc.for_detail("t1").await.unwrap().note_entries_total, 2);
     // Purge (row delete) cascades.
     exec(&f.ctx, "DELETE FROM tasks WHERE id = 't1'").await;
-    let n: i64 = awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM note_entries")
+    let n: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM note_entries")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();

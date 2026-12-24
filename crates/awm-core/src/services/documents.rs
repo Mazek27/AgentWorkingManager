@@ -10,10 +10,10 @@ use super::request_user::human_user_columns;
 use super::task_events::emit_task_changed;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::documents as repo;
 use awm_db::rows::{DocumentVersionsRow, TaskDocumentsRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::ActivityType;
 use awm_shared::model_b::{
     AttachDocumentInput, AttachDocumentResult, DOCUMENT_VERSIONS_KEPT, DocumentMeta,
@@ -63,7 +63,7 @@ fn to_meta(r: TaskDocumentsRow) -> DocumentMeta {
 
 /// STAND-IN (task_queries, AWM-728): `authorOf`: `(agent_id, agent_name, user_id, user_name)` of a row by `actor`.
 async fn author_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     actor: &Actor,
 ) -> Result<
     (
@@ -83,7 +83,7 @@ async fn author_of(
 }
 
 /// STAND-IN (task_queries, AWM-728): `mustGetLiveTaskRef`; returns the project id.
-async fn live_task_project(conn: &mut SqliteConnection, id: &str) -> Result<String, AwmError> {
+async fn live_task_project(conn: &mut Conn, id: &str) -> Result<String, AwmError> {
     match repo::task_ref(conn, id).await? {
         None => Err(AwmError::not_found("Task", id, None)),
         Some((_, Some(_))) => Err(AwmError::not_found("Task", id, Some(DELETED_TASK_HINT))),
@@ -93,7 +93,7 @@ async fn live_task_project(conn: &mut SqliteConnection, id: &str) -> Result<Stri
 
 /// STAND-IN (task_queries, AWM-728): `assertLiveSubtaskOf`.
 async fn assert_live_subtask_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subtask_id: &str,
 ) -> Result<(), AwmError> {
@@ -110,10 +110,7 @@ async fn assert_live_subtask_of(
 }
 
 /// The document while its task (and subtask) are live; `Document not found: <id>` otherwise.
-async fn must_get_visible(
-    conn: &mut SqliteConnection,
-    id: &str,
-) -> Result<TaskDocumentsRow, AwmError> {
+async fn must_get_visible(conn: &mut Conn, id: &str) -> Result<TaskDocumentsRow, AwmError> {
     let missing = || AwmError::not_found("Document", id, None);
     let row = repo::find(conn, id).await?.ok_or_else(missing)?;
     match repo::task_ref(conn, &row.task_id).await? {

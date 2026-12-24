@@ -17,11 +17,11 @@ use crate::services::overlap::{
 };
 use crate::services::task_queries;
 use crate::util::{iso, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::agents as agents_repo;
 use awm_db::repo::tasks::claim as sql;
 use awm_db::rows::TasksRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, Agent, Project, Status, TaskParkDetail, TaskWithCounts};
 use awm_shared::model_b::{
     CLAIM_DEPENDENCY_HANDOFF_LIMIT, FieldBrief, HandoffBrief, HandoffEventType, OverlapWarning,
@@ -126,7 +126,7 @@ impl TasksService {
     /// (`liveOtherHolder`).
     pub(crate) async fn live_other_holder(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task: &TasksRow,
         agent_id: &str,
         now_ms: i64,
@@ -501,7 +501,7 @@ impl TasksService {
     }
 
     async fn recent_handoffs_on(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         limit: i64,
     ) -> Result<Vec<HandoffBrief>, AwmError> {
@@ -581,7 +581,7 @@ impl TasksService {
     /// minus `exclude`; and the count of all open (todo / in_progress / blocked, not archived) tasks.
     async fn claimable_for(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         agent_id: &str,
         exclude: Option<&str>,

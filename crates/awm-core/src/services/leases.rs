@@ -18,6 +18,7 @@ use super::context::{Actor, ServiceContext};
 use crate::errors::AwmError;
 use crate::events::Subscription;
 use crate::util::{iso, new_id};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::leases as repo;
 use awm_db::rows::{AgentsRow, ProjectLeaseWaitersRow, ProjectLeasesRow};
@@ -31,7 +32,6 @@ use awm_shared::model_d::{
 };
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
-use sqlx::SqliteConnection;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -214,7 +214,7 @@ impl LeasesService {
     // --- reads (on any connection: `tx.conn()` inside a transaction, a pool connection outside)
 
     async fn agents_by_id(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         ids: Vec<String>,
     ) -> Result<HashMap<String, AgentsRow>, AwmError> {
         let mut ids = ids;
@@ -257,7 +257,7 @@ impl LeasesService {
 
     async fn live_waiters(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
         now_ms: i64,
@@ -276,7 +276,7 @@ impl LeasesService {
     /// never deletes).
     async fn state_of(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
         now_ms: i64,
@@ -334,7 +334,7 @@ impl LeasesService {
     /// A task id or key (`AWM-12`) of a live task in `project_id`, as its id; NotFound otherwise (another project's
     /// task included).
     async fn resolve_task(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         reference: Option<&str>,
     ) -> Result<Option<String>, AwmError> {
@@ -1024,7 +1024,7 @@ impl LeasesService {
 
     async fn dead_rows(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         now_ms: i64,
     ) -> Result<Vec<ProjectLeaseWaitersRow>, AwmError> {
         let rows = repo::all_waiters(conn).await?;

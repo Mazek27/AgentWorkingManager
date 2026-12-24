@@ -3,7 +3,7 @@
 //! the event types must equal what the Node service produced, after the same id / timestamp normalisation.
 
 use super::*;
-use awm_db::sqlx::{AssertSqlSafe, Row};
+use awm_db::sqlx::AssertSqlSafe;
 use regex::Regex;
 use serde_json::Map;
 use std::collections::HashSet;
@@ -47,7 +47,7 @@ async fn dump(ctx: &ServiceContext) -> Dumped {
     let mut out = Vec::new();
     for t in TABLES {
         let q = format!("select name from pragma_table_info('{t}') order by cid");
-        let cols: Vec<String> = awm_db::sqlx::query(AssertSqlSafe(q))
+        let cols: Vec<String> = awm_db::query(AssertSqlSafe(q))
             .fetch_all(ctx.db.pool())
             .await
             .unwrap()
@@ -58,7 +58,7 @@ async fn dump(ctx: &ServiceContext) -> Dumped {
             "select json_array({}) from {t} order by rowid",
             cols.join(", ")
         );
-        let rows = awm_db::sqlx::query(AssertSqlSafe(q))
+        let rows = awm_db::query(AssertSqlSafe(q))
             .fetch_all(ctx.db.pool())
             .await
             .unwrap()

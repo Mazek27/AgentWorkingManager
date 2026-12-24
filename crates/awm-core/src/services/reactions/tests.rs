@@ -40,7 +40,9 @@ fn karol() -> RequestUser {
 
 async fn fx() -> (Fx, Setup) {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -79,7 +81,7 @@ async fn fx() -> (Fx, Setup) {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -284,7 +286,7 @@ async fn toggles_a_reaction_on_a_comment_per_author() {
     );
     assert_eq!(f.count(ServerEventType::CommentChanged), 4);
     // the stored payload keeps Node's key order
-    let stored: String = awm_db::sqlx::query_scalar(
+    let stored: String = awm_db::query_scalar(
         "SELECT payload FROM activity WHERE type = 'reaction.toggled' ORDER BY rowid LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
@@ -472,7 +474,7 @@ async fn deleting_a_message_drops_its_reactions_and_the_anonymous_owner_has_one_
     );
     f.sql(&format!("DELETE FROM messages WHERE id = '{posted}'"))
         .await;
-    let n: i64 = awm_db::sqlx::query_scalar("SELECT count(*) FROM reactions")
+    let n: i64 = awm_db::query_scalar("SELECT count(*) FROM reactions")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
