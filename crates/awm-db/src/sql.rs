@@ -23,15 +23,20 @@ pub async fn write_lock(conn: &mut Conn) -> R<()> {
     if !conn.is_pg() {
         return Ok(());
     }
-    // The `busy_timeout` of the SQLite side.
-    query("SET LOCAL lock_timeout = '5s'")
-        .execute(&mut *conn)
-        .await?;
+    limit_lock_wait(conn).await?;
     query("SELECT pg_advisory_xact_lock(?)")
         .bind(WRITE_LOCK)
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Limits every lock wait of the current PostgreSQL transaction to 5 s, the `busy_timeout` of the SQLite side.
+pub(crate) async fn limit_lock_wait(conn: &mut Conn) -> R<()> {
+    query("SET LOCAL lock_timeout = '5s'")
+        .execute(conn)
+        .await
+        .map(|_| ())
 }
 
 /// A connection of either database: a pooled one, or one inside a transaction (which rolls back when dropped).

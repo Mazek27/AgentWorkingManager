@@ -541,19 +541,22 @@ impl AgentsService {
         tx.emit(ServerEvent::new(ServerEventType::AgentChanged, project_id));
     }
 
-    /// Queues `agent.changed` at most once per `AGENT_EVENT_THROTTLE_MS` per agent.
-    fn emit_throttled(&self, tx: &mut Tx<ServerEvent>, agent: &Agent) {
+    /// Whether `agent.changed` of a heartbeat is due (at most once per `AGENT_EVENT_THROTTLE_MS` per agent); a due
+    /// one counts as emitted.
+    fn take_emit_due(&self, agent_id: &str) -> bool {
         let t = now_ms();
-        let due = {
-            let mut m = self.last_emit_at.lock().unwrap_or_else(|p| p.into_inner());
-            let last = m.get(&agent.id).copied();
-            let due = last.is_none_or(|l| t - l >= AGENT_EVENT_THROTTLE_MS);
-            if due {
-                m.insert(agent.id.clone(), t);
-            }
-            due
-        };
+        let mut m = self.last_emit_at.lock().unwrap_or_else(|p| p.into_inner());
+        let last = m.get(agent_id).copied();
+        let due = last.is_none_or(|l| t - l >= AGENT_EVENT_THROTTLE_MS);
         if due {
+            m.insert(agent_id.to_string(), t);
+        }
+        due
+    }
+
+    /// Queues `agent.changed` when [`Self::take_emit_due`].
+    fn emit_throttled(&self, tx: &mut Tx<ServerEvent>, agent: &Agent) {
+        if self.take_emit_due(&agent.id) {
             Self::agent_changed(tx, &agent.project_id);
         }
     }
@@ -700,8 +703,19 @@ impl AgentsService {
     /// Bumps `last_seen_at` (the agent's heartbeat; every agent call, the heartbeat route included). Emits
     /// `agent.changed` at most once per `AGENT_EVENT_THROTTLE_MS` per agent. A stale agent is resumed, and a removed
     /// one is restored only while it holds open work (not throttled). `None` (no error) for unknown ids so a stale
-    /// actor never fails a mutation.
+    /// actor never fails a mutation. On PostgreSQL the heartbeat of a live agent does not wait for the write lock
+    /// (CONTRACT "Database selection and writers"); every other case runs [`Self::touch_in`] under it.
     pub async fn touch(&self, agent_id: &str) -> Result<Option<Agent>, AwmError> {
+        if let Some(row) = repo::touch_live_unlocked(self.ctx.db.pool(), agent_id, &now()).await? {
+            let agent = to_agent(row);
+            if self.take_emit_due(&agent.id) {
+                self.ctx.emit(&ServerEvent::new(
+                    ServerEventType::AgentChanged,
+                    &agent.project_id,
+                ));
+            }
+            return Ok(Some(agent));
+        }
         let (this, id) = (self.clone(), agent_id.to_string());
         self.ctx
             .mutate(|tx| Box::pin(async move { this.touch_in(tx, &id).await }))
