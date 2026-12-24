@@ -29,8 +29,11 @@
 
 pub mod backup;
 pub mod backup_copy;
+pub mod cols;
 pub mod maintenance;
 pub mod migrations;
+#[cfg(any(test, feature = "pgtest"))]
+pub mod pgtest;
 pub mod repo;
 // First generated from the Node server's schema; kept out of rustfmt so its one-field-per-line layout stays.
 #[rustfmt::skip]

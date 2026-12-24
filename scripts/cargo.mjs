@@ -88,6 +88,11 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
       'HOME=/tmp',
       '-e',
       'RUSTUP_TOOLCHAIN=1.99.1',
+      // PostgreSQL tests (scripts/pg-test.mjs); without a value: passed on only when set. 127.0.0.1 needs the host network.
+      '-e',
+      'AWM_TEST_DATABASE_URL',
+      '-e',
+      'AWM_REQUIRE_PG',
       '-v',
       `${cache}:/cargo`,
       '-v',

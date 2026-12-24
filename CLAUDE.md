@@ -62,6 +62,8 @@ The graph has two gaps, fill them by hand:
 - Root `scripts/*.mjs` tests use `node:test`: run the changed one with `node --test scripts/<name>.test.mjs`.
 - Rust crates (`crates/*`, Cargo workspace at the root, toolchain pinned in `rust-toolchain.toml`): every cargo command goes through `node scripts/cargo.mjs <cargo args>`, which uses a native `cargo` when a C compiler exists and the `awm-rust:dev` Docker image (`scripts/rust-dev.Dockerfile`) otherwise. Run only the crates you changed: `node scripts/cargo.mjs test -p awm-core` (never the whole workspace). `pnpm lint` also runs `cargo fmt --check` and `clippy -D warnings` (`@lint`); fix with `node scripts/cargo.mjs fmt`. On a machine with neither cargo nor Docker these Rust steps print a notice and are skipped (exit 0), so web-only and plugin-only work is not blocked; `AWM_REQUIRE_RUST=1` makes them fail instead. Commit `Cargo.lock`.
 
+PostgreSQL tests (`awm_db::pgtest::with_pg`, one fresh database per test): `node scripts/pg-test.mjs -- node scripts/cargo.mjs test -p awm-db pg` starts a throwaway PostgreSQL 17 container, sets `AWM_TEST_DATABASE_URL` for the command and removes the container afterwards. A plain `cargo test` skips them with a notice; `AWM_REQUIRE_PG=1` makes a missing URL a failure.
+
 A changed test file runs on its own. Only docs or config changed: no tests.
 
 `pnpm lint` is not a test, but it is cheap (the whole repo in under a second): run it before every commit.

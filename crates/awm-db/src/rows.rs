@@ -2,11 +2,11 @@
 //! by hand since AWM-771: add the field with its migration). Field = column, in table order; TEXT -> `String`, INTEGER ->
 //! `i64` (`bool` for drizzle `mode: boolean` columns), REAL -> `f64`, BLOB -> `Vec<u8>`; a nullable column is an
 //! `Option`. JSON columns stay `String` (the services parse them with the types of `awm-shared`). No embedding
-//! tables (ADR-8). `COLS` lists the columns for building `SELECT` lists.
+//! tables (ADR-8). The same structs read SQLite and PostgreSQL rows ([`crate::cols`]). `COLS` lists the columns for building `SELECT` lists.
 #![allow(missing_docs)]
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{FromRow, Row};
+use crate::cols::Cols;
+use sqlx::FromRow;
 
 /// `projects`.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,34 +44,34 @@ impl ProjectsRow {
     pub const COLS: &str = "id, name, root_path, description, created_at, updated_at, repo_url, definition_of_done, github_repo, agent_cleanup, review_required, wip_limit, root_paths, key, next_task_number, visibility, pr_merge_action, pr_key_match, pr_sync_etag, gates, require_criteria, auto_resume, budget_usd, tool_trace, owner_away";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            root_path: row.try_get("root_path")?,
-            description: row.try_get("description")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            repo_url: row.try_get("repo_url")?,
-            definition_of_done: row.try_get("definition_of_done")?,
-            github_repo: row.try_get("github_repo")?,
-            agent_cleanup: row.try_get("agent_cleanup")?,
-            review_required: row.try_get("review_required")?,
-            wip_limit: row.try_get("wip_limit")?,
-            root_paths: row.try_get("root_paths")?,
-            key: row.try_get("key")?,
-            next_task_number: row.try_get("next_task_number")?,
-            visibility: row.try_get("visibility")?,
-            pr_merge_action: row.try_get("pr_merge_action")?,
-            pr_key_match: row.try_get("pr_key_match")?,
-            pr_sync_etag: row.try_get("pr_sync_etag")?,
-            gates: row.try_get("gates")?,
-            require_criteria: row.try_get("require_criteria")?,
-            auto_resume: row.try_get("auto_resume")?,
-            budget_usd: row.try_get("budget_usd")?,
-            tool_trace: row.try_get("tool_trace")?,
-            owner_away: row.try_get("owner_away")?,
+            id: row.col("id")?,
+            name: row.col("name")?,
+            root_path: row.col("root_path")?,
+            description: row.col("description")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            repo_url: row.col("repo_url")?,
+            definition_of_done: row.col("definition_of_done")?,
+            github_repo: row.col("github_repo")?,
+            agent_cleanup: row.col("agent_cleanup")?,
+            review_required: row.col("review_required")?,
+            wip_limit: row.col("wip_limit")?,
+            root_paths: row.col("root_paths")?,
+            key: row.col("key")?,
+            next_task_number: row.col("next_task_number")?,
+            visibility: row.col("visibility")?,
+            pr_merge_action: row.col("pr_merge_action")?,
+            pr_key_match: row.col("pr_key_match")?,
+            pr_sync_etag: row.col("pr_sync_etag")?,
+            gates: row.col("gates")?,
+            require_criteria: row.col("require_criteria")?,
+            auto_resume: row.col("auto_resume")?,
+            budget_usd: row.col("budget_usd")?,
+            tool_trace: row.col("tool_trace")?,
+            owner_away: row.col("owner_away")?,
         })
     }
 }
@@ -92,15 +92,15 @@ impl ProjectNotesRow {
     pub const COLS: &str = "project_id, text, version, updated_by_agent_id, updated_by_name, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectNotesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectNotesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            text: row.try_get("text")?,
-            version: row.try_get("version")?,
-            updated_by_agent_id: row.try_get("updated_by_agent_id")?,
-            updated_by_name: row.try_get("updated_by_name")?,
-            updated_at: row.try_get("updated_at")?,
+            project_id: row.col("project_id")?,
+            text: row.col("text")?,
+            version: row.col("version")?,
+            updated_by_agent_id: row.col("updated_by_agent_id")?,
+            updated_by_name: row.col("updated_by_name")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -130,24 +130,24 @@ impl TaskTemplatesRow {
     pub const COLS: &str = "id, project_id, name, description, created_at, updated_at, label_ids, task_description, criteria, priority, estimate, steps, params, verification, app_type_id";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskTemplatesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskTemplatesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            description: row.try_get("description")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            label_ids: row.try_get("label_ids")?,
-            task_description: row.try_get("task_description")?,
-            criteria: row.try_get("criteria")?,
-            priority: row.try_get("priority")?,
-            estimate: row.try_get("estimate")?,
-            steps: row.try_get("steps")?,
-            params: row.try_get("params")?,
-            verification: row.try_get("verification")?,
-            app_type_id: row.try_get("app_type_id")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            description: row.col("description")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            label_ids: row.col("label_ids")?,
+            task_description: row.col("task_description")?,
+            criteria: row.col("criteria")?,
+            priority: row.col("priority")?,
+            estimate: row.col("estimate")?,
+            steps: row.col("steps")?,
+            params: row.col("params")?,
+            verification: row.col("verification")?,
+            app_type_id: row.col("app_type_id")?,
         })
     }
 }
@@ -170,17 +170,17 @@ impl MilestonesRow {
     pub const COLS: &str = "id, project_id, name, description, due_date, created_at, updated_at, app_type_id";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for MilestonesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for MilestonesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            description: row.try_get("description")?,
-            due_date: row.try_get("due_date")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            app_type_id: row.try_get("app_type_id")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            description: row.col("description")?,
+            due_date: row.col("due_date")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            app_type_id: row.col("app_type_id")?,
         })
     }
 }
@@ -208,22 +208,22 @@ impl SprintsRow {
     pub const COLS: &str = "id, project_id, name, goal, start_date, end_date, state, started_at, completed_at, completed_stats, created_at, updated_at, capacity_hours";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for SprintsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for SprintsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            goal: row.try_get("goal")?,
-            start_date: row.try_get("start_date")?,
-            end_date: row.try_get("end_date")?,
-            state: row.try_get("state")?,
-            started_at: row.try_get("started_at")?,
-            completed_at: row.try_get("completed_at")?,
-            completed_stats: row.try_get("completed_stats")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            capacity_hours: row.try_get("capacity_hours")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            goal: row.col("goal")?,
+            start_date: row.col("start_date")?,
+            end_date: row.col("end_date")?,
+            state: row.col("state")?,
+            started_at: row.col("started_at")?,
+            completed_at: row.col("completed_at")?,
+            completed_stats: row.col("completed_stats")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            capacity_hours: row.col("capacity_hours")?,
         })
     }
 }
@@ -244,15 +244,15 @@ impl LabelsRow {
     pub const COLS: &str = "id, project_id, name, color, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for LabelsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for LabelsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            color: row.try_get("color")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            color: row.col("color")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -273,15 +273,15 @@ impl AppTypesRow {
     pub const COLS: &str = "id, project_id, name, color, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for AppTypesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for AppTypesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            color: row.try_get("color")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            color: row.col("color")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -309,22 +309,22 @@ impl CustomFieldsRow {
     pub const COLS: &str = "id, project_id, name, type, options, on_card, in_list, filterable, required, position, archived_at, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for CustomFieldsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for CustomFieldsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            r#type: row.try_get("type")?,
-            options: row.try_get("options")?,
-            on_card: row.try_get("on_card")?,
-            in_list: row.try_get("in_list")?,
-            filterable: row.try_get("filterable")?,
-            required: row.try_get("required")?,
-            position: row.try_get("position")?,
-            archived_at: row.try_get("archived_at")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            r#type: row.col("type")?,
+            options: row.col("options")?,
+            on_card: row.col("on_card")?,
+            in_list: row.col("in_list")?,
+            filterable: row.col("filterable")?,
+            required: row.col("required")?,
+            position: row.col("position")?,
+            archived_at: row.col("archived_at")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -345,15 +345,15 @@ impl TaskFieldValuesRow {
     pub const COLS: &str = "task_id, field_id, value_text, value_num, value_json, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskFieldValuesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskFieldValuesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            field_id: row.try_get("field_id")?,
-            value_text: row.try_get("value_text")?,
-            value_num: row.try_get("value_num")?,
-            value_json: row.try_get("value_json")?,
-            updated_at: row.try_get("updated_at")?,
+            task_id: row.col("task_id")?,
+            field_id: row.col("field_id")?,
+            value_text: row.col("value_text")?,
+            value_num: row.col("value_num")?,
+            value_json: row.col("value_json")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -385,26 +385,26 @@ impl AgentsRow {
     pub const COLS: &str = "id, name, project_id, session_label, registered_at, last_seen_at, stale_at, removed_at, role, paused_at, pause_reason, paused_by, stop_requested_at, stop_reason, secret_hash, parent_agent_id, description";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for AgentsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for AgentsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            project_id: row.try_get("project_id")?,
-            session_label: row.try_get("session_label")?,
-            registered_at: row.try_get("registered_at")?,
-            last_seen_at: row.try_get("last_seen_at")?,
-            stale_at: row.try_get("stale_at")?,
-            removed_at: row.try_get("removed_at")?,
-            role: row.try_get("role")?,
-            paused_at: row.try_get("paused_at")?,
-            pause_reason: row.try_get("pause_reason")?,
-            paused_by: row.try_get("paused_by")?,
-            stop_requested_at: row.try_get("stop_requested_at")?,
-            stop_reason: row.try_get("stop_reason")?,
-            secret_hash: row.try_get("secret_hash")?,
-            parent_agent_id: row.try_get("parent_agent_id")?,
-            description: row.try_get("description")?,
+            id: row.col("id")?,
+            name: row.col("name")?,
+            project_id: row.col("project_id")?,
+            session_label: row.col("session_label")?,
+            registered_at: row.col("registered_at")?,
+            last_seen_at: row.col("last_seen_at")?,
+            stale_at: row.col("stale_at")?,
+            removed_at: row.col("removed_at")?,
+            role: row.col("role")?,
+            paused_at: row.col("paused_at")?,
+            pause_reason: row.col("pause_reason")?,
+            paused_by: row.col("paused_by")?,
+            stop_requested_at: row.col("stop_requested_at")?,
+            stop_reason: row.col("stop_reason")?,
+            secret_hash: row.col("secret_hash")?,
+            parent_agent_id: row.col("parent_agent_id")?,
+            description: row.col("description")?,
         })
     }
 }
@@ -428,18 +428,18 @@ impl UsersRow {
     pub const COLS: &str = "id, name, token_hash, role, is_bootstrap, created_at, last_seen_at, deactivated_at, email";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for UsersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for UsersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            token_hash: row.try_get("token_hash")?,
-            role: row.try_get("role")?,
-            is_bootstrap: row.try_get("is_bootstrap")?,
-            created_at: row.try_get("created_at")?,
-            last_seen_at: row.try_get("last_seen_at")?,
-            deactivated_at: row.try_get("deactivated_at")?,
-            email: row.try_get("email")?,
+            id: row.col("id")?,
+            name: row.col("name")?,
+            token_hash: row.col("token_hash")?,
+            role: row.col("role")?,
+            is_bootstrap: row.col("is_bootstrap")?,
+            created_at: row.col("created_at")?,
+            last_seen_at: row.col("last_seen_at")?,
+            deactivated_at: row.col("deactivated_at")?,
+            email: row.col("email")?,
         })
     }
 }
@@ -465,20 +465,20 @@ impl InvitesRow {
     pub const COLS: &str = "id, token_hash, role, project_ids, email, created_by, created_at, expires_at, used_at, used_by_user_id, revoked_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for InvitesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for InvitesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            token_hash: row.try_get("token_hash")?,
-            role: row.try_get("role")?,
-            project_ids: row.try_get("project_ids")?,
-            email: row.try_get("email")?,
-            created_by: row.try_get("created_by")?,
-            created_at: row.try_get("created_at")?,
-            expires_at: row.try_get("expires_at")?,
-            used_at: row.try_get("used_at")?,
-            used_by_user_id: row.try_get("used_by_user_id")?,
-            revoked_at: row.try_get("revoked_at")?,
+            id: row.col("id")?,
+            token_hash: row.col("token_hash")?,
+            role: row.col("role")?,
+            project_ids: row.col("project_ids")?,
+            email: row.col("email")?,
+            created_by: row.col("created_by")?,
+            created_at: row.col("created_at")?,
+            expires_at: row.col("expires_at")?,
+            used_at: row.col("used_at")?,
+            used_by_user_id: row.col("used_by_user_id")?,
+            revoked_at: row.col("revoked_at")?,
         })
     }
 }
@@ -498,14 +498,14 @@ impl ProjectMembersRow {
     pub const COLS: &str = "project_id, user_id, role, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectMembersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectMembersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            user_id: row.try_get("user_id")?,
-            role: row.try_get("role")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            project_id: row.col("project_id")?,
+            user_id: row.col("user_id")?,
+            role: row.col("role")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -549,38 +549,38 @@ impl TasksRow {
     pub const COLS: &str = "id, project_id, title, description, status, assigned_agent_id, notes, position, created_at, updated_at, summary, files, commits, dod_check, archived_at, external_ref, deleted_at, milestone_id, priority, prs, estimate, parent_id, number, due_date, sprint_id, gate_check, budget_usd, app_type_id, owner_action";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TasksRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TasksRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            title: row.try_get("title")?,
-            description: row.try_get("description")?,
-            status: row.try_get("status")?,
-            assigned_agent_id: row.try_get("assigned_agent_id")?,
-            notes: row.try_get("notes")?,
-            position: row.try_get("position")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            summary: row.try_get("summary")?,
-            files: row.try_get("files")?,
-            commits: row.try_get("commits")?,
-            dod_check: row.try_get("dod_check")?,
-            archived_at: row.try_get("archived_at")?,
-            external_ref: row.try_get("external_ref")?,
-            deleted_at: row.try_get("deleted_at")?,
-            milestone_id: row.try_get("milestone_id")?,
-            priority: row.try_get("priority")?,
-            prs: row.try_get("prs")?,
-            estimate: row.try_get("estimate")?,
-            parent_id: row.try_get("parent_id")?,
-            number: row.try_get("number")?,
-            due_date: row.try_get("due_date")?,
-            sprint_id: row.try_get("sprint_id")?,
-            gate_check: row.try_get("gate_check")?,
-            budget_usd: row.try_get("budget_usd")?,
-            app_type_id: row.try_get("app_type_id")?,
-            owner_action: row.try_get("owner_action")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            title: row.col("title")?,
+            description: row.col("description")?,
+            status: row.col("status")?,
+            assigned_agent_id: row.col("assigned_agent_id")?,
+            notes: row.col("notes")?,
+            position: row.col("position")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            summary: row.col("summary")?,
+            files: row.col("files")?,
+            commits: row.col("commits")?,
+            dod_check: row.col("dod_check")?,
+            archived_at: row.col("archived_at")?,
+            external_ref: row.col("external_ref")?,
+            deleted_at: row.col("deleted_at")?,
+            milestone_id: row.col("milestone_id")?,
+            priority: row.col("priority")?,
+            prs: row.col("prs")?,
+            estimate: row.col("estimate")?,
+            parent_id: row.col("parent_id")?,
+            number: row.col("number")?,
+            due_date: row.col("due_date")?,
+            sprint_id: row.col("sprint_id")?,
+            gate_check: row.col("gate_check")?,
+            budget_usd: row.col("budget_usd")?,
+            app_type_id: row.col("app_type_id")?,
+            owner_action: row.col("owner_action")?,
         })
     }
 }
@@ -607,21 +607,21 @@ impl PrStatusesRow {
     pub const COLS: &str = "url, repo, number, title, state, checks, head_sha, merged_at, etag, error, fetched_at, checked_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for PrStatusesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for PrStatusesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            url: row.try_get("url")?,
-            repo: row.try_get("repo")?,
-            number: row.try_get("number")?,
-            title: row.try_get("title")?,
-            state: row.try_get("state")?,
-            checks: row.try_get("checks")?,
-            head_sha: row.try_get("head_sha")?,
-            merged_at: row.try_get("merged_at")?,
-            etag: row.try_get("etag")?,
-            error: row.try_get("error")?,
-            fetched_at: row.try_get("fetched_at")?,
-            checked_at: row.try_get("checked_at")?,
+            url: row.col("url")?,
+            repo: row.col("repo")?,
+            number: row.col("number")?,
+            title: row.col("title")?,
+            state: row.col("state")?,
+            checks: row.col("checks")?,
+            head_sha: row.col("head_sha")?,
+            merged_at: row.col("merged_at")?,
+            etag: row.col("etag")?,
+            error: row.col("error")?,
+            fetched_at: row.col("fetched_at")?,
+            checked_at: row.col("checked_at")?,
         })
     }
 }
@@ -645,18 +645,18 @@ impl CommitMetaRow {
     pub const COLS: &str = "project_id, sha, subject, author, author_login, committed_at, source, fetched_at, error";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for CommitMetaRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for CommitMetaRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            sha: row.try_get("sha")?,
-            subject: row.try_get("subject")?,
-            author: row.try_get("author")?,
-            author_login: row.try_get("author_login")?,
-            committed_at: row.try_get("committed_at")?,
-            source: row.try_get("source")?,
-            fetched_at: row.try_get("fetched_at")?,
-            error: row.try_get("error")?,
+            project_id: row.col("project_id")?,
+            sha: row.col("sha")?,
+            subject: row.col("subject")?,
+            author: row.col("author")?,
+            author_login: row.col("author_login")?,
+            committed_at: row.col("committed_at")?,
+            source: row.col("source")?,
+            fetched_at: row.col("fetched_at")?,
+            error: row.col("error")?,
         })
     }
 }
@@ -685,23 +685,23 @@ impl SubtasksRow {
     pub const COLS: &str = "id, task_id, title, status, notes, position, created_at, updated_at, files, commits, deleted_at, effort, estimate, model";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for SubtasksRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for SubtasksRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            title: row.try_get("title")?,
-            status: row.try_get("status")?,
-            notes: row.try_get("notes")?,
-            position: row.try_get("position")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            files: row.try_get("files")?,
-            commits: row.try_get("commits")?,
-            deleted_at: row.try_get("deleted_at")?,
-            effort: row.try_get("effort")?,
-            estimate: row.try_get("estimate")?,
-            model: row.try_get("model")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            title: row.col("title")?,
+            status: row.col("status")?,
+            notes: row.col("notes")?,
+            position: row.col("position")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            files: row.col("files")?,
+            commits: row.col("commits")?,
+            deleted_at: row.col("deleted_at")?,
+            effort: row.col("effort")?,
+            estimate: row.col("estimate")?,
+            model: row.col("model")?,
         })
     }
 }
@@ -723,16 +723,16 @@ impl TaskCriteriaRow {
     pub const COLS: &str = "id, task_id, text, done, position, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskCriteriaRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskCriteriaRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            text: row.try_get("text")?,
-            done: row.try_get("done")?,
-            position: row.try_get("position")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            text: row.col("text")?,
+            done: row.col("done")?,
+            position: row.col("position")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -756,18 +756,18 @@ impl NoteVersionsRow {
     pub const COLS: &str = "id, task_id, subtask_id, body, agent_id, agent_name, created_at, user_id, user_name";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for NoteVersionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for NoteVersionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            body: row.try_get("body")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            created_at: row.try_get("created_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            body: row.col("body")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            created_at: row.col("created_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
         })
     }
 }
@@ -791,18 +791,18 @@ impl NoteEntriesRow {
     pub const COLS: &str = "id, task_id, subtask_id, body, agent_id, agent_name, created_at, user_id, user_name";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for NoteEntriesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for NoteEntriesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            body: row.try_get("body")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            created_at: row.try_get("created_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            body: row.col("body")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            created_at: row.col("created_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
         })
     }
 }
@@ -828,20 +828,20 @@ impl TaskCommentsRow {
     pub const COLS: &str = "id, task_id, body, agent_id, agent_name, user_id, user_name, created_at, edited_at, deleted_at, parent_comment_id";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskCommentsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskCommentsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            body: row.try_get("body")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
-            created_at: row.try_get("created_at")?,
-            edited_at: row.try_get("edited_at")?,
-            deleted_at: row.try_get("deleted_at")?,
-            parent_comment_id: row.try_get("parent_comment_id")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            body: row.col("body")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
+            created_at: row.col("created_at")?,
+            edited_at: row.col("edited_at")?,
+            deleted_at: row.col("deleted_at")?,
+            parent_comment_id: row.col("parent_comment_id")?,
         })
     }
 }
@@ -865,18 +865,18 @@ impl ReactionsRow {
     pub const COLS: &str = "id, project_id, target_kind, target_id, emoji, agent_id, user_id, name, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ReactionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ReactionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            target_kind: row.try_get("target_kind")?,
-            target_id: row.try_get("target_id")?,
-            emoji: row.try_get("emoji")?,
-            agent_id: row.try_get("agent_id")?,
-            user_id: row.try_get("user_id")?,
-            name: row.try_get("name")?,
-            created_at: row.try_get("created_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            target_kind: row.col("target_kind")?,
+            target_id: row.col("target_id")?,
+            emoji: row.col("emoji")?,
+            agent_id: row.col("agent_id")?,
+            user_id: row.col("user_id")?,
+            name: row.col("name")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -897,15 +897,15 @@ impl CommentMentionsRow {
     pub const COLS: &str = "comment_id, target_kind, target_id, target_name, task_id, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for CommentMentionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for CommentMentionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            comment_id: row.try_get("comment_id")?,
-            target_kind: row.try_get("target_kind")?,
-            target_id: row.try_get("target_id")?,
-            target_name: row.try_get("target_name")?,
-            task_id: row.try_get("task_id")?,
-            created_at: row.try_get("created_at")?,
+            comment_id: row.col("comment_id")?,
+            target_kind: row.col("target_kind")?,
+            target_id: row.col("target_id")?,
+            target_name: row.col("target_name")?,
+            task_id: row.col("task_id")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -934,23 +934,23 @@ impl TaskDocumentsRow {
     pub const COLS: &str = "id, project_id, task_id, subtask_id, name, content, size, version, agent_id, agent_name, created_at, updated_at, user_id, user_name";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskDocumentsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskDocumentsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            name: row.try_get("name")?,
-            content: row.try_get("content")?,
-            size: row.try_get("size")?,
-            version: row.try_get("version")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            name: row.col("name")?,
+            content: row.col("content")?,
+            size: row.col("size")?,
+            version: row.col("version")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
         })
     }
 }
@@ -975,19 +975,19 @@ impl DocumentVersionsRow {
     pub const COLS: &str = "id, document_id, version, content, size, agent_id, agent_name, created_at, user_id, user_name";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DocumentVersionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DocumentVersionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            document_id: row.try_get("document_id")?,
-            version: row.try_get("version")?,
-            content: row.try_get("content")?,
-            size: row.try_get("size")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            created_at: row.try_get("created_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
+            id: row.col("id")?,
+            document_id: row.col("document_id")?,
+            version: row.col("version")?,
+            content: row.col("content")?,
+            size: row.col("size")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            created_at: row.col("created_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
         })
     }
 }
@@ -1024,30 +1024,30 @@ impl DecisionsRow {
     pub const COLS: &str = "id, project_id, number, title, context, decision, consequences, status, supersedes_id, task_id, agent_id, agent_name, created_at, updated_at, decided_at, user_id, user_name, topic, limits, valid_until, revoked_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DecisionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DecisionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            number: row.try_get("number")?,
-            title: row.try_get("title")?,
-            context: row.try_get("context")?,
-            decision: row.try_get("decision")?,
-            consequences: row.try_get("consequences")?,
-            status: row.try_get("status")?,
-            supersedes_id: row.try_get("supersedes_id")?,
-            task_id: row.try_get("task_id")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            decided_at: row.try_get("decided_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
-            topic: row.try_get("topic")?,
-            limits: row.try_get("limits")?,
-            valid_until: row.try_get("valid_until")?,
-            revoked_at: row.try_get("revoked_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            number: row.col("number")?,
+            title: row.col("title")?,
+            context: row.col("context")?,
+            decision: row.col("decision")?,
+            consequences: row.col("consequences")?,
+            status: row.col("status")?,
+            supersedes_id: row.col("supersedes_id")?,
+            task_id: row.col("task_id")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            decided_at: row.col("decided_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
+            topic: row.col("topic")?,
+            limits: row.col("limits")?,
+            valid_until: row.col("valid_until")?,
+            revoked_at: row.col("revoked_at")?,
         })
     }
 }
@@ -1071,18 +1071,18 @@ impl DecisionVotesRow {
     pub const COLS: &str = "id, decision_id, project_id, voter_kind, voter_id, voter_name, vote, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DecisionVotesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DecisionVotesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            decision_id: row.try_get("decision_id")?,
-            project_id: row.try_get("project_id")?,
-            voter_kind: row.try_get("voter_kind")?,
-            voter_id: row.try_get("voter_id")?,
-            voter_name: row.try_get("voter_name")?,
-            vote: row.try_get("vote")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            decision_id: row.col("decision_id")?,
+            project_id: row.col("project_id")?,
+            voter_kind: row.col("voter_kind")?,
+            voter_id: row.col("voter_id")?,
+            voter_name: row.col("voter_name")?,
+            vote: row.col("vote")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -1100,12 +1100,12 @@ impl TaskDependenciesRow {
     pub const COLS: &str = "task_id, depends_on_task_id, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskDependenciesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskDependenciesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            depends_on_task_id: row.try_get("depends_on_task_id")?,
-            created_at: row.try_get("created_at")?,
+            task_id: row.col("task_id")?,
+            depends_on_task_id: row.col("depends_on_task_id")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -1124,13 +1124,13 @@ impl TaskRelationsRow {
     pub const COLS: &str = "task_id, related_task_id, kind, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskRelationsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskRelationsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            related_task_id: row.try_get("related_task_id")?,
-            kind: row.try_get("kind")?,
-            created_at: row.try_get("created_at")?,
+            task_id: row.col("task_id")?,
+            related_task_id: row.col("related_task_id")?,
+            kind: row.col("kind")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -1152,16 +1152,16 @@ impl TaskPrSourcesRow {
     pub const COLS: &str = "task_id, url, source, matched_key, matched_in, linked_at, removed_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskPrSourcesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskPrSourcesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            url: row.try_get("url")?,
-            source: row.try_get("source")?,
-            matched_key: row.try_get("matched_key")?,
-            matched_in: row.try_get("matched_in")?,
-            linked_at: row.try_get("linked_at")?,
-            removed_at: row.try_get("removed_at")?,
+            task_id: row.col("task_id")?,
+            url: row.col("url")?,
+            source: row.col("source")?,
+            matched_key: row.col("matched_key")?,
+            matched_in: row.col("matched_in")?,
+            linked_at: row.col("linked_at")?,
+            removed_at: row.col("removed_at")?,
         })
     }
 }
@@ -1179,12 +1179,12 @@ impl TaskLabelsRow {
     pub const COLS: &str = "task_id, label_id, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskLabelsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskLabelsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            label_id: row.try_get("label_id")?,
-            created_at: row.try_get("created_at")?,
+            task_id: row.col("task_id")?,
+            label_id: row.col("label_id")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -1221,30 +1221,30 @@ impl QuestionsRow {
     pub const COLS: &str = "id, project_id, task_id, subtask_id, asked_by_agent_id, question, options, status, answer, answered_by_agent_id, answered_at, created_at, updated_at, to_user_id, answered_by_user_id, kind, cancel_reason, recommended, if_no_answer, provisional, topic";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for QuestionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for QuestionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            asked_by_agent_id: row.try_get("asked_by_agent_id")?,
-            question: row.try_get("question")?,
-            options: row.try_get("options")?,
-            status: row.try_get("status")?,
-            answer: row.try_get("answer")?,
-            answered_by_agent_id: row.try_get("answered_by_agent_id")?,
-            answered_at: row.try_get("answered_at")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            to_user_id: row.try_get("to_user_id")?,
-            answered_by_user_id: row.try_get("answered_by_user_id")?,
-            kind: row.try_get("kind")?,
-            cancel_reason: row.try_get("cancel_reason")?,
-            recommended: row.try_get("recommended")?,
-            if_no_answer: row.try_get("if_no_answer")?,
-            provisional: row.try_get("provisional")?,
-            topic: row.try_get("topic")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            asked_by_agent_id: row.col("asked_by_agent_id")?,
+            question: row.col("question")?,
+            options: row.col("options")?,
+            status: row.col("status")?,
+            answer: row.col("answer")?,
+            answered_by_agent_id: row.col("answered_by_agent_id")?,
+            answered_at: row.col("answered_at")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            to_user_id: row.col("to_user_id")?,
+            answered_by_user_id: row.col("answered_by_user_id")?,
+            kind: row.col("kind")?,
+            cancel_reason: row.col("cancel_reason")?,
+            recommended: row.col("recommended")?,
+            if_no_answer: row.col("if_no_answer")?,
+            provisional: row.col("provisional")?,
+            topic: row.col("topic")?,
         })
     }
 }
@@ -1269,19 +1269,19 @@ impl MessagesRow {
     pub const COLS: &str = "seq, id, project_id, from_agent_id, from_name, to_agent_id, to_name, text, created_at, from_user_id";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for MessagesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for MessagesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            seq: row.try_get("seq")?,
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            from_agent_id: row.try_get("from_agent_id")?,
-            from_name: row.try_get("from_name")?,
-            to_agent_id: row.try_get("to_agent_id")?,
-            to_name: row.try_get("to_name")?,
-            text: row.try_get("text")?,
-            created_at: row.try_get("created_at")?,
-            from_user_id: row.try_get("from_user_id")?,
+            seq: row.col("seq")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            from_agent_id: row.col("from_agent_id")?,
+            from_name: row.col("from_name")?,
+            to_agent_id: row.col("to_agent_id")?,
+            to_name: row.col("to_name")?,
+            text: row.col("text")?,
+            created_at: row.col("created_at")?,
+            from_user_id: row.col("from_user_id")?,
         })
     }
 }
@@ -1298,11 +1298,11 @@ impl MessageCursorsRow {
     pub const COLS: &str = "agent_id, last_read_seq";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for MessageCursorsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for MessageCursorsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            agent_id: row.try_get("agent_id")?,
-            last_read_seq: row.try_get("last_read_seq")?,
+            agent_id: row.col("agent_id")?,
+            last_read_seq: row.col("last_read_seq")?,
         })
     }
 }
@@ -1328,20 +1328,20 @@ impl ActivityRow {
     pub const COLS: &str = "id, project_id, task_id, subtask_id, agent_id, agent_name, type, payload, created_at, user_id, user_name";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ActivityRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ActivityRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            agent_id: row.try_get("agent_id")?,
-            agent_name: row.try_get("agent_name")?,
-            r#type: row.try_get("type")?,
-            payload: row.try_get("payload")?,
-            created_at: row.try_get("created_at")?,
-            user_id: row.try_get("user_id")?,
-            user_name: row.try_get("user_name")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            agent_id: row.col("agent_id")?,
+            agent_name: row.col("agent_name")?,
+            r#type: row.col("type")?,
+            payload: row.col("payload")?,
+            created_at: row.col("created_at")?,
+            user_id: row.col("user_id")?,
+            user_name: row.col("user_name")?,
         })
     }
 }
@@ -1371,24 +1371,24 @@ impl WebhooksRow {
     pub const COLS: &str = "id, project_id, name, url, format, events, to_statuses, secret, headers, enabled, consecutive_failures, disabled_reason, created_at, updated_at, user_id";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for WebhooksRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for WebhooksRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            url: row.try_get("url")?,
-            format: row.try_get("format")?,
-            events: row.try_get("events")?,
-            to_statuses: row.try_get("to_statuses")?,
-            secret: row.try_get("secret")?,
-            headers: row.try_get("headers")?,
-            enabled: row.try_get("enabled")?,
-            consecutive_failures: row.try_get("consecutive_failures")?,
-            disabled_reason: row.try_get("disabled_reason")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            user_id: row.try_get("user_id")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            url: row.col("url")?,
+            format: row.col("format")?,
+            events: row.col("events")?,
+            to_statuses: row.col("to_statuses")?,
+            secret: row.col("secret")?,
+            headers: row.col("headers")?,
+            enabled: row.col("enabled")?,
+            consecutive_failures: row.col("consecutive_failures")?,
+            disabled_reason: row.col("disabled_reason")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            user_id: row.col("user_id")?,
         })
     }
 }
@@ -1420,26 +1420,26 @@ impl WebhookDeliveriesRow {
     pub const COLS: &str = "id, webhook_id, project_id, activity_id, event, envelope, status, attempts, next_attempt_at, lease_until, last_attempt_at, response_status, response_snippet, error, duration_ms, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for WebhookDeliveriesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for WebhookDeliveriesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            webhook_id: row.try_get("webhook_id")?,
-            project_id: row.try_get("project_id")?,
-            activity_id: row.try_get("activity_id")?,
-            event: row.try_get("event")?,
-            envelope: row.try_get("envelope")?,
-            status: row.try_get("status")?,
-            attempts: row.try_get("attempts")?,
-            next_attempt_at: row.try_get("next_attempt_at")?,
-            lease_until: row.try_get("lease_until")?,
-            last_attempt_at: row.try_get("last_attempt_at")?,
-            response_status: row.try_get("response_status")?,
-            response_snippet: row.try_get("response_snippet")?,
-            error: row.try_get("error")?,
-            duration_ms: row.try_get("duration_ms")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            webhook_id: row.col("webhook_id")?,
+            project_id: row.col("project_id")?,
+            activity_id: row.col("activity_id")?,
+            event: row.col("event")?,
+            envelope: row.col("envelope")?,
+            status: row.col("status")?,
+            attempts: row.col("attempts")?,
+            next_attempt_at: row.col("next_attempt_at")?,
+            lease_until: row.col("lease_until")?,
+            last_attempt_at: row.col("last_attempt_at")?,
+            response_status: row.col("response_status")?,
+            response_snippet: row.col("response_snippet")?,
+            error: row.col("error")?,
+            duration_ms: row.col("duration_ms")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -1465,20 +1465,20 @@ impl PushSubscriptionsRow {
     pub const COLS: &str = "id, endpoint, p256dh, auth, kinds, user_id, created_at, updated_at, last_success_at, last_error, consecutive_failures";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for PushSubscriptionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for PushSubscriptionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            endpoint: row.try_get("endpoint")?,
-            p256dh: row.try_get("p256dh")?,
-            auth: row.try_get("auth")?,
-            kinds: row.try_get("kinds")?,
-            user_id: row.try_get("user_id")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            last_success_at: row.try_get("last_success_at")?,
-            last_error: row.try_get("last_error")?,
-            consecutive_failures: row.try_get("consecutive_failures")?,
+            id: row.col("id")?,
+            endpoint: row.col("endpoint")?,
+            p256dh: row.col("p256dh")?,
+            auth: row.col("auth")?,
+            kinds: row.col("kinds")?,
+            user_id: row.col("user_id")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            last_success_at: row.col("last_success_at")?,
+            last_error: row.col("last_error")?,
+            consecutive_failures: row.col("consecutive_failures")?,
         })
     }
 }
@@ -1510,26 +1510,26 @@ impl MailDeliveriesRow {
     pub const COLS: &str = "id, user_id, to_email, kind, project_id, payload, status, send_after, attempts, next_attempt_at, lease_until, last_attempt_at, error, message_id, batch_id, created_at, sent_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for MailDeliveriesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for MailDeliveriesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            user_id: row.try_get("user_id")?,
-            to_email: row.try_get("to_email")?,
-            kind: row.try_get("kind")?,
-            project_id: row.try_get("project_id")?,
-            payload: row.try_get("payload")?,
-            status: row.try_get("status")?,
-            send_after: row.try_get("send_after")?,
-            attempts: row.try_get("attempts")?,
-            next_attempt_at: row.try_get("next_attempt_at")?,
-            lease_until: row.try_get("lease_until")?,
-            last_attempt_at: row.try_get("last_attempt_at")?,
-            error: row.try_get("error")?,
-            message_id: row.try_get("message_id")?,
-            batch_id: row.try_get("batch_id")?,
-            created_at: row.try_get("created_at")?,
-            sent_at: row.try_get("sent_at")?,
+            id: row.col("id")?,
+            user_id: row.col("user_id")?,
+            to_email: row.col("to_email")?,
+            kind: row.col("kind")?,
+            project_id: row.col("project_id")?,
+            payload: row.col("payload")?,
+            status: row.col("status")?,
+            send_after: row.col("send_after")?,
+            attempts: row.col("attempts")?,
+            next_attempt_at: row.col("next_attempt_at")?,
+            lease_until: row.col("lease_until")?,
+            last_attempt_at: row.col("last_attempt_at")?,
+            error: row.col("error")?,
+            message_id: row.col("message_id")?,
+            batch_id: row.col("batch_id")?,
+            created_at: row.col("created_at")?,
+            sent_at: row.col("sent_at")?,
         })
     }
 }
@@ -1550,15 +1550,15 @@ impl TaskWatchersRow {
     pub const COLS: &str = "task_id, user_id, project_id, source, created_at, unwatched_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskWatchersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskWatchersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            user_id: row.try_get("user_id")?,
-            project_id: row.try_get("project_id")?,
-            source: row.try_get("source")?,
-            created_at: row.try_get("created_at")?,
-            unwatched_at: row.try_get("unwatched_at")?,
+            task_id: row.col("task_id")?,
+            user_id: row.col("user_id")?,
+            project_id: row.col("project_id")?,
+            source: row.col("source")?,
+            created_at: row.col("created_at")?,
+            unwatched_at: row.col("unwatched_at")?,
         })
     }
 }
@@ -1577,13 +1577,13 @@ impl TaskDueNotificationsRow {
     pub const COLS: &str = "task_id, state, due_date, notified_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskDueNotificationsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskDueNotificationsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            task_id: row.try_get("task_id")?,
-            state: row.try_get("state")?,
-            due_date: row.try_get("due_date")?,
-            notified_at: row.try_get("notified_at")?,
+            task_id: row.col("task_id")?,
+            state: row.col("state")?,
+            due_date: row.col("due_date")?,
+            notified_at: row.col("notified_at")?,
         })
     }
 }
@@ -1602,13 +1602,13 @@ impl UserNotificationSettingsRow {
     pub const COLS: &str = "user_id, scope, settings, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for UserNotificationSettingsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for UserNotificationSettingsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            user_id: row.try_get("user_id")?,
-            scope: row.try_get("scope")?,
-            settings: row.try_get("settings")?,
-            updated_at: row.try_get("updated_at")?,
+            user_id: row.col("user_id")?,
+            scope: row.col("scope")?,
+            settings: row.col("settings")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -1637,23 +1637,23 @@ impl NotificationsRow {
     pub const COLS: &str = "id, user_id, project_id, task_id, subtask_id, activity_id, kind, reason, title, body, url, actor_name, created_at, read_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for NotificationsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for NotificationsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            user_id: row.try_get("user_id")?,
-            project_id: row.try_get("project_id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            activity_id: row.try_get("activity_id")?,
-            kind: row.try_get("kind")?,
-            reason: row.try_get("reason")?,
-            title: row.try_get("title")?,
-            body: row.try_get("body")?,
-            url: row.try_get("url")?,
-            actor_name: row.try_get("actor_name")?,
-            created_at: row.try_get("created_at")?,
-            read_at: row.try_get("read_at")?,
+            id: row.col("id")?,
+            user_id: row.col("user_id")?,
+            project_id: row.col("project_id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            activity_id: row.col("activity_id")?,
+            kind: row.col("kind")?,
+            reason: row.col("reason")?,
+            title: row.col("title")?,
+            body: row.col("body")?,
+            url: row.col("url")?,
+            actor_name: row.col("actor_name")?,
+            created_at: row.col("created_at")?,
+            read_at: row.col("read_at")?,
         })
     }
 }
@@ -1687,28 +1687,28 @@ impl SchedulesRow {
     pub const COLS: &str = "id, project_id, name, cron, timezone, title, description, template_id, milestone_id, enabled, last_run_at, next_run_at, last_task_id, created_at, updated_at, label_ids, consecutive_failures, last_error, last_failed_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for SchedulesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for SchedulesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            cron: row.try_get("cron")?,
-            timezone: row.try_get("timezone")?,
-            title: row.try_get("title")?,
-            description: row.try_get("description")?,
-            template_id: row.try_get("template_id")?,
-            milestone_id: row.try_get("milestone_id")?,
-            enabled: row.try_get("enabled")?,
-            last_run_at: row.try_get("last_run_at")?,
-            next_run_at: row.try_get("next_run_at")?,
-            last_task_id: row.try_get("last_task_id")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            label_ids: row.try_get("label_ids")?,
-            consecutive_failures: row.try_get("consecutive_failures")?,
-            last_error: row.try_get("last_error")?,
-            last_failed_at: row.try_get("last_failed_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            cron: row.col("cron")?,
+            timezone: row.col("timezone")?,
+            title: row.col("title")?,
+            description: row.col("description")?,
+            template_id: row.col("template_id")?,
+            milestone_id: row.col("milestone_id")?,
+            enabled: row.col("enabled")?,
+            last_run_at: row.col("last_run_at")?,
+            next_run_at: row.col("next_run_at")?,
+            last_task_id: row.col("last_task_id")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            label_ids: row.col("label_ids")?,
+            consecutive_failures: row.col("consecutive_failures")?,
+            last_error: row.col("last_error")?,
+            last_failed_at: row.col("last_failed_at")?,
         })
     }
 }
@@ -1734,20 +1734,20 @@ impl ProjectDigestsRow {
     pub const COLS: &str = "project_id, cron, timezone, webhook_id, last_run_at, next_run_at, created_at, updated_at, consecutive_failures, last_error, last_failed_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectDigestsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectDigestsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            cron: row.try_get("cron")?,
-            timezone: row.try_get("timezone")?,
-            webhook_id: row.try_get("webhook_id")?,
-            last_run_at: row.try_get("last_run_at")?,
-            next_run_at: row.try_get("next_run_at")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            consecutive_failures: row.try_get("consecutive_failures")?,
-            last_error: row.try_get("last_error")?,
-            last_failed_at: row.try_get("last_failed_at")?,
+            project_id: row.col("project_id")?,
+            cron: row.col("cron")?,
+            timezone: row.col("timezone")?,
+            webhook_id: row.col("webhook_id")?,
+            last_run_at: row.col("last_run_at")?,
+            next_run_at: row.col("next_run_at")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            consecutive_failures: row.col("consecutive_failures")?,
+            last_error: row.col("last_error")?,
+            last_failed_at: row.col("last_failed_at")?,
         })
     }
 }
@@ -1766,13 +1766,13 @@ impl ProjectDigestNoticesRow {
     pub const COLS: &str = "project_id, reason, webhook_name, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectDigestNoticesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectDigestNoticesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            reason: row.try_get("reason")?,
-            webhook_name: row.try_get("webhook_name")?,
-            created_at: row.try_get("created_at")?,
+            project_id: row.col("project_id")?,
+            reason: row.col("reason")?,
+            webhook_name: row.col("webhook_name")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -1806,28 +1806,28 @@ impl ProjectReviewsRow {
     pub const COLS: &str = "project_id, enabled, cron, timezone, stale_days, question_days, min_steps, duplicate_threshold, allow_proposals, post_message, last_run_at, next_run_at, last_result, consecutive_failures, last_error, last_failed_at, created_at, updated_at, unassign_days";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectReviewsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectReviewsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            enabled: row.try_get("enabled")?,
-            cron: row.try_get("cron")?,
-            timezone: row.try_get("timezone")?,
-            stale_days: row.try_get("stale_days")?,
-            question_days: row.try_get("question_days")?,
-            min_steps: row.try_get("min_steps")?,
-            duplicate_threshold: row.try_get("duplicate_threshold")?,
-            allow_proposals: row.try_get("allow_proposals")?,
-            post_message: row.try_get("post_message")?,
-            last_run_at: row.try_get("last_run_at")?,
-            next_run_at: row.try_get("next_run_at")?,
-            last_result: row.try_get("last_result")?,
-            consecutive_failures: row.try_get("consecutive_failures")?,
-            last_error: row.try_get("last_error")?,
-            last_failed_at: row.try_get("last_failed_at")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
-            unassign_days: row.try_get("unassign_days")?,
+            project_id: row.col("project_id")?,
+            enabled: row.col("enabled")?,
+            cron: row.col("cron")?,
+            timezone: row.col("timezone")?,
+            stale_days: row.col("stale_days")?,
+            question_days: row.col("question_days")?,
+            min_steps: row.col("min_steps")?,
+            duplicate_threshold: row.col("duplicate_threshold")?,
+            allow_proposals: row.col("allow_proposals")?,
+            post_message: row.col("post_message")?,
+            last_run_at: row.col("last_run_at")?,
+            next_run_at: row.col("next_run_at")?,
+            last_result: row.col("last_result")?,
+            consecutive_failures: row.col("consecutive_failures")?,
+            last_error: row.col("last_error")?,
+            last_failed_at: row.col("last_failed_at")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
+            unassign_days: row.col("unassign_days")?,
         })
     }
 }
@@ -1850,17 +1850,17 @@ impl ViewsRow {
     pub const COLS: &str = "id, project_id, name, tab, query, is_default, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ViewsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ViewsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            tab: row.try_get("tab")?,
-            query: row.try_get("query")?,
-            is_default: row.try_get("is_default")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            tab: row.col("tab")?,
+            query: row.col("query")?,
+            is_default: row.col("is_default")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -1878,12 +1878,12 @@ impl LeasesRow {
     pub const COLS: &str = "name, holder, expires_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for LeasesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for LeasesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            name: row.try_get("name")?,
-            holder: row.try_get("holder")?,
-            expires_at: row.try_get("expires_at")?,
+            name: row.col("name")?,
+            holder: row.col("holder")?,
+            expires_at: row.col("expires_at")?,
         })
     }
 }
@@ -1908,19 +1908,19 @@ impl WorkersRow {
     pub const COLS: &str = "agent_id, project_id, host, slot, pid, version, label_id, config, started_at, stopped_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for WorkersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for WorkersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            agent_id: row.try_get("agent_id")?,
-            project_id: row.try_get("project_id")?,
-            host: row.try_get("host")?,
-            slot: row.try_get("slot")?,
-            pid: row.try_get("pid")?,
-            version: row.try_get("version")?,
-            label_id: row.try_get("label_id")?,
-            config: row.try_get("config")?,
-            started_at: row.try_get("started_at")?,
-            stopped_at: row.try_get("stopped_at")?,
+            agent_id: row.col("agent_id")?,
+            project_id: row.col("project_id")?,
+            host: row.col("host")?,
+            slot: row.col("slot")?,
+            pid: row.col("pid")?,
+            version: row.col("version")?,
+            label_id: row.col("label_id")?,
+            config: row.col("config")?,
+            started_at: row.col("started_at")?,
+            stopped_at: row.col("stopped_at")?,
         })
     }
 }
@@ -1946,19 +1946,19 @@ impl ProjectLeasesRow {
     pub const COLS: &str = "project_id, name, holder_agent_id, task_id, note, ttl_seconds, acquired_at, renewed_at, expires_at, process_bound";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectLeasesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectLeasesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            holder_agent_id: row.try_get("holder_agent_id")?,
-            task_id: row.try_get("task_id")?,
-            note: row.try_get("note")?,
-            ttl_seconds: row.try_get("ttl_seconds")?,
-            acquired_at: row.try_get("acquired_at")?,
-            renewed_at: row.try_get("renewed_at")?,
-            expires_at: row.try_get("expires_at")?,
-            process_bound: row.try_get("process_bound")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            holder_agent_id: row.col("holder_agent_id")?,
+            task_id: row.col("task_id")?,
+            note: row.col("note")?,
+            ttl_seconds: row.col("ttl_seconds")?,
+            acquired_at: row.col("acquired_at")?,
+            renewed_at: row.col("renewed_at")?,
+            expires_at: row.col("expires_at")?,
+            process_bound: row.col("process_bound")?,
         })
     }
 }
@@ -1982,18 +1982,18 @@ impl ProjectLeaseWaitersRow {
     pub const COLS: &str = "id, project_id, name, agent_id, task_id, note, ttl_seconds, enqueued_at, seen_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectLeaseWaitersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectLeaseWaitersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            agent_id: row.try_get("agent_id")?,
-            task_id: row.try_get("task_id")?,
-            note: row.try_get("note")?,
-            ttl_seconds: row.try_get("ttl_seconds")?,
-            enqueued_at: row.try_get("enqueued_at")?,
-            seen_at: row.try_get("seen_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            agent_id: row.col("agent_id")?,
+            task_id: row.col("task_id")?,
+            note: row.col("note")?,
+            ttl_seconds: row.col("ttl_seconds")?,
+            enqueued_at: row.col("enqueued_at")?,
+            seen_at: row.col("seen_at")?,
         })
     }
 }
@@ -2015,16 +2015,16 @@ impl ProjectCountersRow {
     pub const COLS: &str = "project_id, name, kind, width, floor, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ProjectCountersRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ProjectCountersRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            project_id: row.try_get("project_id")?,
-            name: row.try_get("name")?,
-            kind: row.try_get("kind")?,
-            width: row.try_get("width")?,
-            floor: row.try_get("floor")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            project_id: row.col("project_id")?,
+            name: row.col("name")?,
+            kind: row.col("kind")?,
+            width: row.col("width")?,
+            floor: row.col("floor")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -2051,21 +2051,21 @@ impl NumberReservationsRow {
     pub const COLS: &str = "id, project_id, counter, value, task_id, agent_id, user_id, note, status, release_reason, created_at, released_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for NumberReservationsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for NumberReservationsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            counter: row.try_get("counter")?,
-            value: row.try_get("value")?,
-            task_id: row.try_get("task_id")?,
-            agent_id: row.try_get("agent_id")?,
-            user_id: row.try_get("user_id")?,
-            note: row.try_get("note")?,
-            status: row.try_get("status")?,
-            release_reason: row.try_get("release_reason")?,
-            created_at: row.try_get("created_at")?,
-            released_at: row.try_get("released_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            counter: row.col("counter")?,
+            value: row.col("value")?,
+            task_id: row.col("task_id")?,
+            agent_id: row.col("agent_id")?,
+            user_id: row.col("user_id")?,
+            note: row.col("note")?,
+            status: row.col("status")?,
+            release_reason: row.col("release_reason")?,
+            created_at: row.col("created_at")?,
+            released_at: row.col("released_at")?,
         })
     }
 }
@@ -2086,15 +2086,15 @@ impl TaskPathReservationsRow {
     pub const COLS: &str = "id, task_id, project_id, agent_id, pattern, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskPathReservationsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskPathReservationsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            project_id: row.try_get("project_id")?,
-            agent_id: row.try_get("agent_id")?,
-            pattern: row.try_get("pattern")?,
-            created_at: row.try_get("created_at")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            project_id: row.col("project_id")?,
+            agent_id: row.col("agent_id")?,
+            pattern: row.col("pattern")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -2119,19 +2119,19 @@ impl HandoffFeedbackRow {
     pub const COLS: &str = "id, task_id, project_id, handoff_created_at, kind, reason, comment, user_id, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for HandoffFeedbackRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for HandoffFeedbackRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            project_id: row.try_get("project_id")?,
-            handoff_created_at: row.try_get("handoff_created_at")?,
-            kind: row.try_get("kind")?,
-            reason: row.try_get("reason")?,
-            comment: row.try_get("comment")?,
-            user_id: row.try_get("user_id")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            project_id: row.col("project_id")?,
+            handoff_created_at: row.col("handoff_created_at")?,
+            kind: row.col("kind")?,
+            reason: row.col("reason")?,
+            comment: row.col("comment")?,
+            user_id: row.col("user_id")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -2149,12 +2149,12 @@ impl ServerSettingsRow {
     pub const COLS: &str = "key, value, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ServerSettingsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ServerSettingsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            key: row.try_get("key")?,
-            value: row.try_get("value")?,
-            updated_at: row.try_get("updated_at")?,
+            key: row.col("key")?,
+            value: row.col("value")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -2174,14 +2174,14 @@ impl ServerEventsRow {
     pub const COLS: &str = "seq, project_id, origin, payload, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for ServerEventsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for ServerEventsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            seq: row.try_get("seq")?,
-            project_id: row.try_get("project_id")?,
-            origin: row.try_get("origin")?,
-            payload: row.try_get("payload")?,
-            created_at: row.try_get("created_at")?,
+            seq: row.col("seq")?,
+            project_id: row.col("project_id")?,
+            origin: row.col("origin")?,
+            payload: row.col("payload")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -2214,27 +2214,27 @@ impl WorkerRunsRow {
     pub const COLS: &str = "id, agent_id, project_id, task_id, attempt, phase, phase_at, last_output_at, branch, worktree, session_id, pr_url, outcome, error, escalated, started_at, finished_at, exit_code";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for WorkerRunsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for WorkerRunsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            agent_id: row.try_get("agent_id")?,
-            project_id: row.try_get("project_id")?,
-            task_id: row.try_get("task_id")?,
-            attempt: row.try_get("attempt")?,
-            phase: row.try_get("phase")?,
-            phase_at: row.try_get("phase_at")?,
-            last_output_at: row.try_get("last_output_at")?,
-            branch: row.try_get("branch")?,
-            worktree: row.try_get("worktree")?,
-            session_id: row.try_get("session_id")?,
-            pr_url: row.try_get("pr_url")?,
-            outcome: row.try_get("outcome")?,
-            error: row.try_get("error")?,
-            escalated: row.try_get("escalated")?,
-            started_at: row.try_get("started_at")?,
-            finished_at: row.try_get("finished_at")?,
-            exit_code: row.try_get("exit_code")?,
+            id: row.col("id")?,
+            agent_id: row.col("agent_id")?,
+            project_id: row.col("project_id")?,
+            task_id: row.col("task_id")?,
+            attempt: row.col("attempt")?,
+            phase: row.col("phase")?,
+            phase_at: row.col("phase_at")?,
+            last_output_at: row.col("last_output_at")?,
+            branch: row.col("branch")?,
+            worktree: row.col("worktree")?,
+            session_id: row.col("session_id")?,
+            pr_url: row.col("pr_url")?,
+            outcome: row.col("outcome")?,
+            error: row.col("error")?,
+            escalated: row.col("escalated")?,
+            started_at: row.col("started_at")?,
+            finished_at: row.col("finished_at")?,
+            exit_code: row.col("exit_code")?,
         })
     }
 }
@@ -2264,24 +2264,24 @@ impl DevicesRow {
     pub const COLS: &str = "id, name, status, user_id, token_hash, request_secret_hash, created_at, approved_at, approved_by_user_id, token_issued_at, rejected_at, revoked_at, last_seen_at, last_ip, user_agent";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DevicesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DevicesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            name: row.try_get("name")?,
-            status: row.try_get("status")?,
-            user_id: row.try_get("user_id")?,
-            token_hash: row.try_get("token_hash")?,
-            request_secret_hash: row.try_get("request_secret_hash")?,
-            created_at: row.try_get("created_at")?,
-            approved_at: row.try_get("approved_at")?,
-            approved_by_user_id: row.try_get("approved_by_user_id")?,
-            token_issued_at: row.try_get("token_issued_at")?,
-            rejected_at: row.try_get("rejected_at")?,
-            revoked_at: row.try_get("revoked_at")?,
-            last_seen_at: row.try_get("last_seen_at")?,
-            last_ip: row.try_get("last_ip")?,
-            user_agent: row.try_get("user_agent")?,
+            id: row.col("id")?,
+            name: row.col("name")?,
+            status: row.col("status")?,
+            user_id: row.col("user_id")?,
+            token_hash: row.col("token_hash")?,
+            request_secret_hash: row.col("request_secret_hash")?,
+            created_at: row.col("created_at")?,
+            approved_at: row.col("approved_at")?,
+            approved_by_user_id: row.col("approved_by_user_id")?,
+            token_issued_at: row.col("token_issued_at")?,
+            rejected_at: row.col("rejected_at")?,
+            revoked_at: row.col("revoked_at")?,
+            last_seen_at: row.col("last_seen_at")?,
+            last_ip: row.col("last_ip")?,
+            user_agent: row.col("user_agent")?,
         })
     }
 }
@@ -2304,17 +2304,17 @@ impl DeviceSessionsRow {
     pub const COLS: &str = "id, device_id, host, token_hash, created_at, last_seen_at, last_ip, revoked_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DeviceSessionsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DeviceSessionsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            device_id: row.try_get("device_id")?,
-            host: row.try_get("host")?,
-            token_hash: row.try_get("token_hash")?,
-            created_at: row.try_get("created_at")?,
-            last_seen_at: row.try_get("last_seen_at")?,
-            last_ip: row.try_get("last_ip")?,
-            revoked_at: row.try_get("revoked_at")?,
+            id: row.col("id")?,
+            device_id: row.col("device_id")?,
+            host: row.col("host")?,
+            token_hash: row.col("token_hash")?,
+            created_at: row.col("created_at")?,
+            last_seen_at: row.col("last_seen_at")?,
+            last_ip: row.col("last_ip")?,
+            revoked_at: row.col("revoked_at")?,
         })
     }
 }
@@ -2336,16 +2336,16 @@ impl DeviceCodesRow {
     pub const COLS: &str = "code_hash, device_id, host, rd, created_at, expires_at, used_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for DeviceCodesRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for DeviceCodesRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            code_hash: row.try_get("code_hash")?,
-            device_id: row.try_get("device_id")?,
-            host: row.try_get("host")?,
-            rd: row.try_get("rd")?,
-            created_at: row.try_get("created_at")?,
-            expires_at: row.try_get("expires_at")?,
-            used_at: row.try_get("used_at")?,
+            code_hash: row.col("code_hash")?,
+            device_id: row.col("device_id")?,
+            host: row.col("host")?,
+            rd: row.col("rd")?,
+            created_at: row.col("created_at")?,
+            expires_at: row.col("expires_at")?,
+            used_at: row.col("used_at")?,
         })
     }
 }
@@ -2372,21 +2372,21 @@ impl TaskChecksRow {
     pub const COLS: &str = "id, task_id, subtask_id, agent_id, kind, status, command, duration_ms, total, failures, retried_pass, created_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TaskChecksRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TaskChecksRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            agent_id: row.try_get("agent_id")?,
-            kind: row.try_get("kind")?,
-            status: row.try_get("status")?,
-            command: row.try_get("command")?,
-            duration_ms: row.try_get("duration_ms")?,
-            total: row.try_get("total")?,
-            failures: row.try_get("failures")?,
-            retried_pass: row.try_get("retried_pass")?,
-            created_at: row.try_get("created_at")?,
+            id: row.col("id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            agent_id: row.col("agent_id")?,
+            kind: row.col("kind")?,
+            status: row.col("status")?,
+            command: row.col("command")?,
+            duration_ms: row.col("duration_ms")?,
+            total: row.col("total")?,
+            failures: row.col("failures")?,
+            retried_pass: row.col("retried_pass")?,
+            created_at: row.col("created_at")?,
         })
     }
 }
@@ -2409,17 +2409,17 @@ impl FlakyTestsRow {
     pub const COLS: &str = "id, project_id, file, name, count, first_seen, last_seen, task_ids";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for FlakyTestsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for FlakyTestsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            file: row.try_get("file")?,
-            name: row.try_get("name")?,
-            count: row.try_get("count")?,
-            first_seen: row.try_get("first_seen")?,
-            last_seen: row.try_get("last_seen")?,
-            task_ids: row.try_get("task_ids")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            file: row.col("file")?,
+            name: row.col("name")?,
+            count: row.col("count")?,
+            first_seen: row.col("first_seen")?,
+            last_seen: row.col("last_seen")?,
+            task_ids: row.col("task_ids")?,
         })
     }
 }
@@ -2441,16 +2441,16 @@ impl TipsReportsRow {
     pub const COLS: &str = "id, project_id, day, json, markdown, created_at, updated_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for TipsReportsRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for TipsReportsRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            id: row.try_get("id")?,
-            project_id: row.try_get("project_id")?,
-            day: row.try_get("day")?,
-            json: row.try_get("json")?,
-            markdown: row.try_get("markdown")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            id: row.col("id")?,
+            project_id: row.col("project_id")?,
+            day: row.col("day")?,
+            json: row.col("json")?,
+            markdown: row.col("markdown")?,
+            created_at: row.col("created_at")?,
+            updated_at: row.col("updated_at")?,
         })
     }
 }
@@ -2476,20 +2476,20 @@ impl AgentParksRow {
     pub const COLS: &str = "agent_id, task_id, subtask_id, kind, target, resume, session_id, harness_agent_id, since, deadline, wake_claimed_at";
 }
 
-impl<'r> FromRow<'r, SqliteRow> for AgentParksRow {
-    fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+impl<'r, R: Cols> FromRow<'r, R> for AgentParksRow {
+    fn from_row(row: &'r R) -> Result<Self, sqlx::Error> {
         Ok(Self {
-            agent_id: row.try_get("agent_id")?,
-            task_id: row.try_get("task_id")?,
-            subtask_id: row.try_get("subtask_id")?,
-            kind: row.try_get("kind")?,
-            target: row.try_get("target")?,
-            resume: row.try_get("resume")?,
-            session_id: row.try_get("session_id")?,
-            harness_agent_id: row.try_get("harness_agent_id")?,
-            since: row.try_get("since")?,
-            deadline: row.try_get("deadline")?,
-            wake_claimed_at: row.try_get("wake_claimed_at")?,
+            agent_id: row.col("agent_id")?,
+            task_id: row.col("task_id")?,
+            subtask_id: row.col("subtask_id")?,
+            kind: row.col("kind")?,
+            target: row.col("target")?,
+            resume: row.col("resume")?,
+            session_id: row.col("session_id")?,
+            harness_agent_id: row.col("harness_agent_id")?,
+            since: row.col("since")?,
+            deadline: row.col("deadline")?,
+            wake_claimed_at: row.col("wake_claimed_at")?,
         })
     }
 }
