@@ -114,6 +114,22 @@ snapshot, later writes are not in it. The file is opened read-only.
   each `table.column` with the number of rows, never the content. So try it on a copy of the file before the real move.
 - Not copied: the migration ledger, the search index (the triggers of the target build it) and the embedding tables of
   the old Node server.
+- Before the commit every table is read back from PostgreSQL and compared with the source: the number of rows and a
+  checksum over the values of all columns, independent of the row order (`jsonb` by content, because PostgreSQL changes
+  its key order and number spelling). A difference undoes the copy and names the tables with both row counts. The output
+  has one line per table, `<table>: <rows> <checksum>`, and the total time.
+
+To compare what the two databases answer, run one server on a **copy** of the SQLite file and one on a **copy** of the
+PostgreSQL database (a running server writes to its database), then:
+
+```bash
+AWM_TOKEN=<token> node scripts/compare-api.mjs http://127.0.0.1:4001 http://127.0.0.1:4002
+```
+
+The script only reads: projects, every project's tasks (with archived ones) and activity, a few single tasks, search and
+MCP `recall`. It prints per request equal or different, the item counts, the time on each side and the JSON paths that
+differ, never a value. Search and `recall` rank differently on PostgreSQL, so for them it prints how many results both
+servers returned. Exit code 0 = all other answers are equal.
 
 ### Backup and restore
 

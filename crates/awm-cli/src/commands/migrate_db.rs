@@ -31,16 +31,18 @@ async fn migrate_db(ctx: &CliContext, args: Args) -> Result<(), CliError> {
         })?;
     let target = Path::new(url);
     let db = open_local_db(Some(target)).await?;
+    let started = std::time::Instant::now();
     let copied = copy_to_pg(&source, db.pool().pg().expect("a PostgreSQL URL")).await;
     db.pool().close().await;
     let copied = copied.map_err(|e| CliError::new(e.to_string()))?;
-    for (table, rows) in &copied {
-        ctx.out(&format!("{table}: {rows}\n"));
+    for (table, sum) in &copied {
+        ctx.out(&format!("{table}: {} {:032x}\n", sum.rows, sum.checksum));
     }
     ctx.out(&format!(
-        "Copied {} rows in {} tables: {} -> {}\n",
-        copied.iter().map(|(_, rows)| rows).sum::<u64>(),
+        "Copied {} rows in {} tables in {:.1} s, counts and checksums equal: {} -> {}\n",
+        copied.iter().map(|(_, sum)| sum.rows).sum::<u64>(),
         copied.len(),
+        started.elapsed().as_secs_f64(),
         source.display(),
         database_label(target)
     ));
@@ -84,8 +86,8 @@ mod tests {
             );
             migrate_db(&ctx, args()).await.unwrap();
             let text = out.lock().unwrap().clone();
-            assert!(text.contains("tasks: 0\n"), "{text}");
-            assert!(text.contains(" rows in 66 tables: "), "{text}");
+            assert!(text.contains(&format!("tasks: 0 {:032x}\n", 0)), "{text}");
+            assert!(text.contains(" rows in 66 tables in "), "{text}");
             assert!(text.ends_with(" -> PostgreSQL\n"), "{text}");
             assert!(!text.contains("postgres://"), "{text}");
             let _ = std::fs::remove_dir_all(dir);

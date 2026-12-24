@@ -84,7 +84,7 @@ async fn copies_every_table_and_refuses_a_second_run() {
                 .unwrap();
             assert_eq!(got, want, "{table}");
             if let Some((_, n)) = copied.iter().find(|(t, _)| t == table) {
-                assert_eq!(*n as i64, want, "{table}");
+                assert_eq!(n.rows as i64, want, "{table}");
             }
         }
         const DOCS: &str = "SELECT kind || '|' || ref_id || '|' || title || '|' || body FROM search_docs ORDER BY kind, ref_id";
@@ -176,6 +176,90 @@ async fn refuses_what_postgres_cannot_hold_and_can_be_rerun() {
         assert_eq!(one::<i64>(&pool, "SELECT count(*) FROM tasks").await, 2);
     })
     .await;
+}
+
+#[tokio::test]
+async fn a_changed_or_lost_row_is_noticed_and_nothing_is_kept() {
+    with_pg(|pool| async move {
+        let dir = TempDir::new("pg-copy-verify");
+        let path = source(&dir, SEED).await;
+        pg::run_migrations(&pool).await.unwrap();
+        let run = async |sql: &'static str| sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+        run("CREATE FUNCTION tamper() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               IF NEW.id = 'c0' THEN NEW.done := TRUE; END IF; RETURN NEW; END $$; \
+             CREATE FUNCTION tamper_json() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               NEW.payload := jsonb_set(NEW.payload, '{n}', '1.51'); RETURN NEW; END $$; \
+             CREATE FUNCTION lose() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+               DELETE FROM messages WHERE id = 'm1'; RETURN NULL; END $$; \
+             CREATE TRIGGER tamper BEFORE INSERT ON task_criteria FOR EACH ROW EXECUTE FUNCTION tamper(); \
+             CREATE TRIGGER tamper BEFORE INSERT ON activity FOR EACH ROW EXECUTE FUNCTION tamper_json(); \
+             CREATE TRIGGER lose AFTER INSERT ON messages EXECUTE FUNCTION lose()")
+        .await;
+        let e = copy_to_pg(&path, &pool).await.unwrap_err().to_string();
+        let mut lines: Vec<&str> = e.lines().skip(1).map(str::trim).collect();
+        lines.sort_unstable();
+        assert_eq!(
+            lines,
+            [
+                "activity: 1 row(s) in SQLite, 1 in PostgreSQL, with other values",
+                "messages: 2 row(s) in SQLite, 1 in PostgreSQL",
+                "task_criteria: 2 row(s) in SQLite, 2 in PostgreSQL, with other values",
+            ],
+            "{e}"
+        );
+        assert_eq!(one::<i64>(&pool, "SELECT count(*) FROM projects").await, 0);
+
+        run("DROP FUNCTION tamper, tamper_json, lose CASCADE").await;
+        copy_to_pg(&path, &pool).await.unwrap();
+    })
+    .await;
+}
+
+#[test]
+fn the_checksum_sees_values_and_not_their_spelling() {
+    let table = |kind| Table {
+        name: "t".into(),
+        columns: ["a", "b"]
+            .map(|name| Column {
+                name: name.into(),
+                kind,
+                nullable: true,
+                identity: false,
+            })
+            .into(),
+    };
+    let sum = |kind, rows: &[[Option<&str>; 2]]| {
+        let mut sum = Sum::default();
+        for row in rows {
+            let row = row.map(|v| Value::Text(v.map(String::from)));
+            sum.add(&table(kind), &row).unwrap();
+        }
+        sum
+    };
+    let json = |v| sum(Kind::Jsonb, &[[Some(v), None]]);
+    assert_eq!(
+        json(r#"{"b":[1e2,-0,1.50],"a":"\u00e9","a":"\u0142"}"#),
+        json(r#"{"a": "ł", "b": [100, 0, 1.5]}"#)
+    );
+    for other in [
+        r#"{"a":"ł","b":[0,100,1.5]}"#,
+        r#"{"a":"ł","b":[100,0,1.51]}"#,
+        r#"{"a":"ł"}"#,
+    ] {
+        assert_ne!(json(r#"{"a":"ł","b":[100,0,1.5]}"#), json(other), "{other}");
+    }
+    assert_ne!(json("1"), json("\"1\""));
+
+    let text = |rows: &[[Option<&str>; 2]]| sum(Kind::Text, rows);
+    let (x, y) = ([Some("ab"), Some("c")], [Some("a"), Some("bc")]);
+    assert_eq!(text(&[x, y]), text(&[y, x]));
+    assert_ne!(text(&[x]), text(&[y]));
+    assert_ne!(text(&[x, x]), text(&[y, y]));
+    assert_ne!(text(&[[None, Some("")]]), text(&[[Some(""), None]]));
+    assert_ne!(
+        sum(Kind::Json, &[[Some("{ }"), None]]),
+        sum(Kind::Json, &[[Some("{}"), None]])
+    );
 }
 
 #[tokio::test]

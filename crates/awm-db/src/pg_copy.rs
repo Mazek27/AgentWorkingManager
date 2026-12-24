@@ -4,12 +4,14 @@
 //! key order, and must match the SQLite columns exactly. Every stored value is checked first ([`decode`]), so all bad
 //! values are reported together and nothing is replaced or dropped. The rows go through one `COPY` per table in one
 //! transaction: search triggers fire (they fill `search_docs`), and a foreign key inside a table (`tasks.parent_id`)
-//! is checked after the table's last row. Messages name tables and columns, never a stored value.
+//! is checked after the table's last row. Before the commit every table is read back and compared with what the source
+//! holds ([`Sum`]). Messages name tables and columns, never a stored value.
 
 use crate::Value;
 use crate::migrations::{MIGRATIONS, pg, unknown_migrations};
 use crate::sql::WRITE_LOCK;
-use sqlx::postgres::{PgConnection, PgDatabaseError, PgPool};
+use sha2::{Digest, Sha256};
+use sqlx::postgres::{PgConnection, PgDatabaseError, PgPool, PgRow};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePool, SqlitePoolOptions};
 use sqlx::sqlite::{SqliteRow, SqliteValueRef};
 use sqlx::{AssertSqlSafe, Row, TypeInfo, ValueRef};
@@ -447,18 +449,193 @@ async fn check_source(source: &mut SqliteConnection, tables: &[Table]) -> Result
     ))
 }
 
+/// Row count and checksum of a table's decoded values: the same on both databases, in any row order.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sum {
+    pub rows: u64,
+    /// The sum of the row hashes (not XOR, which two equal rows would leave unchanged).
+    pub checksum: u128,
+}
+
+impl Sum {
+    fn add(&mut self, table: &Table, row: &[Value]) -> Result<(), CopyError> {
+        let mut data = Vec::new();
+        for (column, value) in table.columns.iter().zip(row) {
+            hash_field(&mut data, column.kind, value)
+                .map_err(|_| CopyError(format!("column {}: invalid JSON", column.name)))?;
+        }
+        let hash = Sha256::digest(&data);
+        let hash = hash.iter().take(16).fold(0, |n, b| n << 8 | u128::from(*b));
+        self.checksum = self.checksum.wrapping_add(hash);
+        self.rows += 1;
+        Ok(())
+    }
+}
+
+/// Appends a value so that two different rows never give the same bytes: a tag, then a fixed or a stated length.
+fn hash_field(out: &mut Vec<u8>, kind: Kind, value: &Value) -> serde_json::Result<()> {
+    match value {
+        Value::Text(Some(v)) if kind == Kind::Jsonb => hash_json(out, &serde_json::from_str(v)?),
+        Value::Text(Some(v)) => hash_bytes(out, b't', v),
+        Value::Int(Some(v)) => {
+            out.push(b'i');
+            out.extend(v.to_le_bytes());
+        }
+        Value::Real(Some(v)) => {
+            out.push(b'r');
+            out.extend(v.to_bits().to_le_bytes());
+        }
+        Value::Bool(Some(v)) => out.push(if *v { b'T' } else { b'F' }),
+        // `decode` returns no bytes.
+        _ => out.push(b'0'),
+    }
+    Ok(())
+}
+
+fn hash_bytes(out: &mut Vec<u8>, tag: u8, v: &str) {
+    out.push(tag);
+    out.extend((v.len() as u64).to_le_bytes());
+    out.extend(v.as_bytes());
+}
+
+/// `jsonb` keeps neither the key order nor the spelling of a number (`1e2`, `-0`), so keys are sorted and numbers
+/// compared as `f64`.
+// shortcut: serde_json may read two spellings of a number with over 15 digits one bit apart, a false difference that
+// stops the copy; its feature `float_roundtrip` would end that if a board ever has such a number.
+fn hash_json(out: &mut Vec<u8>, json: &serde_json::Value) {
+    use serde_json::Value as J;
+    match json {
+        J::Null => out.push(b'0'),
+        J::Bool(v) => out.push(if *v { b'T' } else { b'F' }),
+        J::Number(n) => {
+            out.push(b'n');
+            // `+ 0.0` turns -0 into 0.
+            out.extend((n.as_f64().unwrap_or(f64::NAN) + 0.0).to_le_bytes());
+        }
+        J::String(v) => hash_bytes(out, b't', v),
+        J::Array(items) => {
+            out.push(b'[');
+            out.extend((items.len() as u64).to_le_bytes());
+            for item in items {
+                hash_json(out, item);
+            }
+        }
+        J::Object(map) => {
+            out.push(b'{');
+            out.extend((map.len() as u64).to_le_bytes());
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_unstable_by_key(|(k, _)| *k);
+            for (k, v) in entries {
+                hash_bytes(out, b't', k);
+                hash_json(out, v);
+            }
+        }
+    }
+}
+
+/// The value of column `i` of a row read back from PostgreSQL, in the form [`decode`] gives it.
+fn decode_pg(row: &PgRow, i: usize, kind: Kind) -> sqlx::Result<Value> {
+    Ok(match kind {
+        Kind::Bool => match row.try_get::<Option<bool>, _>(i)? {
+            Some(v) => v.into(),
+            None => Value::Text(None),
+        },
+        Kind::Int => match row.try_get::<Option<i64>, _>(i)? {
+            Some(v) => v.into(),
+            None => Value::Text(None),
+        },
+        Kind::Real => match row.try_get::<Option<f64>, _>(i)? {
+            Some(v) => v.into(),
+            None => Value::Text(None),
+        },
+        Kind::Text | Kind::Json | Kind::Jsonb => Value::Text(row.try_get(i)?),
+    })
+}
+
+/// Reads a table back from PostgreSQL. Needs a transaction (it uses a cursor).
+async fn target_sum(pg: &mut PgConnection, table: &Table) -> Result<Sum, CopyError> {
+    let columns: Vec<String> = table
+        .columns
+        .iter()
+        .map(|c| match c.kind {
+            Kind::Json | Kind::Jsonb => format!("{}::text", quote(&c.name)),
+            _ => quote(&c.name),
+        })
+        .collect();
+    sqlx::query(AssertSqlSafe(format!(
+        "DECLARE awm_verify NO SCROLL CURSOR FOR SELECT {} FROM {}",
+        columns.join(", "),
+        quote(&table.name)
+    )))
+    .persistent(false)
+    .execute(&mut *pg)
+    .await?;
+    let mut sum = Sum::default();
+    loop {
+        // Not persistent: the columns behind the same text differ from table to table.
+        let rows = sqlx::query("FETCH 500 FROM awm_verify")
+            .persistent(false)
+            .fetch_all(&mut *pg)
+            .await?;
+        if rows.is_empty() {
+            break;
+        }
+        for row in &rows {
+            let values = table
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| decode_pg(row, i, c.kind))
+                .collect::<sqlx::Result<Vec<Value>>>()?;
+            sum.add(table, &values)?;
+        }
+    }
+    sqlx::query("CLOSE awm_verify").execute(pg).await?;
+    Ok(sum)
+}
+
+/// Fails unless every table of PostgreSQL holds what the source had; names all tables that do not.
+async fn verify(pg: &mut PgConnection, copied: &[(Table, Sum)]) -> Result<(), CopyError> {
+    let mut differences = String::new();
+    for (table, want) in copied {
+        let got = target_sum(pg, table)
+            .await
+            .map_err(|e| CopyError(format!("Reading {} back failed: {e}", table.name)))?;
+        if got != *want {
+            differences += &format!(
+                "\n  {}: {} row(s) in SQLite, {} in PostgreSQL{}",
+                table.name,
+                want.rows,
+                got.rows,
+                if got.rows == want.rows {
+                    ", with other values"
+                } else {
+                    ""
+                }
+            );
+        }
+    }
+    if differences.is_empty() {
+        return Ok(());
+    }
+    fail(format!(
+        "The copy differs from the source, nothing was kept:{differences}"
+    ))
+}
+
+/// Returns the sum of the source rows.
 async fn copy_table(
     source: &mut SqliteConnection,
     pg: &mut PgConnection,
     table: &Table,
-) -> Result<u64, CopyError> {
+) -> Result<Sum, CopyError> {
     let statement = format!(
         "COPY {} ({}) FROM STDIN",
         quote(&table.name),
         table.column_list()
     );
     let mut copy = pg.copy_in_raw(&statement).await?;
-    let mut sent = 0;
+    let mut sum = Sum::default();
     let mut after = i64::MIN;
     loop {
         let rows = next_rows(source, table, &mut after).await?;
@@ -467,6 +644,7 @@ async fn copy_table(
         }
         let mut data = Vec::new();
         for row in &rows {
+            let mut values = Vec::with_capacity(table.columns.len());
             for (i, column) in table.columns.iter().enumerate() {
                 let value = decode(row, i, column)
                     .map_err(|why| CopyError(format!("column {}: {why}", column.name)))?;
@@ -474,15 +652,23 @@ async fn copy_table(
                     data.push(b'\t');
                 }
                 write_field(&mut data, &value);
+                values.push(value);
             }
             data.push(b'\n');
+            sum.add(table, &values)?;
         }
         copy.send(data).await?;
-        sent += rows.len() as u64;
     }
-    let stored = copy.finish().await?;
-    if stored != sent {
-        return fail(format!("{sent} rows sent, {stored} stored"));
+    copy.finish().await?;
+    // Counted by SQLite itself, so that a row the paging missed is noticed.
+    let rows: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT count(*) FROM {}",
+        quote(&table.name)
+    )))
+    .fetch_one(&mut *source)
+    .await?;
+    if sum.rows != rows.unsigned_abs() {
+        return fail(format!("{rows} rows in SQLite, {} read", sum.rows));
     }
     // Not only the highest value: SQLite never reuses an AUTOINCREMENT number, and `server_events` is pruned.
     for column in table.columns.iter().filter(|c| c.identity) {
@@ -503,12 +689,12 @@ async fn copy_table(
                 .await?;
         }
     }
-    Ok(sent)
+    Ok(sum)
 }
 
-/// Copies the SQLite database at `source` into the empty PostgreSQL database `target` and returns the rows per table,
-/// in copy order. On an error the target holds the schema and no rows, so the copy can be run again.
-pub async fn copy_to_pg(source: &Path, target: &PgPool) -> Result<Vec<(String, u64)>, CopyError> {
+/// Copies the SQLite database at `source` into the empty PostgreSQL database `target`, compares the two and returns
+/// the sum of each table, in copy order. On an error or a difference the target holds the schema and no rows, so the copy can be run again.
+pub async fn copy_to_pg(source: &Path, target: &PgPool) -> Result<Vec<(String, Sum)>, CopyError> {
     let source = open_source(source).await?;
     let result = async {
         let mut pg = target.acquire().await?;
@@ -531,13 +717,15 @@ pub async fn copy_to_pg(source: &Path, target: &PgPool) -> Result<Vec<(String, u
         check_source(&mut lite, &tables).await?;
         let mut copied = Vec::new();
         for table in tables {
-            let rows = copy_table(&mut lite, &mut tx, &table)
+            let sum = copy_table(&mut lite, &mut tx, &table)
                 .await
                 .map_err(|e| CopyError(format!("Copying {} failed: {e}", table.name)))?;
-            copied.push((table.name, rows));
+            copied.push((table, sum));
         }
+        // After the last table: a trigger may write to a table that was copied before.
+        verify(&mut tx, &copied).await?;
         tx.commit().await?;
-        Ok(copied)
+        Ok(copied.into_iter().map(|(t, sum)| (t.name, sum)).collect())
     }
     .await;
     source.close().await;
