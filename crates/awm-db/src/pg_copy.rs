@@ -724,6 +724,8 @@ pub async fn copy_to_pg(source: &Path, target: &PgPool) -> Result<Vec<(String, S
         }
         // After the last table: a trigger may write to a table that was copied before.
         verify(&mut tx, &copied).await?;
+        // Without statistics the first requests get bad plans, until autovacuum comes.
+        sqlx::raw_sql("ANALYZE").execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(copied.into_iter().map(|(t, sum)| (t.name, sum)).collect())
     }

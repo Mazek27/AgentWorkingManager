@@ -117,7 +117,8 @@ snapshot, later writes are not in it. The file is opened read-only.
 - Before the commit every table is read back from PostgreSQL and compared with the source: the number of rows and a
   checksum over the values of all columns, independent of the row order (`jsonb` by content, because PostgreSQL changes
   its key order and number spelling). A difference undoes the copy and names the tables with both row counts. The output
-  has one line per table, `<table>: <rows> <checksum>`, and the total time.
+  has one line per table, `<table>: <rows> <checksum>`, and the total time. The copy ends with `ANALYZE`, so the
+  first requests get good query plans.
 
 To compare what the two databases answer, run one server on a **copy** of the SQLite file and one on a **copy** of the
 PostgreSQL database (a running server writes to its database), then:

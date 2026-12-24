@@ -106,6 +106,8 @@ async fn copies_every_table_and_refuses_a_second_run() {
         assert_eq!(one::<String>(&pool, "SELECT headers::text FROM webhooks").await, "{\"b\": 1,  \"a\": 2}");
         assert_eq!(one::<f64>(&pool, "SELECT budget_usd FROM projects WHERE NOT pr_key_match AND review_required").await, 0.1 + 0.2);
         assert_eq!(one::<String>(&pool, "SELECT string_agg(id, ',') FROM task_criteria WHERE done").await, "c1");
+        // The planner has statistics at once; autovacuum would come late.
+        assert!(one::<i64>(&pool, "SELECT count(*) FROM pg_stats WHERE schemaname = current_schema() AND tablename = 'tasks'").await > 0);
 
         // The numbers go on where SQLite would.
         for (sql, want) in [
