@@ -2508,6 +2508,10 @@ pub fn validate_search_query(v: &SearchQuery) -> Check {
     if let Some(p) = &v.project_id {
         a.add("projectId", id_check(p));
     }
+    // zod `commaList` wants at least one kind: `kinds=,` is a 400.
+    if let Some(k) = &v.kinds {
+        a.add("kinds", arr_len(k.len(), 1, usize::MAX));
+    }
     a.finish()
 }
 
