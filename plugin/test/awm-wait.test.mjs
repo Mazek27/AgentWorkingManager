@@ -391,6 +391,23 @@ describe('awm-wait park record and heartbeats', () => {
     expect(JSON.parse(calls[0].raw).target).toContain('run Authorization: ***');
   });
 
+  it("keeps the mapping's subtask when --task is the key of the mapping's task", async () => {
+    reset();
+    mapping('sess-k', 'harness-k', { agentId: 'AGK', taskId: 'TK', subtaskId: 'SK' });
+    tasks = { 'AWM-7': [[200, { id: 'TK' }]], 'AWM-8': [[200, { id: 'OTHER' }]] };
+    const bodies = [];
+    for (const key of ['AWM-7', 'AWM-8']) {
+      calls = [];
+      const r = await run(['--agent', 'AGK', '--task', key, '--timeout', '30', ...node('')]);
+      expect(r.code, r.stderr).toBe(0);
+      bodies.push(JSON.parse(calls[0].raw));
+    }
+    expect(bodies[0]).toMatchObject({ taskId: 'AWM-7', subtaskId: 'SK' });
+    expect(bodies[0].resume).toContain('subtask SK');
+    // the mapping's subtask never goes to another task
+    expect(bodies[1].subtaskId).toBeUndefined();
+  });
+
   it('makes no park record without a task or an agent', async () => {
     reset();
     expect((await run(['--agent', 'AG3', '--timeout', '30', ...node('')])).code).toBe(0);
