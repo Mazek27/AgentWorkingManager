@@ -55,6 +55,53 @@ rootless Docker every client looks like the gateway, so do not combine that vari
   Entrypoint `awm` (so `docker run ... awm:local <command>` runs `awm <command>`), default command `serve`. Build uses pnpm store and cargo registry cache mounts
   (`DOCKER_BUILDKIT=1` / BuildKit).
 
+## PostgreSQL
+
+The server runs on SQLite unless `AWM_DATABASE_URL` is a `postgres://` (or `postgresql://`) URL. Moving an existing
+board needs its data copied first; setting the variable alone serves an empty (or partial) database.
+
+### The compose service
+
+`docker-compose.yml` has a `postgres` service (`postgres:17-alpine`, user and database `awm`, volume `<project>_awm-pg-data`,
+no published port) that both colours share. It sits behind the `postgres` profile, so a SQLite board never starts it.
+In the host `.env` (never in git):
+
+```bash
+AWM_PG_PASSWORD=<openssl rand -hex 32>
+AWM_DATABASE_URL=postgres://awm:<the same password>@postgres:5432/awm
+```
+
+A hex password needs no percent-encoding in the URL. Then `node scripts/deploy.mjs`: it starts `postgres` without
+recreating it, waits until it is healthy, backs up, and only then starts the new colour. A server you run yourself
+(any host other than `postgres`) needs only `AWM_DATABASE_URL`.
+
+- `AWM_PG_PASSWORD` is used only when the volume is first initialised. To change it later run `ALTER ROLE awm PASSWORD`
+  (`docker compose -p agentworkingmanager exec postgres psql -U awm awm`), then update both variables.
+- The deploy script never recreates `postgres`: apply a changed image or service definition by hand. A new major
+  version needs a dump and a restore.
+- The `pg_dump` / `pg_restore` in the server image (17) must not be older than the server.
+- `--no-build` skips the disk check, and the first PostgreSQL deploy downloads the postgres image: check free space first.
+- A rollback to an image without PostgreSQL support needs `AWM_DATABASE_URL=` (set, but empty): that image reads the
+  old SQLite file. With the line removed altogether the script refuses, so a lost `.env` cannot switch silently.
+
+### Backup and restore
+
+`awm backup`, the scheduled backup and the deploy backup write `pg_dump -Fc` archives: `awm-<stamp>.dump` and
+`awm-deploy-<stamp>.dump`, same directory, retention and off-host copy as the SQLite files (`.dump` files share their
+retention groups, so move an old `.db.gz` you want to keep out of the directory). An `--out` ending in `.db` or `.gz` is
+refused. `--db <path>` still backs up that SQLite file. `AWM_PG_DUMP` / `AWM_PG_RESTORE` override the tool commands.
+
+Restore with the server stopped, from a one-off container (the password goes in `PGPASSWORD`, not in the URL):
+
+```bash
+docker compose -p agentworkingmanager run --rm -T --no-deps -e PGPASSWORD --entrypoint sh <colour> -c \
+  'pg_restore --no-owner --exit-on-error --single-transaction --clean --if-exists \
+     -d postgres://awm@postgres:5432/awm /data/backups/awm-<stamp>.dump'
+```
+
+Into an empty database leave out `--clean --if-exists`. `--clean` drops only what the archive holds, so tables added by
+a newer release stay; to get exactly the archive, recreate the database first.
+
 ## Kubernetes (Docker Desktop)
 
 Docker Desktop → Settings → Kubernetes → *Enable Kubernetes*. Images built locally with
