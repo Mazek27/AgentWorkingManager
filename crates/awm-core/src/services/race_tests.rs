@@ -44,7 +44,10 @@ async fn races(handles: Vec<Arc<Services>>) {
         let input = json!({"name": format!("agent-{i}"), "project": "race"});
         let r = s
             .get::<AgentsService>()
-            .register(serde_json::from_value(input).unwrap(), RegisterOptions::default())
+            .register(
+                serde_json::from_value(input).unwrap(),
+                RegisterOptions::default(),
+            )
             .await
             .unwrap();
         (i, r.agent.id, r.agent.project_id)
@@ -84,7 +87,11 @@ async fn races(handles: Vec<Arc<Services>>) {
         async move { s.get::<TasksService>().claim(&task, &agents[i]).await }
     })
     .await;
-    assert_eq!(claims.iter().filter(|c| c.is_ok()).count(), 1, "one claim wins");
+    assert_eq!(
+        claims.iter().filter(|c| c.is_ok()).count(),
+        1,
+        "one claim wins"
+    );
 
     // Not "merge-deploy": its holder reserves floor + 1 and supersedes whoever had it, by design.
     let agents = ids.clone();
@@ -120,7 +127,11 @@ async fn races(handles: Vec<Arc<Services>>) {
     })
     .await;
     let unique: BTreeSet<_> = reserved.iter().cloned().collect();
-    assert_eq!(unique.len(), CLIENTS, "reserved numbers are unique: {reserved:?}");
+    assert_eq!(
+        unique.len(),
+        CLIENTS,
+        "reserved numbers are unique: {reserved:?}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

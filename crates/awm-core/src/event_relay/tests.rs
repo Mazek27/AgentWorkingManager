@@ -356,10 +356,12 @@ mod interop {
             .await
             .unwrap();
         let (project, origin, payload, stamp): (Option<String>, String, String, String) =
-            awm_db::query_as("SELECT project_id, origin, payload::text, created_at FROM server_events")
-                .fetch_one(db.pool())
-                .await
-                .unwrap();
+            awm_db::query_as(
+                "SELECT project_id, origin, payload::text, created_at FROM server_events",
+            )
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
         assert_eq!(project.as_deref(), Some("p1"));
         assert_eq!(origin, "box:4242:k3Jd9sLq");
         // camelCase keys, absent optionals (Node's `ServerEventSchema` rejects `null` for them), no extras.
