@@ -1,12 +1,15 @@
 //! Port of `packages/server/src/leader.ts`: the `leases` table is the lock a Node and a Rust process share during the
 //! cutover (ADR-6), so the row shape (`name`, `holder`, `expires_at` as `Date.toISOString()` text) and the timing
 //! rules (compare ISO text, take over when `expires_at <= now`, ttl 15 s, renew 5 s) are the Node ones.
+//!
+//! On PostgreSQL ([`LeaderStore::Pg`]) the lock is a session advisory lock on one dedicated connection instead of a row:
+//! the server frees it when that connection ends, so `name`, `holder`, `ttl_ms` and `now` of the options are not used.
 
 use crate::log::logger;
 use awm_db::Db;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::json;
-use sqlx::SqlitePool;
+use sqlx::{Connection, PgConnection, PgPool, SqlitePool};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,6 +18,14 @@ use tokio::task::JoinHandle;
 pub const LEADER_LEASE_NAME: &str = "leader";
 pub const LEADER_LEASE_TTL_MS: i64 = 15_000;
 pub const LEADER_LEASE_RENEW_MS: u64 = 5_000;
+
+// "awm-lead": the advisory lock of the leader; distinct from the ones in `awm-db` ("awm-migr", "awm-evnt").
+const PG_LOCK: i64 = 0x6177_6d2d_6c65_6164;
+
+// The server's default keepalive finds a leader host that vanished only after two hours. About 15 s, like the lease
+// TTL, and longer than the leader itself needs to notice (one renew interval plus the timeout of the check).
+const PG_KEEPALIVE: &str = "SET tcp_keepalives_idle = 5; SET tcp_keepalives_interval = 5; \
+    SET tcp_keepalives_count = 2; SET tcp_user_timeout = 15000";
 
 /// `Date.toISOString()`: `2026-01-02T03:04:05.678Z`.
 pub fn iso(ms: i64) -> String {
@@ -173,14 +184,33 @@ impl LeaderLeaseOptions {
     }
 }
 
+/// The database the lease lives in; made from a `SqlitePool` or a `PgPool`.
+pub enum LeaderStore {
+    Sqlite(SqlitePool),
+    Pg(PgPool),
+}
+
+impl From<SqlitePool> for LeaderStore {
+    fn from(pool: SqlitePool) -> Self {
+        Self::Sqlite(pool)
+    }
+}
+
+impl From<PgPool> for LeaderStore {
+    fn from(pool: PgPool) -> Self {
+        Self::Pg(pool)
+    }
+}
+
 struct Inner {
-    pool: SqlitePool,
+    store: LeaderStore,
     opts: LeaderLeaseOptions,
     leader: AtomicBool,
     expires_at: AtomicI64,
     stopped: AtomicBool,
-    /// Serialises ticks and `release` so a tick never re-acquires after release.
-    gate: tokio::sync::Mutex<()>,
+    /// Serialises ticks and `release` so a tick never re-acquires after release. Holds the PostgreSQL connection
+    /// that has the lock, `Some` only while leading.
+    gate: tokio::sync::Mutex<Option<PgConnection>>,
 }
 
 pub struct LeaderLease {
@@ -188,34 +218,77 @@ pub struct LeaderLease {
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
+fn log_failure(err: &dyn std::fmt::Display) {
+    logger("server").error("leader lease failed", json!({"err": err.to_string()}));
+}
+
+/// One attempt to take the lock, at most `limit` long: the connection that holds it now, `None` when another process
+/// has it.
+async fn pg_try_lock(pool: &PgPool, limit: Duration) -> Result<Option<PgConnection>, sqlx::Error> {
+    let mut conn = None;
+    let attempt = tokio::time::timeout(limit, async {
+        let c = conn.insert(pool.acquire().await?);
+        let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+            .bind(PG_LOCK)
+            .fetch_one(&mut **c)
+            .await?;
+        if locked {
+            sqlx::raw_sql(PG_KEEPALIVE).execute(&mut **c).await?;
+        }
+        Ok(locked)
+    })
+    .await
+    .unwrap_or(Err(sqlx::Error::PoolTimedOut));
+    if let Ok(false) = attempt {
+        return Ok(None); // back to the pool
+    }
+    // Detached also on an error: the lock may have been granted, and must not get into the pool.
+    let conn = conn.map(|c| c.detach());
+    attempt.map(|_| conn)
+}
+
+/// Whether the session that has the lock is still there.
+async fn pg_alive(conn: &mut PgConnection, limit: Duration) -> bool {
+    match tokio::time::timeout(limit, conn.ping()).await {
+        Ok(Ok(())) => true,
+        Ok(Err(err)) => {
+            log_failure(&err);
+            false
+        }
+        Err(err) => {
+            log_failure(&err);
+            false
+        }
+    }
+}
+
 impl Inner {
     async fn tick(&self) {
-        let _g = self.gate.lock().await;
+        let mut conn = self.gate.lock().await;
         if self.stopped.load(Ordering::SeqCst) {
             return;
         }
-        let at = (self.opts.now)();
         let leader = self.leader.load(Ordering::SeqCst);
-        let holds = match acquire_lease(
-            &self.pool,
-            &self.opts.name,
-            &self.opts.holder,
-            self.opts.ttl_ms,
-            at,
-        )
-        .await
-        {
-            Ok(h) => {
-                if h {
-                    self.expires_at
-                        .store(at + self.opts.ttl_ms, Ordering::SeqCst);
+        let holds = match &self.store {
+            LeaderStore::Sqlite(pool) => self.renew_row(pool, leader).await,
+            LeaderStore::Pg(pool) => {
+                match conn.as_mut() {
+                    // Lost: the next tick competes again.
+                    Some(c) => {
+                        if !pg_alive(c, self.opts.renew).await {
+                            *conn = None;
+                        }
+                    }
+                    None => {
+                        *conn = pg_try_lock(pool, self.opts.renew)
+                            .await
+                            .unwrap_or_else(|err| {
+                                log_failure(&err);
+                                None
+                            });
+                    }
                 }
-                h
-            }
-            Err(err) => {
-                logger("server").error("leader lease failed", json!({"err": err.to_string()}));
-                // A failed attempt (e.g. SQLITE_BUSY) keeps the leader until the lease it last wrote expires.
-                leader && at < self.expires_at.load(Ordering::SeqCst)
+                conn.is_some()
             }
         };
         if holds && !leader {
@@ -226,19 +299,40 @@ impl Inner {
             (self.opts.on_lose)();
         }
     }
+
+    async fn renew_row(&self, pool: &SqlitePool, leader: bool) -> bool {
+        let at = (self.opts.now)();
+        let o = &self.opts;
+        match acquire_lease(pool, &o.name, &o.holder, o.ttl_ms, at).await {
+            Ok(h) => {
+                if h {
+                    self.expires_at.store(at + o.ttl_ms, Ordering::SeqCst);
+                }
+                h
+            }
+            Err(err) => {
+                log_failure(&err);
+                // A failed attempt (e.g. SQLITE_BUSY) keeps the leader until the lease it last wrote expires.
+                leader && at < self.expires_at.load(Ordering::SeqCst)
+            }
+        }
+    }
 }
 
 /// Keeps trying to hold the lease: one attempt before returning (a single process leads immediately), then one per
 /// `renew`. Needs a tokio runtime.
-pub async fn start_leader_lease(pool: SqlitePool, opts: LeaderLeaseOptions) -> LeaderLease {
+pub async fn start_leader_lease(
+    store: impl Into<LeaderStore>,
+    opts: LeaderLeaseOptions,
+) -> LeaderLease {
     let renew = opts.renew;
     let inner = Arc::new(Inner {
-        pool,
+        store: store.into(),
         opts,
         leader: AtomicBool::new(false),
         expires_at: AtomicI64::new(0),
         stopped: AtomicBool::new(false),
-        gate: tokio::sync::Mutex::new(()),
+        gate: tokio::sync::Mutex::new(None),
     });
     inner.tick().await;
     let i = inner.clone();
@@ -269,9 +363,10 @@ impl LeaderLease {
         self.inner.tick().await;
     }
 
-    /// Stops renewing, calls `on_lose` if leading and deletes the row so another process takes over. Idempotent.
+    /// Stops renewing, calls `on_lose` if leading and deletes the row (PostgreSQL: closes the connection) so
+    /// another process takes over. Idempotent.
     pub async fn release(&self) {
-        let _g = self.inner.gate.lock().await;
+        let mut conn = self.inner.gate.lock().await;
         if self.inner.stopped.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -282,8 +377,18 @@ impl LeaderLease {
             (self.inner.opts.on_lose)();
         }
         let o = &self.inner.opts;
-        if let Err(err) = release_lease(&self.inner.pool, &o.name, &o.holder).await {
-            logger("server").error("leader lease failed", json!({"err": err.to_string()}));
+        match &self.inner.store {
+            LeaderStore::Sqlite(pool) => {
+                if let Err(err) = release_lease(pool, &o.name, &o.holder).await {
+                    log_failure(&err);
+                }
+            }
+            LeaderStore::Pg(_) => {
+                if let Some(c) = conn.take() {
+                    // A failed or late close has dropped the socket, which frees the lock too.
+                    let _ = tokio::time::timeout(o.renew, c.close()).await;
+                }
+            }
         }
     }
 }
