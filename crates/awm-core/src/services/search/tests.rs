@@ -1,5 +1,5 @@
 //! Ported from `search.test.ts` (the keyword cases; the hybrid / vector cases are not ported, ADR-8: the Rust server
-//! behaves as Node with `AWM_EMBED=off`, where `hybrid` is the keyword search).
+//! has the keyword search only).
 
 use super::*;
 use crate::events::EventBus;
@@ -190,13 +190,13 @@ async fn hits_carry_the_alert_data_of_their_task() {
     assert!(json.get("assignedAgent").is_some());
 }
 
-// Ported from search.test.ts "ANDs the words by default; anyWord (and the hybrid anyWordFallback) match any word"
+// Ported from search.test.ts "ANDs the words by default; anyWord matches any word"
 #[tokio::test]
-async fn ands_the_words_unless_any_word_and_hybrid_falls_back_to_fts() {
+async fn ands_the_words_unless_any_word() {
     let f = fx().await;
     let t = f.mk("Quibblefrax importer", json!({})).await;
     let q: SearchQuery = serde_json::from_value(
-        json!({"q": "quibblefrax importer unrelated words from a long description", "mode": "hybrid"}),
+        json!({"q": "quibblefrax importer unrelated words from a long description"}),
     )
     .unwrap();
     let all = VisibleProjects::All;
@@ -210,17 +210,6 @@ async fn ands_the_words_unless_any_word_and_hybrid_falls_back_to_fts() {
     );
     let any = f.search.search(&q, &all, true).await.unwrap();
     assert_eq!(any.results.iter().map(|h| &h.id).collect::<Vec<_>>(), [&t]);
-    assert!(
-        f.search
-            .search_hybrid(&q, &all, false)
-            .await
-            .unwrap()
-            .results
-            .is_empty()
-    );
-    let hy = f.search.search_hybrid(&q, &all, true).await.unwrap();
-    assert_eq!(hy.mode, Some(SearchMode::Fts));
-    assert_eq!(hy.results.iter().map(|h| &h.id).collect::<Vec<_>>(), [&t]);
 }
 
 // Ported from search.test.ts "finds tasks by title, description and notes, marks the matches and ranks title hits first"
@@ -251,10 +240,7 @@ async fn marks_matches_and_ranks_title_hits_first() {
     );
     // only the title matched: the snippet is dropped
     assert_eq!(hits[0].snippet, "");
-    assert!(
-        hits.iter()
-            .all(|h| h.date.is_some() && h.score.is_none() && h.cosine.is_none())
-    );
+    assert!(hits.iter().all(|h| h.date.is_some()));
 }
 
 // Ported from search.test.ts "matches word prefixes, all words, and Polish text without diacritics"

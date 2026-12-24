@@ -17234,22 +17234,6 @@
   },
   {
     "schema": "SearchQuery",
-    "name": "mode: bad enum",
-    "input": {
-      "q": "x",
-      "mode": "bogus"
-    },
-    "issues": [
-      {
-        "code": "invalid_value",
-        "values": ["fts", "hybrid"],
-        "path": ["mode"],
-        "message": "Invalid option: expected one of \"fts\"|\"hybrid\""
-      }
-    ]
-  },
-  {
-    "schema": "SearchQuery",
     "name": "limit: wrong type string",
     "input": {
       "q": "x",
@@ -17262,6 +17246,24 @@
         "received": "NaN",
         "path": ["limit"],
         "message": "Invalid input: expected number, received NaN"
+      }
+    ]
+  },
+  {
+    "schema": "SearchQuery",
+    "name": "kinds: too few items",
+    "input": {
+      "q": "x",
+      "kinds": []
+    },
+    "issues": [
+      {
+        "origin": "array",
+        "code": "too_small",
+        "minimum": 1,
+        "inclusive": true,
+        "path": ["kinds"],
+        "message": "Too small: expected array to have >=1 items"
       }
     ]
   },

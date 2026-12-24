@@ -1,5 +1,5 @@
 //! Search hits as the agent sees them (`mcp/related.ts`): `recall` and the `related` hints of `claim_task` /
-//! `create_task`. The pure parts are here; `related_for` (hybrid search over title + description, best effort within
+//! `create_task`. The pure parts are here; `related_for` (keyword search over title + description, best effort within
 //! `RELATED_TIMEOUT_MS`) and the handoff / decision `context` lookup need the search, tasks and decisions services and
 //! come with the tickets that port them (the `recall` and `tasks` tool groups). The Rust server has no embeddings
 //! (ADR-8): its search is keyword only, so there is no query vector and no timeout worth the name.
