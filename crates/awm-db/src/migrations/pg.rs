@@ -15,10 +15,16 @@ pub struct PgEntry {
 }
 
 /// All PostgreSQL migrations, ascending by id.
-pub const PG_MIGRATIONS: &[PgEntry] = &[PgEntry {
-    id: "0001_baseline",
-    sql: include_str!("../../migrations-pg/0001_baseline.sql"),
-}];
+pub const PG_MIGRATIONS: &[PgEntry] = &[
+    PgEntry {
+        id: "0001_baseline",
+        sql: include_str!("../../migrations-pg/0001_baseline.sql"),
+    },
+    PgEntry {
+        id: "0002_search",
+        sql: include_str!("../../migrations-pg/0002_search.sql"),
+    },
+];
 
 // "awm-migr": the advisory lock that lets only one starting server migrate at a time (blue/green).
 const LOCK: i64 = 0x6177_6d2d_6d69_6772;

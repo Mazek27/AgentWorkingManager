@@ -9,6 +9,9 @@ pub mod activity;
 // --- server-events (AWM-748)
 pub mod server_events;
 
+// --- server-events on PostgreSQL (AWM-776)
+pub mod pg_server_events;
+
 // --- access
 pub mod access;
 
@@ -206,6 +209,8 @@ pub mod schedules;
 
 // --- search
 pub mod search;
+pub mod search_marks;
+pub mod search_pg;
 
 // --- server-settings
 pub mod server_settings;

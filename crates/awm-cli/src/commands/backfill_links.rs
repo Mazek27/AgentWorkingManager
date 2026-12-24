@@ -2,8 +2,7 @@
 //! `normalizeFile` relativised rootPath / `.claude/worktrees/<name>/` prefixes (tasks, subtasks, handoff summaries)
 //! with the same logic, per project roots. Data-only; reads and writes the database file directly.
 
-use crate::client::{CliContext, CliError, open_local_db};
-use awm_db::migrations::run_migrations;
+use crate::client::{CliContext, CliError, database_label, local_database, open_local_db};
 use awm_db::sqlx;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -244,14 +243,15 @@ pub fn backfill_summary(r: &BackfillResult) -> String {
 
 /// `awm backfill-links` on `path`; the database must exist (it is migrated like Node's `openDb` does).
 pub async fn run_backfill_links(path: PathBuf, dry_run: bool) -> Result<BackfillResult, CliError> {
-    if path.as_os_str() != ":memory:" && !path.exists() {
+    let is_pg = path.to_str().is_some_and(awm_db::is_pg_url);
+    if !is_pg && path.as_os_str() != ":memory:" && !path.exists() {
         return Err(CliError::new(format!(
             "Database not found: {} (use --db or AWM_DB_PATH)",
-            path.display()
+            database_label(&path)
         )));
     }
     let db = open_local_db(Some(&path)).await?;
-    run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     let res = backfill(&db, dry_run)
@@ -263,7 +263,7 @@ pub async fn run_backfill_links(path: PathBuf, dry_run: bool) -> Result<Backfill
 
 pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
     crate::client::run_cli_command(ctx, async {
-        let path = args.db.unwrap_or_else(awm_db::default_db_path);
+        let path = local_database(ctx, args.db);
         let res = run_backfill_links(path, args.dry_run).await?;
         ctx.out(&backfill_summary(&res));
         Ok(())
@@ -275,6 +275,8 @@ pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    use awm_db::migrations::run_migrations;
 
     fn seed(db_path: &std::path::Path) {
         let rt = tokio::runtime::Builder::new_current_thread()

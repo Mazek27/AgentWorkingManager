@@ -243,6 +243,8 @@ pub struct Health {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embeddings: Option<EmbeddingsHealthPublic>,
     pub status: HealthState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<DbPool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -324,12 +326,23 @@ pub struct HealthDetailsMigrations {
     pub unknown: Vec<String>,
 }
 
+/// Connection pool of one server instance; only reported on PostgreSQL.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DbPool {
+    pub size: i64,
+    pub idle: i64,
+    pub max: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthDetailsDb {
     pub size_bytes: i64,
     pub wal_bytes: i64,
     pub migrations: HealthDetailsMigrations,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<DbPool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

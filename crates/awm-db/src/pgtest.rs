@@ -59,6 +59,34 @@ where
     }
 }
 
+/// The name of the database behind `pool`.
+pub async fn database_name(pool: &PgPool) -> String {
+    sqlx::query_scalar("SELECT current_database()::text")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The environment of a backup of test database `name` (see `pg_backup`). The tools are those in `AWM_PG_DUMP` /
+/// `AWM_PG_RESTORE`, else the ones of the image `scripts/pg-test.mjs` runs, so the versions match and the host needs
+/// no PostgreSQL client.
+pub fn backup_env(name: &str) -> Vec<(&'static str, String)> {
+    let mut url = url::Url::parse(&std::env::var("AWM_TEST_DATABASE_URL").unwrap()).unwrap();
+    url.set_path(name);
+    let tool = |key: &'static str, bin: &str| {
+        let docker = "docker run --rm -i --network host -e PGPASSWORD postgres:17-alpine";
+        (
+            key,
+            std::env::var(key).unwrap_or_else(|_| format!("{docker} {bin}")),
+        )
+    };
+    vec![
+        ("AWM_DATABASE_URL", url.into()),
+        tool("AWM_PG_DUMP", "pg_dump"),
+        tool("AWM_PG_RESTORE", "pg_restore"),
+    ]
+}
+
 async fn exec(conn: &mut PgConnection, sql: String) {
     if let Err(e) = sqlx::query(AssertSqlSafe(sql.as_str())).execute(conn).await {
         panic!("{sql}: {e}");
@@ -124,13 +152,6 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    async fn database(pool: &PgPool) -> String {
-        sqlx::query_scalar("SELECT current_database()::text")
-            .fetch_one(pool)
-            .await
-            .unwrap()
-    }
-
     #[tokio::test]
     async fn pg_databases_are_isolated() {
         with_pg(|a| async move {
@@ -142,7 +163,7 @@ mod tests {
                         .await
                         .unwrap();
                 }
-                assert_ne!(database(&a).await, database(&b).await);
+                assert_ne!(database_name(&a).await, database_name(&b).await);
             })
             .await;
         })
@@ -153,7 +174,7 @@ mod tests {
     async fn pg_database_is_dropped_after_a_panic() {
         static NAME: Mutex<String> = Mutex::new(String::new());
         let failed = tokio::spawn(with_pg(|pool| async move {
-            *NAME.lock().unwrap() = database(&pool).await;
+            *NAME.lock().unwrap() = database_name(&pool).await;
             panic!("expected by this test");
         }))
         .await;

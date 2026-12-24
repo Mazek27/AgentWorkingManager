@@ -6,7 +6,7 @@
 use crate::AppState;
 use crate::auth::can_manage_users;
 use crate::errors::json_error;
-use crate::health::health_body;
+use crate::health::{health_body, pool_stats};
 use awm_core::services::mail::MailService;
 use awm_core::services::webhooks::WebhooksService;
 use awm_core::{PROTOCOL_VERSION, util::SERVER_VERSION};
@@ -97,6 +97,16 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         .num_milliseconds()
         .max(0) as f64
         / 1000.0;
+    let db = &app.services.ctx().db;
+    // PostgreSQL has no file to measure: the size comes from the server, and there is no WAL of our own.
+    let size_bytes = if db.is_pg() {
+        awm_db::query_scalar::<_, i64>("SELECT pg_database_size(current_database())")
+            .fetch_one(db.pool())
+            .await
+            .unwrap_or(0)
+    } else {
+        file_bytes(&rt.db_path)
+    };
     let mut body = json!({
         "status": if app.draining.load(Ordering::Relaxed) { "draining" } else { "ok" },
         "serverVersion": SERVER_VERSION,
@@ -105,8 +115,8 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         "uptimeSec": uptime.round() as i64,
         "leader": app.metrics.leader(),
         "db": {
-            "sizeBytes": file_bytes(&rt.db_path),
-            "walBytes": file_bytes(&wal),
+            "sizeBytes": size_bytes,
+            "walBytes": if db.is_pg() { 0 } else { file_bytes(&wal) },
             "migrations": { "applied": ids.len(), "latest": ids.last(), "unknown": unknown },
         },
         "outbox": { "mail": mail, "webhooks": hooks },
@@ -122,6 +132,9 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
             "recent": e.recent,
         },
     });
+    if let Some(pool) = pool_stats(db) {
+        body["db"]["pool"] = json!(pool);
+    }
     if let (Some(b), Some(o)) = (rt.backup_status(), body.as_object_mut()) {
         o.insert("backup".into(), json!(b));
     }

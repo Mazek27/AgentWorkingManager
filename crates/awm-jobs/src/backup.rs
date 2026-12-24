@@ -10,6 +10,7 @@ use awm_core::services::activity::ActivityService;
 use awm_db::Db;
 use awm_db::backup::{backup_db, default_backup_path, unique_path};
 use awm_db::backup_copy::BackupCopy;
+use awm_db::pg_backup::{PgBackup, default_pg_backup_path};
 use awm_shared::helpers::cron::{cron_problem, is_valid_time_zone, next_cron_run};
 use awm_shared::model_a::{
     ActivityType, BackupCopyResult, BackupLastRun, BackupStage, BackupStatus,
@@ -152,14 +153,15 @@ pub fn parse_backup_env(env: &EnvFn, warn: &mut dyn FnMut(&str)) -> BackupConfig
     }
 }
 
-/// `:memory:` databases never back up.
+/// `:memory:` databases never back up (the path does not matter when `AWM_DATABASE_URL` selects PostgreSQL).
 pub fn resolve_backup_config(
     db_path: &Path,
     env: &EnvFn,
     warn: &mut dyn FnMut(&str),
 ) -> BackupConfig {
     let mut cfg = parse_backup_env(env, warn);
-    if db_path.as_os_str().is_empty() || db_path == Path::new(":memory:") {
+    let memory = db_path.as_os_str().is_empty() || db_path == Path::new(":memory:");
+    if memory && PgBackup::from_env(env).is_none() {
         cfg.enabled = false;
     }
     cfg
@@ -167,16 +169,18 @@ pub fn resolve_backup_config(
 
 // --- retention
 
-// `.db` (older backups, `AWM_BACKUP_COMPRESS=off`) and `.db.gz` share a group, so both age out together.
-static SCHEDULED_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^awm-(\d{8}-\d{6})(?:-\d+)?\.db(?:\.gz)?$").expect("regex"));
+// `.db` (older backups, `AWM_BACKUP_COMPRESS=off`), `.db.gz` and `.dump` (PostgreSQL) share a group, so all age out
+// together.
+static SCHEDULED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^awm-(\d{8}-\d{6})(?:-\d+)?\.(?:db(?:\.gz)?|dump)$").expect("regex")
+});
 static DEPLOY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^awm-deploy-(\d{8}-\d{6})(?:-\d+)?\.db(?:\.gz)?$").expect("regex")
+    Regex::new(r"^awm-deploy-(\d{8}-\d{6})(?:-\d+)?\.(?:db(?:\.gz)?|dump)$").expect("regex")
 });
 
-/// Prunes `dir`: the scheduled / manual default names (`awm-<stamp>[-n].db[.gz]`) and the deploy backups
-/// (`awm-deploy-<stamp>.db[.gz]`) are separate groups. Per group, newest first by the stamp in the name (mtime breaks
-/// ties), the newest `keep` stay (`0` = all) and files older than `max_age_days` (`0` = never) go, but the newest file
+/// Prunes `dir`: the scheduled / manual default names (`awm-<stamp>[-n].db[.gz]` / `.dump`) and the deploy backups
+/// (`awm-deploy-<stamp>.db[.gz]` / `.dump`) are separate groups. Per group, newest first by the stamp in the name
+/// (mtime breaks ties), the newest `keep` stay (`0` = all) and files older than `max_age_days` (`0` = never) go, but the newest file
 /// of a group is never deleted. `awm-pre-import-*`, `awm-pre-restore-*` and every other file are untouched. Returns
 /// the deleted names.
 pub fn apply_retention(
@@ -393,8 +397,9 @@ fn local(ms: i64) -> DateTime<Local> {
         .unwrap_or_else(Local::now)
 }
 
-/// One backup: `backup_db` to a fresh `awm-<stamp>.db.gz` (`.db` with `AWM_BACKUP_COMPRESS=off`) in the backup
-/// directory, retention, then the optional off-host `copy`. Never fails; writes the state file (a failing write is
+/// One backup: `backup_db` to a fresh `awm-<stamp>.db.gz` (`.db` with `AWM_BACKUP_COMPRESS=off`), or `pg_dump`
+/// to `awm-<stamp>.dump` when `AWM_DATABASE_URL` selects PostgreSQL, in the backup directory, retention, then the
+/// optional off-host `copy`. Never fails; writes the state file (a failing write is
 /// logged, not fatal) and returns the state. A retention failure keeps `ok: true` with `stage: retention` + `error`; a
 /// failed copy is `ok: false`, `stage: copy` (the local file stays).
 pub async fn run_backup(
@@ -419,8 +424,17 @@ pub async fn run_backup(
         copy: None,
     };
     let mut file = PathBuf::new();
-    let out = unique_path(&default_backup_path(db_path, local(started), env));
-    match backup_db(db.sqlite_pool(), &out, false).await {
+    let written = match PgBackup::from_env(env) {
+        Some(pg) => {
+            let out = unique_path(&default_pg_backup_path(db_path, local(started), env));
+            pg.backup(&out, false).await
+        }
+        None => {
+            let out = unique_path(&default_backup_path(db_path, local(started), env));
+            backup_db(db.sqlite_pool(), &out, false).await
+        }
+    };
+    match written {
         Ok(res) => {
             state.file = res
                 .path
