@@ -35,7 +35,7 @@ fn at(ms: i64) -> String {
 
 type R<T> = Result<T, awm_db::sqlx::Error>;
 
-/// The database that holds `server_events`; made from a `&Db<ServerEvent>` or a `&PgPool`.
+/// The database that holds `server_events`; made from a `&Db<ServerEvent>` (either dialect) or a `&PgPool`.
 #[derive(Clone)]
 pub enum EventStore {
     Sqlite(Db<ServerEvent>),
@@ -44,7 +44,10 @@ pub enum EventStore {
 
 impl From<&Db<ServerEvent>> for EventStore {
     fn from(db: &Db<ServerEvent>) -> Self {
-        Self::Sqlite(db.clone())
+        match db.pool().pg() {
+            Some(pool) => Self::Pg(pool.clone()),
+            None => Self::Sqlite(db.clone()),
+        }
     }
 }
 
@@ -57,14 +60,14 @@ impl From<&PgPool> for EventStore {
 impl EventStore {
     async fn max_seq(&self) -> R<i64> {
         match self {
-            Self::Sqlite(db) => repo::max_seq(&mut *db.pool().acquire().await?).await,
+            Self::Sqlite(db) => repo::max_seq(&mut db.pool().acquire().await?).await,
             Self::Pg(pool) => pg_repo::max_seq(pool).await,
         }
     }
 
     async fn after(&self, seq: i64, limit: i64) -> R<Vec<ServerEventsRow>> {
         match self {
-            Self::Sqlite(db) => repo::after(&mut *db.pool().acquire().await?, seq, limit).await,
+            Self::Sqlite(db) => repo::after(&mut db.pool().acquire().await?, seq, limit).await,
             Self::Pg(pool) => pg_repo::after(pool, seq, limit).await,
         }
     }
@@ -97,7 +100,7 @@ pub async fn prune_server_events(
 ) -> R<u64> {
     let cutoff = at(now_ms - retention_ms);
     match store.into() {
-        EventStore::Sqlite(db) => repo::prune(&mut *db.pool().acquire().await?, &cutoff).await,
+        EventStore::Sqlite(db) => repo::prune(&mut db.pool().acquire().await?, &cutoff).await,
         EventStore::Pg(pool) => pg_repo::prune(&pool, &cutoff).await,
     }
 }

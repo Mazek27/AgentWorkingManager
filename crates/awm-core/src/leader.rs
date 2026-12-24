@@ -198,6 +198,15 @@ impl From<SqlitePool> for LeaderStore {
     }
 }
 
+impl From<&awm_db::Pool> for LeaderStore {
+    fn from(pool: &awm_db::Pool) -> Self {
+        match pool {
+            awm_db::Pool::Lite(p) => Self::Sqlite(p.clone()),
+            awm_db::Pool::Pg(p) => Self::Pg(p.clone()),
+        }
+    }
+}
+
 impl From<PgPool> for LeaderStore {
     fn from(pool: PgPool) -> Self {
         Self::Pg(pool)
