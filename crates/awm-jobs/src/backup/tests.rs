@@ -581,3 +581,67 @@ async fn a_disabled_scheduler_and_a_running_one_do_nothing() {
     s.running.store(false, Ordering::SeqCst);
     assert!(s.tick(&clock).await.is_some());
 }
+
+// --- PostgreSQL (`AWM_DATABASE_URL`)
+
+#[test]
+fn postgres_dumps_age_out_with_the_sqlite_files_of_their_group() {
+    let d = Dir::new();
+    d.touch("awm-20260101-030000.db.gz", 0);
+    d.touch("awm-20260102-030000.dump", 0);
+    d.touch("awm-20260103-030000-2.dump", 0);
+    d.touch("awm-deploy-20260101-000000.db.gz", 0);
+    d.touch("awm-deploy-20260102-000000.dump", 0);
+    d.touch("awm-20260101-030000.dump.tmp-1", 0);
+    assert_eq!(
+        d.prune(1, 0),
+        [
+            "awm-20260101-030000.db.gz",
+            "awm-20260102-030000.dump",
+            "awm-deploy-20260101-000000.db.gz"
+        ]
+    );
+}
+
+#[test]
+fn postgres_backs_up_whatever_the_sqlite_path_is() {
+    let env = env_of(&[("AWM_DATABASE_URL", "postgres://h/awm")]);
+    assert!(resolve_backup_config(Path::new(":memory:"), &env, &mut |_| {}).enabled);
+}
+
+#[tokio::test]
+async fn a_postgres_run_writes_a_dump_and_copies_it() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        awm_db::migrations::pg::run_migrations(&pool).await.unwrap();
+        let b = bk().await;
+        let copies = b.dir.path().join("copies");
+        let mut vars = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
+        vars.push(("AWM_BACKUP_DIR", b.dir().display().to_string()));
+        vars.push(("AWM_BACKUP_COPY", copies.display().to_string()));
+        let env = move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        let copy = create_backup_copy(&env, BackupCopyOptions::default()).unwrap();
+        let now = ms("2026-06-30T12:00:00Z");
+        for suffix in [".dump", "-2.dump"] {
+            let r = run_backup(
+                &b.fx.db,
+                &b.db_path(),
+                &cfg(0, 0),
+                Some(&copy),
+                &env,
+                &move || now,
+            )
+            .await;
+            assert!(r.ok, "{r:?}");
+            assert!(r.file.ends_with(suffix), "{}", r.file);
+            assert!(
+                std::fs::read(copies.join(&r.file))
+                    .unwrap()
+                    .starts_with(b"PGDMP")
+            );
+        }
+        let status = read_backup_status(&b.fx.db, &b.db_path(), &cfg(0, 0), &env).await;
+        assert_eq!(status.dir, b.dir().display().to_string());
+        assert!(status.last.unwrap().file.ends_with("-2.dump"));
+    })
+    .await;
+}

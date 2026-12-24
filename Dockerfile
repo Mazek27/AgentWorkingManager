@@ -55,7 +55,11 @@ RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
 
 # ---------- runtime ----------
 FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+# postgresql-client-17 (pg_dump / pg_restore for `awm backup` on PostgreSQL) comes from the PGDG repository: bookworm
+# only ships 15, which refuses to dump a 17 server. Keep the major equal to the `postgres` image in docker-compose.yml.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-17 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1000 --home-dir /data awm \
     && mkdir -p /data && chown awm /data

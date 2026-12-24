@@ -91,6 +91,8 @@ async fn awm_io(cap: &Cap, args: &[&str], tty: bool, answer: &'static str) -> u8
             };
             ExitCode::from(import::import(ctx, a, &io).await)
         }
+        Command::Migrate(a) => crate::commands::migrate::run(a, ctx).await,
+        Command::BackfillLinks(a) => crate::commands::backfill_links::run(a, ctx).await,
         other => panic!("not an admin command: {other:?}"),
     };
     (0..=255u8)
@@ -240,6 +242,57 @@ async fn backup_defaults_to_the_backup_directory_and_reports_errors() {
         "Cannot back up an in-memory database (--db :memory:).\n"
     );
     assert!(!missing.exists(), "a backup never creates the database");
+}
+
+#[tokio::test]
+async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
+    let dir = Dir::new();
+    let db = seeded(&dir, "a.db").await;
+    let cap = Cap::new(
+        &dir,
+        &[("AWM_DATABASE_URL", "postgres://u:hunter2@127.0.0.1:1/x")],
+    );
+    assert_eq!(awm(&cap, &["backup", "-o", "x.db.gz"]).await, 1);
+    let err = cap.err();
+    assert!(err.contains("use a name ending in .dump"), "{err}");
+    // unreachable server: an error without the password, no file
+    assert_eq!(awm(&cap, &["backup", "-o", "x.dump"]).await, 1);
+    let err = cap.err();
+    assert!(!err.is_empty() && !err.contains("hunter2"), "{err}");
+    assert!(!dir.path("x.db.gz").exists() && !dir.path("x.dump").exists());
+    // an explicit --db is the SQLite file
+    let args = ["backup", "--db", &db_arg(&db), "-o", "x.db.gz"];
+    assert_eq!(awm(&cap, &args).await, 0);
+    assert!(awm_db::backup::is_gzip_file(&dir.path("x.db.gz")));
+}
+
+#[tokio::test]
+async fn backup_of_postgres_writes_a_dump_and_prune_removes_old_ones() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        awm_db::migrations::pg::run_migrations(&pool).await.unwrap();
+        let dir = Dir::new();
+        let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
+        let backups = db_arg(&dir.path("backups"));
+        let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        env.extend([
+            ("AWM_BACKUP_DIR", backups.as_str()),
+            ("AWM_BACKUP_KEEP", "1"),
+        ]);
+        let cap = Cap::new(&dir, &env);
+        assert_eq!(awm(&cap, &["backup"]).await, 0, "{}", cap.err());
+        let line = cap.out();
+        assert!(
+            line.starts_with(&format!("Backup written: {backups}/awm-"))
+                && line.contains(".dump (")
+                && line.ends_with("; 0 projects, 0 tasks)\n"),
+            "{line}"
+        );
+        std::fs::write(dir.path("backups/awm-20200101-000000.dump"), "x").unwrap();
+        assert_eq!(awm(&cap, &["backup-prune"]).await, 0);
+        assert!(cap.out().contains("Pruned 1 backup in"));
+        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 1);
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -1307,4 +1360,31 @@ fn user_flag_parsers_match_node() {
         user::parse_visibility("x").unwrap_err(),
         "Visibility must be one of: open, restricted."
     );
+}
+
+/// A PostgreSQL URL holds the password: no command may print it, from the environment or from `--db`.
+#[tokio::test]
+async fn the_password_of_a_database_url_is_never_printed() {
+    const URL: &str = "postgres://u:made-up-pw@127.0.0.1:1/x";
+    let dir = Dir::new();
+    std::fs::write(dir.path("b.db"), "x").unwrap();
+    let env = Cap::new(&dir, &[("AWM_DATABASE_URL", URL)]);
+    let plain = Cap::new(&dir, &[]);
+    for (cap, args) in [
+        (&env, &["backfill-links"][..]),
+        (&env, &["export", "--all"]),
+        (&env, &["migrate"]),
+        (&env, &["purge", "--all"]),
+        (&env, &["import", "b.db", "--yes"]),
+        (&plain, &["backfill-links", "--db", URL]),
+        (&plain, &["export", "--all", "--db", URL]),
+        (&plain, &["migrate", "--db", URL]),
+        (&plain, &["backup", "--db", URL]),
+        (&plain, &["import", "b.db", "--yes", "--db", URL]),
+    ] {
+        let code = awm(cap, args).await;
+        let text = cap.out() + &cap.err();
+        assert_ne!(code, 0, "{args:?}: {text}");
+        assert!(!text.contains("made-up-pw"), "{args:?}: {text}");
+    }
 }

@@ -73,10 +73,15 @@ export const MetaSchema = z.object({
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
+/** Connection pool of one server instance; only reported on PostgreSQL. */
+export const DbPoolSchema = z.object({ size: z.number().int(), idle: z.number().int(), max: z.number().int() });
+export type DbPool = z.infer<typeof DbPoolSchema>;
+
 /** `GET /api/health`: `/api/meta` plus status (and the reduced embeddings flags on servers that have it). */
 export const HealthSchema = MetaSchema.omit({ latestPluginVersion: true }).extend({
   status: z.enum(['ok', 'draining']),
   embeddings: EmbeddingsHealthPublicSchema.optional(),
+  pool: DbPoolSchema.optional(),
 });
 export type Health = z.infer<typeof HealthSchema>;
 
@@ -156,6 +161,7 @@ export const HealthDetailsSchema = z.object({
       /** Applied ids this build does not know (DB migrated by a newer release). */
       unknown: z.array(z.string()),
     }),
+    pool: DbPoolSchema.optional(),
   }),
   outbox: z.object({ mail: OutboxCountsSchema, webhooks: OutboxCountsSchema }),
   embeddings: EmbeddingsHealthSchema.nullable(),

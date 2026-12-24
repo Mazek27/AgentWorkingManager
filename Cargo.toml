@@ -55,6 +55,7 @@ base64 = "0.22"
 
 # Outbound HTTP (webhooks, GitHub, embeddings): rustls only; URL parsing as WHATWG `new URL`; webhook signatures.
 url = "2"
+percent-encoding = "2"
 hmac = "0.13"
 
 # SMTP (ADR "Other crates"): rustls with the ring provider, async on tokio; no connection pool (nodemailer opens one per send).
