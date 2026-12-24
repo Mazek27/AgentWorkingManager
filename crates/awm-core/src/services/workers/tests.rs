@@ -23,9 +23,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1106,6 +1104,9 @@ async fn list_adds_task_key_and_recent_runs() {
 // Ported from workers.test.ts "the recentRuns query reads idx_worker_runs_finished (no scan of worker_runs, no temp sort)"
 #[tokio::test]
 async fn the_recent_runs_query_reads_the_finished_index() {
+    if crate::on_pg() {
+        return; // SQLite-only: EXPLAIN QUERY PLAN.
+    }
     let f = fx().await;
     let st = f.setup().await;
     f.run_once(&st.agent_id, &st.task_id, "interrupted", false)

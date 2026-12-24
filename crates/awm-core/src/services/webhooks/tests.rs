@@ -24,9 +24,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -298,7 +296,7 @@ async fn stores_secret_headers_and_url_but_the_shape_exposes_only_masked_fields(
     }
     // What is stored.
     let (url, secret, headers): (String, Option<String>, Option<String>) =
-        awm_db::query_as("SELECT url, secret, headers FROM webhooks")
+        awm_db::query_as("SELECT url, secret, headers::text FROM webhooks")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
@@ -392,13 +390,13 @@ async fn update_with_null_clears_secret_and_headers_and_reenabling_resets_failur
     assert!(!cleared.has_secret);
     assert!(cleared.header_names.is_empty());
     let (secret, headers): (Option<String>, Option<String>) =
-        awm_db::query_as("SELECT secret, headers FROM webhooks")
+        awm_db::query_as("SELECT secret, headers::text FROM webhooks")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();
     assert_eq!((secret, headers), (None, None));
     f.sql(&format!(
-        "UPDATE webhooks SET enabled = 0, consecutive_failures = 10, disabled_reason = 'x' WHERE id = '{}'",
+        "UPDATE webhooks SET enabled = FALSE, consecutive_failures = 10, disabled_reason = 'x' WHERE id = '{}'",
         w.id
     ))
     .await;

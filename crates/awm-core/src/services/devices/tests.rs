@@ -34,9 +34,7 @@ impl Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -315,8 +313,8 @@ async fn reject_answers_rejected_and_blocks_approval() {
 #[tokio::test]
 async fn approved_for_a_user_two_hosts_one_live_session_per_host() {
     let f = fx().await;
-    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at) VALUES ('u1', 'Anna', 'h1', 'member', 0, 't')").await;
-    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at, deactivated_at) VALUES ('u2', 'Gone', 'h2', 'member', 0, 't', 't')").await;
+    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at) VALUES ('u1', 'Anna', 'h1', 'member', FALSE, 't')").await;
+    f.sql("INSERT INTO users (id, name, token_hash, role, is_bootstrap, created_at, deactivated_at) VALUES ('u2', 'Gone', 'h2', 'member', FALSE, 't', 't')").await;
     let c = f.svc.create_request(req("Phone")).await.unwrap();
     let id = c.state.device_id.clone().unwrap();
     assert_eq!(

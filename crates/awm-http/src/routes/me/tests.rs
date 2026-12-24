@@ -50,9 +50,7 @@ impl Res {
 async fn fx(with_token: bool) -> Fx {
     let cfg = Config::from_env(|_| None, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     if with_token {

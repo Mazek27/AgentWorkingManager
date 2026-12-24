@@ -46,9 +46,7 @@ pub struct Fx {
 
 pub async fn fx_at(path: &str, build: impl FnOnce(Services) -> Services) -> Fx {
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let services = build(Services::new(ServiceContext::new(
         db.clone(),
         EventBus::new(),

@@ -29,9 +29,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let s = Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start();
     let input: RegisterAgentInput =
         serde_json::from_value(json!({"name": "a", "project": "p"})).unwrap();

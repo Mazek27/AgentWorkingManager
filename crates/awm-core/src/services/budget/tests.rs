@@ -22,9 +22,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -44,7 +42,7 @@ impl Fx {
         let json = format!(
             r#"{{"seconds":60,"inputTokens":{input_tokens},"model":"claude-opus-4-5","measuredAt":"t","agentId":null}}"#
         );
-        awm_db::query("UPDATE subtasks SET effort = ? WHERE id = ?")
+        awm_db::query("UPDATE subtasks SET effort = ?::jsonb WHERE id = ?")
             .bind(json)
             .bind(sub)
             .execute(self.ctx.db.pool())
@@ -89,7 +87,7 @@ impl Fx {
     /// `(threshold, payload text)` of the `task.budget_warned` rows, oldest first.
     async fn warned(&self) -> Vec<(i64, String)> {
         let rows: Vec<String> = awm_db::query_scalar(
-            "SELECT payload FROM activity WHERE type = 'task.budget_warned' ORDER BY created_at, rowid",
+            "SELECT payload::text FROM activity WHERE type = 'task.budget_warned' ORDER BY created_at, rowid",
         )
         .fetch_all(self.ctx.db.pool())
         .await
@@ -157,7 +155,7 @@ async fn crossing_80_percent_warns_once() {
     f.evaluate().await;
     let rows = f.warned().await;
     assert_eq!(rows.len(), 1);
-    assert_eq!(
+    crate::assert_stored_eq!(
         rows[0].1,
         r#"{"pct":82,"spentUsd":4.1,"budgetUsd":5,"threshold":80}"#
     );

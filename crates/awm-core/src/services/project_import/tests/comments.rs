@@ -66,11 +66,12 @@ async fn imported_comments_are_quiet_and_counted() {
         0
     );
     assert_eq!(count(&ctx, "select count(*) from messages").await, dms);
-    let payload = awm_db::query("select payload from activity where type = 'project.imported'")
-        .fetch_one(ctx.db.pool())
-        .await
-        .unwrap()
-        .get::<String, _>(0);
+    let payload =
+        awm_db::query("select payload::text from activity where type = 'project.imported'")
+            .fetch_one(ctx.db.pool())
+            .await
+            .unwrap()
+            .get::<String, _>(0);
     assert_eq!(
         serde_json::from_str::<Value>(&payload).unwrap()["comments"],
         2
@@ -83,7 +84,7 @@ async fn imported_comments_are_quiet_and_counted() {
         .await
         .unwrap();
     let last = awm_db::query(
-        "select payload from activity where type = 'project.imported' order by rowid desc",
+        "select payload::text from activity where type = 'project.imported' order by rowid desc",
     )
     .fetch_one(ctx.db.pool())
     .await

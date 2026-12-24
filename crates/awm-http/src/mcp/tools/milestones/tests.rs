@@ -15,9 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 async fn services() -> Arc<Services> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start()
 }
 

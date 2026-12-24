@@ -25,9 +25,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let r = services
@@ -287,19 +285,19 @@ async fn field_sort_orders_by_value_and_pages() {
     let pid = f.project.id.clone();
     f.sql(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
-         VALUES ('f_txt', ?, 'Note', 'text', '[]', 0, 0, 1, 0, 0, 't', 't')",
+         VALUES ('f_txt', ?, 'Note', 'text', '[]', FALSE, FALSE, TRUE, FALSE, 0, 't', 't')",
         &[&pid],
     )
     .await;
     f.sql(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
-         VALUES ('f_num', ?, 'Size', 'number', '[]', 0, 0, 1, 0, 1, 't', 't')",
+         VALUES ('f_num', ?, 'Size', 'number', '[]', FALSE, FALSE, TRUE, FALSE, 1, 't', 't')",
         &[&pid],
     )
     .await;
     f.sql(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
-         VALUES ('f_multi', ?, 'Tags', 'multi_choice', '[{\"id\":\"o1\",\"name\":\"x\",\"color\":\"red\"}]', 0, 0, 1, 0, 2, 't', 't')",
+         VALUES ('f_multi', ?, 'Tags', 'multi_choice', '[{\"id\":\"o1\",\"name\":\"x\",\"color\":\"red\"}]', FALSE, FALSE, TRUE, FALSE, 2, 't', 't')",
         &[&pid],
     )
     .await;
@@ -382,7 +380,7 @@ async fn fields_filter_matches_and_rejects_wrong_expressions() {
     let pid = f.project.id.clone();
     f.sql(
         "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
-         VALUES ('f_num', ?, 'Size', 'number', '[]', 0, 0, 1, 0, 0, 't', 't')",
+         VALUES ('f_num', ?, 'Size', 'number', '[]', FALSE, FALSE, TRUE, FALSE, 0, 't', 't')",
         &[&pid],
     )
     .await;

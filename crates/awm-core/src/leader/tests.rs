@@ -32,9 +32,7 @@ impl Drop for TempDir {
 
 async fn open(dir: &TempDir) -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(dir.0.join("awm.db")).await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db
 }
 

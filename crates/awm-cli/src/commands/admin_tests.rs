@@ -134,9 +134,7 @@ async fn seeded(dir: &Dir, name: &str) -> PathBuf {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&path)
         .await
         .unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db.pool().close().await;
     let fresh = awm_core::util::now();
     for q in [
@@ -351,9 +349,7 @@ async fn import_replaces_the_database_after_a_safety_copy() {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&target)
         .await
         .unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db.pool().close().await;
     exec(&target, "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('old', 'old project', 't', 't')").await;
     let cap = Cap::new(&dir, &[]);

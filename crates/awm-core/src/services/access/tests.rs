@@ -19,9 +19,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -657,14 +655,14 @@ async fn records_activity_and_emits_once_per_write() {
         .count();
     assert_eq!(changed, 5);
     let rows: Vec<(String, String)> = awm_db::query_as(
-        "SELECT type, payload FROM activity WHERE project_id = ? AND type LIKE 'project.%' ORDER BY rowid",
+        "SELECT type, payload::text FROM activity WHERE project_id = ? AND type LIKE 'project.%' ORDER BY rowid",
     )
     .bind(&p)
     .fetch_all(f.ctx.db.pool())
     .await
     .unwrap();
     let uid = &olga.id;
-    assert_eq!(
+    crate::assert_stored_eq!(
         rows,
         [
             (

@@ -20,9 +20,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -124,7 +122,7 @@ impl Fx {
     /// `(type, payload)` of the park rows of the task, oldest first.
     async fn rows(&self, task: &str) -> Vec<(String, Value)> {
         let rows: Vec<(String, String)> = awm_db::query_as(
-            "SELECT type, payload FROM activity WHERE task_id = ? AND type IN ('task.parked', 'task.unparked') \
+            "SELECT type, payload::text FROM activity WHERE task_id = ? AND type IN ('task.parked', 'task.unparked') \
              ORDER BY rowid",
         )
         .bind(task)

@@ -16,9 +16,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     Fx {
@@ -366,12 +364,12 @@ async fn clears_on_done_release_and_delete_and_reserving_on_a_done_task_conflict
 
     // the stored reasons
     let rows: Vec<String> = awm_db::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'task.paths_released' ORDER BY rowid",
+        "SELECT payload::text FROM activity WHERE type = 'task.paths_released' ORDER BY rowid",
     )
     .fetch_all(f.ctx.db.pool())
     .await
     .unwrap();
-    assert_eq!(
+    crate::assert_stored_eq!(
         rows,
         [
             r#"{"patterns":["p"],"reason":"task_done"}"#,

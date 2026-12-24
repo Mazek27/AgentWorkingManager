@@ -16,9 +16,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -271,11 +269,11 @@ async fn payload_keeps_its_insertion_order_in_the_row() {
     )
     .await
     .unwrap();
-    let stored: String = awm_db::query_scalar("SELECT payload FROM activity")
+    let stored: String = awm_db::query_scalar("SELECT payload::text FROM activity")
         .fetch_one(f.ctx.db.pool())
         .await
         .unwrap();
-    assert_eq!(stored, r#"{"zeta":1,"alpha":{"b":2,"a":1}}"#);
+    crate::assert_stored_eq!(stored, r#"{"zeta":1,"alpha":{"b":2,"a":1}}"#);
 }
 
 // "GET /api/projects/:id/activity?before= pages strictly older entries; 400 for an unknown / foreign id"

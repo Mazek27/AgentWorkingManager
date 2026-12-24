@@ -684,9 +684,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone()).start().get::<TimelineService>();
     Fx { ctx, svc }
@@ -739,7 +737,7 @@ async fn act(f: &Fx, id: &str, task: Option<&str>, agent: Option<&str>, ty: &str
     let ts = iso_ms(now_ms() - 1000 + n * 10);
     let name = agent.map(|_| "alice");
     awm_db::query(
-        "INSERT INTO activity (id, project_id, task_id, agent_id, agent_name, type, payload, created_at) VALUES (?, 'p1', ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO activity (id, project_id, task_id, agent_id, agent_name, type, payload, created_at) VALUES (?, 'p1', ?, ?, ?, ?, ?::jsonb, ?)",
     )
     .bind(id)
     .bind(task)

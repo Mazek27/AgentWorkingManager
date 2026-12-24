@@ -219,6 +219,9 @@ fn normalise(dumped: &Dumped, result: &Value, keep: &HashSet<String>) -> (Value,
 
 #[tokio::test]
 async fn matches_the_node_import() {
+    if crate::on_pg() {
+        return; // SQLite-only: reads the columns with pragma_table_info.
+    }
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/golden/project-import/cases.json"

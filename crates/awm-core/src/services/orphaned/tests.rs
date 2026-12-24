@@ -8,9 +8,7 @@ use awm_shared::model_d::ServerEvent;
 
 async fn fx() -> awm_db::Pool {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let pool = db.pool().clone();
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't'), ('p2', 'two', 't', 't')",

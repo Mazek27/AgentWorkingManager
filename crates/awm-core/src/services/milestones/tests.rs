@@ -23,9 +23,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -131,7 +129,7 @@ impl Fx {
     /// `milestone.*` activity of the project, oldest first: `(type, payload, task_id)`.
     async fn activity(&self, pid: &str) -> Vec<(String, Value, Option<String>)> {
         let rows: Vec<(String, String, Option<String>)> = awm_db::query_as(
-            "SELECT type, payload, task_id FROM activity WHERE project_id = ? AND type LIKE 'milestone.%' ORDER BY rowid",
+            "SELECT type, payload::text, task_id FROM activity WHERE project_id = ? AND type LIKE 'milestone.%' ORDER BY rowid",
         )
         .bind(pid)
         .fetch_all(self.ctx.db.pool())
@@ -384,7 +382,7 @@ async fn forecast_keeps_tasks_that_left_the_milestone_while_they_were_in_it() {
         .await
         .unwrap();
     let mv: (String,) = awm_db::query_as(
-        "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
+        "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
     )
     .bind(&gone)
     .fetch_one(f.ctx.db.pool())
@@ -434,7 +432,7 @@ async fn forecast_and_at_risk_replay_only_relevant_activity_with_the_same_result
 
     // The full log of both tasks, in `created_at` / insertion order.
     let log: Vec<(String, Option<String>, String, String)> = awm_db::query_as(
-        "SELECT type, task_id, payload, created_at FROM activity WHERE task_id IN (?, ?) \
+        "SELECT type, task_id, payload::text, created_at FROM activity WHERE task_id IN (?, ?) \
          AND type IN ('task.created', 'task.status_changed', 'task.updated') ORDER BY created_at, rowid",
     )
     .bind(&a)
@@ -536,7 +534,7 @@ async fn tasks_carry_a_milestone_by_name_or_id_and_counts_follow_status() {
     f.update_task(&b, json!({"milestone": null})).await.unwrap();
     assert_eq!(f.task_milestone(&b, false).await, None);
     let upd: (String,) = awm_db::query_as(
-        "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
+        "SELECT payload::text FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
     )
     .bind(&c)
     .fetch_one(f.ctx.db.pool())

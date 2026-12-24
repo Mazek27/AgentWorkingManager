@@ -18,9 +18,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1343,10 +1341,13 @@ impl Fx {
 
     /// Every table with a `project_id` column, except the event outbox (its rows expire after minutes).
     async fn project_tables(&self) -> Vec<String> {
-        self.strings(
+        self.strings(if crate::on_pg() {
+            "SELECT table_name::text FROM information_schema.columns WHERE table_schema = 'public' \
+             AND column_name = 'project_id' AND table_name <> 'server_events' ORDER BY table_name"
+        } else {
             "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
-             WHERE m.type = 'table' AND c.name = 'project_id' AND m.name <> 'server_events' ORDER BY m.name",
-        )
+             WHERE m.type = 'table' AND c.name = 'project_id' AND m.name <> 'server_events' ORDER BY m.name"
+        })
         .await
     }
 
@@ -1354,6 +1355,13 @@ impl Fx {
     async fn dump(&self, pid: &str) -> Vec<(String, Vec<String>)> {
         let mut out = Vec::new();
         for t in self.project_tables().await {
+            if crate::on_pg() {
+                let sql =
+                    format!("SELECT x::text FROM {t} x WHERE project_id = '{pid}' ORDER BY 1");
+                let rows = self.strings(&sql).await;
+                out.push((t, rows));
+                continue;
+            }
             let cols = self
                 .strings(&format!(
                     "SELECT 'quote(\"' || name || '\")' FROM pragma_table_info('{t}')"
@@ -1544,6 +1552,9 @@ async fn delete_is_forbidden_to_an_agent_and_to_a_user_who_cannot_manage_the_pro
 
 #[tokio::test]
 async fn delete_leaves_no_row_of_the_project_in_any_table_and_no_other_project_changes() {
+    if crate::on_pg() {
+        return; // SQLite-only: walks the schema with SQLite PRAGMAs.
+    }
     let f = fx().await;
     let (gone, kept) = (f.create("gone").await, f.create("kept").await);
     f.seed_all(&gone.id, &["decisions"]).await;
@@ -1587,7 +1598,7 @@ async fn delete_leaves_no_row_of_the_project_in_any_table_and_no_other_project_c
     assert_eq!(f.dump(&kept.id).await, before);
     assert_eq!(f.get(&kept.id).await, kept);
     assert_eq!(
-        f.strings("SELECT id || project_ids FROM invites ORDER BY id")
+        f.strings("SELECT id || project_ids::text FROM invites ORDER BY id")
             .await,
         [
             format!("both{}", json!([kept.id])),
@@ -1632,12 +1643,18 @@ async fn delete_takes_trashed_tasks_with_their_linked_rows() {
         "activity",
         "search_docs",
     ] {
+        // Search (AWM-775) has no PostgreSQL tables yet, and `pragma_foreign_key_check` is SQLite's own.
+        if crate::on_pg() && t == "search_docs" {
+            continue;
+        }
         let n = f.strings(&format!("SELECT 'x' FROM {t}")).await.len();
         assert_eq!(n, 0, "{t}");
     }
-    assert!(
-        f.strings("SELECT \"table\" FROM pragma_foreign_key_check")
-            .await
-            .is_empty()
-    );
+    if !crate::on_pg() {
+        assert!(
+            f.strings("SELECT \"table\" FROM pragma_foreign_key_check")
+                .await
+                .is_empty()
+        );
+    }
 }

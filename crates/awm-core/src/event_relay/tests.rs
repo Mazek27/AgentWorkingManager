@@ -40,17 +40,13 @@ fn ev(t: ServerEventType, task: &str) -> ServerEvent {
 
 async fn open(path: &std::path::Path) -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db
 }
 
 async fn mem() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     db
 }
 

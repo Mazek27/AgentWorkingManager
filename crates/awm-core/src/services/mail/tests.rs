@@ -22,9 +22,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let t = Arc::new(AtomicI64::new(t0()));
     let c = t.clone();
@@ -245,9 +243,7 @@ async fn queues_a_notification_after_the_batch_window_and_skips_unreachable_user
 #[tokio::test]
 async fn reads_the_clock_once_per_row() {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let tick = Arc::new(AtomicI64::new(t0()));
     let c = tick.clone();
@@ -773,7 +769,7 @@ async fn queues_a_message_to_a_non_user_normalising_address_and_subject() {
     assert_eq!(r.send_after, iso_ms(t0()));
     assert_eq!(r.next_attempt_at, Some(iso_ms(t0())));
     // Key order of the stored payload is subject, text, html.
-    assert_eq!(
+    crate::assert_stored_eq!(
         r.payload,
         r#"{"subject":"You are invited","text":"Join: https://awm.example.com/invite/x","html":"<p>Join</p>"}"#
     );

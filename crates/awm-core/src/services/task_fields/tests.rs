@@ -353,9 +353,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate()
-        .await
-        .unwrap();
+    db.migrate().await.unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -368,7 +366,7 @@ async fn fx() -> Fx {
         let opts = serde_json::to_string(&f.options).unwrap();
         awm_db::query(
             "INSERT INTO custom_fields (id, project_id, name, type, options, on_card, in_list, filterable, required, position, created_at, updated_at) \
-             VALUES (?, 'p1', ?, ?, ?, ?, ?, 1, 0, ?, 't', 't')",
+             VALUES (?, 'p1', ?, ?, ?::jsonb, ?, ?, TRUE, FALSE, ?, 't', 't')",
         )
         .bind(&f.id)
         .bind(&f.name)
@@ -391,7 +389,7 @@ impl Fx {
 
     async fn rows(&self, task: &str) -> Vec<(String, Option<String>, Option<f64>, Option<String>)> {
         awm_db::query_as(
-            "SELECT field_id, value_text, value_num, value_json FROM task_field_values WHERE task_id = ? ORDER BY field_id",
+            "SELECT field_id, value_text, value_num, value_json::text FROM task_field_values WHERE task_id = ? ORDER BY field_id",
         )
         .bind(task)
         .fetch_all(self.ctx.db.pool())
@@ -741,11 +739,13 @@ async fn sort_keys_order_per_type() {
         let key = field_sort_key(fld);
         let f = &f;
         async move {
-            let nocase = if key.collate { " COLLATE NOCASE" } else { "" };
-            let sql = format!(
-                "SELECT id FROM tasks WHERE {} IS NOT NULL ORDER BY {}{nocase}, id",
-                key.expr.sql, key.expr.sql
-            );
+            // The product's text key: `lower(expr)` orders as the NOCASE column does, on both databases.
+            let k = if key.collate {
+                format!("lower({})", key.expr.sql)
+            } else {
+                key.expr.sql.clone()
+            };
+            let sql = format!("SELECT id FROM tasks WHERE {k} IS NOT NULL ORDER BY {k}, id");
             let mut q = awm_db::query_scalar::<_, String>(awm_db::sqlx::AssertSqlSafe(sql));
             for _ in 0..2 {
                 for b in &key.expr.binds {
