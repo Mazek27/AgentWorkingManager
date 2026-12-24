@@ -4,7 +4,7 @@
 //! (`services/context.ts`) and of `isServerRunning` (`db/maintenance.ts`).
 //!
 //! # Model
-//! * sqlx `SqlitePool`; every connection runs on its own sqlx worker thread, so **no database call blocks an async
+//! * SQLite or PostgreSQL behind one query layer (`sql.rs`). sqlx SQLite: every connection runs on its own sqlx worker thread, so **no database call blocks an async
 //!   worker thread**. Reads use the pool (`Db::pool`), WAL lets them run beside a writer.
 //! * Per connection: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000` (the Node
 //!   pragmas; the file may be shared with another process during the blue/green switch).
@@ -38,9 +38,15 @@ pub mod repo;
 // First generated from the Node server's schema; kept out of rustfmt so its one-field-per-line layout stays.
 #[rustfmt::skip]
 pub mod rows;
+mod sql;
 
+pub use sql::{
+    Conn, Decode, Done, IntoSql, Pool, Query, QueryAs, QueryScalar, Row, Target, Value,
+    dialect_sql, query, query_as, query_scalar, write_lock,
+};
+
+use sqlx::postgres::PgPoolOptions;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -54,6 +60,8 @@ pub use sqlx;
 pub const SERVER_PROBE_TIMEOUT: Duration = Duration::from_millis(500);
 const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 const POOL_SIZE: u32 = 8;
+// Writers are serialised, so this is for reads beside one writer.
+const PG_POOL_SIZE: u32 = 10;
 
 /// The future a [`Db::mutate`] / [`Tx::nested`] closure returns (`Box::pin(async move { .. })`).
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -72,7 +80,9 @@ pub fn default_db_path() -> PathBuf {
 
 /// Database handle; `E` is the event type queued by mutations (`ServerEvent` in the server).
 pub struct Db<E> {
-    pool: SqlitePool,
+    pool: Pool,
+    /// One writer of this process at a time on PostgreSQL, so queued writers do not each hold a pooled connection.
+    writer: Arc<tokio::sync::Mutex<()>>,
     sink: Arc<dyn Fn(Vec<E>) + Send + Sync>,
 }
 
@@ -80,16 +90,25 @@ impl<E> Clone for Db<E> {
     fn clone(&self) -> Self {
         Self {
             pool: self.pool.clone(),
+            writer: self.writer.clone(),
             sink: self.sink.clone(),
         }
     }
 }
 
 impl<E: Send + 'static> Db<E> {
-    /// Opens (creating it and its directory when missing) the database; `":memory:"` is a private in-memory one.
+    /// Opens (creating it and its directory when missing) the database; `":memory:"` is a private in-memory one, a
+    /// `postgres://` / `postgresql://` URL a PostgreSQL database.
     /// Migrations are not run here (the migration runner of the schema ticket does that).
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, sqlx::Error> {
         let path = path.as_ref();
+        if let Some(url) = path.to_str().filter(|p| is_pg_url(p)) {
+            let pool = PgPoolOptions::new()
+                .max_connections(PG_POOL_SIZE)
+                .connect(url)
+                .await?;
+            return Ok(Self::from_pool(Pool::Pg(pool)));
+        }
         let memory = path == Path::new(":memory:");
         let opts = if memory {
             SqliteConnectOptions::new().in_memory(true)
@@ -109,10 +128,21 @@ impl<E: Send + 'static> Db<E> {
             .max_connections(if memory { 1 } else { POOL_SIZE })
             .connect_with(opts)
             .await?;
-        Ok(Self {
+        Ok(Self::from_pool(Pool::Lite(pool)))
+    }
+
+    /// A handle on an already open pool.
+    pub fn from_pool(pool: Pool) -> Self {
+        Self {
             pool,
+            writer: Arc::default(),
             sink: Arc::new(|_| {}),
-        })
+        }
+    }
+
+    /// True on PostgreSQL.
+    pub fn is_pg(&self) -> bool {
+        self.pool.is_pg()
     }
 
     /// Where committed events go (called once per outermost commit, after its transaction ended).
@@ -122,11 +152,36 @@ impl<E: Send + 'static> Db<E> {
     }
 
     /// The pool for reads (never for writes: use [`Db::mutate`]).
-    pub fn pool(&self) -> &SqlitePool {
+    pub fn pool(&self) -> &Pool {
         &self.pool
     }
 
-    /// Runs `f` in a `BEGIN IMMEDIATE` transaction. `Ok` commits, then the queued events reach the sink and the
+    /// The SQLite pool, for code that only runs on SQLite (file backups, maintenance, SQLite migrations).
+    ///
+    /// # Panics
+    /// On PostgreSQL: a caller that can meet one checks [`Pool::sqlite`] instead.
+    pub fn sqlite_pool(&self) -> &sqlx::SqlitePool {
+        self.pool.sqlite().expect("this operation needs SQLite")
+    }
+
+    /// Applies the pending migrations of the database's own ledger and returns their ids.
+    pub async fn migrate(&self) -> Result<Vec<String>, migrations::MigrateError> {
+        match &self.pool {
+            Pool::Lite(p) => migrations::run_migrations(p).await,
+            Pool::Pg(p) => Ok(migrations::pg::run_migrations(p).await?),
+        }
+    }
+
+    /// Applied migrations this build does not know (a newer release ran them).
+    pub async fn unknown_migrations(&self) -> Result<Vec<String>, sqlx::Error> {
+        match &self.pool {
+            Pool::Lite(p) => migrations::unknown_migrations(p).await,
+            Pool::Pg(p) => migrations::pg::unknown_migrations(p).await,
+        }
+    }
+
+    /// Runs `f` in a transaction that is the only writer (`BEGIN IMMEDIATE`; on PostgreSQL the advisory lock of
+    /// [`write_lock`]), so a check followed by a write stays correct. `Ok` commits, then the queued events reach the sink and the
     /// `after_commit` callbacks run (a panic in one is caught and does not reach the caller); `Err` rolls back and
     /// drops both. Write `|tx| Box::pin(async move { ... })`.
     pub async fn mutate<T, Er, F>(&self, f: F) -> Result<T, Er>
@@ -134,7 +189,16 @@ impl<E: Send + 'static> Db<E> {
         Er: From<sqlx::Error>,
         F: for<'a> FnOnce(&'a mut Tx<E>) -> BoxFut<'a, Result<T, Er>>,
     {
-        let inner = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let mut turn = None;
+        let inner = match &self.pool {
+            Pool::Lite(p) => Conn::LiteTx(p.begin_with("BEGIN IMMEDIATE").await?),
+            Pool::Pg(p) => {
+                turn = Some(self.writer.lock().await);
+                let mut conn = Conn::PgTx(p.begin().await?);
+                write_lock(&mut conn).await?;
+                conn
+            }
+        };
         let mut tx = Tx {
             inner,
             depth: 0,
@@ -151,6 +215,8 @@ impl<E: Send + 'static> Db<E> {
         match out {
             Ok(v) => {
                 inner.commit().await?;
+                // Before the sink and the callbacks: they may write.
+                drop(turn);
                 (self.sink)(events);
                 for cb in after {
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
@@ -167,7 +233,7 @@ impl<E: Send + 'static> Db<E> {
 
 /// The open write transaction handed to [`Db::mutate`].
 pub struct Tx<E> {
-    inner: Transaction<'static, Sqlite>,
+    inner: Conn,
     depth: u32,
     events: Vec<E>,
     after: Vec<After>,
@@ -175,7 +241,7 @@ pub struct Tx<E> {
 
 impl<E: Send + 'static> Tx<E> {
     /// The connection of the transaction: `sqlx::query(..).execute(tx.conn())`.
-    pub fn conn(&mut self) -> &mut SqliteConnection {
+    pub fn conn(&mut self) -> &mut Conn {
         &mut self.inner
     }
 
@@ -219,11 +285,16 @@ impl<E: Send + 'static> Tx<E> {
     }
 
     async fn sql(&mut self, sql: String) -> Result<(), sqlx::Error> {
-        sqlx::query(sqlx::AssertSqlSafe(sql))
+        query(sqlx::AssertSqlSafe(sql))
             .execute(self.conn())
             .await
             .map(|_| ())
     }
+}
+
+/// True for a PostgreSQL connection string (the value of `AWM_DATABASE_URL`).
+pub fn is_pg_url(s: &str) -> bool {
+    s.starts_with("postgres://") || s.starts_with("postgresql://")
 }
 
 /// True when anything answers HTTP on `127.0.0.1:<port>` (any status counts), like `isServerRunning`.

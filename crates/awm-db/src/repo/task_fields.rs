@@ -5,7 +5,7 @@
 //! the task-list queries (`task_queries`) can splice them into a statement and bind them. Everything user supplied
 //! is a bind; only constants and counts of placeholders are formatted into the text.
 
-use sqlx::SqliteConnection;
+use crate::Conn;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -119,12 +119,12 @@ pub fn field_values_sql(scope: &SqlFrag, mode: ValuesMode) -> String {
 
 /// The values of live (not archived) fields on the tasks matching `scope` (a condition on `tasks`, with its binds).
 pub async fn field_values_by_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     scope: &SqlFrag,
     mode: ValuesMode,
 ) -> R<Vec<TaskValueRow>> {
     let sql = field_values_sql(scope, mode);
-    let mut q = sqlx::query_as::<_, ValueRow>(sqlx::AssertSqlSafe(sql));
+    let mut q = crate::query_as::<_, ValueRow>(sqlx::AssertSqlSafe(sql));
     for b in &scope.binds {
         q = match b {
             Bind::Text(s) => q.bind(s.clone()),
@@ -139,11 +139,8 @@ pub async fn field_values_by_task(
 }
 
 /// Every stored value row of the task (archived fields included): `(field_id, columns)`.
-pub async fn stored_values(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<(String, ValueCols)>> {
-    let rows: Vec<StoredRow> = sqlx::query_as(
+pub async fn stored_values(conn: &mut Conn, task_id: &str) -> R<Vec<(String, ValueCols)>> {
+    let rows: Vec<StoredRow> = crate::query_as(
         "SELECT field_id, value_text, value_num, value_json FROM task_field_values WHERE task_id = ?",
     )
     .bind(task_id)
@@ -157,13 +154,13 @@ pub async fn stored_values(
 
 /// Upserts the task's value of a field.
 pub async fn upsert_value(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     field_id: &str,
     cols: &ValueCols,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "INSERT INTO task_field_values (task_id, field_id, value_text, value_num, value_json, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) \
          ON CONFLICT (task_id, field_id) DO UPDATE SET value_text = excluded.value_text, \
@@ -181,8 +178,8 @@ pub async fn upsert_value(
 }
 
 /// Deletes the task's value of a field.
-pub async fn delete_value(conn: &mut SqliteConnection, task_id: &str, field_id: &str) -> R<()> {
-    sqlx::query("DELETE FROM task_field_values WHERE task_id = ? AND field_id = ?")
+pub async fn delete_value(conn: &mut Conn, task_id: &str, field_id: &str) -> R<()> {
+    crate::query("DELETE FROM task_field_values WHERE task_id = ? AND field_id = ?")
         .bind(task_id)
         .bind(field_id)
         .execute(conn)
@@ -191,13 +188,8 @@ pub async fn delete_value(conn: &mut SqliteConnection, task_id: &str, field_id: 
 }
 
 /// Copies every value row of `from_task_id` (archived fields included) to `to_task_id`, stamped `ts`.
-pub async fn copy_values(
-    conn: &mut SqliteConnection,
-    from_task_id: &str,
-    to_task_id: &str,
-    ts: &str,
-) -> R<()> {
-    sqlx::query(
+pub async fn copy_values(conn: &mut Conn, from_task_id: &str, to_task_id: &str, ts: &str) -> R<()> {
+    crate::query(
         "INSERT INTO task_field_values (task_id, field_id, value_text, value_num, value_json, updated_at) \
          SELECT ?, field_id, value_text, value_num, value_json, ? FROM task_field_values WHERE task_id = ?",
     )

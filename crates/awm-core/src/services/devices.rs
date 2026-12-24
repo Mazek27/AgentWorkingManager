@@ -14,9 +14,9 @@ use super::request_user::current_user;
 use super::users::{hash_token, new_token};
 use crate::errors::AwmError;
 use crate::util::{iso, new_id};
+use awm_db::Conn;
 use awm_db::repo::devices as repo;
 use awm_db::rows::{DeviceCodesRow, DeviceSessionsRow, DevicesRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_d::{
     ApproveDeviceInput, BOARD_EVENT_PROJECT_ID, DEVICE_CODE_TTL_MS, DEVICE_PENDING_MAX,
     DEVICE_SEEN_THROTTLE_MS, DEVICE_SESSION_RENEW_MS, DEVICE_SESSION_TOKEN_PREFIX,
@@ -169,16 +169,13 @@ fn changed(tx: &mut Tx, device_id: &str) {
     });
 }
 
-async fn must_row(conn: &mut SqliteConnection, id: &str) -> Result<DevicesRow, AwmError> {
+async fn must_row(conn: &mut Conn, id: &str) -> Result<DevicesRow, AwmError> {
     repo::find(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Device", id, None))
 }
 
-async fn id_name(
-    conn: &mut SqliteConnection,
-    id: Option<&str>,
-) -> Result<Option<IdName>, AwmError> {
+async fn id_name(conn: &mut Conn, id: Option<&str>) -> Result<Option<IdName>, AwmError> {
     let Some(id) = id else { return Ok(None) };
     Ok(repo::user_name(conn, id)
         .await?
@@ -197,7 +194,7 @@ fn to_session(s: DeviceSessionsRow) -> DeviceSession {
 }
 
 /// The device with its sessions (newest `lastSeenAt` first, never seen last, then newest `createdAt`).
-async fn to_device(conn: &mut SqliteConnection, r: DevicesRow) -> Result<Device, AwmError> {
+async fn to_device(conn: &mut Conn, r: DevicesRow) -> Result<Device, AwmError> {
     let mut sessions = repo::sessions_of(conn, &r.id).await?;
     sessions.sort_by(|a, b| {
         let (la, lb) = (
@@ -247,7 +244,7 @@ fn none_state() -> DeviceRequestState {
 
 /// The device holding the global token `token` (`awmd_...`), whatever its status.
 async fn by_device_token(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     token: Option<&str>,
 ) -> Result<Option<DevicesRow>, AwmError> {
     match token {

@@ -20,7 +20,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -112,18 +114,16 @@ impl Fx {
     }
 
     async fn silence(&self, agent: &str) {
-        awm_db::sqlx::query(
-            "UPDATE agents SET last_seen_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
-        )
-        .bind(agent)
-        .execute(self.ctx.db.pool())
-        .await
-        .unwrap();
+        awm_db::query("UPDATE agents SET last_seen_at = '2020-01-01T00:00:00.000Z' WHERE id = ?")
+            .bind(agent)
+            .execute(self.ctx.db.pool())
+            .await
+            .unwrap();
     }
 
     /// `(type, payload)` of the park rows of the task, oldest first.
     async fn rows(&self, task: &str) -> Vec<(String, Value)> {
-        let rows: Vec<(String, String)> = awm_db::sqlx::query_as(
+        let rows: Vec<(String, String)> = awm_db::query_as(
             "SELECT type, payload FROM activity WHERE task_id = ? AND type IN ('task.parked', 'task.unparked') \
              ORDER BY rowid",
         )

@@ -288,7 +288,7 @@ impl GithubService {
 
     /// Task id per externalRef among `refs` in the project.
     async fn linked_tasks(
-        conn: &mut awm_db::sqlx::SqliteConnection,
+        conn: &mut awm_db::Conn,
         project_id: &str,
         refs: &[String],
     ) -> Result<HashMap<String, String>, AwmError> {

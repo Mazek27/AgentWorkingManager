@@ -7,7 +7,7 @@ use crate::client::CliContext;
 use crate::commands::backup::{format_bytes, plural};
 use crate::commands::import::ImportIo;
 use crate::commands::{backup, backup_prune, export, import, purge, user};
-use awm_db::sqlx::{self, AssertSqlSafe};
+use awm_db::sqlx::AssertSqlSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -108,7 +108,7 @@ async fn exec(db: &Path, q: &str) {
     let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(db)
         .await
         .unwrap();
-    sqlx::query(AssertSqlSafe(q.to_string()))
+    awm_db::query(AssertSqlSafe(q.to_string()))
         .execute(pool.pool())
         .await
         .unwrap();
@@ -119,7 +119,7 @@ async fn count(db: &Path, q: &str) -> i64 {
     let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(db)
         .await
         .unwrap();
-    let n = sqlx::query_scalar(AssertSqlSafe(q.to_string()))
+    let n = awm_db::query_scalar(AssertSqlSafe(q.to_string()))
         .fetch_one(pool.pool())
         .await
         .unwrap();
@@ -134,7 +134,9 @@ async fn seeded(dir: &Dir, name: &str) -> PathBuf {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&path)
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db.pool().close().await;
     let fresh = awm_core::util::now();
     for q in [
@@ -349,7 +351,9 @@ async fn import_replaces_the_database_after_a_safety_copy() {
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&target)
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db.pool().close().await;
     exec(&target, "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('old', 'old project', 't', 't')").await;
     let cap = Cap::new(&dir, &[]);

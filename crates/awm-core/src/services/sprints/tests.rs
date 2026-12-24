@@ -23,7 +23,9 @@ fn clock() -> DateTime<Utc> {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -90,7 +92,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -154,7 +156,7 @@ impl Fx {
 
     /// `sprint.*` activity of the project, oldest first.
     async fn activity(&self, pid: &str) -> Vec<(String, Value)> {
-        let rows: Vec<(String, String)> = awm_db::sqlx::query_as(
+        let rows: Vec<(String, String)> = awm_db::query_as(
             "SELECT type, payload FROM activity WHERE project_id = ? AND type LIKE 'sprint.%' ORDER BY rowid",
         )
         .bind(pid)
@@ -168,7 +170,7 @@ impl Fx {
 
     /// The `sprintId` change of each `task.updated` of the task that touched it.
     async fn sprint_updates(&self, task_id: &str) -> Vec<Value> {
-        let rows: Vec<(String,)> = awm_db::sqlx::query_as(
+        let rows: Vec<(String,)> = awm_db::query_as(
             "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
         )
         .bind(task_id)
@@ -603,7 +605,7 @@ async fn start_transitions() {
         err(f.svc.start(&a.id, &ui()).await),
         conflict("Sprint Alpha is already active")
     );
-    let dup = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(format!(
+    let dup = awm_db::query(awm_db::sqlx::AssertSqlSafe(format!(
         "UPDATE sprints SET state = 'active' WHERE id = '{}'",
         b.id
     )))

@@ -2,10 +2,10 @@
 //! comments cause no mentions, no `comment.*` activity and no DMs, and `project.imported` counts them only when present.
 
 use super::*;
-use awm_db::sqlx::{AssertSqlSafe, Row};
+use awm_db::sqlx::AssertSqlSafe;
 
 async fn count(ctx: &ServiceContext, sql: &str) -> i64 {
-    awm_db::sqlx::query(AssertSqlSafe(sql.to_string()))
+    awm_db::query(AssertSqlSafe(sql.to_string()))
         .fetch_one(ctx.db.pool())
         .await
         .unwrap()
@@ -39,7 +39,7 @@ async fn imported_comments_are_quiet_and_counted() {
         .await
         .unwrap();
     assert!(res.ok);
-    let bodies: Vec<String> = awm_db::sqlx::query("select body from task_comments order by rowid")
+    let bodies: Vec<String> = awm_db::query("select body from task_comments order by rowid")
         .fetch_all(ctx.db.pool())
         .await
         .unwrap()
@@ -66,12 +66,11 @@ async fn imported_comments_are_quiet_and_counted() {
         0
     );
     assert_eq!(count(&ctx, "select count(*) from messages").await, dms);
-    let payload =
-        awm_db::sqlx::query("select payload from activity where type = 'project.imported'")
-            .fetch_one(ctx.db.pool())
-            .await
-            .unwrap()
-            .get::<String, _>(0);
+    let payload = awm_db::query("select payload from activity where type = 'project.imported'")
+        .fetch_one(ctx.db.pool())
+        .await
+        .unwrap()
+        .get::<String, _>(0);
     assert_eq!(
         serde_json::from_str::<Value>(&payload).unwrap()["comments"],
         2
@@ -83,7 +82,7 @@ async fn imported_comments_are_quiet_and_counted() {
         .run(&pid, &req("awm-json", plain, false), &actor)
         .await
         .unwrap();
-    let last = awm_db::sqlx::query(
+    let last = awm_db::query(
         "select payload from activity where type = 'project.imported' order by rowid desc",
     )
     .fetch_one(ctx.db.pool())

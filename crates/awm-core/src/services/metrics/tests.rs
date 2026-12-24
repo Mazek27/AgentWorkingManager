@@ -1688,7 +1688,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1699,7 +1701,7 @@ async fn fx() -> Fx {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -2032,7 +2034,7 @@ async fn read_does_not_write_activity_or_emit_events() {
     f.activity(1, "t1", None, "task.created", json!({"title": "T"}))
         .await;
     let count = || async {
-        let n: (i64,) = awm_db::sqlx::query_as("SELECT COUNT(*) FROM activity")
+        let n: (i64,) = awm_db::query_as("SELECT COUNT(*) FROM activity")
             .fetch_one(f.ctx.db.pool())
             .await
             .unwrap();

@@ -84,7 +84,7 @@ struct Found {
 }
 
 async fn collect(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: Option<&str>,
     cutoff: Option<&str>,
 ) -> Result<Found, AwmError> {
@@ -197,7 +197,7 @@ impl TrashService {
 
     /// Names the projects and sorts by name (JS `localeCompare` approximated by a case-insensitive compare).
     async fn summarize(
-        conn: &mut awm_db::sqlx::SqliteConnection,
+        conn: &mut awm_db::Conn,
         per_project: Vec<(String, i64, i64)>,
     ) -> Result<Vec<PurgeProjectResult>, AwmError> {
         let names: HashMap<String, String> = repo::project_names(conn).await?.into_iter().collect();

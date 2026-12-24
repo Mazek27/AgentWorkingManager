@@ -554,7 +554,9 @@ impl Drop for Fx {
 async fn fx_with(config: Option<AgentsConfig>) -> Fx {
     let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
     let db = Db::<ServerEvent>::open(dir.join("awm.db")).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -731,7 +733,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -1123,7 +1125,7 @@ async fn equals_the_database_at_every_checkpoint() {
             .iter()
             .any(|(_, s, _)| without_purged(s, &now_state).len() < s.len())
     );
-    let payload: String = awm_db::sqlx::query_scalar(
+    let payload: String = awm_db::query_scalar(
         "SELECT payload FROM activity WHERE type = 'task.status_changed' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
     .fetch_one(f.ctx.db.pool())
@@ -2131,7 +2133,7 @@ async fn notifies_live_holders() {
         .await
         .unwrap();
     assert_eq!(result.notified_agent_ids, std::slice::from_ref(&alice.id));
-    let texts: Vec<(Option<String>, Option<String>, String)> = awm_db::sqlx::query_as(
+    let texts: Vec<(Option<String>, Option<String>, String)> = awm_db::query_as(
         "SELECT from_agent_id, to_agent_id, text FROM messages WHERE project_id = ?",
     )
     .bind(&pid)
@@ -2178,7 +2180,7 @@ async fn logs_a_summary() {
     let c = id(&f.create(json!({"projectId": pid, "title": "C"})).await);
     tick().await;
     let result = f.preview_and_restore(&pid, &at).await;
-    let row: String = awm_db::sqlx::query_scalar(
+    let row: String = awm_db::query_scalar(
         "SELECT payload FROM activity WHERE project_id = ? AND type = 'project.restored'",
     )
     .bind(&pid)
@@ -2259,7 +2261,9 @@ async fn failing_backup_is_conflict() {
 #[tokio::test]
 async fn refuses_in_memory_database() {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let p = services
@@ -2289,11 +2293,10 @@ async fn refuses_in_memory_database() {
         .await,
     );
     assert!(msg.contains("in-memory"), "{msg}");
-    let count: i64 =
-        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
-            .fetch_one(ctx.db.pool())
-            .await
-            .unwrap();
+    let count: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
+        .fetch_one(ctx.db.pool())
+        .await
+        .unwrap();
     assert_eq!(count, 1);
 }
 

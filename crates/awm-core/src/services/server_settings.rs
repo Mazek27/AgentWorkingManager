@@ -6,8 +6,8 @@ use super::container::{Service, Services};
 use super::context::ServiceContext;
 use crate::errors::AwmError;
 use crate::util::now;
+use awm_db::Conn;
 use awm_db::repo::server_settings as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_d::{
     BOARD_EVENT_PROJECT_ID, ServerEvent, ServerEventType, ServerSettings, ServerSettingsPatch,
 };
@@ -48,7 +48,7 @@ impl Service for ServerSettingsService {
 }
 
 impl ServerSettingsService {
-    async fn read(&self, conn: &mut SqliteConnection) -> Result<ServerSettings, AwmError> {
+    async fn read(&self, conn: &mut Conn) -> Result<ServerSettings, AwmError> {
         let mut out = self.fallback.clone();
         for r in repo::list(conn, &["staleAfterMin", "archiveAfterDays"]).await? {
             // Only a JSON number counts, as `typeof v === 'number'`; a non-number row keeps the default.

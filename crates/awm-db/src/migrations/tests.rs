@@ -10,7 +10,11 @@ use sqlx::{AssertSqlSafe, Row};
 const TS: &str = "2026-01-01T00:00:00.000Z";
 
 async fn memory() -> SqlitePool {
-    Db::<()>::open(":memory:").await.unwrap().pool().clone()
+    Db::<()>::open(":memory:")
+        .await
+        .unwrap()
+        .sqlite_pool()
+        .clone()
 }
 
 /// The migrations before `id` (a database "at" the migration just before it).
@@ -427,7 +431,7 @@ async fn live_copy_opens_with_zero_pending_migrations() {
     let path = dir.join("awm.db");
     std::fs::copy(src, &path).unwrap();
     let db = Db::<()>::open(&path).await.unwrap();
-    let pool = db.pool();
+    let pool = db.sqlite_pool();
     let ran = run_migrations(pool).await.unwrap();
     assert!(ran.is_empty(), "pending migrations on the copy: {ran:?}");
     assert!(unknown_migrations(pool).await.unwrap().is_empty());

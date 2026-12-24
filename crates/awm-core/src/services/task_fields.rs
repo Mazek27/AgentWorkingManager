@@ -4,8 +4,8 @@
 //! Write functions take the connection of the caller's transaction (`tx.conn()`).
 
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::repo::task_fields::{self as repo, SqlFrag, ValueCols, ValuesMode};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     CustomField, FIELD_TEXT_MAX, FieldDef, FieldType, FieldValue, MAX_MULTI_CHOICE,
     ParseFieldValueFailure, ParseFieldValueResult,
@@ -281,7 +281,7 @@ pub fn same_field_value(a: Option<&FieldValue>, b: Option<&FieldValue>) -> bool 
 /// `List` = the fields shown on cards or rows (`onCard || inList`) plus every choice and boolean field, `Group` =
 /// only the choice and boolean fields (the task index), `All` = every live field (the detail).
 pub async fn field_values_by_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     scope: &SqlFrag,
     mode: ValuesMode,
 ) -> Result<HashMap<String, BTreeMap<String, FieldValue>>, AwmError> {
@@ -299,7 +299,7 @@ pub async fn field_values_by_task(
 
 /// Every stored value of the task (archived fields included), by field id; with `field_ids` only those.
 pub async fn stored_field_values(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     field_ids: Option<&[String]>,
 ) -> Result<HashMap<String, ValueCols>, AwmError> {
@@ -524,7 +524,7 @@ pub struct FieldChange {
 /// The changes `resolved` makes to the task's stored values (MERGE: other fields untouched; equal values skipped).
 /// `forbid_clear_required`: clearing a set value of a required field is a Conflict (updates; CONTRACT "Custom fields").
 pub async fn plan_field_changes(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     resolved: &ResolvedFields,
     forbid_clear_required: bool,
@@ -584,7 +584,7 @@ pub fn field_diff_payload(changes: &[FieldChange]) -> Map<String, Value> {
 
 /// Writes `changes` (upsert / delete rows); call it inside the caller's transaction.
 pub async fn apply_field_changes(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     changes: &[FieldChange],
     ts: &str,
@@ -603,7 +603,7 @@ pub async fn apply_field_changes(
 
 /// Copies every value row of `from_task_id` (archived fields included) to `to_task_id` (clone).
 pub async fn copy_field_values(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     from_task_id: &str,
     to_task_id: &str,
     ts: &str,

@@ -22,7 +22,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -86,7 +88,7 @@ impl Fx {
     }
 
     async fn count(&self, table: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table}"
         )))
         .fetch_one(self.ctx.db.pool())
@@ -144,7 +146,7 @@ async fn stores_a_reported_run_records_the_activity_and_emits_task_changed() {
     );
     // The stored row text: JSON.stringify of the input arrays.
     let (failures, retried): (String, String) =
-        awm_db::sqlx::query_as("SELECT failures, retried_pass FROM task_checks WHERE id = ?")
+        awm_db::query_as("SELECT failures, retried_pass FROM task_checks WHERE id = ?")
             .bind(&c.id)
             .fetch_one(f.ctx.db.pool())
             .await

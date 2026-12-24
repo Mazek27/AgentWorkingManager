@@ -1,7 +1,7 @@
 //! Queries of the file-overlap service (`services/overlap.ts`). Task and subtask `files` are JSON arrays of strings
 //! (returned as stored; the service decodes them).
 
-use sqlx::SqliteConnection;
+use crate::Conn;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -40,8 +40,8 @@ macro_rules! open_tasks_sql {
 }
 
 /// Whether the task has child tasks (trashed ones do not count).
-pub async fn has_children(conn: &mut SqliteConnection, task_id: &str) -> R<bool> {
-    sqlx::query_scalar(
+pub async fn has_children(conn: &mut Conn, task_id: &str) -> R<bool> {
+    crate::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM tasks WHERE parent_id = ? AND deleted_at IS NULL)",
     )
     .bind(task_id)
@@ -50,16 +50,16 @@ pub async fn has_children(conn: &mut SqliteConnection, task_id: &str) -> R<bool>
 }
 
 /// The `files` column of a task; `None` for an unknown task.
-pub async fn task_files(conn: &mut SqliteConnection, task_id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT files FROM tasks WHERE id = ?")
+pub async fn task_files(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT files FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
 }
 
 /// `files` of the task's live subtasks.
-pub async fn live_subtask_files(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT files FROM subtasks WHERE task_id = ? AND deleted_at IS NULL")
+pub async fn live_subtask_files(conn: &mut Conn, task_id: &str) -> R<Vec<String>> {
+    crate::query_scalar("SELECT files FROM subtasks WHERE task_id = ? AND deleted_at IS NULL")
         .bind(task_id)
         .fetch_all(conn)
         .await
@@ -67,20 +67,20 @@ pub async fn live_subtask_files(conn: &mut SqliteConnection, task_id: &str) -> R
 
 /// Open tasks of the project except `except` (when given), by number then id.
 pub async fn open_tasks(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     except: Option<&str>,
 ) -> R<Vec<OpenTask>> {
     match except {
         Some(id) => {
-            sqlx::query_as(open_tasks_sql!("AND id <> ? "))
+            crate::query_as(open_tasks_sql!("AND id <> ? "))
                 .bind(project_id)
                 .bind(id)
                 .fetch_all(conn)
                 .await
         }
         None => {
-            sqlx::query_as(open_tasks_sql!(""))
+            crate::query_as(open_tasks_sql!(""))
                 .bind(project_id)
                 .fetch_all(conn)
                 .await
@@ -90,13 +90,13 @@ pub async fn open_tasks(
 
 /// `(task_id, files)` of the live subtasks of the open tasks of the project (same filter as [`open_tasks`]).
 pub async fn open_subtask_files(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     except: Option<&str>,
 ) -> R<Vec<(String, String)>> {
     match except {
         Some(id) => {
-            sqlx::query_as(
+            crate::query_as(
                 "SELECT s.task_id, s.files FROM subtasks s JOIN tasks t ON t.id = s.task_id \
                  WHERE t.project_id = ? AND t.id <> ? AND t.status IN ('in_progress', 'in_review') \
                  AND t.deleted_at IS NULL AND t.archived_at IS NULL AND s.deleted_at IS NULL",
@@ -107,7 +107,7 @@ pub async fn open_subtask_files(
             .await
         }
         None => {
-            sqlx::query_as(
+            crate::query_as(
                 "SELECT s.task_id, s.files FROM subtasks s JOIN tasks t ON t.id = s.task_id \
                  WHERE t.project_id = ? AND t.status IN ('in_progress', 'in_review') \
                  AND t.deleted_at IS NULL AND t.archived_at IS NULL AND s.deleted_at IS NULL",
@@ -120,8 +120,8 @@ pub async fn open_subtask_files(
 }
 
 /// `(task_id, files)` of the given live tasks and of their live subtasks (`ids` = a JSON array).
-pub async fn files_of_tasks(conn: &mut SqliteConnection, ids: &str) -> R<Vec<(String, String)>> {
-    sqlx::query_as(
+pub async fn files_of_tasks(conn: &mut Conn, ids: &str) -> R<Vec<(String, String)>> {
+    crate::query_as(
         "SELECT id, files FROM tasks WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL \
          UNION ALL SELECT task_id, files FROM subtasks \
          WHERE task_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL",
@@ -132,8 +132,8 @@ pub async fn files_of_tasks(conn: &mut SqliteConnection, ids: &str) -> R<Vec<(St
 }
 
 /// The project's key; `None` without a project or a key.
-pub async fn project_key(conn: &mut SqliteConnection, project_id: &str) -> R<Option<String>> {
-    let key: Option<Option<String>> = sqlx::query_scalar("SELECT key FROM projects WHERE id = ?")
+pub async fn project_key(conn: &mut Conn, project_id: &str) -> R<Option<String>> {
+    let key: Option<Option<String>> = crate::query_scalar("SELECT key FROM projects WHERE id = ?")
         .bind(project_id)
         .fetch_optional(conn)
         .await?;
@@ -142,23 +142,19 @@ pub async fn project_key(conn: &mut SqliteConnection, project_id: &str) -> R<Opt
 
 /// `(archived_at, deleted_at)` of a task; `None` for an unknown task.
 pub async fn live_state(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> R<Option<(Option<String>, Option<String>)>> {
-    sqlx::query_as("SELECT archived_at, deleted_at FROM tasks WHERE id = ?")
+    crate::query_as("SELECT archived_at, deleted_at FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
 }
 
 /// Payloads of the unordered pair's `task.overlap_warned` rows (each side's rows name the other task).
-pub async fn overlap_warned_payloads(
-    conn: &mut SqliteConnection,
-    a: &str,
-    b: &str,
-) -> R<Vec<String>> {
+pub async fn overlap_warned_payloads(conn: &mut Conn, a: &str, b: &str) -> R<Vec<String>> {
     // -- dialect: sqlite (json_extract)
-    sqlx::query_scalar(
+    crate::query_scalar(
         "SELECT payload FROM activity WHERE type = 'task.overlap_warned' AND \
          ((task_id = ? AND json_extract(payload, '$.otherTaskId') = ?) \
           OR (task_id = ? AND json_extract(payload, '$.otherTaskId') = ?))",

@@ -24,11 +24,11 @@ use super::tips_markdown::{flat, is_js_space};
 use crate::errors::AwmError;
 use crate::util::{iso, new_id, now};
 use crate::webhooks::js::clip as js_clip;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::projects as projects_repo;
 use awm_db::repo::review as repo;
 use awm_db::rows::{MessagesRow, ProjectReviewsRow};
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::helpers::cron::canonical_time_zone;
 use awm_shared::helpers::task_key::format_task_key;
 use awm_shared::model_a::{
@@ -293,7 +293,7 @@ fn backing_off(failures: i64, last_failed_at: Option<&str>, at_ms: i64) -> bool 
 
 /// In progress with no task activity for `staleDays`, not held by a stale agent (that is `orphaned`).
 async fn stale_in_progress(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     t: &ReviewThresholds,
     now_ms: i64,
@@ -320,7 +320,7 @@ async fn stale_in_progress(
 
 /// In progress for more than a day with no assignee or a removed one (fixed age, no setting).
 async fn unassigned_in_progress(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     now_ms: i64,
 ) -> Result<Vec<ReviewFinding>, AwmError> {
@@ -348,7 +348,7 @@ async fn unassigned_in_progress(
 
 /// Todo (not an owner action) with an empty description or fewer than `minSteps` live steps, oldest first.
 async fn thin_todo(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     t: &ReviewThresholds,
     now_ms: i64,
@@ -384,7 +384,7 @@ async fn thin_todo(
 
 /// Near-duplicate titles among the newest open tasks, reported on the newer task of each pair.
 async fn duplicate_titles(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     t: &ReviewThresholds,
 ) -> Result<Vec<ReviewFinding>, AwmError> {
@@ -425,11 +425,7 @@ async fn duplicate_titles(
 }
 
 /// Held by a stale agent (the digest's orphaned section).
-async fn orphaned(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    now_ms: i64,
-) -> Result<Section, AwmError> {
+async fn orphaned(conn: &mut Conn, project_id: &str, now_ms: i64) -> Result<Section, AwmError> {
     let o = orphaned_tasks(conn, project_id, LIST_MAX as i64).await?;
     Ok(Section {
         total: o.total as u32,
@@ -451,7 +447,7 @@ async fn orphaned(
 
 /// Open questions asked more than `questionDays` ago, oldest first.
 async fn old_questions(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     t: &ReviewThresholds,
     now_ms: i64,
@@ -479,7 +475,7 @@ async fn old_questions(
 
 /// Milestones past their due date (before today, UTC) that still have open (not done) live tasks.
 async fn overdue_milestones(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     now_ms: i64,
 ) -> Result<Vec<ReviewFinding>, AwmError> {
@@ -503,7 +499,7 @@ async fn overdue_milestones(
 
 /// Adds `task_key` (`<project key>-<number>`) on task findings; unchanged without a project key.
 async fn with_task_keys(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_key: Option<&str>,
     mut items: Vec<ReviewFinding>,
 ) -> Result<Vec<ReviewFinding>, AwmError> {
@@ -558,8 +554,7 @@ impl ReviewService {
         overrides: ThresholdOverrides,
         now_ms: Option<i64>,
     ) -> Result<ReviewReport, AwmError> {
-        let mut conn = self.ctx.db.pool().acquire().await?;
-        let mut tx = conn.begin().await?;
+        let mut tx = self.ctx.db.pool().begin().await?;
         let report = self
             .build_on(&mut tx, project_id, overrides, now_ms)
             .await?;
@@ -606,7 +601,7 @@ impl ReviewService {
     /// [`ReviewService::build`] on the caller's connection (inside its transaction, as the digest does).
     pub async fn build_on(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         overrides: ThresholdOverrides,
         now_ms: Option<i64>,
@@ -682,7 +677,7 @@ impl ReviewService {
     /// [`ReviewService::has_settings`] on the caller's connection.
     pub async fn has_settings_on(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<bool, AwmError> {
         Ok(repo::get_row(conn, project_id).await?.is_some())

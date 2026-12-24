@@ -2,11 +2,11 @@
 //! that other services own (note entries, comments, documents, questions, checks, reactions) are read here with the
 //! same SQL Node's task-queries / forDetail functions use, so a later port of those services does not change rows.
 
+use crate::Conn;
 use crate::rows::{
     ActivityRow, CommitMetaRow, NoteEntriesRow, PrStatusesRow, QuestionsRow, ReactionsRow,
     TaskChecksRow, TaskCommentsRow, TaskPrSourcesRow,
 };
-use sqlx::{FromRow, Row, SqliteConnection};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -23,62 +23,56 @@ pub type RefRow = (String, Option<String>, String, String);
 // --- refs and small lists
 
 /// `(project_id, deleted_at)` of the task (`mustGetLiveTaskRef`); `None` for an unknown id.
-pub async fn task_ref(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT project_id, deleted_at FROM tasks WHERE id = ?")
+pub async fn task_ref(conn: &mut Conn, task_id: &str) -> R<Option<(String, Option<String>)>> {
+    crate::query_as("SELECT project_id, deleted_at FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
 }
 
 /// `(task_id, deleted_at)` of the subtask (`assertLiveSubtaskOf`); `None` for an unknown id.
-pub async fn subtask_ref(
-    conn: &mut SqliteConnection,
-    subtask_id: &str,
-) -> R<Option<(String, Option<String>)>> {
-    sqlx::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
+pub async fn subtask_ref(conn: &mut Conn, subtask_id: &str) -> R<Option<(String, Option<String>)>> {
+    crate::query_as("SELECT task_id, deleted_at FROM subtasks WHERE id = ?")
         .bind(subtask_id)
         .fetch_optional(conn)
         .await
 }
 
 /// Milestone names, sorted (`milestoneNamesOf`).
-pub async fn milestone_names_of(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT name FROM milestones WHERE project_id = ? ORDER BY name")
+pub async fn milestone_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
+    crate::query_scalar("SELECT name FROM milestones WHERE project_id = ? ORDER BY name")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// Label names, sorted (`labelNamesOf`).
-pub async fn label_names_of(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT name FROM labels WHERE project_id = ? ORDER BY name")
+pub async fn label_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
+    crate::query_scalar("SELECT name FROM labels WHERE project_id = ? ORDER BY name")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// App type names, sorted (`appTypeNamesOf`).
-pub async fn app_type_names_of(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT name FROM app_types WHERE project_id = ? ORDER BY name")
+pub async fn app_type_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
+    crate::query_scalar("SELECT name FROM app_types WHERE project_id = ? ORDER BY name")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// Task template names, sorted (`templateNamesOf`).
-pub async fn template_names_of(conn: &mut SqliteConnection, project_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT name FROM task_templates WHERE project_id = ? ORDER BY name")
+pub async fn template_names_of(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
+    crate::query_scalar("SELECT name FROM task_templates WHERE project_id = ? ORDER BY name")
         .bind(project_id)
         .fetch_all(conn)
         .await
 }
 
 /// Names of the active users, sorted case-insensitively (`activeUserNames`).
-pub async fn active_user_names(conn: &mut SqliteConnection) -> R<Vec<String>> {
-    sqlx::query_scalar("SELECT name FROM users WHERE deactivated_at IS NULL ORDER BY lower(name)")
+pub async fn active_user_names(conn: &mut Conn) -> R<Vec<String>> {
+    crate::query_scalar("SELECT name FROM users WHERE deactivated_at IS NULL ORDER BY lower(name)")
         .fetch_all(conn)
         .await
 }
@@ -86,8 +80,8 @@ pub async fn active_user_names(conn: &mut SqliteConnection) -> R<Vec<String>> {
 // --- summary
 
 /// The task's stored summary column (raw JSON text); outer `None` for an unknown task (`rawSummaryOf`).
-pub async fn raw_summary(conn: &mut SqliteConnection, task_id: &str) -> R<Option<Option<String>>> {
-    sqlx::query_scalar("SELECT summary FROM tasks WHERE id = ?")
+pub async fn raw_summary(conn: &mut Conn, task_id: &str) -> R<Option<Option<String>>> {
+    crate::query_scalar("SELECT summary FROM tasks WHERE id = ?")
         .bind(task_id)
         .fetch_optional(conn)
         .await
@@ -98,12 +92,12 @@ pub type BriefRow = (String, String, String, String);
 
 /// Live tasks of the project with a valid stored summary, newest handoff first (`recentHandoffs`).
 pub async fn recent_handoff_rows(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     limit: i64,
 ) -> R<Vec<BriefRow>> {
     // -- dialect: sqlite (json_valid / json_extract, rowid breaks ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT id, title, status, summary FROM tasks WHERE project_id = ? AND deleted_at IS NULL \
          AND summary IS NOT NULL AND json_valid(summary) \
          ORDER BY json_extract(summary, '$.createdAt') DESC, rowid DESC LIMIT ?",
@@ -115,12 +109,9 @@ pub async fn recent_handoff_rows(
 }
 
 /// Live prerequisites of the task that have a summary, insertion order (`dependencyHandoffs`).
-pub async fn dependency_handoff_rows(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> R<Vec<BriefRow>> {
+pub async fn dependency_handoff_rows(conn: &mut Conn, task_id: &str) -> R<Vec<BriefRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT t.id, t.title, t.status, t.summary FROM task_dependencies d \
          JOIN tasks t ON t.id = d.depends_on_task_id \
          WHERE d.task_id = ? AND t.deleted_at IS NULL AND t.summary IS NOT NULL ORDER BY d.created_at, d.rowid",
@@ -133,16 +124,16 @@ pub async fn dependency_handoff_rows(
 // --- PRs and commits
 
 /// The cached status of one PR URL (`prStatusesOf`).
-pub async fn pr_status(conn: &mut SqliteConnection, url: &str) -> R<Option<PrStatusesRow>> {
-    sqlx::query_as("SELECT * FROM pr_statuses WHERE url = ?")
+pub async fn pr_status(conn: &mut Conn, url: &str) -> R<Option<PrStatusesRow>> {
+    crate::query_as("SELECT * FROM pr_statuses WHERE url = ?")
         .bind(url)
         .fetch_optional(conn)
         .await
 }
 
 /// Link sources of the task's still linked PRs (rows without `removed_at`; `prSourcesOf`).
-pub async fn pr_sources(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<TaskPrSourcesRow>> {
-    sqlx::query_as("SELECT * FROM task_pr_sources WHERE task_id = ? AND removed_at IS NULL")
+pub async fn pr_sources(conn: &mut Conn, task_id: &str) -> R<Vec<TaskPrSourcesRow>> {
+    crate::query_as("SELECT * FROM task_pr_sources WHERE task_id = ? AND removed_at IS NULL")
         .bind(task_id)
         .fetch_all(conn)
         .await
@@ -150,11 +141,11 @@ pub async fn pr_sources(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Tas
 
 /// Commit metadata rows of the project whose SHA starts with `head` (7 chars; `commitMetaOf`).
 pub async fn commit_meta_by_head(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     head: &str,
 ) -> R<Vec<CommitMetaRow>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM commit_meta WHERE project_id = ? AND substr(sha, 1, 7) = ? ORDER BY sha",
     )
     .bind(project_id)
@@ -163,20 +154,16 @@ pub async fn commit_meta_by_head(
     .await
 }
 
-pub async fn commit_meta(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-    sha: &str,
-) -> R<Option<CommitMetaRow>> {
-    sqlx::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
+pub async fn commit_meta(conn: &mut Conn, project_id: &str, sha: &str) -> R<Option<CommitMetaRow>> {
+    crate::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
         .bind(project_id)
         .bind(sha)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn insert_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
+pub async fn insert_commit_meta(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
+    crate::query(
         "INSERT INTO commit_meta (project_id, sha, subject, author, author_login, committed_at, source, fetched_at, \
          error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
@@ -194,8 +181,8 @@ pub async fn insert_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) 
     .map(|_| ())
 }
 
-pub async fn update_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) -> R<()> {
-    sqlx::query(
+pub async fn update_commit_meta(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
+    crate::query(
         "UPDATE commit_meta SET subject = ?, author = ?, author_login = ?, committed_at = ?, source = ?, \
          fetched_at = ?, error = ? WHERE project_id = ? AND sha = ?",
     )
@@ -216,13 +203,9 @@ pub async fn update_commit_meta(conn: &mut SqliteConnection, r: &CommitMetaRow) 
 // --- checks, relations, questions
 
 /// The task's checks, newest first, at most `limit` (`checksOf`).
-pub async fn checks_of(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    limit: i64,
-) -> R<Vec<TaskChecksRow>> {
+pub async fn checks_of(conn: &mut Conn, task_id: &str, limit: i64) -> R<Vec<TaskChecksRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM task_checks WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
     .bind(task_id)
@@ -235,9 +218,9 @@ pub async fn checks_of(
 pub type RelationRow = (String, Option<String>, String, String, String, String, i64);
 
 /// Relations the task owns, the other task live (`relationRefs`, outgoing half).
-pub async fn relations_outgoing(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<RelationRow>> {
+pub async fn relations_outgoing(conn: &mut Conn, task_id: &str) -> R<Vec<RelationRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, ",
         key_sql!(),
         ", t.title, t.status, r.kind, r.created_at, r.rowid FROM task_relations r \
@@ -249,9 +232,9 @@ pub async fn relations_outgoing(conn: &mut SqliteConnection, task_id: &str) -> R
 }
 
 /// Relations pointing at the task, the other task live (`relationRefs`, incoming half).
-pub async fn relations_incoming(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<RelationRow>> {
+pub async fn relations_incoming(conn: &mut Conn, task_id: &str) -> R<Vec<RelationRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(concat!(
+    crate::query_as(concat!(
         "SELECT t.id, ",
         key_sql!(),
         ", t.title, t.status, r.kind, r.created_at, r.rowid FROM task_relations r \
@@ -271,9 +254,9 @@ pub struct QuestionJoined {
 }
 
 /// The task's questions, newest first (`questionsOf`).
-pub async fn questions_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<QuestionJoined>> {
+pub async fn questions_of(conn: &mut Conn, task_id: &str) -> R<Vec<QuestionJoined>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    let rows = sqlx::query(
+    let rows = crate::query(
         "SELECT questions.*, a.name AS asked_by_name, tu.name AS to_user_name, au.name AS answered_by_user_name \
          FROM questions LEFT JOIN agents a ON a.id = questions.asked_by_agent_id \
          LEFT JOIN users tu ON tu.id = questions.to_user_id \
@@ -286,7 +269,7 @@ pub async fn questions_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Q
     rows.iter()
         .map(|r| {
             Ok(QuestionJoined {
-                question: QuestionsRow::from_row(r)?,
+                question: r.read::<QuestionsRow>()?,
                 asked_by_name: r.try_get("asked_by_name")?,
                 to_user_name: r.try_get("to_user_name")?,
                 answered_by_user_name: r.try_get("answered_by_user_name")?,
@@ -299,12 +282,12 @@ pub async fn questions_of(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<Q
 
 /// The newest `limit` visible note entries of the task (those of trashed subtasks are hidden), newest first.
 pub async fn note_entries_page(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     limit: i64,
 ) -> R<Vec<NoteEntriesRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT note_entries.* FROM note_entries LEFT JOIN subtasks ON subtasks.id = note_entries.subtask_id \
          WHERE note_entries.task_id = ? AND subtasks.deleted_at IS NULL \
          ORDER BY note_entries.created_at DESC, note_entries.rowid DESC LIMIT ?",
@@ -316,8 +299,8 @@ pub async fn note_entries_page(
 }
 
 /// Number of visible note entries of the task.
-pub async fn note_entries_total(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
-    sqlx::query_scalar(
+pub async fn note_entries_total(conn: &mut Conn, task_id: &str) -> R<i64> {
+    crate::query_scalar(
         "SELECT COUNT(*) FROM note_entries LEFT JOIN subtasks ON subtasks.id = note_entries.subtask_id \
          WHERE note_entries.task_id = ? AND subtasks.deleted_at IS NULL",
     )
@@ -327,13 +310,9 @@ pub async fn note_entries_total(conn: &mut SqliteConnection, task_id: &str) -> R
 }
 
 /// The newest `limit` not-deleted comments of the task, newest first.
-pub async fn comments_page(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    limit: i64,
-) -> R<Vec<TaskCommentsRow>> {
+pub async fn comments_page(conn: &mut Conn, task_id: &str, limit: i64) -> R<Vec<TaskCommentsRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM task_comments WHERE task_id = ? AND deleted_at IS NULL \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
@@ -344,8 +323,8 @@ pub async fn comments_page(
 }
 
 /// Number of not-deleted comments of the task.
-pub async fn comments_total(conn: &mut SqliteConnection, task_id: &str) -> R<i64> {
-    sqlx::query_scalar(
+pub async fn comments_total(conn: &mut Conn, task_id: &str) -> R<i64> {
+    crate::query_scalar(
         "SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND deleted_at IS NULL",
     )
     .bind(task_id)
@@ -355,11 +334,11 @@ pub async fn comments_total(conn: &mut SqliteConnection, task_id: &str) -> R<i64
 
 /// `(target_kind, target_id, target_name)` mentions of a comment, in insertion order.
 pub async fn comment_mentions(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     comment_id: &str,
 ) -> R<Vec<(String, String, String)>> {
     // -- dialect: sqlite (rowid = insertion order)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT target_kind, target_id, target_name FROM comment_mentions WHERE comment_id = ? ORDER BY rowid",
     )
     .bind(comment_id)
@@ -368,12 +347,9 @@ pub async fn comment_mentions(
 }
 
 /// The reactions on a comment, oldest first.
-pub async fn comment_reactions(
-    conn: &mut SqliteConnection,
-    comment_id: &str,
-) -> R<Vec<ReactionsRow>> {
+pub async fn comment_reactions(conn: &mut Conn, comment_id: &str) -> R<Vec<ReactionsRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM reactions WHERE target_kind = 'comment' AND target_id = ? ORDER BY created_at, rowid",
     )
     .bind(comment_id)
@@ -398,8 +374,8 @@ pub struct DocumentMetaRow {
 }
 
 /// Visible documents of the task: its own and those of its live subtasks (task-level first, then by subtask id and name).
-pub async fn document_metas(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<DocumentMetaRow>> {
-    let rows = sqlx::query(
+pub async fn document_metas(conn: &mut Conn, task_id: &str) -> R<Vec<DocumentMetaRow>> {
+    let rows = crate::query(
         "SELECT d.id, d.task_id, d.subtask_id, d.name, d.size, d.version, d.agent_id, d.agent_name, d.user_id, \
          d.user_name, d.created_at, d.updated_at FROM task_documents d LEFT JOIN subtasks s ON s.id = d.subtask_id \
          WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id, d.name",
@@ -430,9 +406,9 @@ pub async fn document_metas(conn: &mut SqliteConnection, task_id: &str) -> R<Vec
 // --- actual time
 
 /// The task-level activity rows the status replay of the actual time reads (oldest first).
-pub async fn task_time_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<ActivityRow>> {
+pub async fn task_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM activity WHERE task_id = ? AND subtask_id IS NULL AND type IN ('task.created', \
          'task.status_changed', 'task.claimed', 'task.released', 'task.deleted', 'task.restored') \
          ORDER BY created_at, rowid",
@@ -443,9 +419,9 @@ pub async fn task_time_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec
 }
 
 /// The subtask-level activity rows the replay of the subtasks' actual time reads (oldest first).
-pub async fn subtask_time_rows(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<ActivityRow>> {
+pub async fn subtask_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow>> {
     // -- dialect: sqlite (rowid breaks created_at ties)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM activity WHERE task_id = ? AND subtask_id IS NOT NULL AND type IN ('subtask.created', \
          'subtask.status_changed', 'subtask.deleted', 'subtask.restored') ORDER BY created_at, rowid",
     )
@@ -455,9 +431,9 @@ pub async fn subtask_time_rows(conn: &mut SqliteConnection, task_id: &str) -> R<
 }
 
 /// Summed measured effort seconds of the task's live subtasks; `None` when none has effort.
-pub async fn effort_seconds(conn: &mut SqliteConnection, task_id: &str) -> R<Option<f64>> {
+pub async fn effort_seconds(conn: &mut Conn, task_id: &str) -> R<Option<f64>> {
     // -- dialect: sqlite (json_extract)
-    sqlx::query_scalar(
+    crate::query_scalar(
         "SELECT CAST(sum(json_extract(effort, '$.seconds')) AS REAL) FROM subtasks \
          WHERE task_id = ? AND deleted_at IS NULL AND effort IS NOT NULL GROUP BY task_id",
     )
@@ -470,8 +446,8 @@ pub async fn effort_seconds(conn: &mut SqliteConnection, task_id: &str) -> R<Opt
 // --- app type inheritance
 
 /// `(name, color)` of an app type.
-pub async fn app_type_ref(conn: &mut SqliteConnection, id: &str) -> R<Option<(String, String)>> {
-    sqlx::query_as("SELECT name, color FROM app_types WHERE id = ?")
+pub async fn app_type_ref(conn: &mut Conn, id: &str) -> R<Option<(String, String)>> {
+    crate::query_as("SELECT name, color FROM app_types WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await

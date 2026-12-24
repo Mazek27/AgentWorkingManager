@@ -85,18 +85,20 @@ pub async fn release_lease(
 
 /// Stores the next due time of a job in a `leases` row (`expires_at`) when absent, and pulls a later one in.
 pub async fn seed_due_at(
-    conn: &mut sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     name: &str,
     holder: &str,
     next_iso: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT OR IGNORE INTO leases (name, holder, expires_at) VALUES (?, ?, ?)")
-        .bind(name)
-        .bind(holder)
-        .bind(next_iso)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query("UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?")
+    awm_db::query(
+        "INSERT INTO leases (name, holder, expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    )
+    .bind(name)
+    .bind(holder)
+    .bind(next_iso)
+    .execute(&mut *conn)
+    .await?;
+    awm_db::query("UPDATE leases SET expires_at = ? WHERE name = ? AND expires_at > ?")
         .bind(next_iso)
         .bind(name)
         .bind(next_iso)
@@ -118,7 +120,7 @@ pub async fn claim_due_at<E: Send + 'static>(
     db.mutate(|tx| {
         Box::pin(async move {
             seed_due_at(tx.conn(), &name, &holder, &next).await?;
-            let r = sqlx::query(
+            let r = awm_db::query(
                 "UPDATE leases SET holder = ?, expires_at = ? WHERE name = ? AND expires_at <= ?",
             )
             .bind(&holder)

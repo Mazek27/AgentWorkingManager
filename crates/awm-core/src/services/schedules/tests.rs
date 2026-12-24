@@ -29,7 +29,9 @@ fn at(iso: &str) -> DateTime<Utc> {
 /// `setup()` of the Node test: alice registered in project `demo`; the clock on Friday 2026-10-09 10:00Z.
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -86,7 +88,7 @@ impl Fx {
         self.events.lock().unwrap().clone()
     }
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -230,7 +232,7 @@ async fn create_stores_next_run_activity_and_event() {
     );
     // Key order of the stored payload (JSON.stringify order).
     let raw: String =
-        awm_db::sqlx::query_scalar("SELECT payload FROM activity WHERE type = 'schedule.created'")
+        awm_db::query_scalar("SELECT payload FROM activity WHERE type = 'schedule.created'")
             .fetch_one(fx.ctx.db.pool())
             .await
             .unwrap();

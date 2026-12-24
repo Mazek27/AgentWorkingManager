@@ -194,3 +194,9 @@ SQL also lives outside `awm-db`: `awm-core` (`leader.rs`, `metrics.rs`, `service
 - **Baseline test:** ask the catalog that no `text` column has a collation other than `"C"` and that no column is `integer` or `real`. The Alpine image sorts in byte order even under `en_US.utf8` **[ran]**, so a missing `COLLATE "C"` does not show up in ordering tests there.
 - **Before the data move:** `PRAGMA foreign_key_check`; `typeof()` of every `INTEGER` / `REAL` column (SQLite does not enforce types); booleans only 0 or 1; NULL primary keys.
 - **Index size:** a B-tree entry is limited to 2704 bytes **[ran]**, and SQLite has no such limit. `flaky_tests (file, name)` allows 500 + 500 characters and `push_subscriptions.endpoint` 2000, which fits as ASCII; long multi-byte test names might not.
+
+## 9. Query layer and transaction model (AWM-774)
+
+- `crates/awm-db/src/sql.rs`: `query` / `query_as` / `query_scalar`, `Conn`, `Pool`, used instead of the sqlx names outside SQLite-only code. One SQL text per statement: `?` becomes `$n`; `::jsonb ::json ::text ::bigint ::double precision ::boolean` and `COLLATE "C"` are stripped for SQLite. Branch on `is_pg()` only when that is not enough.
+- One writer at a time: `Db::mutate` takes an in-process mutex, then `pg_advisory_xact_lock`, under READ COMMITTED. Same guarantee as SQLite, so no serialization retry, and `messages.seq` / `server_events.seq` commit in order for inserts made this way. Per-project locks only if a measurement asks for it.
+- `Pool::begin` (read snapshots) is REPEATABLE READ. 10 connections per process.
