@@ -46,7 +46,9 @@ async fn fx_with(env: &[(&str, &str)], tweak: impl FnOnce(&mut AppOptions)) -> F
     let get = move |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let cfg = Config::from_env(get, None).unwrap();
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     tweak(&mut o);

@@ -25,7 +25,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     let r = services
@@ -64,7 +66,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str, binds: &[&str]) {
-        let mut query = awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
+        let mut query = awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()));
         for b in binds {
             query = query.bind(b.to_string());
         }

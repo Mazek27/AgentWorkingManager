@@ -7,10 +7,10 @@ use super::context::{Actor, ServiceContext};
 use super::request_user::human_user_columns;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::note_entries::{self as repo, Cursor};
 use awm_db::rows::NoteEntriesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_b::{NOTE_ENTRIES_IN_DETAIL, NoteEntry};
 use awm_shared::model_c::{ListNoteEntriesQuery, NoteEntriesPage};
 use awm_shared::model_d::ServerEvent;
@@ -51,7 +51,7 @@ fn to_entry(r: NoteEntriesRow) -> NoteEntry {
 }
 
 /// NotFound unless the task exists and is live (with the restore hint when it is in the trash).
-async fn must_get_live_task(conn: &mut SqliteConnection, task_id: &str) -> Result<(), AwmError> {
+async fn must_get_live_task(conn: &mut Conn, task_id: &str) -> Result<(), AwmError> {
     match repo::task_deleted_at(conn, task_id).await? {
         None => Err(AwmError::not_found("Task", task_id, None)),
         Some(Some(_)) => Err(AwmError::not_found(
@@ -65,7 +65,7 @@ async fn must_get_live_task(conn: &mut SqliteConnection, task_id: &str) -> Resul
 
 /// NotFound unless `subtask_id` is a live subtask of `task_id`.
 async fn assert_live_subtask_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subtask_id: &str,
 ) -> Result<(), AwmError> {

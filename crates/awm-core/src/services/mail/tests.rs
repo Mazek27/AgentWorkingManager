@@ -22,7 +22,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let t = Arc::new(AtomicI64::new(t0()));
     let c = t.clone();
@@ -92,7 +94,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -243,7 +245,9 @@ async fn queues_a_notification_after_the_batch_window_and_skips_unreachable_user
 #[tokio::test]
 async fn reads_the_clock_once_per_row() {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let tick = Arc::new(AtomicI64::new(t0()));
     let c = tick.clone();
@@ -253,7 +257,7 @@ async fn reads_the_clock_once_per_row() {
             enabled: false,
         })
         .start();
-    awm_db::sqlx::query("INSERT INTO users (id, name, token_hash, role, created_at, email) VALUES ('u', 'Tick', 'h', 'member', 't', 'tick@example.com')")
+    awm_db::query("INSERT INTO users (id, name, token_hash, role, created_at, email) VALUES ('u', 'Tick', 'h', 'member', 't', 'tick@example.com')")
         .execute(ctx.db.pool())
         .await
         .unwrap();
@@ -261,7 +265,7 @@ async fn reads_the_clock_once_per_row() {
     let at = |id: String| {
         let pool = ctx.db.pool().clone();
         async move {
-            awm_db::sqlx::query_as::<_, (String, String)>(
+            awm_db::query_as::<_, (String, String)>(
                 "SELECT created_at, send_after FROM mail_deliveries WHERE id = ?",
             )
             .bind(id)

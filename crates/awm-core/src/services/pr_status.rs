@@ -143,7 +143,7 @@ macro_rules! enum_of {
 
 /// Cached status of each URL in `prs` that has a `pr_statuses` row, in `prs` order (`TaskDetail.prStatuses`).
 pub(crate) async fn pr_statuses_of(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     prs: &[String],
 ) -> Result<Vec<PrStatus>, AwmError> {
     repo::find_in_order(conn, prs)
@@ -169,7 +169,7 @@ pub(crate) async fn pr_statuses_of(
 /// Link sources of the PRs still linked to the task, in `prs` order; a PR without a row is `manual` and has no entry
 /// (`TaskDetail.prSources`).
 pub(crate) async fn pr_sources_of(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     task_id: &str,
     prs: &[String],
 ) -> Result<Vec<PrLinkSourceEntry>, AwmError> {

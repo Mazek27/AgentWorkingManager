@@ -9,8 +9,8 @@ use crate::services::task_fields::field_filter_match;
 use crate::services::task_queries::{
     TaskListItems, TaskOrder, decode_task_cursor, list_filter_of, query_task_list, query_task_page,
 };
+use awm_db::Conn;
 use awm_db::repo::task_queries as qrepo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{CustomField, TaskPageSort, TaskSort, is_field_ref};
 use awm_shared::model_b::{TaskFilter, TaskListView};
 use awm_shared::model_c::TaskPageQuery;
@@ -34,7 +34,7 @@ fn field_ref_id(sort: &TaskPageSort) -> Option<&str> {
 impl TasksService {
     /// `withParentRef` + `fieldDefsFor` + `taskFilterWhere`: the repo filter of `filter` in the project.
     async fn list_filter(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         filter: &TaskFilter,
     ) -> Result<qrepo::ListFilter, AwmError> {
@@ -54,7 +54,7 @@ impl TasksService {
 
     /// The field of `sort=field:<id>`: a live, sortable field of the project, else InvalidInput.
     async fn sort_field_of(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         field_id: &str,
     ) -> Result<CustomField, AwmError> {

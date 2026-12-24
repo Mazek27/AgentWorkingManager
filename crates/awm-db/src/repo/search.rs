@@ -1,8 +1,9 @@
 //! Queries of the `search` service (`services/search.ts`), keyword path only: the FTS5 table `search_index` and its
 //! `search_docs` mirror. No embeddings (ADR-8): `search_vec` is never read or written here.
 
-use sqlx::sqlite::SqliteRow;
-use sqlx::{FromRow, Row, SqliteConnection};
+use crate::Conn;
+use crate::cols::Cols;
+use sqlx::FromRow;
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -30,22 +31,22 @@ pub struct HitRow {
     pub date: Option<String>,
 }
 
-impl<'r> FromRow<'r, SqliteRow> for HitRow {
-    fn from_row(r: &'r SqliteRow) -> R<Self> {
+impl<'r, C: Cols> FromRow<'r, C> for HitRow {
+    fn from_row(r: &'r C) -> R<Self> {
         Ok(Self {
-            kind: r.try_get("kind")?,
-            id: r.try_get("id")?,
-            project_id: r.try_get("projectId")?,
-            project_name: r.try_get("projectName")?,
-            task_id: r.try_get("taskId")?,
-            task_title: r.try_get("taskTitle")?,
-            task_key: r.try_get("taskKey")?,
-            task_status: r.try_get("taskStatus")?,
-            archived_at: r.try_get("archivedAt")?,
-            title: r.try_get("title")?,
-            snippet: r.try_get("snippet")?,
-            from_name: r.try_get("fromName")?,
-            date: r.try_get("date")?,
+            kind: r.col("kind")?,
+            id: r.col("id")?,
+            project_id: r.col("projectId")?,
+            project_name: r.col("projectName")?,
+            task_id: r.col("taskId")?,
+            task_title: r.col("taskTitle")?,
+            task_key: r.col("taskKey")?,
+            task_status: r.col("taskStatus")?,
+            archived_at: r.col("archivedAt")?,
+            title: r.col("title")?,
+            snippet: r.col("snippet")?,
+            from_name: r.col("fromName")?,
+            date: r.col("date")?,
         })
     }
 }
@@ -63,17 +64,17 @@ pub struct AlertRow {
     pub open_questions: i64,
 }
 
-impl<'r> FromRow<'r, SqliteRow> for AlertRow {
-    fn from_row(r: &'r SqliteRow) -> R<Self> {
+impl<'r, C: Cols> FromRow<'r, C> for AlertRow {
+    fn from_row(r: &'r C) -> R<Self> {
         Ok(Self {
-            id: r.try_get("id")?,
-            status: r.try_get("status")?,
-            due_date: r.try_get("dueDate")?,
-            agent_id: r.try_get("agentId")?,
-            agent_name: r.try_get("agentName")?,
-            last_seen_at: r.try_get("lastSeenAt")?,
-            stale_at: r.try_get("staleAt")?,
-            open_questions: r.try_get("openQuestions")?,
+            id: r.col("id")?,
+            status: r.col("status")?,
+            due_date: r.col("dueDate")?,
+            agent_id: r.col("agentId")?,
+            agent_name: r.col("agentName")?,
+            last_seen_at: r.col("lastSeenAt")?,
+            stale_at: r.col("staleAt")?,
+            open_questions: r.col("openQuestions")?,
         })
     }
 }
@@ -108,7 +109,7 @@ const DATE_EXPR: &str = "CASE d.kind
 /// FTS match: `?1` mark start, `?2` mark end, `?3` match, `?4` project, `?5` visible (JSON), `?6` kinds (JSON), `?7` limit.
 /// Deleted tasks, subtasks and documents of deleted subtasks are left out; archived tasks are kept (flagged).
 pub async fn fts(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     start: &str,
     end: &str,
     match_: &str,
@@ -143,7 +144,7 @@ pub async fn fts(
     LIMIT ?7"
     );
     // Only constants are formatted into the statement; every value is bound.
-    sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(start)
         .bind(end)
         .bind(match_)
@@ -163,9 +164,9 @@ const EXACT_TASK: &str = "SELECT 'task' AS kind, t.id AS id, t.project_id AS pro
       AND (?2 IS NULL OR t.project_id IN (SELECT value FROM json_each(?2)))";
 
 /// The live task named by its id.
-pub async fn task_by_id(conn: &mut SqliteConnection, id: &str, f: &Filters) -> R<Vec<HitRow>> {
+pub async fn task_by_id(conn: &mut Conn, id: &str, f: &Filters) -> R<Vec<HitRow>> {
     // -- dialect: sqlite (json_each)
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{EXACT_TASK} AND t.id = ?3")))
+    crate::query_as(sqlx::AssertSqlSafe(format!("{EXACT_TASK} AND t.id = ?3")))
         .bind(&f.project_id)
         .bind(json_list(&f.visible))
         .bind(id)
@@ -174,14 +175,9 @@ pub async fn task_by_id(conn: &mut SqliteConnection, id: &str, f: &Filters) -> R
 }
 
 /// The live task named by its key (`AWM-12`; the project key matches in any case).
-pub async fn task_by_key(
-    conn: &mut SqliteConnection,
-    key: &str,
-    number: i64,
-    f: &Filters,
-) -> R<Vec<HitRow>> {
+pub async fn task_by_key(conn: &mut Conn, key: &str, number: i64, f: &Filters) -> R<Vec<HitRow>> {
     // -- dialect: sqlite (COLLATE NOCASE, json_each)
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    crate::query_as(sqlx::AssertSqlSafe(format!(
         "{EXACT_TASK} AND p.key = ?3 COLLATE NOCASE AND t.number = ?4"
     )))
     .bind(&f.project_id)
@@ -193,9 +189,9 @@ pub async fn task_by_key(
 }
 
 /// Alert data of the tasks `ids`.
-pub async fn alerts(conn: &mut SqliteConnection, ids: &[String]) -> R<Vec<AlertRow>> {
+pub async fn alerts(conn: &mut Conn, ids: &[String]) -> R<Vec<AlertRow>> {
     // -- dialect: sqlite (json_each)
-    sqlx::query_as(
+    crate::query_as(
         "SELECT t.id AS id, t.status AS status, t.due_date AS dueDate,
       a.id AS agentId, a.name AS agentName, a.last_seen_at AS lastSeenAt, a.stale_at AS staleAt,
       (SELECT count(*) FROM questions q WHERE q.task_id = t.id AND q.status = 'open') AS openQuestions

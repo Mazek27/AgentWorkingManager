@@ -17,7 +17,9 @@ fn text(v: &CallToolResult) -> String {
 
 async fn services() -> Arc<Services> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start()
 }
 
@@ -225,12 +227,12 @@ async fn a_task_key_is_resolved_to_the_task_id() {
         .await
         .unwrap()
         .project_id;
-    let key = awm_db::sqlx::query_scalar::<_, String>("SELECT key FROM projects WHERE id = ?")
+    let key = awm_db::query_scalar::<_, String>("SELECT key FROM projects WHERE id = ?")
         .bind(&project)
         .fetch_one(s.ctx().db.pool())
         .await
         .unwrap();
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at, number) VALUES ('task1', ?, 't', 'todo', 1, 'x', 'x', 7)",
     )
     .bind(&project)
@@ -261,7 +263,7 @@ async fn an_agent_of_another_project_cannot_write_a_task_of_this_one() {
         .await
         .unwrap()
         .project_id;
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO tasks (id, project_id, title, status, position, created_at, updated_at, number) VALUES ('task1', ?, 't', 'todo', 1, 'x', 'x', 1)",
     )
     .bind(&pa)

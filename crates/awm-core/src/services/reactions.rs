@@ -12,9 +12,9 @@ use super::context::{Actor, ServiceContext};
 use super::request_user::current_user;
 use crate::errors::{AwmError, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::reactions as repo;
 use awm_db::rows::ReactionsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, REACTION_NAMES_MAX, ReactResult, ReactionEmoji, ReactionSummary,
     ReactionTargetKind,
@@ -90,7 +90,7 @@ fn summarize(rows: &[&ReactionsRow], viewer: &ReactionViewer) -> Vec<ReactionSum
 /// Summaries per target id (targets without reactions map to `[]`), read on `conn`: the form a service uses inside its
 /// own transaction.
 pub async fn summaries_on(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     kind: ReactionTargetKind,
     ids: &[String],
     viewer: &ReactionViewer,
@@ -137,7 +137,7 @@ struct Target {
 /// STAND-IN (agents: `assert_in_project` opens its own connection, which would deadlock inside a transaction on a
 /// one-connection database): the same check on the transaction's connection.
 async fn assert_in_project_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent_id: &str,
     project_id: &str,
 ) -> Result<(), AwmError> {
@@ -156,7 +156,7 @@ async fn assert_in_project_in(
 impl ReactionsService {
     /// Project and task of a reaction target; NotFound when it is gone, Conflict when it is deleted.
     async fn target_of(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         kind: ReactionTargetKind,
         id: &str,
         actor: &Actor,

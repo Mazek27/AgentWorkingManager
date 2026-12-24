@@ -40,7 +40,9 @@ struct Fx {
 
 async fn fx_with(allow_private_service: bool) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let bus = EventBus::new();
     let ctx = ServiceContext::new(db, bus.clone());
     let services = Services::new(ctx.clone())
@@ -84,7 +86,7 @@ async fn fx() -> Fx {
 
 impl Fx {
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -152,7 +154,7 @@ impl Fx {
     }
 
     async fn deliveries(&self) -> Vec<Row> {
-        let rows: Vec<RawRow> = awm_db::sqlx::query_as(
+        let rows: Vec<RawRow> = awm_db::query_as(
             "SELECT id, webhook_id, status, attempts, next_attempt_at, error FROM webhook_deliveries ORDER BY rowid",
         )
         .fetch_all(self.ctx.db.pool())

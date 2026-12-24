@@ -825,7 +825,7 @@ impl ExportStream {
     /// Reads one keyset page `(position, id) > cursor` and builds its export tasks with per-page batch maps.
     async fn read_page(&mut self) -> Result<(), AwmError> {
         let mut conn = self.svc.ctx.db.pool().acquire().await?;
-        let c = &mut *conn;
+        let c = &mut conn;
         let cursor = self.cursor.as_ref().map(|(p, id)| (*p, id.as_str()));
         let rows = repo::task_page(
             c,

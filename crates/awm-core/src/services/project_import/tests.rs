@@ -44,7 +44,9 @@ async fn open() -> (ServiceContext, Services) {
     let db = Db::<awm_shared::model_d::ServerEvent>::open(":memory:")
         .await
         .unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone());
     (ctx, svc)

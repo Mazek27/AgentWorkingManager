@@ -5,10 +5,10 @@
 //! Not ported here: `liveAgentsOf` (the agents service reads live agents with `repo::agents::live_agents`).
 
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::repo::message_queries as repo;
 pub use awm_db::repo::message_queries::{AgentKey, seed_read_cursor};
 use awm_db::rows::MessagesRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::Message;
 
 /// A message as the API returns it (no `seq`, no reactions).
@@ -28,21 +28,18 @@ pub fn to_message(row: MessagesRow) -> Message {
 }
 
 /// Highest message seq the agent has read (0 when it never read).
-pub async fn cursor_of(conn: &mut SqliteConnection, agent_id: &str) -> Result<i64, AwmError> {
+pub async fn cursor_of(conn: &mut Conn, agent_id: &str) -> Result<i64, AwmError> {
     Ok(repo::cursor_of(conn, agent_id).await?)
 }
 
-pub async fn unread_count_for(
-    conn: &mut SqliteConnection,
-    agent: AgentKey<'_>,
-) -> Result<i64, AwmError> {
+pub async fn unread_count_for(conn: &mut Conn, agent: AgentKey<'_>) -> Result<i64, AwmError> {
     let cursor = repo::cursor_of(conn, agent.id).await?;
     Ok(repo::unread_count(conn, agent, cursor, repo::Slice::Any).await?)
 }
 
 /// Newest unread message of the agent.
 pub async fn latest_unread_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
 ) -> Result<Option<Message>, AwmError> {
     slice_of(conn, agent, repo::Slice::Any).await.map(|s| s.1)
@@ -50,7 +47,7 @@ pub async fn latest_unread_for(
 
 /// Unread messages of the agent in `slice`: count and newest.
 async fn slice_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
     slice: repo::Slice,
 ) -> Result<(i64, Option<Message>), AwmError> {
@@ -64,7 +61,7 @@ async fn slice_of(
 
 /// Unread messages that need the agent (addressed to it, or sent by a human): count and newest.
 pub async fn unread_direct_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
 ) -> Result<(i64, Option<Message>), AwmError> {
     slice_of(conn, agent, repo::Slice::Direct).await
@@ -72,24 +69,21 @@ pub async fn unread_direct_for(
 
 /// Unread agent broadcasts: count and newest.
 pub async fn unread_broadcast_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
 ) -> Result<(i64, Option<Message>), AwmError> {
     slice_of(conn, agent, repo::Slice::Broadcast).await
 }
 
 /// Unread messages sent by a human.
-pub async fn unread_human_count_for(
-    conn: &mut SqliteConnection,
-    agent: AgentKey<'_>,
-) -> Result<i64, AwmError> {
+pub async fn unread_human_count_for(conn: &mut Conn, agent: AgentKey<'_>) -> Result<i64, AwmError> {
     let cursor = repo::cursor_of(conn, agent.id).await?;
     Ok(repo::unread_count(conn, agent, cursor, repo::Slice::Human).await?)
 }
 
 /// Seq of the agent's oldest unread direct message.
 pub async fn oldest_unread_direct_seq(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     agent: AgentKey<'_>,
 ) -> Result<Option<i64>, AwmError> {
     let cursor = repo::cursor_of(conn, agent.id).await?;

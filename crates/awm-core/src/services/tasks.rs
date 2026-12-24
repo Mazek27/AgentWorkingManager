@@ -62,10 +62,10 @@ use super::projects::ProjectsService;
 use super::task_events::emit_task_changed;
 use crate::errors::{AwmError, DELETED_TASK_HINT};
 use crate::util::now;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::tasks as repo;
 use awm_db::rows::TasksRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::{
     ActivityType, DOD_STATUSES, DodCheck, DodCheckItem, DodItem, DodNotApplicable,
@@ -379,10 +379,7 @@ impl TasksService {
     }
 
     /// NotFound for a missing task, with the restore hint when it is in the trash.
-    pub(crate) async fn not_found(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<AwmError, AwmError> {
+    pub(crate) async fn not_found(conn: &mut Conn, id: &str) -> Result<AwmError, AwmError> {
         let deleted = repo::deleted_at_of(conn, id).await?.flatten();
         Ok(AwmError::not_found(
             "Task",
@@ -394,7 +391,7 @@ impl TasksService {
     /// The task id a reference names (CONTRACT "Task keys"): `reference` itself when it is a task id (trashed too),
     /// else the task whose key it is (any case, trashed too), else `reference` unchanged.
     pub(crate) async fn resolve_ref_on(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         reference: &str,
     ) -> Result<String, AwmError> {
         if repo::deleted_at_of(conn, reference).await?.is_some() {
@@ -418,7 +415,7 @@ impl TasksService {
 
     /// The live task a reference (id or key) names, or None; never NotFound (the PR key sync uses it).
     pub(crate) async fn find_ref_on(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         reference: &str,
     ) -> Result<Option<TasksRow>, AwmError> {
         let id = Self::resolve_ref_on(conn, reference).await?;
@@ -433,10 +430,7 @@ impl TasksService {
     }
 
     /// The live task row; a trashed task is NotFound with the restore hint (CONTRACT "Soft delete").
-    pub(crate) async fn must_get_task(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<TasksRow, AwmError> {
+    pub(crate) async fn must_get_task(conn: &mut Conn, id: &str) -> Result<TasksRow, AwmError> {
         match repo::get(conn, id).await? {
             None => Err(AwmError::not_found("Task", id, None)),
             Some(t) if t.deleted_at.is_some() => {
@@ -448,7 +442,7 @@ impl TasksService {
 
     /// Every dependency edge of the project (`projectEdges`).
     pub(crate) async fn project_edges(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<Edges, AwmError> {
         let mut edges = Edges::new();
@@ -606,10 +600,7 @@ impl TasksService {
     }
 
     /// Levels of the task's subtree (1 = no children; trashed included); 1 for a task not created yet.
-    pub(crate) async fn subtree_height(
-        conn: &mut SqliteConnection,
-        id: Option<&str>,
-    ) -> Result<i64, AwmError> {
+    pub(crate) async fn subtree_height(conn: &mut Conn, id: Option<&str>) -> Result<i64, AwmError> {
         let Some(id) = id else { return Ok(1) };
         let mut seen: HashSet<String> = HashSet::from([id.to_string()]);
         let mut frontier = vec![id.to_string()];
@@ -635,7 +626,7 @@ impl TasksService {
     /// `project_id` under `parent_id`: unknown / trashed parent -> NotFound; itself, another project, a cycle,
     /// more than MAX_TASK_DEPTH levels -> Conflict. Walks trashed rows too (`assertParent`).
     pub(crate) async fn assert_parent(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: Option<&str>,
         project_id: &str,
         parent_id: &str,
@@ -689,17 +680,14 @@ impl TasksService {
     }
 
     /// The project's highest task position (`maxPosition`).
-    pub(crate) async fn max_position(
-        conn: &mut SqliteConnection,
-        project_id: &str,
-    ) -> Result<i64, AwmError> {
+    pub(crate) async fn max_position(conn: &mut Conn, project_id: &str) -> Result<i64, AwmError> {
         Ok(repo::max_position(conn, project_id).await?)
     }
 
     /// The next task number of the project (CONTRACT "Task keys"); a counter behind the numbers in use is lifted
     /// first (`nextTaskNumber`). Inside a transaction.
     pub(crate) async fn next_task_number(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<i64, AwmError> {
         let in_use = repo::max_number(conn, project_id).await?;

@@ -231,7 +231,7 @@ impl SearchService {
     /// The task named by its key (`AWM-12`) or id; none when `kinds` leaves tasks out.
     async fn exact_hits(
         &self,
-        c: &mut awm_db::sqlx::SqliteConnection,
+        c: &mut awm_db::Conn,
         query: &SearchQuery,
         f: &Filters,
     ) -> Result<Vec<HitRow>, AwmError> {
@@ -254,7 +254,7 @@ impl SearchService {
     /// Adds the task alert data (open questions, orphaned, due date, assignee) to every hit that has a task.
     async fn with_alerts(
         &self,
-        c: &mut awm_db::sqlx::SqliteConnection,
+        c: &mut awm_db::Conn,
         mut hits: Vec<SearchHit>,
     ) -> Result<Vec<SearchHit>, AwmError> {
         let mut ids: Vec<String> = vec![];

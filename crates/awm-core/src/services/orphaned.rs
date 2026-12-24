@@ -3,8 +3,8 @@
 //! the project digest and the board review.
 
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::repo::orphaned as repo;
-use awm_db::sqlx::SqliteConnection;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrphanedTask {
@@ -24,7 +24,7 @@ pub struct OrphanedTasks {
 
 /// Works on a pool connection or inside a transaction (`tx.conn()`).
 pub async fn orphaned_tasks(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     limit: i64,
 ) -> Result<OrphanedTasks, AwmError> {

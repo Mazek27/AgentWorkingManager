@@ -14,7 +14,6 @@ use crate::services::access::VisibleProjects;
 use awm_db::repo::overview as repo;
 use awm_db::repo::task_fields::{Bind, SqlFrag};
 use awm_db::rows::AgentsRow;
-use awm_db::sqlx::Acquire;
 use awm_shared::model_a::{Agent, Status, TaskAgentRef};
 use awm_shared::model_c::{
     METRICS_THROUGHPUT_WEEKS_DEFAULT, OVERVIEW_GROUPS, OVERVIEW_STATUSES, OVERVIEW_THROUGHPUT_DAYS,
@@ -196,9 +195,8 @@ impl OverviewService {
     ) -> Result<Overview, AwmError> {
         let now_ms = now_ms.unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
         let weeks = METRICS_THROUGHPUT_WEEKS_DEFAULT;
-        let mut conn = self.ctx.db.pool().acquire().await?;
         // One read transaction, so agents and tasks come from the same snapshot.
-        let mut tx = conn.begin().await?;
+        let mut tx = self.ctx.db.pool().begin().await?;
 
         let names: HashMap<String, String> =
             repo::project_names(&mut tx).await?.into_iter().collect();
@@ -269,7 +267,6 @@ impl OverviewService {
             .map(|(at, _)| at)
             .collect();
         drop(tx);
-        drop(conn);
 
         let throughput = compute_throughput(&created, &completed, weeks as usize, now_ms);
         let throughput_daily =

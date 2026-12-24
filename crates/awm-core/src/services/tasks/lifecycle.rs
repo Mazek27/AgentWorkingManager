@@ -26,12 +26,12 @@ use crate::services::replay::subtask_stamp;
 use crate::services::request_user::human_user_columns;
 
 use crate::util::{iso, new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::note_entries as note_repo;
 use awm_db::repo::tasks as repo;
 use awm_db::repo::tasks::lifecycle as sql;
 use awm_db::rows::{NoteEntriesRow, TasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{ActivityType, CommitMetaSource, LINK_LIMITS, Status};
 use awm_shared::model_b::{NoteEntry, PrLinkSource, PrMatchedIn, TaskDetail};
 use awm_shared::model_c::{
@@ -97,7 +97,7 @@ impl TasksService {
     /// that are live (`trashed_at` None) or trashed with exactly that stamp; the walk only goes through such rows
     /// (`descendantsOf`).
     pub(crate) async fn descendants_of(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         id: &str,
         trashed_at: Option<&str>,
     ) -> Result<Vec<TasksRow>, AwmError> {
@@ -560,7 +560,7 @@ impl TasksService {
     /// (a `manual` row when there is none), `added` ones become `manual` and live (`notePrChanges`).
     #[allow(dead_code)] // used by `update` (replace semantics of prs)
     pub(crate) async fn note_pr_changes(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
         added: &[String],
         removed: &[String],

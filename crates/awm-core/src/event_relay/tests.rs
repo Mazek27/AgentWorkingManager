@@ -41,13 +41,17 @@ fn ev(t: ServerEventType, task: &str) -> ServerEvent {
 
 async fn open(path: &std::path::Path) -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(path).await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db
 }
 
 async fn mem() -> Db<ServerEvent> {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     db
 }
 
@@ -59,7 +63,7 @@ fn relayed_on(bus: &EventBus) -> Seen {
 }
 
 async fn raw_insert(db: &Db<ServerEvent>, origin: &str, payload: &str, created_at: &str) {
-    awm_db::sqlx::query(
+    awm_db::query(
         "INSERT INTO server_events (project_id, origin, payload, created_at) VALUES (NULL, ?, ?, ?)",
     )
     .bind(origin)
@@ -71,7 +75,7 @@ async fn raw_insert(db: &Db<ServerEvent>, origin: &str, payload: &str, created_a
 }
 
 async fn count(db: &Db<ServerEvent>) -> i64 {
-    awm_db::sqlx::query_scalar("SELECT count(*) FROM server_events")
+    awm_db::query_scalar("SELECT count(*) FROM server_events")
         .fetch_one(db.pool())
         .await
         .unwrap()
@@ -102,7 +106,7 @@ async fn emit_inserts_a_row_with_origin_project_and_payload() {
     bus.emit(&e);
     outbox.flush().await;
     let rows: Vec<(Option<String>, String, String, String)> =
-        awm_db::sqlx::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
+        awm_db::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
             .fetch_all(db.pool())
             .await
             .unwrap();
@@ -327,7 +331,7 @@ mod interop {
         let seen = relayed_on(&bus);
         let relay = start_event_relay(&bus, &rust, opts("rust:1")).await;
         // Node also writes `project_id` and an origin of the form `host:pid:random` (`processHolderId`).
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO server_events (project_id, origin, payload, created_at) VALUES ('p1', 'box:4242:k3Jd9sLq', ?, ?)",
         )
         .bind(NODE_PAYLOAD)
@@ -356,12 +360,10 @@ mod interop {
             .await
             .unwrap();
         let (project, origin, payload, stamp): (Option<String>, String, String, String) =
-            awm_db::sqlx::query_as(
-                "SELECT project_id, origin, payload, created_at FROM server_events",
-            )
-            .fetch_one(db.pool())
-            .await
-            .unwrap();
+            awm_db::query_as("SELECT project_id, origin, payload, created_at FROM server_events")
+                .fetch_one(db.pool())
+                .await
+                .unwrap();
         assert_eq!(project.as_deref(), Some("p1"));
         assert_eq!(origin, "box:4242:k3Jd9sLq");
         // camelCase keys, absent optionals (Node's `ServerEventSchema` rejects `null` for them), no extras.

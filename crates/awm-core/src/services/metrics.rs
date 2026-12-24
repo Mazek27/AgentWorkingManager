@@ -1733,7 +1733,7 @@ impl MetricsService {
     ) -> Result<ProjectMetrics, AwmError> {
         // One read transaction, so activity and current rows come from the same snapshot.
         let mut tx = self.ctx.db.pool().begin().await?;
-        let conn = &mut *tx;
+        let conn = &mut tx;
         let project = awm_db::repo::projects::get(conn, project_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Project", project_id, None))?;

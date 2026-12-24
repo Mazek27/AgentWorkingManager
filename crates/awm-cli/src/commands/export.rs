@@ -95,7 +95,7 @@ pub async fn open_services(ctx: &CliContext, db: Option<PathBuf>) -> Result<CliS
         )));
     }
     let db = crate::client::open_local_db(Some(&path)).await?;
-    awm_db::migrations::run_migrations(db.pool())
+    awm_db::migrations::run_migrations(db.sqlite_pool())
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     let bus = EventBus::new();

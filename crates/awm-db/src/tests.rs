@@ -11,7 +11,7 @@ async fn db() -> (Db<E>, Arc<Mutex<Vec<E>>>) {
         .await
         .unwrap()
         .with_sink(move |ev| s.lock().unwrap().extend(ev));
-    sqlx::query("create table t(id integer primary key, v text)")
+    crate::query("create table t(id integer primary key, v text)")
         .execute(db.pool())
         .await
         .unwrap();
@@ -19,7 +19,7 @@ async fn db() -> (Db<E>, Arc<Mutex<Vec<E>>>) {
 }
 
 async fn count(db: &Db<E>) -> i64 {
-    sqlx::query_scalar("select count(*) from t")
+    crate::query_scalar("select count(*) from t")
         .fetch_one(db.pool())
         .await
         .unwrap()
@@ -29,7 +29,7 @@ async fn count(db: &Db<E>) -> i64 {
 async fn pragmas_on_a_file() {
     let dir = std::env::temp_dir().join(format!("awm-db-{}", std::process::id()));
     let db = Db::<E>::open(dir.join("sub/awm.db")).await.unwrap();
-    let jm: String = sqlx::query_scalar("pragma journal_mode")
+    let jm: String = crate::query_scalar("pragma journal_mode")
         .fetch_one(db.pool())
         .await
         .unwrap();
@@ -39,7 +39,7 @@ async fn pragmas_on_a_file() {
         ("foreign_keys", 1),
         ("busy_timeout", 5000),
     ] {
-        let got: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("pragma {p}")))
+        let got: i64 = crate::query_scalar(sqlx::AssertSqlSafe(format!("pragma {p}")))
             .fetch_one(db.pool())
             .await
             .unwrap();
@@ -52,7 +52,7 @@ async fn pragmas_on_a_file() {
 #[tokio::test]
 async fn sqlite_is_built_without_memory_statistics() {
     let db = Db::<E>::open(":memory:").await.unwrap();
-    let off: i64 = sqlx::query_scalar("select sqlite_compileoption_used('DEFAULT_MEMSTATUS=0')")
+    let off: i64 = crate::query_scalar("select sqlite_compileoption_used('DEFAULT_MEMSTATUS=0')")
         .fetch_one(db.pool())
         .await
         .unwrap();
@@ -70,7 +70,7 @@ async fn events_after_commit_only() {
     let seen2 = seen.clone();
     db.mutate(|tx| {
         Box::pin(async move {
-            sqlx::query("insert into t(v) values ('a')")
+            crate::query("insert into t(v) values ('a')")
                 .execute(tx.conn())
                 .await?;
             tx.emit("one");
@@ -97,12 +97,12 @@ async fn rollback_drops_rows_events_and_callbacks() {
     let out: R<()> = db
         .mutate(|tx| {
             Box::pin(async move {
-                sqlx::query("insert into t(v) values ('a')")
+                crate::query("insert into t(v) values ('a')")
                     .execute(tx.conn())
                     .await?;
                 tx.emit("one");
                 tx.after_commit(move || *r2.lock().unwrap() = true);
-                sqlx::query("insert into nope values (1)")
+                crate::query("insert into nope values (1)")
                     .execute(tx.conn())
                     .await?;
                 Ok(())
@@ -120,18 +120,18 @@ async fn nested_rollback_keeps_the_outer_work() {
     let (db, seen) = db().await;
     db.mutate(|tx| {
         Box::pin(async move {
-            sqlx::query("insert into t(v) values ('outer')")
+            crate::query("insert into t(v) values ('outer')")
                 .execute(tx.conn())
                 .await?;
             tx.emit("outer");
             let inner: R<()> = tx
                 .nested(|tx| {
                     Box::pin(async move {
-                        sqlx::query("insert into t(v) values ('inner')")
+                        crate::query("insert into t(v) values ('inner')")
                             .execute(tx.conn())
                             .await?;
                         tx.emit("inner");
-                        sqlx::query("insert into nope values (1)")
+                        crate::query("insert into nope values (1)")
                             .execute(tx.conn())
                             .await?;
                         Ok(())

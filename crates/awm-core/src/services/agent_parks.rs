@@ -12,11 +12,11 @@ use super::task_events::emit_task_changed;
 use super::tasks::TasksService;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT};
 use crate::util::{iso, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::agent_parks::{self as repo, NamedPark};
 use awm_db::repo::{agents as agents_repo, subtasks as subtasks_repo, tasks as tasks_repo};
 use awm_db::rows::AgentParksRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, AgentPark, ParkAgentInput, TaskPark, TaskParkDetail, WakeAgentInput,
 };
@@ -132,10 +132,7 @@ fn assert_self(agent_id: &str, actor: &Actor) -> Result<(), AwmError> {
 
 impl AgentParksService {
     /// The task's parked agents, longest wait first.
-    pub async fn for_task(
-        conn: &mut SqliteConnection,
-        task_id: &str,
-    ) -> Result<Vec<TaskParkDetail>, AwmError> {
+    pub async fn for_task(conn: &mut Conn, task_id: &str) -> Result<Vec<TaskParkDetail>, AwmError> {
         repo::of_task(conn, task_id)
             .await?
             .into_iter()
@@ -145,7 +142,7 @@ impl AgentParksService {
 
     /// The parked agents per task of `ids` (tasks without one are absent), in one read, for task lists.
     pub async fn for_tasks(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         ids: &[String],
     ) -> Result<HashMap<String, Vec<TaskPark>>, AwmError> {
         let mut out: HashMap<String, Vec<TaskPark>> = HashMap::new();
@@ -418,13 +415,13 @@ impl AgentParksService {
             .map(|_| ())
     }
 
-    async fn must_get(conn: &mut SqliteConnection, agent_id: &str) -> Result<NamedPark, AwmError> {
+    async fn must_get(conn: &mut Conn, agent_id: &str) -> Result<NamedPark, AwmError> {
         repo::get(conn, agent_id)
             .await?
             .ok_or_else(|| no_record(agent_id))
     }
 
-    async fn project_of(conn: &mut SqliteConnection, task_id: &str) -> Result<String, AwmError> {
+    async fn project_of(conn: &mut Conn, task_id: &str) -> Result<String, AwmError> {
         Ok(tasks_repo::get(conn, task_id)
             .await?
             .ok_or_else(|| AwmError::not_found("Task", task_id, None))?

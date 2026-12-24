@@ -227,7 +227,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -273,7 +275,7 @@ impl Fx {
     }
     async fn agent(&self, project_id: &str, name: &str) -> String {
         let id = crate::util::new_id();
-        awm_db::sqlx::query(
+        awm_db::query(
             "INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) VALUES (?, ?, ?, 't', 't')",
         )
         .bind(&id)
@@ -299,7 +301,7 @@ impl Fx {
             .unwrap()
     }
     async fn task_count(&self, project_id: &str) -> i64 {
-        awm_db::sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE project_id = ?")
+        awm_db::query_scalar("SELECT COUNT(*) FROM tasks WHERE project_id = ?")
             .bind(project_id)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -691,7 +693,7 @@ async fn import_rolls_back_every_row_on_a_db_error() {
     let p = f.project().await;
     f.gh.add(1, |_| {});
     f.gh.add(2, |_| {});
-    awm_db::sqlx::query(
+    awm_db::query(
         "CREATE TRIGGER fail_second BEFORE INSERT ON tasks WHEN NEW.external_ref = 'github:octo/demo#2' \
          BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     )
@@ -922,7 +924,7 @@ async fn export_of_a_task_linked_meanwhile_names_the_orphan_issue() {
     while !f.svc.exporting.lock().unwrap().contains(&t.task.id) {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
-    awm_db::sqlx::query("UPDATE tasks SET external_ref = ? WHERE id = ?")
+    awm_db::query("UPDATE tasks SET external_ref = ? WHERE id = ?")
         .bind("github:octo/demo#1")
         .bind(&t.task.id)
         .execute(f.ctx.db.pool())

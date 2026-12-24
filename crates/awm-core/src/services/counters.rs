@@ -14,11 +14,11 @@ use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::counters as repo;
 use awm_db::repo::leases;
 use awm_db::rows::{NumberReservationsRow, ProjectCountersRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::counters::{
     self as h, CounterValue, bump_counter_value, compare_counter_values, format_counter_value,
     infer_counter_shape, parse_counter_value,
@@ -111,7 +111,7 @@ fn obj(v: Value) -> Map<String, Value> {
 
 /// Active rows of a counter, sorted by value.
 async fn active_rows(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     counter: &str,
     kind: h::CounterKind,
@@ -134,7 +134,7 @@ fn current_of(c: &ProjectCountersRow, active: &[NumberReservationsRow]) -> Optio
 }
 
 async fn to_reservations(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: &[NumberReservationsRow],
 ) -> Result<Vec<NumberReservation>, AwmError> {
     let mut keys: HashMap<String, Option<String>> = HashMap::new();
@@ -185,17 +185,14 @@ async fn to_reservations(
     Ok(out)
 }
 
-async fn one(
-    conn: &mut SqliteConnection,
-    row: &NumberReservationsRow,
-) -> Result<NumberReservation, AwmError> {
+async fn one(conn: &mut Conn, row: &NumberReservationsRow) -> Result<NumberReservation, AwmError> {
     Ok(to_reservations(conn, std::slice::from_ref(row))
         .await?
         .remove(0))
 }
 
 async fn state_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     c: &ProjectCountersRow,
     include_released: bool,
 ) -> Result<CounterState, AwmError> {
@@ -227,10 +224,7 @@ async fn state_of(
 }
 
 /// A task id or key of a live task, with its project. NotFound when unknown.
-async fn resolve_task(
-    conn: &mut SqliteConnection,
-    reference: &str,
-) -> Result<repo::TaskRef, AwmError> {
+async fn resolve_task(conn: &mut Conn, reference: &str) -> Result<repo::TaskRef, AwmError> {
     if let Some(t) = repo::live_task(conn, reference).await? {
         return Ok(t);
     }

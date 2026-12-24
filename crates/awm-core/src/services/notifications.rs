@@ -24,9 +24,9 @@ use crate::errors::AwmError;
 use crate::log::logger;
 use crate::util::{iso, new_id, now};
 use crate::webhooks::envelope::NotificationInput;
+use awm_db::Conn;
 use awm_db::repo::notifications::{self as repo, Visible};
 use awm_db::rows::NotificationsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_db::{BoxFut, Tx};
 use awm_shared::helpers::notify::{
     ActivityRow, InAppNotification, MarkNotificationsReadInput, MyNotificationSettings,
@@ -251,7 +251,7 @@ impl NotificationsService {
     /// Pure resolution of the recipients, no writes.
     pub async fn resolve(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         event: &NotificationEvent,
     ) -> Result<Vec<Recipient>, AwmError> {
         let meta = notify_kind_meta(event.kind);
@@ -491,11 +491,7 @@ impl NotificationsService {
 
     /// Which projects the user's rows are limited to: the projects they currently see (the request's own user keeps an
     /// OAuth token's `project_scope`).
-    async fn visible(
-        &self,
-        conn: &mut SqliteConnection,
-        user_id: &str,
-    ) -> Result<Visible, AwmError> {
+    async fn visible(&self, conn: &mut Conn, user_id: &str) -> Result<Visible, AwmError> {
         let principal = match current_user() {
             Some(me) if me.id == user_id => me,
             _ => match awm_db::repo::users::by_id(conn, user_id).await? {
@@ -668,11 +664,7 @@ impl NotificationsService {
     }
 
     /// 404 for an unknown project or one the request's user cannot see (CONTRACT "Project access").
-    async fn must_project(
-        &self,
-        conn: &mut SqliteConnection,
-        project_id: &str,
-    ) -> Result<(), AwmError> {
+    async fn must_project(&self, conn: &mut Conn, project_id: &str) -> Result<(), AwmError> {
         if !repo::project_exists(conn, project_id).await? {
             return Err(AwmError::not_found("Project", project_id, None));
         }
