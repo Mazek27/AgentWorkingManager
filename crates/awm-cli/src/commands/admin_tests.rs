@@ -241,6 +241,57 @@ async fn backup_defaults_to_the_backup_directory_and_reports_errors() {
 }
 
 #[tokio::test]
+async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
+    let dir = Dir::new();
+    let db = seeded(&dir, "a.db").await;
+    let cap = Cap::new(
+        &dir,
+        &[("AWM_DATABASE_URL", "postgres://u:hunter2@127.0.0.1:1/x")],
+    );
+    assert_eq!(awm(&cap, &["backup", "-o", "x.db.gz"]).await, 1);
+    let err = cap.err();
+    assert!(err.contains("use a name ending in .dump"), "{err}");
+    // unreachable server: an error without the password, no file
+    assert_eq!(awm(&cap, &["backup", "-o", "x.dump"]).await, 1);
+    let err = cap.err();
+    assert!(!err.is_empty() && !err.contains("hunter2"), "{err}");
+    assert!(!dir.path("x.db.gz").exists() && !dir.path("x.dump").exists());
+    // an explicit --db is the SQLite file
+    let args = ["backup", "--db", &db_arg(&db), "-o", "x.db.gz"];
+    assert_eq!(awm(&cap, &args).await, 0);
+    assert!(awm_db::backup::is_gzip_file(&dir.path("x.db.gz")));
+}
+
+#[tokio::test]
+async fn backup_of_postgres_writes_a_dump_and_prune_removes_old_ones() {
+    awm_db::pgtest::with_pg(|pool| async move {
+        awm_db::migrations::pg::run_migrations(&pool).await.unwrap();
+        let dir = Dir::new();
+        let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
+        let backups = db_arg(&dir.path("backups"));
+        let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        env.extend([
+            ("AWM_BACKUP_DIR", backups.as_str()),
+            ("AWM_BACKUP_KEEP", "1"),
+        ]);
+        let cap = Cap::new(&dir, &env);
+        assert_eq!(awm(&cap, &["backup"]).await, 0, "{}", cap.err());
+        let line = cap.out();
+        assert!(
+            line.starts_with(&format!("Backup written: {backups}/awm-"))
+                && line.contains(".dump (")
+                && line.ends_with("; 0 projects, 0 tasks)\n"),
+            "{line}"
+        );
+        std::fs::write(dir.path("backups/awm-20200101-000000.dump"), "x").unwrap();
+        assert_eq!(awm(&cap, &["backup-prune"]).await, 0);
+        assert!(cap.out().contains("Pruned 1 backup in"));
+        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 1);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn backup_compress_off_writes_a_plain_file() {
     let dir = Dir::new();
     let db = seeded(&dir, "a.db").await;
