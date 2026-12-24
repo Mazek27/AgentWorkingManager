@@ -150,7 +150,7 @@ type Events = Arc<Mutex<Vec<String>>>;
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 async fn lease(
-    pool: &SqlitePool,
+    pool: &(impl Clone + Into<LeaderStore>),
     holder: &str,
     events: &Events,
     now: Clock,
@@ -256,4 +256,102 @@ async fn a_failing_renew_keeps_the_leader_until_its_lease_expires() {
     a.tick().await;
     assert!(!a.is_leader());
     a.release().await; // the DELETE fails too: logged, not raised
+}
+
+mod pg {
+    use super::*;
+    use awm_db::pgtest::with_pg;
+    use sqlx::postgres::PgPoolOptions;
+
+    const MANUAL: u64 = 3_600_000;
+
+    /// Another process on the database of `pool`. One connection: a lock that leaked into the pool would show.
+    fn process(pool: &PgPool) -> PgPool {
+        PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy_with((*pool.connect_options()).clone())
+    }
+
+    async fn pg_lease(pool: &PgPool, holder: &str, events: &Events, renew_ms: u64) -> LeaderLease {
+        lease(pool, holder, events, Arc::new(now_ms), renew_ms).await
+    }
+
+    /// Ends the session that has the lock and waits until the server is done with it.
+    async fn kill_leader_session(pool: &PgPool) {
+        let ended: Vec<bool> = sqlx::query_scalar(
+            "SELECT pg_terminate_backend(pid, 5000) FROM pg_locks WHERE locktype = 'advisory' AND granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, [true]);
+    }
+
+    #[tokio::test]
+    async fn pg_only_one_leads_and_release_hands_over() {
+        with_pg(|db| async move {
+            let (p1, p2) = (process(&db), process(&db));
+            let events: Events = Default::default();
+            // Also the timeout of each attempt, so not shorter: a loaded host would lose the lease.
+            let a = pg_lease(&p1, "a", &events, 2_000).await;
+            let b = pg_lease(&p2, "b", &events, 2_000).await;
+            assert!(a.is_leader() && !b.is_leader());
+            for _ in 0..3 {
+                a.tick().await;
+                b.tick().await;
+            }
+            assert_eq!(log_of(&events), ["a+"]);
+            // The leader's connection is its own: the pool of one still serves queries.
+            sqlx::query("SELECT 1").execute(&p1).await.unwrap();
+
+            a.release().await;
+            assert!(!a.is_leader());
+            wait_until(|| b.is_leader()).await;
+            a.release().await; // idempotent
+            a.tick().await; // no-op once released
+            b.release().await;
+            assert_eq!(log_of(&events), ["a+", "a-", "b+", "b-"]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_a_leader_whose_session_ends_loses_and_one_process_leads_again() {
+        with_pg(|db| async move {
+            let events: Events = Default::default();
+            let a = pg_lease(&process(&db), "a", &events, MANUAL).await;
+            let b = pg_lease(&process(&db), "b", &events, MANUAL).await;
+
+            kill_leader_session(&db).await;
+            a.tick().await;
+            assert!(!a.is_leader() && !b.is_leader());
+            b.tick().await;
+            a.tick().await;
+            assert!(b.is_leader() && !a.is_leader());
+            assert_eq!(log_of(&events), ["a+", "a-", "b+"]);
+
+            // The other way round: `a` takes over before `b` has checked its session, which `b` does at its next tick.
+            kill_leader_session(&db).await;
+            a.tick().await;
+            b.tick().await;
+            assert!(a.is_leader() && !b.is_leader());
+            b.tick().await;
+            assert_eq!(log_of(&events), ["a+", "a-", "b+", "a+", "b-"]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_unreachable_database_means_no_leader_and_no_panic() {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://awm@127.0.0.1:1/awm")
+            .unwrap();
+        let events: Events = Default::default();
+        let a = pg_lease(&pool, "a", &events, 50).await;
+        a.tick().await;
+        assert!(!a.is_leader());
+        a.release().await;
+        assert!(log_of(&events).is_empty());
+    }
 }

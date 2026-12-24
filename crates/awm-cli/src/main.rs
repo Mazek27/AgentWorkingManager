@@ -490,7 +490,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     let (start_jobs, stop_jobs) = (jobs.clone(), jobs.clone());
     let lease = Arc::new(
         start_leader_lease(
-            db.sqlite_pool().clone(),
+            db.pool(),
             LeaderLeaseOptions::new(
                 Arc::new(move || {
                     if acquired.load(Ordering::SeqCst) {
