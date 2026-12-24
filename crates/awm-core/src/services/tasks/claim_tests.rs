@@ -24,7 +24,9 @@ struct Fx {
 
 async fn fx_with(agents: Option<AgentsConfig>) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -81,14 +83,14 @@ impl Fx {
     }
 
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn count(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(q))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -106,7 +108,7 @@ impl Fx {
     async fn set_summary(&self, task_id: &str, changed: &str, remaining: &str, at: &str) {
         let s = json!({"changed": changed, "files": [], "remaining": remaining, "agentId": null,
                        "agentName": "alice", "userId": null, "userName": null, "createdAt": at});
-        awm_db::sqlx::query("UPDATE tasks SET summary = ? WHERE id = ?")
+        awm_db::query("UPDATE tasks SET summary = ? WHERE id = ?")
             .bind(s.to_string())
             .bind(task_id)
             .execute(self.ctx.db.pool())
@@ -155,7 +157,7 @@ impl Fx {
     }
 
     async fn warn_notes(&self, task_id: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(
+        awm_db::query_scalar(
             "SELECT body FROM note_entries WHERE task_id = ? AND body LIKE 'warn: %'",
         )
         .bind(task_id)
@@ -254,7 +256,7 @@ async fn claim_assigns_unassigned_todo() {
         )]
     );
     // stored payload key order is Node's
-    let text: String = awm_db::sqlx::query_scalar(
+    let text: String = awm_db::query_scalar(
         "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.claimed'",
     )
     .bind(&task.task.id)
@@ -412,7 +414,7 @@ async fn release_unassigns_and_appends_note() {
     assert_eq!(d.task.status, Status::Todo);
     assert_eq!(d.notes, None);
     let notes: Vec<(String, Option<String>)> =
-        awm_db::sqlx::query_as("SELECT body, agent_id FROM note_entries WHERE task_id = ?")
+        awm_db::query_as("SELECT body, agent_id FROM note_entries WHERE task_id = ?")
             .bind(&task.task.id)
             .fetch_all(f.ctx.db.pool())
             .await

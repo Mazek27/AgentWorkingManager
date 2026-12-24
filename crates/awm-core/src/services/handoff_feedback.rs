@@ -9,9 +9,9 @@ use super::task_events::emit_task_changed;
 use super::task_queries::{must_get_live_task_ref, summary_of};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::handoff_feedback as repo;
 use awm_db::rows::HandoffFeedbackRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_b::{
     HandoffFeedback, HandoffFeedbackKind, HandoffFeedbackReason, HandoffFeedbackStats,
     HandoffReasonCount, SetHandoffFeedbackInput,
@@ -43,7 +43,7 @@ fn to_feedback(r: HandoffFeedbackRow) -> HandoffFeedback {
 
 /// The rater's rating of the task's latest handoff; `None` without a handoff or a rating.
 pub async fn current_handoff_feedback(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     user_id: Option<&str>,
 ) -> Result<Option<HandoffFeedback>, AwmError> {
@@ -57,7 +57,7 @@ pub async fn current_handoff_feedback(
 /// Aggregate of the ratings updated in `[from_iso, to_iso]` on live tasks of the project
 /// (`ProjectMetrics.handoffFeedback`).
 pub async fn handoff_feedback_stats(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     from_iso: &str,
     to_iso: &str,

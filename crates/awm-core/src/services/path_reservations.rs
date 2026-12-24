@@ -11,10 +11,10 @@ use super::note_entries::NoteEntriesService;
 use super::task_events::emit_task_changed;
 use crate::errors::{AwmError, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::path_reservations::{self as repo, OpenReservation};
 use awm_db::rows::TaskPathReservationsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::path_patterns::{normalize_path_pattern, path_patterns_overlap};
 use awm_shared::model_a::ActivityType;
 use awm_shared::model_d::{
@@ -62,10 +62,7 @@ fn to_reservation(o: OpenReservation) -> PathReservation {
 }
 
 /// `(project_id, status)` of a live task; NotFound (with the restore hint for a trashed one) otherwise.
-async fn must_get_live_task(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-) -> Result<(String, String), AwmError> {
+async fn must_get_live_task(conn: &mut Conn, task_id: &str) -> Result<(String, String), AwmError> {
     match repo::task_ref(conn, task_id).await? {
         None => Err(AwmError::not_found("Task", task_id, None)),
         Some((_, Some(_), _)) => Err(AwmError::not_found(

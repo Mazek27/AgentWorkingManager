@@ -1,5 +1,5 @@
 -- Full-text search (AWM-775): search_docs is filled by triggers on its source tables, as in SQLite; the generated
--- column tsv replaces the FTS5 index. Design: docs/plans/postgres-schema.md, section 9.
+-- column tsv replaces the FTS5 index. Design: docs/plans/postgres-schema.md, section 10.
 
 CREATE EXTENSION IF NOT EXISTS unaccent;
 

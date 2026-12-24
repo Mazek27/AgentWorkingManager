@@ -33,7 +33,9 @@ struct Fx {
 
 async fn fx_with(mode: AgentAuthMode, rotate_after: Option<i64>) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let lines = Arc::new(Mutex::new(Vec::new()));
     let l = lines.clone();
@@ -108,7 +110,7 @@ fn input() -> RegisterAgentInput {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();

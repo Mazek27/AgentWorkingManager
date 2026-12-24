@@ -16,7 +16,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone()).start();
     Fx {
@@ -81,7 +83,7 @@ impl Fx {
     }
 
     async fn sql(&self, q: &'static str, id: &str) {
-        awm_db::sqlx::query(q)
+        awm_db::query(q)
             .bind(id)
             .execute(self.ctx.db.pool())
             .await
@@ -126,7 +128,7 @@ impl Fx {
     }
 
     async fn status(&self, task: &str) -> String {
-        awm_db::sqlx::query_scalar("SELECT status FROM tasks WHERE id = ?")
+        awm_db::query_scalar("SELECT status FROM tasks WHERE id = ?")
             .bind(task)
             .fetch_one(self.ctx.db.pool())
             .await
@@ -363,7 +365,7 @@ async fn clears_on_done_release_and_delete_and_reserving_on_a_done_task_conflict
     assert!(matches!(err, AwmError::Conflict(m) if m == "Task is done"));
 
     // the stored reasons
-    let rows: Vec<String> = awm_db::sqlx::query_scalar(
+    let rows: Vec<String> = awm_db::query_scalar(
         "SELECT payload FROM activity WHERE type = 'task.paths_released' ORDER BY rowid",
     )
     .fetch_all(f.ctx.db.pool())

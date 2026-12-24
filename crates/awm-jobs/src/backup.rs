@@ -264,7 +264,7 @@ pub async fn read_backup_status(
 }
 
 async fn sqlx_expires_at(db: &Db<ServerEvent>) -> Option<String> {
-    awm_db::sqlx::query_scalar::<_, String>("SELECT expires_at FROM leases WHERE name = ?")
+    awm_db::query_scalar::<_, String>("SELECT expires_at FROM leases WHERE name = ?")
         .bind(BACKUP_DUE_NAME)
         .fetch_optional(db.pool())
         .await
@@ -420,7 +420,7 @@ pub async fn run_backup(
     };
     let mut file = PathBuf::new();
     let out = unique_path(&default_backup_path(db_path, local(started), env));
-    match backup_db(db.pool(), &out, false).await {
+    match backup_db(db.sqlite_pool(), &out, false).await {
         Ok(res) => {
             state.file = res
                 .path

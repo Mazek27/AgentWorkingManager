@@ -278,19 +278,13 @@ impl Service for SprintsService {
     }
 }
 
-async fn must_get_row(
-    conn: &mut awm_db::sqlx::SqliteConnection,
-    id: &str,
-) -> Result<SprintsRow, AwmError> {
+async fn must_get_row(conn: &mut awm_db::Conn, id: &str) -> Result<SprintsRow, AwmError> {
     repo::get(conn, id)
         .await?
         .ok_or_else(|| AwmError::not_found("Sprint", id, None))
 }
 
-async fn must_get_project(
-    conn: &mut awm_db::sqlx::SqliteConnection,
-    id: &str,
-) -> Result<(), AwmError> {
+async fn must_get_project(conn: &mut awm_db::Conn, id: &str) -> Result<(), AwmError> {
     awm_db::repo::projects::get(conn, id)
         .await?
         .map(|_| ())
@@ -300,7 +294,7 @@ async fn must_get_project(
 /// Live stats per sprint id of the project (live tasks: deleted excluded, archived included); sprints without
 /// tasks are absent.
 async fn stats_of(
-    conn: &mut awm_db::sqlx::SqliteConnection,
+    conn: &mut awm_db::Conn,
     project_id: &str,
     sprint_ids: &[&str],
 ) -> Result<HashMap<String, SprintStats>, AwmError> {
@@ -362,7 +356,7 @@ impl SprintsService {
 
     /// [`Self::list`] on the caller's connection (inside its transaction, as the digest does).
     pub async fn list_on(
-        c: &mut awm_db::sqlx::SqliteConnection,
+        c: &mut awm_db::Conn,
         project_id: &str,
     ) -> Result<Vec<SprintWithStats>, AwmError> {
         must_get_project(c, project_id).await?;

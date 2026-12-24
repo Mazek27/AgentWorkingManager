@@ -161,7 +161,7 @@ Also in the baseline: 92 named indexes, the 3 inline `UNIQUE` constraints (`mess
 
 Left out:
 
-- **Search:** a migration of its own, `0002_search` (section 9).
+- **Search:** a migration of its own, `0002_search` (section 10).
 - **Embeddings (ADR-8):** the vec0 and embedding tables a database from the Node server may still hold. They are not in the current schema.
 
 ## 7. SQL that AWM-774 must change because of these types
@@ -195,7 +195,13 @@ SQL also lives outside `awm-db`: `awm-core` (`leader.rs`, `metrics.rs`, `service
 - **Before the data move:** `PRAGMA foreign_key_check`; `typeof()` of every `INTEGER` / `REAL` column (SQLite does not enforce types); booleans only 0 or 1; NULL primary keys.
 - **Index size:** a B-tree entry is limited to 2704 bytes **[ran]**, and SQLite has no such limit. `flaky_tests (file, name)` allows 500 + 500 characters and `push_subscriptions.endpoint` 2000, which fits as ASCII; long multi-byte test names might not.
 
-## 9. Search (AWM-775, `migrations-pg/0002_search.sql`)
+## 9. Query layer and transaction model (AWM-774)
+
+- `crates/awm-db/src/sql.rs`: `query` / `query_as` / `query_scalar`, `Conn`, `Pool`, used instead of the sqlx names outside SQLite-only code. One SQL text per statement: `?` becomes `$n`; `::jsonb ::json ::text ::bigint ::double precision ::boolean` and `COLLATE "C"` are stripped for SQLite. Branch on `is_pg()` only when that is not enough.
+- One writer at a time: `Db::mutate` takes an in-process mutex, then `pg_advisory_xact_lock`, under READ COMMITTED. Same guarantee as SQLite, so no serialization retry, and `messages.seq` / `server_events.seq` commit in order for inserts made this way. Per-project locks only if a measurement asks for it.
+- `Pool::begin` (read snapshots) is REPEATABLE READ. 10 connections per process.
+
+## 10. Search (AWM-775, `migrations-pg/0002_search.sql`)
 
 `search_docs` has the columns of the SQLite table plus `tsv`, a stored generated `tsvector` with a GIN index: title with weight A, the first 300,000 characters of the body with weight B (a `tsvector` is limited to 1 MB). It replaces `search_index`, so the three triggers that kept FTS5 in step are gone.
 
@@ -211,10 +217,9 @@ Different from FTS5:
 - The parser uses the character type of the database. With `LC_CTYPE=C` typographic quotes and dashes stick to the words, and capitals that `unaccent` does not map (Cyrillic, for example) stay capitals **[ran]**. The database needs a UTF-8 locale such as `en_US.utf8`, the default of the Docker image.
 - `CREATE EXTENSION unaccent` needs the contrib package and `CREATE` on the database (the extension is trusted, no superuser).
 
-### 9.1 Query and ranking (`repo/search_pg.rs`, `repo/search_marks.rs`)
+### 10.1 Query and ranking (`repo/search_pg.rs`, `repo/search_marks.rs`)
 
 - A word of the query is a prefix, punctuation inside it a phrase (`('blue' <-> 'green':*)`), as the FTS5 query.
 - Rank: per word `ts_rank` with weights title 1, text 0.4 and length normalisation 1, times the bm25 idf of the word, summed. Plain `ts_rank` has no idf, so a common word would count as much as a rare one.
 - Highlight and snippet: `ts_headline` over `awm_search_text(x)`, the marks moved back onto the original text, the 16-word window cut in Rust.
 - Check against SQLite (`cargo test -p awm-db pg_search_quality -- --nocapture`, generated corpus of 540 documents, 25 queries): the same rows match for every query except `lodz` (only PostgreSQL folds `ł`). The order differs from bm25; the test requires a mean top-10 overlap of at least 0.6.
-

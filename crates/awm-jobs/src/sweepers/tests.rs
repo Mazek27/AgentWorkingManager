@@ -172,11 +172,10 @@ async fn archive_tick_archives_old_done_tasks_with_the_stored_setting() {
         0,
         "nothing left to archive"
     );
-    let row: String =
-        awm_db::sqlx::query_scalar("SELECT id FROM tasks WHERE archived_at IS NOT NULL")
-            .fetch_one(f.db.pool())
-            .await
-            .unwrap();
+    let row: String = awm_db::query_scalar("SELECT id FROM tasks WHERE archived_at IS NOT NULL")
+        .fetch_one(f.db.pool())
+        .await
+        .unwrap();
     assert_eq!(row, "old");
 }
 
@@ -249,12 +248,10 @@ fn maintenance_interval_ms_parses_the_variable() {
 }
 
 async fn due(f: &Fx) -> Option<String> {
-    awm_db::sqlx::query_scalar::<_, String>(
-        "SELECT expires_at FROM leases WHERE name = 'maintenance'",
-    )
-    .fetch_optional(f.db.pool())
-    .await
-    .unwrap()
+    awm_db::query_scalar::<_, String>("SELECT expires_at FROM leases WHERE name = 'maintenance'")
+        .fetch_optional(f.db.pool())
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

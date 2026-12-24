@@ -1,16 +1,16 @@
 //! SQL of the tasks lifecycle paths: delete / restore (trash cascade), archive, links and notes, plus the SQL of the
 //! stand-ins for the counters, path reservations, questions and commit metadata services (AWM-727).
 
+use crate::Conn;
 use crate::rows::{SubtasksRow, TasksRow};
-use sqlx::SqliteConnection;
 
 type R<T> = Result<T, sqlx::Error>;
 
 // --- trash cascade (`descendantsOf`, `applyDelete`, `restore`)
 
 /// Live direct children of `parent_id` (`descendantsOf` with `liveTask`).
-pub async fn live_children(conn: &mut SqliteConnection, parent_id: &str) -> R<Vec<TasksRow>> {
-    sqlx::query_as(
+pub async fn live_children(conn: &mut Conn, parent_id: &str) -> R<Vec<TasksRow>> {
+    crate::query_as(
         "SELECT * FROM tasks WHERE parent_id = ? AND deleted_at IS NULL ORDER BY position, created_at, id",
     )
     .bind(parent_id)
@@ -20,11 +20,11 @@ pub async fn live_children(conn: &mut SqliteConnection, parent_id: &str) -> R<Ve
 
 /// Direct children of `parent_id` trashed with the stamp `deleted_at` (`descendantsOf` for `restore`).
 pub async fn children_trashed_at(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     parent_id: &str,
     deleted_at: &str,
 ) -> R<Vec<TasksRow>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT * FROM tasks WHERE parent_id = ? AND deleted_at = ? ORDER BY position, created_at, id",
     )
     .bind(parent_id)
@@ -34,8 +34,8 @@ pub async fn children_trashed_at(
 }
 
 /// Trashes a task (`deleted_at` and `updated_at` = `ts`).
-pub async fn trash(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
-    sqlx::query("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?")
+pub async fn trash(conn: &mut Conn, id: &str, ts: &str) -> R<()> {
+    crate::query("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?")
         .bind(ts)
         .bind(ts)
         .bind(id)
@@ -45,8 +45,8 @@ pub async fn trash(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
 }
 
 /// Brings a task back from the trash (`updated_at` = `ts`).
-pub async fn untrash(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
-    sqlx::query("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE id = ?")
+pub async fn untrash(conn: &mut Conn, id: &str, ts: &str) -> R<()> {
+    crate::query("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE id = ?")
         .bind(ts)
         .bind(id)
         .execute(conn)
@@ -55,8 +55,8 @@ pub async fn untrash(conn: &mut SqliteConnection, id: &str, ts: &str) -> R<()> {
 }
 
 /// Ids of the open questions of a task (`questionsOf(.., 'open')`), newest first.
-pub async fn open_question_ids(conn: &mut SqliteConnection, task_id: &str) -> R<Vec<String>> {
-    sqlx::query_scalar(
+pub async fn open_question_ids(conn: &mut Conn, task_id: &str) -> R<Vec<String>> {
+    crate::query_scalar(
         "SELECT id FROM questions WHERE task_id = ? AND status = 'open' ORDER BY created_at DESC, id",
     )
     .bind(task_id)
@@ -68,10 +68,10 @@ pub async fn open_question_ids(conn: &mut SqliteConnection, task_id: &str) -> R<
 
 /// `(id, counter, value, agent_id)` of the active number reservations of a task.
 pub async fn active_number_reservations(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> R<Vec<(String, String, String, Option<String>)>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT id, counter, value, agent_id FROM number_reservations WHERE task_id = ? AND status = 'active'",
     )
     .bind(task_id)
@@ -80,12 +80,12 @@ pub async fn active_number_reservations(
 }
 
 pub async fn release_number_reservation(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     reason: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE number_reservations SET status = 'released', release_reason = ?, released_at = ? WHERE id = ?",
     )
     .bind(reason)
@@ -100,12 +100,12 @@ pub async fn release_number_reservation(
 
 /// `(id, project_id)` of up to `limit` done, unarchived, live tasks not touched since `cutoff`, oldest first.
 pub async fn archive_candidates(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: Option<&str>,
     cutoff: &str,
     limit: i64,
 ) -> R<Vec<(String, String)>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT id, project_id FROM tasks WHERE (? IS NULL OR project_id = ?) AND status = 'done' \
          AND archived_at IS NULL AND deleted_at IS NULL AND updated_at <= ? ORDER BY updated_at LIMIT ?",
     )
@@ -119,13 +119,13 @@ pub async fn archive_candidates(
 
 /// Archives one task when it is still eligible (a concurrent reopen wins).
 pub async fn archive(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     project_id: Option<&str>,
     cutoff: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "UPDATE tasks SET archived_at = ?, updated_at = ? WHERE id = ? AND (? IS NULL OR project_id = ?) \
          AND status = 'done' AND archived_at IS NULL AND deleted_at IS NULL AND updated_at <= ?",
     )
@@ -142,22 +142,22 @@ pub async fn archive(
 
 // --- links and notes
 
-pub async fn subtask(conn: &mut SqliteConnection, id: &str) -> R<Option<SubtasksRow>> {
-    sqlx::query_as("SELECT * FROM subtasks WHERE id = ?")
+pub async fn subtask(conn: &mut Conn, id: &str) -> R<Option<SubtasksRow>> {
+    crate::query_as("SELECT * FROM subtasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn subtask_updated_at(conn: &mut SqliteConnection, id: &str) -> R<Option<String>> {
-    sqlx::query_scalar("SELECT updated_at FROM subtasks WHERE id = ?")
+pub async fn subtask_updated_at(conn: &mut Conn, id: &str) -> R<Option<String>> {
+    crate::query_scalar("SELECT updated_at FROM subtasks WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
         .await
 }
 
-pub async fn set_subtask_updated_at(conn: &mut SqliteConnection, id: &str, at: &str) -> R<()> {
-    sqlx::query("UPDATE subtasks SET updated_at = ? WHERE id = ?")
+pub async fn set_subtask_updated_at(conn: &mut Conn, id: &str, at: &str) -> R<()> {
+    crate::query("UPDATE subtasks SET updated_at = ? WHERE id = ?")
         .bind(at)
         .bind(id)
         .execute(conn)
@@ -166,13 +166,13 @@ pub async fn set_subtask_updated_at(conn: &mut SqliteConnection, id: &str, at: &
 }
 
 pub async fn set_subtask_links(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     files: &str,
     commits: &str,
     updated_at: &str,
 ) -> R<()> {
-    sqlx::query("UPDATE subtasks SET files = ?, commits = ?, updated_at = ? WHERE id = ?")
+    crate::query("UPDATE subtasks SET files = ?, commits = ?, updated_at = ? WHERE id = ?")
         .bind(files)
         .bind(commits)
         .bind(updated_at)
@@ -183,14 +183,14 @@ pub async fn set_subtask_links(
 }
 
 pub async fn set_task_links(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
     files: &str,
     commits: &str,
     prs: &str,
     updated_at: &str,
 ) -> R<()> {
-    sqlx::query("UPDATE tasks SET files = ?, commits = ?, prs = ?, updated_at = ? WHERE id = ?")
+    crate::query("UPDATE tasks SET files = ?, commits = ?, prs = ?, updated_at = ? WHERE id = ?")
         .bind(files)
         .bind(commits)
         .bind(prs)
@@ -203,7 +203,7 @@ pub async fn set_task_links(
 
 /// A linked PR from a key match / the plugin: its `task_pr_sources` row, live again (`addLinksTx` with a source).
 pub async fn upsert_pr_source(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     url: &str,
     source: &str,
@@ -211,7 +211,7 @@ pub async fn upsert_pr_source(
     matched_in: &str,
     ts: &str,
 ) -> R<()> {
-    sqlx::query(
+    crate::query(
         "INSERT INTO task_pr_sources (task_id, url, source, matched_key, matched_in, linked_at, removed_at) \
          VALUES (?, ?, ?, ?, ?, ?, NULL) ON CONFLICT (task_id, url) DO UPDATE SET source = excluded.source, \
          matched_key = excluded.matched_key, matched_in = excluded.matched_in, linked_at = excluded.linked_at, \
@@ -229,13 +229,8 @@ pub async fn upsert_pr_source(
 }
 
 /// An added PR the user links by hand: an existing source row becomes `manual` and live (`notePrChanges`).
-pub async fn set_pr_source_manual(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    url: &str,
-    ts: &str,
-) -> R<()> {
-    sqlx::query(
+pub async fn set_pr_source_manual(conn: &mut Conn, task_id: &str, url: &str, ts: &str) -> R<()> {
+    crate::query(
         "UPDATE task_pr_sources SET source = 'manual', matched_key = NULL, matched_in = NULL, linked_at = ?, \
          removed_at = NULL WHERE task_id = ? AND url = ?",
     )
@@ -248,13 +243,8 @@ pub async fn set_pr_source_manual(
 }
 
 /// An unlinked PR: a `manual` source row marked removed, so the key sync never links it again (`notePrChanges`).
-pub async fn set_pr_source_removed(
-    conn: &mut SqliteConnection,
-    task_id: &str,
-    url: &str,
-    ts: &str,
-) -> R<()> {
-    sqlx::query(
+pub async fn set_pr_source_removed(conn: &mut Conn, task_id: &str, url: &str, ts: &str) -> R<()> {
+    crate::query(
         "INSERT INTO task_pr_sources (task_id, url, source, matched_key, matched_in, linked_at, removed_at) \
          VALUES (?, ?, 'manual', NULL, NULL, ?, ?) ON CONFLICT (task_id, url) DO UPDATE SET removed_at = ?",
     )

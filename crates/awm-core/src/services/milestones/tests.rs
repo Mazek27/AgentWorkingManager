@@ -23,7 +23,9 @@ struct Fx {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -128,7 +130,7 @@ impl Fx {
 
     /// `milestone.*` activity of the project, oldest first: `(type, payload, task_id)`.
     async fn activity(&self, pid: &str) -> Vec<(String, Value, Option<String>)> {
-        let rows: Vec<(String, String, Option<String>)> = awm_db::sqlx::query_as(
+        let rows: Vec<(String, String, Option<String>)> = awm_db::query_as(
             "SELECT type, payload, task_id FROM activity WHERE project_id = ? AND type LIKE 'milestone.%' ORDER BY rowid",
         )
         .bind(pid)
@@ -265,7 +267,7 @@ async fn names_are_unique_per_project_case_insensitively_and_activity_credited()
         )
         .await
         .unwrap();
-    let credited: (Option<String>, Option<String>) = awm_db::sqlx::query_as(
+    let credited: (Option<String>, Option<String>) = awm_db::query_as(
         "SELECT agent_id, agent_name FROM activity WHERE project_id = ? AND type = 'milestone.created'",
     )
     .bind(&project.id)
@@ -381,7 +383,7 @@ async fn forecast_keeps_tasks_that_left_the_milestone_while_they_were_in_it() {
     f.update_task(&gone, json!({"milestoneId": other.id}))
         .await
         .unwrap();
-    let mv: (String,) = awm_db::sqlx::query_as(
+    let mv: (String,) = awm_db::query_as(
         "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
     )
     .bind(&gone)
@@ -431,7 +433,7 @@ async fn forecast_and_at_risk_replay_only_relevant_activity_with_the_same_result
     let now = now_ms() + 3 * 86_400_000;
 
     // The full log of both tasks, in `created_at` / insertion order.
-    let log: Vec<(String, Option<String>, String, String)> = awm_db::sqlx::query_as(
+    let log: Vec<(String, Option<String>, String, String)> = awm_db::query_as(
         "SELECT type, task_id, payload, created_at FROM activity WHERE task_id IN (?, ?) \
          AND type IN ('task.created', 'task.status_changed', 'task.updated') ORDER BY created_at, rowid",
     )
@@ -453,7 +455,7 @@ async fn forecast_and_at_risk_replay_only_relevant_activity_with_the_same_result
             created_at,
         })
         .collect();
-    let task_rows: Vec<(String, String, String, Option<String>)> = awm_db::sqlx::query_as(
+    let task_rows: Vec<(String, String, String, Option<String>)> = awm_db::query_as(
         "SELECT id, status, created_at, milestone_id FROM tasks WHERE id IN (?, ?) ORDER BY rowid",
     )
     .bind(&a)
@@ -533,7 +535,7 @@ async fn tasks_carry_a_milestone_by_name_or_id_and_counts_follow_status() {
     assert_eq!(f.task_milestone(&b, false).await, None);
     f.update_task(&b, json!({"milestone": null})).await.unwrap();
     assert_eq!(f.task_milestone(&b, false).await, None);
-    let upd: (String,) = awm_db::sqlx::query_as(
+    let upd: (String,) = awm_db::query_as(
         "SELECT payload FROM activity WHERE task_id = ? AND type = 'task.updated' ORDER BY rowid",
     )
     .bind(&c)

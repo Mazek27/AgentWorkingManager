@@ -35,7 +35,9 @@ async fn fx() -> Fx {
 /// `mail_on`: SMTP "configured" (the digest mails on).
 async fn fx_with(mail_on: bool) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -75,21 +77,21 @@ async fn fx_with(mail_on: bool) -> Fx {
 
 impl Fx {
     async fn sql(&self, sql: impl Into<String>) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.into()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.into()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
     }
 
     async fn strings(&self, sql: &str) -> Vec<String> {
-        awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .fetch_all(self.ctx.db.pool())
             .await
             .unwrap()
@@ -351,7 +353,7 @@ impl Fx {
 
     async fn envelope(&self, delivery_id: &str) -> Value {
         let s: String =
-            awm_db::sqlx::query_scalar("SELECT envelope FROM webhook_deliveries WHERE id = ?")
+            awm_db::query_scalar("SELECT envelope FROM webhook_deliveries WHERE id = ?")
                 .bind(delivery_id)
                 .fetch_one(self.ctx.db.pool())
                 .await
@@ -398,7 +400,7 @@ impl Fx {
     }
 
     async fn digest_mails(&self) -> Vec<(String, String, String, String, String)> {
-        awm_db::sqlx::query_as(
+        awm_db::query_as(
             "SELECT id, user_id, to_email, project_id, status FROM mail_deliveries WHERE kind = 'digest' ORDER BY rowid",
         )
         .fetch_all(self.ctx.db.pool())
@@ -1860,12 +1862,11 @@ async fn run_due_mails_the_same_report_to_the_opted_in_users_with_an_address_onl
             delivery_ids: vec![mails[0].0.clone()]
         }]
     );
-    let payload: String =
-        awm_db::sqlx::query_scalar("SELECT payload FROM mail_deliveries WHERE id = ?")
-            .bind(&mails[0].0)
-            .fetch_one(f.ctx.db.pool())
-            .await
-            .unwrap();
+    let payload: String = awm_db::query_scalar("SELECT payload FROM mail_deliveries WHERE id = ?")
+        .bind(&mails[0].0)
+        .fetch_one(f.ctx.db.pool())
+        .await
+        .unwrap();
     let digest: ProjectDigest = serde_json::from_str(&payload).unwrap();
     assert_eq!(
         (

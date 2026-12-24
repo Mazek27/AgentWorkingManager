@@ -1,19 +1,19 @@
 //! Queries of the due-notification scanner (`services/due-notifications.ts`).
 
-use sqlx::SqliteConnection;
+use crate::Conn;
 
 type R<T> = Result<T, sqlx::Error>;
 
 /// Open (not done, archived or trashed) tasks with `from <= due_date <= to` that have no `task_due_notifications` row
 /// for `(task, state, due_date)` yet, oldest due date first.
 pub async fn candidates(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     state: &str,
     from: &str,
     to: &str,
     limit: i64,
 ) -> R<Vec<(String, String, String)>> {
-    sqlx::query_as(
+    crate::query_as(
         "SELECT id, project_id, due_date FROM tasks \
          WHERE deleted_at IS NULL AND archived_at IS NULL AND status <> 'done' \
          AND due_date >= ? AND due_date <= ? \
@@ -30,13 +30,13 @@ pub async fn candidates(
 
 /// `true` when the row was new (`ON CONFLICT DO NOTHING`).
 pub async fn insert(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     state: &str,
     due_date: &str,
     notified_at: &str,
 ) -> R<bool> {
-    let r = sqlx::query(
+    let r = crate::query(
         "INSERT INTO task_due_notifications (task_id, state, due_date, notified_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
     )
     .bind(task_id)

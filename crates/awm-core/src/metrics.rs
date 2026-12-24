@@ -392,9 +392,9 @@ impl AppMetrics {
 
 /// `((mail pending, mail failed), (webhook pending, webhook failed))`; `sending` webhook rows count as pending. A
 /// failing query reports 0 (the scrape must answer).
-pub async fn outbox_counts(pool: &sqlx::SqlitePool) -> ((i64, i64), (i64, i64)) {
-    async fn counts(pool: &sqlx::SqlitePool, sql: &'static str) -> (i64, i64) {
-        let rows: Vec<(String, i64)> = sqlx::query_as(sql)
+pub async fn outbox_counts(pool: &awm_db::Pool) -> ((i64, i64), (i64, i64)) {
+    async fn counts(pool: &awm_db::Pool, sql: &'static str) -> (i64, i64) {
+        let rows: Vec<(String, i64)> = awm_db::query_as(sql)
             .fetch_all(pool)
             .await
             .unwrap_or_default();

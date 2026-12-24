@@ -181,7 +181,7 @@ const QUERIES: &[(&str, bool)] = &[
     ("nothingmatchesthis", false),
 ];
 
-/// SQLite does not fold these: `unaccent` also folds `ł` (docs/plans/postgres-schema.md, section 9).
+/// SQLite does not fold these: `unaccent` also folds `ł` (docs/plans/postgres-schema.md, section 10).
 const MORE_ON_POSTGRES: &[&str] = &["lodz"];
 
 #[tokio::test]
@@ -204,8 +204,8 @@ async fn pg_search_quality() {
             .execute(&lite)
             .await
             .unwrap();
-        let mut pg = pool.acquire().await.unwrap();
-        let mut sq = lite.acquire().await.unwrap();
+        let mut pg = crate::Pool::Pg(pool.clone()).acquire().await.unwrap();
+        let mut sq = crate::Pool::Lite(lite.clone()).acquire().await.unwrap();
 
         let f = Filters::default();
         let key = |h: &HitRow| format!("{}:{}", h.kind, h.id);

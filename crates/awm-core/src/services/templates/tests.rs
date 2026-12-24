@@ -21,7 +21,9 @@ const P: &str = "p1";
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -66,7 +68,7 @@ fn set(v: Value) -> SetTemplateInput {
 
 impl Fx {
     async fn sql(&self, sql: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
@@ -119,7 +121,7 @@ impl Fx {
     }
 
     async fn steps_col(&self, id: &str) -> String {
-        awm_db::sqlx::query_scalar("SELECT steps FROM task_templates WHERE id = ?")
+        awm_db::query_scalar("SELECT steps FROM task_templates WHERE id = ?")
             .bind(id)
             .fetch_one(self.ctx.db.pool())
             .await

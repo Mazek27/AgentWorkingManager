@@ -17,14 +17,14 @@ struct Fx {
 }
 
 async fn exec(ctx: &ServiceContext, sql: &str) {
-    awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
         .execute(ctx.db.pool())
         .await
         .unwrap();
 }
 
 async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
-    awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
+    awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(sql))
         .fetch_one(ctx.db.pool())
         .await
         .unwrap()
@@ -32,7 +32,9 @@ async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
 
 async fn fx() -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -79,7 +81,7 @@ impl Fx {
         self.svc.attach(task, d, actor).await.unwrap()
     }
     async fn last_activity(&self, task: &str) -> (String, Option<String>, String) {
-        awm_db::sqlx::query_as(
+        awm_db::query_as(
             "SELECT type, agent_name, payload FROM activity WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
         )
         .bind(task)
@@ -415,7 +417,7 @@ async fn two_connections_serialize_into_versions() {
         ServiceContext::new(db, EventBus::new())
     };
     let a = open().await;
-    awm_db::migrations::run_migrations(a.db.pool())
+    awm_db::migrations::run_migrations(a.db.sqlite_pool())
         .await
         .unwrap();
     let b = open().await;

@@ -15,10 +15,10 @@ use super::users::{IssuedToken, hash_token, login_path, new_token};
 use crate::errors::AwmError;
 use crate::util::{iso, new_id};
 use awm_db::BoxFut;
+use awm_db::Conn;
 use awm_db::repo::invites as repo;
 use awm_db::repo::users as users_repo;
 use awm_db::rows::{InvitesRow, UsersRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::ActivityType;
 use awm_shared::model_d::{
     CreateInviteInput, INVITE_TTL_MS, IdName, Invite, InvitePreview, InvitePreviewProject,
@@ -171,10 +171,7 @@ fn project_ids_of(row: &InvitesRow) -> Result<Vec<String>, AwmError> {
 }
 
 /// Still-existing projects of `ids` with their names, in the invite's order.
-async fn existing_projects(
-    conn: &mut SqliteConnection,
-    ids: &[String],
-) -> Result<Vec<IdName>, AwmError> {
+async fn existing_projects(conn: &mut Conn, ids: &[String]) -> Result<Vec<IdName>, AwmError> {
     let mut out = Vec::new();
     for id in ids {
         if let Some(name) = repo::project_name(conn, id).await? {
@@ -188,7 +185,7 @@ async fn existing_projects(
 }
 
 /// The creator can no longer grant this invite: deactivated / deleted, or an admin invite from a non-admin.
-async fn creator_lapsed(conn: &mut SqliteConnection, row: &InvitesRow) -> Result<bool, AwmError> {
+async fn creator_lapsed(conn: &mut Conn, row: &InvitesRow) -> Result<bool, AwmError> {
     let Some(created_by) = &row.created_by else {
         return Ok(false);
     };
@@ -200,7 +197,7 @@ async fn creator_lapsed(conn: &mut SqliteConnection, row: &InvitesRow) -> Result
 }
 
 async fn status_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     row: &InvitesRow,
     t: DateTime<Utc>,
 ) -> Result<InviteStatus, AwmError> {
@@ -219,7 +216,7 @@ async fn status_of(
 }
 
 async fn to_invite(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     row: &InvitesRow,
     t: DateTime<Utc>,
 ) -> Result<Invite, AwmError> {
@@ -256,7 +253,7 @@ async fn to_invite(
 }
 
 /// Owner of at least one project (within the principal's project scope, if any).
-async fn owns_any_project(conn: &mut SqliteConnection, p: &RequestUser) -> Result<bool, AwmError> {
+async fn owns_any_project(conn: &mut Conn, p: &RequestUser) -> Result<bool, AwmError> {
     Ok(repo::owned_project_ids(conn, &p.id)
         .await?
         .iter()
@@ -267,7 +264,7 @@ async fn owns_any_project(conn: &mut SqliteConnection, p: &RequestUser) -> Resul
         }))
 }
 
-async fn can_invite_in(conn: &mut SqliteConnection, p: &Principal) -> Result<bool, AwmError> {
+async fn can_invite_in(conn: &mut Conn, p: &Principal) -> Result<bool, AwmError> {
     match p {
         None => Ok(true),
         Some(u) if u.role == UserRole::Admin => Ok(true),
@@ -310,10 +307,7 @@ impl InvitesService {
     }
 
     /// Unknown token: the message never echoes the token.
-    async fn must_by_token(
-        conn: &mut SqliteConnection,
-        token: &str,
-    ) -> Result<InvitesRow, AwmError> {
+    async fn must_by_token(conn: &mut Conn, token: &str) -> Result<InvitesRow, AwmError> {
         repo::by_token_hash(conn, &hash_token(token))
             .await?
             .ok_or_else(|| AwmError::not_found("Invite", "unknown or replaced link", None))
@@ -324,7 +318,7 @@ impl InvitesService {
     /// -> 404, not an owner -> 403).
     async fn assert_may_invite(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         p: &Principal,
         role: UserRole,
         project_ids: &[String],
@@ -350,7 +344,7 @@ impl InvitesService {
     /// resend / revoke / get: admin / anonymous any invite; an inviter only their own (others' answer 404 like
     /// unknown ids).
     async fn must_manageable(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         id: &str,
         p: &Principal,
     ) -> Result<InvitesRow, AwmError> {
@@ -397,7 +391,7 @@ impl InvitesService {
     /// The derived status of `row` at `t` (default now).
     pub async fn status_of(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         row: &InvitesRow,
         t: Option<DateTime<Utc>>,
     ) -> Result<InviteStatus, AwmError> {

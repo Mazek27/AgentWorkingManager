@@ -13,10 +13,10 @@ use super::projects::ProjectsService;
 use super::task_events::emit_task_changed;
 use crate::errors::{AwmError, DELETED_SUBTASK_HINT, DELETED_TASK_HINT};
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::checks as repo;
 use awm_db::rows::{FlakyTestsRow, TaskChecksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::ActivityType;
 use awm_shared::model_b::{FlakyTest, ReportCheckInput, RetriedPass, TaskCheck};
 use awm_shared::model_d::ServerEvent;
@@ -116,7 +116,7 @@ fn to_flaky(r: FlakyTestsRow) -> Result<FlakyTest, AwmError> {
 
 /// STAND-IN (task-queries): `mustGetLiveTaskRef`; the project id of the live task.
 pub(super) async fn must_get_live_task_ref(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
 ) -> Result<String, AwmError> {
     match repo::task_ref(conn, task_id).await? {
@@ -132,7 +132,7 @@ pub(super) async fn must_get_live_task_ref(
 
 /// STAND-IN (task-queries): `assertLiveSubtaskOf`.
 async fn assert_live_subtask_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     subtask_id: &str,
 ) -> Result<(), AwmError> {
@@ -150,7 +150,7 @@ async fn assert_live_subtask_of(
 
 /// The task's checks, newest first (at most `limit`).
 pub async fn checks_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     limit: Option<i64>,
 ) -> Result<Vec<TaskCheck>, AwmError> {
@@ -164,7 +164,7 @@ pub async fn checks_of(
 /// The status of the task's newest check of `kind` (`test` / `lint` / `typecheck` / `check`); `None` when none was
 /// reported.
 pub async fn latest_check_status(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     kind: &str,
 ) -> Result<Option<String>, AwmError> {
@@ -196,7 +196,7 @@ pub fn is_tests_green_item(text: &str) -> bool {
 /// task's newest `test` check AND newest `typecheck` check both exist and passed. Empty otherwise (never on a missing
 /// or failed check).
 pub async fn auto_confirmable_dod_ids(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     items: &[(String, String)],
 ) -> Result<Vec<String>, AwmError> {

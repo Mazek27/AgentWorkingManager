@@ -9,10 +9,10 @@ use super::tips_markdown::{flat, is_js_space, render_tips_markdown};
 use crate::errors::AwmError;
 use crate::services::changelog_markdown::to_fixed;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::projects as projects_repo;
 use awm_db::repo::tips as repo;
 use awm_db::rows::TipsReportsRow;
-use awm_db::sqlx::{Connection, SqliteConnection};
 use awm_shared::model_b::{
     CheckFailure, RetriedPass, TipsItem, TipsReport, TipsReportData, TipsSection, TipsSectionId,
     TipsTotals,
@@ -342,7 +342,7 @@ impl Service for TipsService {
 
 /// `projects.mustGet` on the caller's connection.
 async fn must_get_project(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
 ) -> Result<awm_db::rows::ProjectsRow, AwmError> {
     projects_repo::get(conn, id)
@@ -352,7 +352,7 @@ async fn must_get_project(
 
 /// `collect` on `conn` (callers give it a transaction for a consistent snapshot).
 async fn collect_in(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: Option<&str>,
     window_start: &str,
     window_end: &str,
@@ -696,8 +696,7 @@ impl TipsService {
         window_start: &str,
         window_end: &str,
     ) -> Result<TipsReportData, AwmError> {
-        let mut c = self.ctx.db.pool().acquire().await?;
-        let mut tx = c.begin().await?;
+        let mut tx = self.ctx.db.pool().begin().await?;
         let data = collect_in(&mut tx, project_id, window_start, window_end).await?;
         tx.commit().await?;
         Ok(data)

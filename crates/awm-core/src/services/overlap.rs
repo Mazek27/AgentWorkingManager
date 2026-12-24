@@ -8,9 +8,9 @@ use super::context::Actor;
 use super::note_entries::NoteEntriesService;
 use super::task_events::emit_task_changed;
 use crate::errors::AwmError;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::overlap as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::task_key::format_task_key;
 use awm_shared::model_a::{ActivityType, Status, TaskOverlapRef};
 use awm_shared::model_b::{OverlapKind, OverlapWarning};
@@ -71,7 +71,7 @@ fn status_of(s: &str) -> Result<Status, AwmError> {
 /// they are compared exactly). Commit metadata holds no file list, so commits are not a source. Sorted by the other
 /// task's number, then id; files sorted. At most four queries regardless of the project size.
 pub async fn find_file_overlaps(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     input: &FindFileOverlapsInput,
 ) -> Result<Vec<FileOverlap>, AwmError> {
     let (project_id, task_id) = (&input.project_id, &input.task_id);
@@ -141,7 +141,7 @@ fn warning_of(o: &FileOverlap) -> Result<OverlapWarning, AwmError> {
 
 /// `find_file_overlaps` in the `OverlapWarning` shape (all files of the task); read-only, writes no notes or activity.
 pub async fn current_overlap_warnings(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     task_id: &str,
     project_id: &str,
 ) -> Result<Vec<OverlapWarning>, AwmError> {
@@ -170,7 +170,7 @@ pub struct OverlapRow {
 /// Read-only; at most four queries per project, regardless of the project size. Tasks without overlaps are absent from
 /// the map.
 pub async fn overlap_refs_for(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     rows: &[OverlapRow],
 ) -> Result<HashMap<String, Vec<TaskOverlapRef>>, AwmError> {
     let mut out = HashMap::new();
@@ -303,11 +303,7 @@ impl Service for OverlapService {
 }
 
 /// The files already warned about for the unordered pair (a, b): the union of the pair's `task.overlap_warned` rows.
-async fn warned_files(
-    conn: &mut SqliteConnection,
-    a: &str,
-    b: &str,
-) -> Result<HashSet<String>, AwmError> {
+async fn warned_files(conn: &mut Conn, a: &str, b: &str) -> Result<HashSet<String>, AwmError> {
     let mut out = HashSet::new();
     for payload in repo::overlap_warned_payloads(conn, a, b).await? {
         let v: Value = serde_json::from_str(&payload).unwrap_or(Value::Null);

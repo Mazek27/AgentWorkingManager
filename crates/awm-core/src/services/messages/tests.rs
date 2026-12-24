@@ -25,7 +25,9 @@ async fn fx() -> Fx {
 
 async fn fx_with(cfg: AgentsConfig) -> Fx {
     let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    awm_db::migrations::run_migrations(db.pool()).await.unwrap();
+    awm_db::migrations::run_migrations(db.sqlite_pool())
+        .await
+        .unwrap();
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -49,14 +51,14 @@ struct Setup {
 
 impl Fx {
     async fn sql(&self, q: &str) {
-        awm_db::sqlx::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .execute(self.ctx.db.pool())
             .await
             .unwrap();
     }
 
     async fn int(&self, q: &str) -> i64 {
-        awm_db::sqlx::query_scalar::<_, i64>(awm_db::sqlx::AssertSqlSafe(q.to_string()))
+        awm_db::query_scalar::<_, i64>(awm_db::sqlx::AssertSqlSafe(q.to_string()))
             .fetch_one(self.ctx.db.pool())
             .await
             .unwrap()
@@ -259,12 +261,11 @@ async fn post_stores_a_broadcast_records_activity_and_emits_events() {
     assert_eq!(text.encode_utf16().count(), 200);
     assert!(text.ends_with('…'));
     // key order of the stored payload is part of the row
-    let stored: String = awm_db::sqlx::query_scalar(
-        "SELECT payload FROM activity WHERE type = 'message.posted' LIMIT 1",
-    )
-    .fetch_one(f.ctx.db.pool())
-    .await
-    .unwrap();
+    let stored: String =
+        awm_db::query_scalar("SELECT payload FROM activity WHERE type = 'message.posted' LIMIT 1")
+            .fetch_one(f.ctx.db.pool())
+            .await
+            .unwrap();
     assert!(stored.starts_with(&format!(
         "{{\"messageId\":\"{}\",\"toAgentId\":null,\"toName\":null,\"text\":",
         m.id
@@ -729,7 +730,7 @@ async fn retention_drops_old_and_excess_messages_only_in_the_posting_project() {
     };
     assert_eq!(count(st.project.clone()).await, 1000);
     assert_eq!(count(other).await, 1);
-    let ids: Vec<String> = awm_db::sqlx::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+    let ids: Vec<String> = awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
         "SELECT id FROM messages WHERE project_id = '{}'",
         st.project
     )))

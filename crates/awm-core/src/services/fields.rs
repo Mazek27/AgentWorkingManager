@@ -14,9 +14,9 @@ use super::context::{Actor, ServiceContext};
 use super::task_fields::field_clause_match;
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::repo::fields as repo;
 use awm_db::rows::CustomFieldsRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_db::{Tx, repo::projects as projects_repo};
 use awm_shared::model_a::{
     ActivityType, CreateFieldInput, CustomField, CustomFieldWithCount, DefineFieldInput,
@@ -116,11 +116,7 @@ fn emit_task_changed(tx: &mut Tx<ServerEvent>, project_id: &str) {
 }
 
 /// Rewrites positions to 1..n in `ordered` order, touching only rows that change.
-async fn renumber(
-    conn: &mut SqliteConnection,
-    ordered: &[(String, i64)],
-    ts: &str,
-) -> Result<(), AwmError> {
+async fn renumber(conn: &mut Conn, ordered: &[(String, i64)], ts: &str) -> Result<(), AwmError> {
     for (i, (id, position)) in ordered.iter().enumerate() {
         let want = i as i64 + 1;
         if *position != want {
@@ -151,18 +147,12 @@ impl FieldsService {
     // --- reads on the caller's connection (usable inside a transaction)
 
     /// `None` for an unknown id.
-    pub async fn get_in(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<Option<CustomField>, AwmError> {
+    pub async fn get_in(conn: &mut Conn, id: &str) -> Result<Option<CustomField>, AwmError> {
         repo::get(conn, id).await?.map(to_field).transpose()
     }
 
     /// NotFound `Field not found: <id>` for an unknown id.
-    pub async fn must_get_in(
-        conn: &mut SqliteConnection,
-        id: &str,
-    ) -> Result<CustomField, AwmError> {
+    pub async fn must_get_in(conn: &mut Conn, id: &str) -> Result<CustomField, AwmError> {
         Self::get_in(conn, id)
             .await?
             .ok_or_else(|| AwmError::not_found("Field", id, None))
@@ -170,7 +160,7 @@ impl FieldsService {
 
     /// Case-insensitive lookup (the column is COLLATE NOCASE); the name is trimmed.
     pub async fn get_by_name_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
     ) -> Result<Option<CustomField>, AwmError> {
@@ -183,7 +173,7 @@ impl FieldsService {
     /// Every field of the project (archived included) in position order, without counts and without a project check
     /// (`allOf`).
     pub async fn all_of_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<Vec<CustomField>, AwmError> {
         repo::list(conn, project_id)
@@ -195,7 +185,7 @@ impl FieldsService {
 
     /// Live (not archived) fields of the project in position order.
     pub async fn live_of_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
     ) -> Result<Vec<CustomField>, AwmError> {
         let mut all = Self::all_of_in(conn, project_id).await?;
@@ -206,7 +196,7 @@ impl FieldsService {
     /// NotFound whose message lists the available names, so an agent can self-correct:
     /// `Field not found: <name> (available: a, b)` / `(none defined)`.
     pub async fn must_get_by_name_in(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         name: &str,
     ) -> Result<CustomField, AwmError> {
@@ -541,7 +531,7 @@ impl FieldsService {
     /// Drops removed option ids from the field's values. Returns how many live tasks lost a value / an option and,
     /// for time travel, the replaced stored value of every task that did (deleted tasks included), by task id.
     async fn detach_options(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         field: &CustomField,
         removed: &[String],
     ) -> Result<(usize, Map<String, Value>), AwmError> {

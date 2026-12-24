@@ -10,9 +10,9 @@ use super::task_events::emit_task_changed;
 use super::task_queries;
 use crate::errors::AwmError;
 use crate::util::now;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::budget as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::model_prices::{DEFAULT_MODEL_PRICES, ModelPrices};
 use awm_shared::model_a::{ActivityType, BUDGET_WARN_THRESHOLDS, Effort, TaskBudget};
 use awm_shared::model_d::ServerEvent;
@@ -48,7 +48,7 @@ impl Service for BudgetService {
 
 /// The effective budget in USD of a task; `None` when neither the task nor its project has one.
 pub async fn effective_budget_usd(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     task_budget_usd: Option<f64>,
 ) -> Result<Option<f64>, AwmError> {
@@ -69,7 +69,7 @@ pub fn budget_block(limit: f64, spent: f64) -> TaskBudget {
 
 /// `budget` of a task (TaskDetail, MCP results); `None` when no budget applies. `cost_usd` = the task's effort cost.
 pub async fn task_budget_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     project_id: &str,
     task_budget_usd: Option<f64>,
     cost_usd: Option<f64>,
@@ -121,7 +121,7 @@ fn effort_cost_of(efforts: &[Option<String>], prices: &ModelPrices) -> f64 {
 
 impl BudgetService {
     /// The task's spent USD: the cost of its live subtasks' measured effort.
-    async fn spent_of(&self, conn: &mut SqliteConnection, task_id: &str) -> Result<f64, AwmError> {
+    async fn spent_of(&self, conn: &mut Conn, task_id: &str) -> Result<f64, AwmError> {
         let efforts = repo::live_subtask_efforts(conn, task_id).await?;
         Ok(effort_cost_of(&efforts, &self.prices))
     }
@@ -129,7 +129,7 @@ impl BudgetService {
     /// `budget` of a task by id (cost computed from its live subtasks); `None` without a budget or for an unknown task.
     pub async fn task_budget_by_id(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         task_id: &str,
     ) -> Result<Option<TaskBudget>, AwmError> {
         let Some((project_id, budget)) = repo::task_budget_row(conn, task_id).await? else {

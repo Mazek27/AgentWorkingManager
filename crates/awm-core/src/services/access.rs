@@ -13,10 +13,10 @@ use super::context::{Actor, ServiceContext};
 use super::request_user::{RequestUser, current_user};
 use crate::errors::AwmError;
 use crate::util::now;
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::access as repo;
 use awm_db::rows::ProjectMembersRow;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::{ActivityType, ProjectVisibility};
 use awm_shared::model_d::{
@@ -224,7 +224,7 @@ struct Project {
     visibility: ProjectVisibility,
 }
 
-async fn project_row(conn: &mut SqliteConnection, id: &str) -> Result<Option<Project>, AwmError> {
+async fn project_row(conn: &mut Conn, id: &str) -> Result<Option<Project>, AwmError> {
     match repo::project_head(conn, id).await? {
         Some((id, _name, v)) => Ok(Some(Project {
             id,
@@ -242,7 +242,7 @@ fn who(principal: Option<&Principal>) -> Principal {
 }
 
 async fn role_of(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     principal: &Principal,
     project_id: &str,
 ) -> Result<Option<ProjectMemberRole>, AwmError> {
@@ -278,7 +278,7 @@ impl AccessService {
     /// (`AWM-12`).
     pub async fn project_of(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         kind: AccessKind,
         id: &str,
     ) -> Result<Option<String>, AwmError> {
@@ -297,7 +297,7 @@ impl AccessService {
     /// Whether the principal sees the project; false for an unknown project.
     pub async fn can_see_project(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         principal: Option<&Principal>,
     ) -> Result<bool, AwmError> {
@@ -312,7 +312,7 @@ impl AccessService {
     /// `All` for anonymous / an unscoped admin; else the open projects plus the restricted ones with a row (∩ scope).
     pub async fn visible_project_ids(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         principal: Option<&Principal>,
     ) -> Result<VisibleProjects, AwmError> {
         let Some(p) = who(principal) else {
@@ -336,7 +336,7 @@ impl AccessService {
     /// a project row).
     pub async fn filter_visible<T>(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         rows: Vec<T>,
         project_id_of: impl Fn(&T) -> &str,
         principal: Option<&Principal>,
@@ -352,7 +352,7 @@ impl AccessService {
     /// an unknown or deactivated user does not.
     pub async fn user_can_see(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         user_id: Option<&str>,
         project_id: &str,
     ) -> Result<bool, AwmError> {
@@ -378,7 +378,7 @@ impl AccessService {
     /// Unknown or hidden project: `NotFound("Project not found: <id>")`.
     pub async fn assert_project(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         principal: Option<&Principal>,
     ) -> Result<(), AwmError> {
@@ -393,7 +393,7 @@ impl AccessService {
     /// id passes (the handler answers it itself).
     pub async fn assert_resource(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         kind: AccessKind,
         id: &str,
         principal: Option<&Principal>,
@@ -411,7 +411,7 @@ impl AccessService {
     /// Hidden -> 404; visible but neither anonymous, admin nor project owner -> Forbidden (403).
     pub async fn assert_manage(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         principal: Option<&Principal>,
     ) -> Result<(), AwmError> {
@@ -429,7 +429,7 @@ impl AccessService {
 
     /// 409 when removing / demoting `user_id` would leave a restricted project without an active owner.
     async fn guard_last_owner(
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         visibility: ProjectVisibility,
         user_id: &str,
@@ -444,10 +444,7 @@ impl AccessService {
         Ok(())
     }
 
-    async fn members(
-        conn: &mut SqliteConnection,
-        project_id: &str,
-    ) -> Result<Vec<ProjectMember>, AwmError> {
+    async fn members(conn: &mut Conn, project_id: &str) -> Result<Vec<ProjectMember>, AwmError> {
         let mut out = Vec::new();
         for r in repo::members(conn, project_id).await? {
             out.push(ProjectMember {
@@ -473,7 +470,7 @@ impl AccessService {
     /// `GET /api/projects/:id/access`.
     pub async fn get(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         project_id: &str,
         principal: Option<&Principal>,
     ) -> Result<ProjectAccess, AwmError> {
@@ -743,7 +740,7 @@ impl AccessService {
     /// `GET /api/users/memberships`: every membership row of a project the principal sees.
     pub async fn memberships(
         &self,
-        conn: &mut SqliteConnection,
+        conn: &mut Conn,
         principal: Option<&Principal>,
     ) -> Result<Vec<UserMembership>, AwmError> {
         let mut rows = Vec::new();

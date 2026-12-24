@@ -11,8 +11,8 @@ use crate::services::context::ServiceContext;
 use crate::services::csv::split_list;
 use crate::services::labels::{first_unused_color, parse_color};
 use crate::services::task_fields::{By, format_field_value, parse_field_value};
+use awm_db::Conn;
 use awm_db::repo::project_import as repo;
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     CRITERION_TEXT_MAX, CreateFieldInput, CustomField, FIELD_TYPES, FieldDef, FieldOption,
     FieldType, FieldValue, LINK_LIMITS, LabelColor, MAX_APP_TYPES_PER_PROJECT,
@@ -312,10 +312,7 @@ struct Existing {
     fields: Vec<CustomField>,
 }
 
-async fn load_existing(
-    conn: &mut SqliteConnection,
-    project_id: &str,
-) -> Result<Existing, AwmError> {
+async fn load_existing(conn: &mut Conn, project_id: &str) -> Result<Existing, AwmError> {
     let titles = repo::live_titles(conn, project_id)
         .await?
         .iter()

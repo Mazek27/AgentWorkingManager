@@ -10,10 +10,10 @@ use super::task_events::emit_task_changed;
 use super::tasks::{TasksService, obj};
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
+use awm_db::Conn;
 use awm_db::Tx;
 use awm_db::repo::{criteria as repo, tasks as tasks_repo};
 use awm_db::rows::{TaskCriteriaRow, TasksRow};
-use awm_db::sqlx::SqliteConnection;
 use awm_shared::model_a::{
     ActivityType, AddCriteriaInput, Criterion, MAX_CRITERIA_PER_TASK, MoveCriterionInput,
     UpdateCriterionInput,
@@ -64,7 +64,7 @@ impl OrderedRow for PosRow {
 
 /// A criterion of a live task (a deleted task reports the task's NotFound).
 async fn must_get_with_task(
-    conn: &mut SqliteConnection,
+    conn: &mut Conn,
     id: &str,
 ) -> Result<(TaskCriteriaRow, TasksRow), AwmError> {
     let c = repo::get(conn, id)
