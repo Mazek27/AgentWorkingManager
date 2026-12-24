@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import { dumpDb } from './dbdump.js';
 import { type ApiResult, startTarget, type Target, type WsClient } from './harness.js';
 import { type NormaliseOptions, Normaliser } from './normalise.js';
+import { comparable, onPg } from './pg.js';
 
 /** One server per test file; call at the top of a `*.parity.ts` file. */
 export function useTarget(extraEnv: Record<string, string> = {}): () => Target {
@@ -103,6 +105,11 @@ export function parity(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
+    if (onPg) {
+      const golden = readFileSync(new URL(`./golden/${file}/${slug}.json`, import.meta.url), 'utf8');
+      expect(comparable(JSON.parse(JSON.stringify(out)))).toEqual(comparable(JSON.parse(golden)));
+      return;
+    }
     await expect(`${JSON.stringify(out, null, 2)}\n`).toMatchFileSnapshot(`./golden/${file}/${slug}.json`);
   });
 }
