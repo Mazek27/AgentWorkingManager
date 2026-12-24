@@ -2,7 +2,7 @@
 //! `normalizeFile` relativised rootPath / `.claude/worktrees/<name>/` prefixes (tasks, subtasks, handoff summaries)
 //! with the same logic, per project roots. Data-only; reads and writes the database file directly.
 
-use crate::client::{CliContext, CliError, local_database, open_local_db};
+use crate::client::{CliContext, CliError, database_label, local_database, open_local_db};
 use awm_db::sqlx;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -243,10 +243,11 @@ pub fn backfill_summary(r: &BackfillResult) -> String {
 
 /// `awm backfill-links` on `path`; the database must exist (it is migrated like Node's `openDb` does).
 pub async fn run_backfill_links(path: PathBuf, dry_run: bool) -> Result<BackfillResult, CliError> {
-    if path.as_os_str() != ":memory:" && !path.exists() {
+    let is_pg = path.to_str().is_some_and(awm_db::is_pg_url);
+    if !is_pg && path.as_os_str() != ":memory:" && !path.exists() {
         return Err(CliError::new(format!(
             "Database not found: {} (use --db or AWM_DB_PATH)",
-            path.display()
+            database_label(&path)
         )));
     }
     let db = open_local_db(Some(&path)).await?;

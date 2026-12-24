@@ -91,6 +91,8 @@ async fn awm_io(cap: &Cap, args: &[&str], tty: bool, answer: &'static str) -> u8
             };
             ExitCode::from(import::import(ctx, a, &io).await)
         }
+        Command::Migrate(a) => crate::commands::migrate::run(a, ctx).await,
+        Command::BackfillLinks(a) => crate::commands::backfill_links::run(a, ctx).await,
         other => panic!("not an admin command: {other:?}"),
     };
     (0..=255u8)
@@ -1358,4 +1360,31 @@ fn user_flag_parsers_match_node() {
         user::parse_visibility("x").unwrap_err(),
         "Visibility must be one of: open, restricted."
     );
+}
+
+/// A PostgreSQL URL holds the password: no command may print it, from the environment or from `--db`.
+#[tokio::test]
+async fn the_password_of_a_database_url_is_never_printed() {
+    const URL: &str = "postgres://u:made-up-pw@127.0.0.1:1/x";
+    let dir = Dir::new();
+    std::fs::write(dir.path("b.db"), "x").unwrap();
+    let env = Cap::new(&dir, &[("AWM_DATABASE_URL", URL)]);
+    let plain = Cap::new(&dir, &[]);
+    for (cap, args) in [
+        (&env, &["backfill-links"][..]),
+        (&env, &["export", "--all"]),
+        (&env, &["migrate"]),
+        (&env, &["purge", "--all"]),
+        (&env, &["import", "b.db", "--yes"]),
+        (&plain, &["backfill-links", "--db", URL]),
+        (&plain, &["export", "--all", "--db", URL]),
+        (&plain, &["migrate", "--db", URL]),
+        (&plain, &["backup", "--db", URL]),
+        (&plain, &["import", "b.db", "--yes", "--db", URL]),
+    ] {
+        let code = awm(cap, args).await;
+        let text = cap.out() + &cap.err();
+        assert_ne!(code, 0, "{args:?}: {text}");
+        assert!(!text.contains("made-up-pw"), "{args:?}: {text}");
+    }
 }

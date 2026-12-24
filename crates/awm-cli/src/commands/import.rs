@@ -383,8 +383,12 @@ pub async fn import(ctx: &CliContext, args: Args, io: &ImportIo) -> u8 {
 async fn import_inner(ctx: &CliContext, args: Args, io: &ImportIo) -> Res<u8> {
     let file = resolve_path(ctx, &args.file);
     // Never write a SQLite file next to a board that runs on PostgreSQL.
-    if args.db.is_none() && ctx.var("AWM_DATABASE_URL").is_some_and(awm_db::is_pg_url) {
-        ctx.err("AWM_DATABASE_URL selects PostgreSQL: restore a .dump with pg_restore (docs/DEPLOY.md \"PostgreSQL\"), or pass --db <file> for a SQLite database.\n");
+    let target = args
+        .db
+        .as_ref()
+        .map_or_else(|| ctx.var("AWM_DATABASE_URL"), |d| d.to_str());
+    if target.is_some_and(awm_db::is_pg_url) {
+        ctx.err("The database is PostgreSQL: restore a .dump with pg_restore (docs/DEPLOY.md \"PostgreSQL\"), or pass --db <file> for a SQLite database.\n");
         return Ok(1);
     }
     let db_path = resolve_path(ctx, &args.db.unwrap_or_else(awm_db::default_db_path));

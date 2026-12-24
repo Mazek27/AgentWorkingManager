@@ -3,7 +3,7 @@
 //! the source database. With `AWM_DATABASE_URL` = `postgres://...` and no `--db` it is a `pg_dump` file (`.dump`)
 //! instead. `scripts/deploy.mjs` calls it (`--out`, `--force`) before every deploy.
 
-use crate::client::{CliContext, CliError, run_cli_command};
+use crate::client::{CliContext, CliError, database_label, run_cli_command};
 use awm_db::backup::{BackupResult, backup_db, default_backup_path};
 use awm_db::pg_backup::{PgBackup, default_pg_backup_path};
 use awm_db::sqlx::SqlitePool;
@@ -100,7 +100,7 @@ async fn backup_sqlite(ctx: &CliContext, args: Args) -> Result<BackupResult, Cli
     if !db_path.exists() {
         return Err(CliError::new(format!(
             "Database not found: {} (use --db or AWM_DB_PATH)",
-            db_path.display()
+            database_label(&db_path)
         )));
     }
     let out = resolve_path(
