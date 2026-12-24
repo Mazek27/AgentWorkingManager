@@ -100,6 +100,8 @@ still means a SQLite file); `awm import` refuses. `awm backup` needs `pg_dump` /
 
 ### Moving a SQLite board
 
+The board in Docker: follow [the switch runbook](plans/postgres-switch-runbook.md) (window, checks, rollback).
+
 `awm migrate-db [--db <file>]` copies the SQLite database (default `AWM_DB_PATH`, `~/.awm/awm.db`) into the empty
 PostgreSQL database in `AWM_DATABASE_URL`. Stop everything that writes to the SQLite file first: the copy is one
 snapshot, later writes are not in it. The file is opened read-only.

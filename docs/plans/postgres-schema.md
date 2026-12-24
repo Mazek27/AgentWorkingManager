@@ -61,7 +61,7 @@ The 26 tables: `activity`, `agents`, `comment_mentions`, `commit_meta`, `invites
 
 ### 1.4 Identity values are not in commit order
 
-SQLite has one writer, so a higher `seq` always commits later. In PostgreSQL a transaction can commit `seq` 11 before another commits 10. The event relay reads `seq > last_seen` and would skip 10 for good; `message_cursors.last_read_seq` has the same problem. No column type fixes this. AWM-774 needs to serialise these writers, for example with a transaction-level advisory lock taken before the insert. `repo/pg_server_events.rs` does this for `server_events` (AWM-776); `messages` is still open.
+SQLite has one writer, so a higher `seq` always commits later. In PostgreSQL a transaction can commit `seq` 11 before another commits 10. The event relay reads `seq > last_seen` and would skip 10 for good; `message_cursors.last_read_seq` has the same problem. No column type fixes this. Such writers must be serialised with a transaction-level advisory lock taken before the insert. `repo/pg_server_events.rs` does this for `server_events` (AWM-776). Every `messages` insert runs inside `Db::mutate`, which holds the write lock on PostgreSQL (section 10, AWM-774), so `messages.seq` commits in order; an insert added outside `mutate` would break that.
 
 ## 2. JSON columns (43)
 
