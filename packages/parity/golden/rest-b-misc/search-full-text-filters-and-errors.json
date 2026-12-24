@@ -464,7 +464,6 @@
   {
     "req": "GET /api/search?q=zebrafish",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": [
         {
@@ -550,7 +549,6 @@
   {
     "req": "GET /api/search?q=zebrafish&projectId=<id:4>",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": [
         {
@@ -617,7 +615,6 @@
   {
     "req": "GET /api/search?q=zebrafish&limit=1",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": [
         {
@@ -646,7 +643,6 @@
   {
     "req": "GET /api/search?q=zebrafish&kinds=task",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": [
         {
@@ -723,7 +719,6 @@
   {
     "req": "GET /api/search?q=zebrafish&mode=hybrid",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": [
         {
@@ -807,29 +802,8 @@
     "status": 200
   },
   {
-    "req": "GET /api/search?q=zebrafish&mode=magic",
-    "res": {
-      "details": [
-        {
-          "code": "invalid_value",
-          "message": "Invalid option: expected one of \"fts\"|\"hybrid\"",
-          "path": [
-            "mode"
-          ],
-          "values": [
-            "fts",
-            "hybrid"
-          ]
-        }
-      ],
-      "error": "Validation failed"
-    },
-    "status": 400
-  },
-  {
     "req": "GET /api/search?q=nomatchatallxyz",
     "res": {
-      "mode": "fts",
       "query": "nomatchatallxyz",
       "results": []
     },
@@ -893,7 +867,6 @@
   {
     "req": "GET /api/search?q=zebrafish&projectId=unknownproject",
     "res": {
-      "mode": "fts",
       "query": "zebrafish",
       "results": []
     },

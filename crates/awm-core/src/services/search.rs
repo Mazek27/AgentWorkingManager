@@ -2,8 +2,7 @@
 //! `search_docs.tsv`), which triggers keep in sync with tasks, handoffs, subtasks, notes, comments, messages, project notes, decisions,
 //! documents and text field values. Pure read: no activity, no events. SQL lives in `awm_db::repo::search`.
 //!
-//! No embeddings (ADR-8): the Rust server answers as Node started with `AWM_EMBED=off`. `search_hybrid` is the
-//! keyword search (`mode: "fts"`), never a vector query, and `search_vec` is never touched.
+//! No embeddings (ADR-8): keyword search only, never a vector query, and `search_vec` is never touched.
 
 use super::access::VisibleProjects;
 use super::container::{Service, Services};
@@ -15,7 +14,7 @@ use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::Status;
 use awm_shared::model_d::{
     NOT_ORPHANABLE_STATUSES, SEARCH_MARK_END, SEARCH_MARK_START, SEARCH_QUERY_MAX, SearchHit,
-    SearchHitAgent, SearchKind, SearchMode, SearchQuery, SearchResult,
+    SearchHitAgent, SearchKind, SearchQuery, SearchResult,
 };
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -82,8 +81,6 @@ fn to_hit(r: HitRow) -> Result<SearchHit, AwmError> {
         snippet,
         from_name: r.from_name,
         date: r.date,
-        score: None,
-        cosine: None,
         open_questions: None,
         orphaned: None,
         due_date: None,
@@ -128,8 +125,8 @@ impl Service for SearchService {
 }
 
 impl SearchService {
-    /// Full-text search (`mode` is ignored: always `fts`). `visible` is filtered in SQL so `limit` counts visible
-    /// hits. Every word must match, unless `any_word` (used by `related`, never by the REST `fts` mode).
+    /// Full-text search. `visible` is filtered in SQL so `limit` counts visible
+    /// hits. Every word must match, unless `any_word` (used by `related`, never by REST).
     pub async fn search(
         &self,
         query: &SearchQuery,
@@ -187,19 +184,7 @@ impl SearchService {
         Ok(SearchResult {
             query: query.q.clone(),
             results: self.with_alerts(&mut c, hits).await?,
-            mode: Some(SearchMode::Fts),
         })
-    }
-
-    /// Hybrid search without embeddings (ADR-8): always the keyword search, as Node with `AWM_EMBED=off` (no query
-    /// vector, so `hybrid` falls back to `fts`). `any_word_fallback`: OR the words, for long free text (`related`).
-    pub async fn search_hybrid(
-        &self,
-        query: &SearchQuery,
-        visible: &VisibleProjects,
-        any_word_fallback: bool,
-    ) -> Result<SearchResult, AwmError> {
-        self.search(query, visible, any_word_fallback).await
     }
 
     /// Earlier work similar to a task, for the `related` hints of claim_task / create_task: handoffs, decisions, tasks
@@ -225,7 +210,6 @@ impl SearchService {
             q: text.to_owned(),
             limit: RELATED_SEARCH_LIMIT,
             project_id: Some(project_id.to_owned()),
-            mode: SearchMode::Hybrid,
             kinds: Some(vec![
                 SearchKind::Handoff,
                 SearchKind::Decision,
@@ -233,7 +217,7 @@ impl SearchService {
                 SearchKind::ProjectNotes,
             ]),
         };
-        let Ok(res) = self.search_hybrid(&q, visible, true).await else {
+        let Ok(res) = self.search(&q, visible, true).await else {
             return vec![];
         };
         res.results

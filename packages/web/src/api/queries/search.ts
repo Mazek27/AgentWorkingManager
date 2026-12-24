@@ -22,7 +22,7 @@ export function useSearch(q: string, kinds: readonly SearchKind[] = []) {
 }
 
 /**
- * Similar tasks for the New task form: hybrid search over the project tasks. `q` is the already debounced title
+ * Similar tasks for the New task form: search over the project tasks. `q` is the already debounced title
  * (null = off); React Query passes its abort signal, so a superseded request is cancelled.
  */
 export function useSimilarTasks(projectId: string, q: string | null) {

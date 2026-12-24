@@ -237,7 +237,6 @@ pub fn registry() -> Vec<(&'static str, Schema)> {
         ("SearchHit", schema_for!(crate::model_d::SearchHit)),
         ("SearchHitAgent", schema_for!(crate::model_d::SearchHitAgent)),
         ("SearchKind", schema_for!(crate::model_d::SearchKind)),
-        ("SearchMode", schema_for!(crate::model_d::SearchMode)),
         ("SearchResult", schema_for!(crate::model_d::SearchResult)),
         ("ServerConfig", schema_for!(crate::model_d::ServerConfig)),
         ("ServerEvent", schema_for!(crate::model_d::ServerEvent)),

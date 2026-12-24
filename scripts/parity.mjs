@@ -11,21 +11,15 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseParityArgs } from './parity-args.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const env = { ...process.env };
-const rest = [];
-let load = false;
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--target') {
-    const t = args[++i];
-    env.AWM_PARITY_TARGET = existsSync(t) ? resolve(t) : t; // the suite runs in packages/parity
-  } else if (args[i] === '--record') rest.push('-u');
-  else if (args[i] === '--load') load = true;
-  else rest.push(args[i]);
-}
-if (env.AWM_TEST_PG_CONTAINER && rest.includes('-u')) {
+const { target, load, rest } = parseParityArgs(args);
+if (target !== undefined) env.AWM_PARITY_TARGET = existsSync(target) ? resolve(target) : target; // the suite runs in packages/parity
+// vitest also takes `--update` / `-u=..`; parseParityArgs turns `--record` into one of them.
+if (env.AWM_TEST_PG_CONTAINER && rest.some((a) => /^(-u|--update)/.test(a))) {
   console.error('parity: the golden files are recorded on SQLite only; drop --record');
   process.exit(2);
 }
