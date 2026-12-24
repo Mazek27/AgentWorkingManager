@@ -92,7 +92,7 @@ fn json_list(v: &Option<Vec<String>>) -> Option<String> {
 }
 
 /// Own write time of a doc's source row (`SearchHit.date`).
-const DATE_EXPR: &str = "CASE d.kind
+pub(super) const DATE_EXPR: &str = "CASE d.kind
       WHEN 'task' THEN t.updated_at
       WHEN 'handoff' THEN t.updated_at
       WHEN 'subtask' THEN s.updated_at
