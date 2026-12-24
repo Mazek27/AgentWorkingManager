@@ -4,6 +4,7 @@
 //   node scripts/parity.mjs                          the Rust build: target/release/awm, else target/debug/awm
 //   node scripts/parity.mjs --target <binary> [..]   a binary (or command) that takes `serve --host --port --token --db --no-push`
 //   node scripts/parity.mjs --record                 rewrite the golden files from the target (a deliberate API change only)
+//   node scripts/pg-test.mjs -- pnpm parity [..]     the same suite and golden files on a throwaway PostgreSQL (pg.ts)
 //   node scripts/parity.mjs --load <args>            the load generator (packages/parity/load.ts) instead of the scenarios
 // Anything else is passed on to vitest (e.g. a file filter such as `rest-b-tasks`).
 import { spawnSync } from 'node:child_process';
@@ -17,6 +18,11 @@ const args = process.argv.slice(2);
 const env = { ...process.env };
 const { target, load, rest } = parseParityArgs(args);
 if (target !== undefined) env.AWM_PARITY_TARGET = existsSync(target) ? resolve(target) : target; // the suite runs in packages/parity
+// vitest also takes `--update` / `-u=..`; parseParityArgs turns `--record` into one of them.
+if (env.AWM_TEST_PG_CONTAINER && rest.some((a) => /^(-u|--update)/.test(a))) {
+  console.error('parity: the golden files are recorded on SQLite only; drop --record');
+  process.exit(2);
+}
 if (!env.AWM_PARITY_TARGET) {
   const exe = process.platform === 'win32' ? 'awm.exe' : 'awm';
   env.AWM_PARITY_TARGET = ['release', 'debug'].map((p) => join(root, 'target', p, exe)).find((p) => existsSync(p));

@@ -166,6 +166,7 @@ Set `AWM_SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com`, or `smtp://...:58
 ```
 awm serve    [-p, --port <n>] [--host <addr>] [--db <path>] [--stale-after <min>] [--archive-after-days <n>] [--token <t>] [--no-auth] [--open] [--no-push]
 awm migrate  [--db <path>]
+awm migrate-db [--db <path>]     (copies the SQLite database into the empty PostgreSQL one in AWM_DATABASE_URL)
 awm init     [targetDir] [--url <url>] [--hooks [stop|pretool|all|none]] [--statusline [none]] [--no-repo-settings] [--no-permissions] [--plugin-dir <path>] [--token [value] | --token-env [var] | --no-token] [--remove] [--check] [--force]
 awm init     [targetDir] --git-hook [--url <url>] [--remove]     (git post-commit hook that runs `awm task link-commit`)
 awm export   [project] [-f, --format <md|json>] [--since <date>] [--until <date>] [--subtasks] [--no-archived] [-o, --out <file>] [--db <path>]

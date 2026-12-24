@@ -62,6 +62,75 @@ call; only calls that finished inside the window are counted. At 20 agents the p
 ~145 ms and list_tasks ~40 ms are the heavy ones). The read ratio and the 1 s think time are assumptions: rerun with other
 values before quoting a capacity.
 
-## Proposed targets for the PostgreSQL stage
+## Rust server on PostgreSQL (AWM-778, 2026-12-24)
 
-See the `OWNER QUESTION:` note on AWM-772.
+### Targets (accepted by the owner from AWM-772), 0 errors at every level
+
+| agents | calls/s | p99 per call type | health probe p99 |
+|---|---|---|---|
+| 20 | - | <= 100 ms | - |
+| 100 | >= 95 | <= 250 ms | <= 50 ms |
+| 500 | >= 400 | <= 1 s | <= 100 ms |
+
+### Setup
+
+- **The data is generated, not the live copy.** `packages/parity/load-seed.ts` fills an empty board with about the live
+  size: 260,149 rows in 66 tables, ~300 MB SQLite file, busiest project 2,500 tasks, 215,000 activity rows.
+- Same machine as above (8 cores / 16 threads, 30 GB), release build of `awm`. PostgreSQL 17 in a container on
+  127.0.0.1 with a volume and default durability (not the RAM disk of `scripts/pg-test.mjs`), `awm migrate-db` into
+  it, a fresh database per level. 90 s per level, think time 1000 ms, read ratio 3.
+- Server and load generator were pinned together to **3 CPUs**; the PostgreSQL container was not pinned.
+- **The machine was busy with other work.** Each run started after the 1-minute load fell below 12, but the load was
+  15-22 during the 100 and 500 runs (the run itself accounts for part of it). Read the numbers as a lower bound.
+
+```sh
+target/release/awm migrate --db /abs/seed.db
+pnpm --filter @awm/parity exec tsx load-seed.ts /abs/seed.db
+export AWM_DATABASE_URL=...            # an EMPTY, throwaway PostgreSQL database, never a board in use
+target/release/awm migrate-db --db /abs/seed.db
+pnpm load --db /abs/seed.db --agents 100 --duration 90     # one level per database
+```
+
+With `AWM_DATABASE_URL` set, the spawned server runs on that database; `--db` still gives the load generator its call
+mix and the busiest project.
+
+### Results
+
+| agents | achieved calls/s | writes/s | errors | health p50 / p99 | worst p99 of a call type | target |
+|---|---|---|---|---|---|---|
+| 20 | 19.7 | 5.1 | 0 | 0.4 / 4.4 ms | 2,569 ms (create_task) | p99 missed (see below) |
+| 100 | 98.0 | 25.0 | 0 | 0.2 / 17.4 ms | 2,373 ms (update_task) | rate and health met, **p99 missed** |
+| 500 | 294.1 | 73.0 | 0 | 0.3 / 62 ms | 3,901 ms (lease) | health met, **rate and p99 missed** |
+
+p50 / p99 in ms:
+
+| call | 20 agents | 100 agents | 500 agents |
+|---|---|---|---|
+| get_task | 12 / 1,499 | 12 / 663 | 574 / 2,613 |
+| list_tasks | 17 / 136 | 15 / 112 | 573 / 2,572 |
+| read_messages | 5 / 46 | 4 / 974 | 1,121 / 3,539 |
+| add_note | 7 / 73 | 7 / 1,964 | 1,122 / 3,670 |
+| update_subtask | 14 / 84 | 14 / 1,461 | 1,143 / 3,601 |
+| update_task | 14 / 2,488 | 14 / 2,373 | 1,134 / 3,518 |
+| create_task | 42 / 2,569 | 46 / 1,246 | 1,244 / 3,263 |
+| register_agent | 82 / 113 | 91 / 2,341 | 764 / 2,344 |
+| rest:task | 10 / 19 | 10 / 35 | 17 / 121 |
+| rest:tasks_page | 21 / 35 | 19 / 43 | 29 / 123 |
+| rest:activity | 2 / 14 | 2 / 23 | 4 / 78 |
+
+### Where the time goes
+
+- **500 agents: the queue for the single writer.** On PostgreSQL one write transaction runs at a time (advisory lock,
+  CONTRACT "Database selection and writers"), and every MCP call with an `agentId` first writes the heartbeat in a
+  transaction of its own. So a read call (`get_task`, `list_tasks`) queues once (p50 ~0.57 s), a write twice
+  (p50 ~1.1 s), while REST reads, which take no lock, stay at 4-29 ms p50.
+- `synchronous_commit=off` did not help (A/B, 45 s each: 301 calls/s with `on`, 258 with `off`, i.e. within the noise
+  of this machine), and `pg_test_fsync` gives ~0.6 ms per `fdatasync`: the commit flush is not the limit. The limit is
+  the length of the locked transaction (several round trips) on a loaded host with 3 CPUs for server and generator.
+- **The multi-second tail at 20 and 100 agents did not reproduce.** A second 20-agent run of 45 s with
+  `log_min_duration_statement=300` had no slow statement during the load and a p99 of at most 132 ms (4 of 17 call
+  types still above 100 ms, on few samples). The cause of the first tail is not established; load from other work on
+  the host is the likely one.
+
+Possible next step (not done, it changes how writes are serialised): write the heartbeat without the global lock, or
+only when `lastSeenAt` is older than a few seconds; then rerun on an idle machine.

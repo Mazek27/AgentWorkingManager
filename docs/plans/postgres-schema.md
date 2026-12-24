@@ -61,7 +61,7 @@ The 26 tables: `activity`, `agents`, `comment_mentions`, `commit_meta`, `invites
 
 ### 1.4 Identity values are not in commit order
 
-SQLite has one writer, so a higher `seq` always commits later. In PostgreSQL a transaction can commit `seq` 11 before another commits 10. The event relay reads `seq > last_seen` and would skip 10 for good; `message_cursors.last_read_seq` has the same problem. No column type fixes this. AWM-774 needs to serialise these writers, for example with a transaction-level advisory lock taken before the insert. `repo/pg_server_events.rs` does this for `server_events` (AWM-776); `messages` is still open.
+SQLite has one writer, so a higher `seq` always commits later. In PostgreSQL a transaction can commit `seq` 11 before another commits 10. The event relay reads `seq > last_seen` and would skip 10 for good; `message_cursors.last_read_seq` has the same problem. No column type fixes this. Such writers must be serialised with a transaction-level advisory lock taken before the insert. `repo/pg_server_events.rs` does this for `server_events` (AWM-776). Every `messages` insert runs inside `Db::mutate`, which holds the write lock on PostgreSQL (section 10, AWM-774), so `messages.seq` commits in order; an insert added outside `mutate` would break that.
 
 ## 2. JSON columns (43)
 
@@ -101,14 +101,14 @@ These look like JSON but are plain text: `decisions.limits`, `agent_parks.target
 
 **Keeping `String` fields.** sqlx does not decode `json` / `jsonb` into `String`. The PostgreSQL `FromRow` needs one helper that takes the raw value, drops the version byte of binary `jsonb`, and returns the text. Queries that select such a column into a tuple use `col::text`. Binds need a cast, `$n::jsonb` or `$n::json`: a `text` parameter is refused without one **[ran]**.
 
-**Risks for the data move (AWM-778)**
+**Risks for the data move (AWM-778).** `awm migrate-db` replaces nothing: it lists every such column with the number of rows and copies nothing until the source is corrected.
 
-| Stored value | PostgreSQL **[ran]** | Move |
-|---|---|---|
-| `''` or invalid JSON | error | Nullable column: `NULL`. `NOT NULL` column: the column default. Report each row. |
-| `\u0000` inside JSON | `jsonb`: error. `json`: stored, but `->>` fails | Replace with `\uFFFD`, report. |
-| NUL in any text column | not possible in `text` | Replace with U+FFFD, report. |
-| Lone surrogate `\ud800` | `jsonb`: error. `json`: stored | Replace with `\uFFFD`, report; serde rejects it as well. |
+| Stored value | PostgreSQL **[ran]** |
+|---|---|
+| `''` or invalid JSON | error |
+| `\u0000` inside JSON | `jsonb`: error. `json`: stored (and copied), but `->>` fails |
+| NUL in any text column | not possible in `text` |
+| Lone surrogate `\ud800` | `jsonb`: error. `json`: stored, but refused by the move because serde rejects it as well |
 
 The API does not reject NUL in ordinary text fields today. On PostgreSQL such a request would become a 500, so AWM-774 must choose between rejecting and replacing it.
 

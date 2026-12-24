@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Runs a command against a throwaway PostgreSQL: starts a container (data in RAM, durability off, random port on
-// 127.0.0.1), sets AWM_TEST_DATABASE_URL for the command, removes the container and exits with the command's code.
+// 127.0.0.1), sets AWM_TEST_DATABASE_URL (and AWM_TEST_PG_CONTAINER, the container's name) for the command, removes the
+// container and exits with the command's code.
 //
 //   node scripts/pg-test.mjs -- node scripts/cargo.mjs test -p awm-db pg
+//   node scripts/pg-test.mjs -- pnpm parity rest-b-tasks     (the API suite: a database per spawned server)
 //
 // A `kill -9` of this script leaves the container behind: `docker ps --filter name=awm-pgtest-`.
 import { spawn, spawnSync } from 'node:child_process';
@@ -65,7 +67,7 @@ const runCommand = (url) =>
     child = spawn(args[0], args.slice(1), {
       stdio: 'inherit',
       detached: group,
-      env: { ...process.env, AWM_TEST_DATABASE_URL: url },
+      env: { ...process.env, AWM_TEST_DATABASE_URL: url, AWM_TEST_PG_CONTAINER: name },
     });
     child.on('error', reject);
     child.on('exit', (code, signal) => resolve(code ?? 128 + constants.signals[signal]));

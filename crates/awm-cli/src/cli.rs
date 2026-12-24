@@ -33,6 +33,7 @@ pub struct Cli {
 pub enum Command {
     Serve(ServeArgs),
     Migrate(c::migrate::Args),
+    MigrateDb(c::migrate_db::Args),
     /// Container healthcheck: exit 0 when GET /api/health?ready=1 on the configured port answers 200
     Health,
     Init(c::init::Args),

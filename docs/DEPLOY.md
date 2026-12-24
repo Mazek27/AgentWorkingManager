@@ -58,7 +58,7 @@ rootless Docker every client looks like the gateway, so do not combine that vari
 ## PostgreSQL
 
 The server runs on SQLite unless `AWM_DATABASE_URL` is a `postgres://` (or `postgresql://`) URL. Moving an existing
-board needs its data copied first; setting the variable alone serves an empty (or partial) database.
+board needs its data copied first ("Moving a SQLite board" below); setting the variable alone serves an empty (or partial) database.
 
 ### The compose service
 
@@ -97,6 +97,42 @@ AWM_DATABASE_URL=postgres://awm:$AWM_PG_PASSWORD@127.0.0.1:5432/awm pnpm serve
 
 With `AWM_DATABASE_URL` set, `awm migrate`, `export`, `purge`, `user` and `backup` work on that database (`--db <file>`
 still means a SQLite file); `awm import` refuses. `awm backup` needs `pg_dump` / `pg_restore` 17 on the machine.
+
+### Moving a SQLite board
+
+The board in Docker: follow [the switch runbook](plans/postgres-switch-runbook.md) (window, checks, rollback).
+
+`awm migrate-db [--db <file>]` copies the SQLite database (default `AWM_DB_PATH`, `~/.awm/awm.db`) into the empty
+PostgreSQL database in `AWM_DATABASE_URL`. Stop everything that writes to the SQLite file first: the copy is one
+snapshot, later writes are not in it. The file is opened read-only.
+
+- The command creates the schema with the PostgreSQL migrations, then copies every table in one transaction. After an
+  error the target has no rows, so correct the cause and run it again. A target with rows in any table is refused.
+- The SQLite file must have exactly the migrations of this version: run `awm migrate --db <file>` before.
+- The target needs the encoding UTF8 with a UTF-8 locale (not `C`), the `unaccent` contrib extension and `CREATE` for
+  the user. The compose service has all three.
+- Nothing is changed or left out silently. Values PostgreSQL cannot hold (NUL characters, invalid JSON, a value of
+  another type than its column, a foreign key without its row) stop the copy before the first row; the message lists
+  each `table.column` with the number of rows, never the content. So try it on a copy of the file before the real move.
+- Not copied: the migration ledger, the search index (the triggers of the target build it) and the embedding tables of
+  the old Node server.
+- Before the commit every table is read back from PostgreSQL and compared with the source: the number of rows and a
+  checksum over the values of all columns, independent of the row order (`jsonb` by content, because PostgreSQL changes
+  its key order and number spelling). A difference undoes the copy and names the tables with both row counts. The output
+  has one line per table, `<table>: <rows> <checksum>`, and the total time. The copy ends with `ANALYZE`, so the
+  first requests get good query plans.
+
+To compare what the two databases answer, run one server on a **copy** of the SQLite file and one on a **copy** of the
+PostgreSQL database (a running server writes to its database), then:
+
+```bash
+AWM_TOKEN=<token> node scripts/compare-api.mjs http://127.0.0.1:4001 http://127.0.0.1:4002
+```
+
+The script only reads: projects, every project's tasks (with archived ones) and activity, a few single tasks, search and
+MCP `recall`. It prints per request equal or different, the item counts, the time on each side and the JSON paths that
+differ, never a value. Search and `recall` rank differently on PostgreSQL, so for them it prints how many results both
+servers returned. Exit code 0 = all other answers are equal.
 
 ### Backup and restore
 

@@ -1,9 +1,10 @@
 // Two server processes on one database: what either one writes reaches the WebSocket clients of both exactly once. No
 // golden file (the Node server's own relay order is not recorded); the two sockets are compared with each other.
-// With `AWM_DATABASE_URL` set (an empty PostgreSQL database) both processes run on PostgreSQL instead of one file.
+// Under `scripts/pg-test.mjs` (or with `AWM_DATABASE_URL` set) both processes run on one PostgreSQL database.
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { startTarget, type Target, type WsClient } from './harness.js';
+import { onPg } from './pg.js';
 
 let a: Target | undefined;
 let b: Target | undefined;
@@ -12,7 +13,7 @@ beforeAll(async () => {
   a = await startTarget();
   b = await startTarget({}, undefined, a.dbPath);
   // Guards the PostgreSQL run against a target that ignores the URL and falls back to the file.
-  expect(existsSync(a.dbPath)).toBe(!process.env.AWM_DATABASE_URL);
+  expect(existsSync(a.dbPath)).toBe(!onPg && !process.env.AWM_DATABASE_URL);
 });
 afterAll(async () => {
   await b?.dispose();

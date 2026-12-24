@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
+import { createPgDatabase, dropPgDatabase, onPg, pgUrl, trackInsertOrder } from './pg.js';
 
 /**
  * The server under test: `AWM_PARITY_TARGET` = a command line (binary path plus optional leading args, split on
@@ -27,7 +28,7 @@ export interface ApiResult {
 export interface Target {
   baseURL: string;
   token: string;
-  /** Temp AWM_HOME; holds the database file `dbPath`. */
+  /** Temp AWM_HOME; holds the database file `dbPath` (on PostgreSQL no file: the path only names the database). */
   home: string;
   dbPath: string;
   /** `Authorization: Bearer` request; never throws on a non-2xx status. A non-JSON body comes back as text. */
@@ -81,7 +82,7 @@ async function waitHealthy(baseURL: string, proc: ChildProcess, timeoutMs = 30_0
 /**
  * Spawns a throwaway server on a free loopback port with a temp database (empty, or a copy of `seedDb`) and a token;
  * `dispose()` kills it and removes the temp dir. `sharedDb`: the database file of another target instead (two server
- * processes on one database).
+ * processes on one database). On PostgreSQL (pg.ts) "database file" reads as a database of its own.
  */
 export async function startTarget(
   extraEnv: Record<string, string> = {},
@@ -96,6 +97,8 @@ export async function startTarget(
   // The load test starts from a copy of a backup file (never the live database).
   if (seedDb) copyFileSync(seedDb, dbPath);
   const { cmd, args } = targetCommand();
+  const ownsPg = onPg && !sharedDb;
+  if (ownsPg) createPgDatabase(dbPath);
   const proc = spawn(
     cmd,
     [...args, 'serve', '--host', '127.0.0.1', '--port', String(port), '--token', token, '--db', dbPath, '--no-push'],
@@ -110,6 +113,7 @@ export async function startTarget(
         AWM_TOKEN_LOOPBACK: '1',
         AWM_AGENT_AUTH: 'off',
         AWM_RATE_LIMIT: '0',
+        ...(onPg ? { AWM_DATABASE_URL: pgUrl(dbPath) } : {}),
         ...extraEnv,
       },
       stdio: 'ignore',
@@ -117,8 +121,10 @@ export async function startTarget(
   );
   try {
     await waitHealthy(baseURL, proc);
+    if (ownsPg) trackInsertOrder(dbPath);
   } catch (e) {
     proc.kill('SIGKILL');
+    if (ownsPg) dropPgDatabase(dbPath);
     rmSync(home, { recursive: true, force: true });
     throw e;
   }
@@ -222,6 +228,7 @@ export async function startTarget(
     stop,
     async dispose() {
       await stop();
+      if (ownsPg) dropPgDatabase(dbPath);
       rmSync(home, { recursive: true, force: true });
     },
   };

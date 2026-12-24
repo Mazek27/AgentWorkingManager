@@ -9,6 +9,7 @@ pub mod export;
 pub mod import;
 pub mod init;
 pub mod migrate;
+pub mod migrate_db;
 pub mod purge;
 pub mod status;
 pub mod task;

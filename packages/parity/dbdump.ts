@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import Database from 'better-sqlite3';
+import { dumpPg, onPg } from './pg.js';
 
 const SKIP_TABLE = /^(sqlite_|_migrations|__drizzle|search_|leases$|.*_fts|.*_vec|vec_|embeddings?$|server_events$)/;
 
@@ -16,8 +17,8 @@ function isSqlite(file: string): boolean {
 }
 
 /**
- * All rows of the database, `{table: rows[]}` (rows in insertion order). A target that does not keep a SQLite file
- * supplies `AWM_PARITY_DB_DUMP`: a command run with the database location in `AWM_PARITY_DB` that prints the same
+ * All rows of the database, `{table: rows[]}` (rows in insertion order); PostgreSQL rows look like the SQLite ones (see
+ * pg.ts). Any other target without a SQLite file supplies `AWM_PARITY_DB_DUMP`: a command run with the database location in `AWM_PARITY_DB` that prints the same
  * JSON on stdout. Returns null when neither is possible (the scenario then skips its database comparison).
  */
 export function dumpDb(dbPath: string, tables?: string[]): Record<string, unknown[]> | null {
@@ -31,6 +32,8 @@ export function dumpDb(dbPath: string, tables?: string[]): Record<string, unknow
         maxBuffer: 1 << 28,
       }).toString(),
     );
+  } else if (onPg) {
+    all = dumpPg(dbPath, (n) => !SKIP_TABLE.test(n) && (!tables || tables.includes(n)));
   } else {
     if (!existsSync(dbPath) || !isSqlite(dbPath)) return null; // a PostgreSQL target keeps no file
     const db = new Database(dbPath, { readonly: true });
