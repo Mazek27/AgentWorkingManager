@@ -5,6 +5,7 @@
 use super::*;
 use awm_shared::model_d::ServerEventType;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 struct TempDir(PathBuf);
@@ -369,5 +370,192 @@ mod interop {
             r#"{"type":"task.changed","projectId":"p1","taskId":"t9","status":"in_progress","from":"todo"}"#
         );
         assert_eq!(stamp, NODE_STAMP);
+    }
+}
+
+// AWM-776: the relay on PostgreSQL. The "two processes" are two pools and two buses on one database.
+mod pg {
+    use super::*;
+    use awm_db::pgtest::with_pg;
+    use awm_db::sqlx::{self, postgres::PgPoolOptions};
+
+    /// Another process on the database of `pool`.
+    fn process(pool: &PgPool) -> PgPool {
+        PgPoolOptions::new()
+            .max_connections(8)
+            .connect_lazy_with((*pool.connect_options()).clone())
+    }
+
+    async fn migrate(pool: &PgPool) {
+        awm_db::migrations::pg::run_migrations(pool).await.unwrap();
+    }
+
+    fn numbered(seen: &Seen) -> Vec<String> {
+        let mut ids: Vec<String> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| e.task_id.clone().unwrap())
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    /// Backends whose last statement was the relay's LISTEN.
+    async fn listeners(pool: &PgPool) -> Vec<i32> {
+        sqlx::query_scalar(
+            "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN %'",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    // `opts` polls once an hour, so everything after the first event can only arrive through NOTIFY; the first one
+    // is written while the relay may not listen yet.
+    #[tokio::test]
+    async fn pg_notify_delivers_to_the_other_process_exactly_once() {
+        with_pg(|a| async move {
+            migrate(&a).await;
+            let b = process(&a);
+            let (bus_a, bus_b) = (EventBus::new(), EventBus::new());
+            let out_a = attach_outbox(&bus_a, &a, "a");
+            let out_b = attach_outbox(&bus_b, &b, "b");
+            insert_server_event(&a, &ev(ServerEventType::TaskChanged, "old"), "x", 1)
+                .await
+                .unwrap(); // history before start: not replayed
+            let (on_a, on_b) = (relayed_on(&bus_a), relayed_on(&bus_b));
+            let _ra = start_event_relay(&bus_a, &a, opts("a")).await;
+            let _rb = start_event_relay(&bus_b, &b, opts("b")).await;
+            let e: Vec<ServerEvent> = (0..4)
+                .map(|i| ev(ServerEventType::TaskChanged, &format!("t{i}")))
+                .collect();
+            for n in 1..=3 {
+                bus_a.emit(&e[n - 1]);
+                wait_until(|| on_b.lock().unwrap().len() == n).await;
+            }
+            bus_b.emit(&e[3]);
+            // `on_a` also has the three local emits of `bus_a`.
+            wait_until(|| on_a.lock().unwrap().len() == 4).await;
+            tokio::time::sleep(Duration::from_millis(300)).await; // a second delivery would show up
+            out_a.flush().await;
+            out_b.flush().await;
+            assert_eq!(*on_a.lock().unwrap(), e);
+            assert_eq!(*on_b.lock().unwrap(), e);
+            assert_eq!(pg_repo::max_seq(&a).await.unwrap(), 5); // nothing was written again
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn pg_concurrent_writers_lose_nothing() {
+        with_pg(|a| async move {
+            migrate(&a).await;
+            let b = process(&a);
+            let bus = EventBus::new();
+            let seen = relayed_on(&bus);
+            let _relay = start_event_relay(&bus, &process(&a), opts("reader")).await;
+            let writers: Vec<_> = (0..12)
+                .map(|w| {
+                    let pool = if w % 2 == 0 { a.clone() } else { b.clone() };
+                    tokio::spawn(async move {
+                        for i in 0..50 {
+                            let e = ev(ServerEventType::TaskChanged, &format!("{w:02}-{i:02}"));
+                            insert_server_event(&pool, &e, &format!("w{w}"), 1)
+                                .await
+                                .unwrap();
+                        }
+                    })
+                })
+                .collect();
+            for w in writers {
+                w.await.unwrap();
+            }
+            wait_until(|| seen.lock().unwrap().len() >= 600).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let want: Vec<String> = (0..12)
+                .flat_map(|w| (0..50).map(move |i| format!("{w:02}-{i:02}")))
+                .collect();
+            assert_eq!(numbered(&seen), want);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_a_killed_listener_reconnects_and_catches_up() {
+        with_pg(|a| async move {
+            migrate(&a).await;
+            let bus = EventBus::new();
+            let seen = relayed_on(&bus);
+            let _relay = start_event_relay(&bus, &process(&a), opts("reader")).await;
+            let write = async |id: &str| {
+                insert_server_event(&a, &ev(ServerEventType::TaskChanged, id), "w", 1)
+                    .await
+                    .unwrap();
+            };
+            write("t1").await;
+            wait_until(|| seen.lock().unwrap().len() == 1).await;
+            let old = listeners(&a).await;
+            assert_eq!(old.len(), 1);
+            sqlx::query("SELECT pg_terminate_backend($1, 5000)")
+                .bind(old[0])
+                .execute(&a)
+                .await
+                .unwrap();
+            assert!(listeners(&a).await.is_empty());
+            write("t2").await; // nobody listens
+            wait_until(|| seen.lock().unwrap().len() == 2).await;
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            while listeners(&a).await.is_empty() {
+                assert!(std::time::Instant::now() < deadline, "no new listener");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            write("t3").await;
+            wait_until(|| seen.lock().unwrap().len() == 3).await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(numbered(&seen), ["t1", "t2", "t3"]);
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_the_poll_finds_rows_without_notify_and_the_leader_prunes() {
+        with_pg(|a| async move {
+            migrate(&a).await;
+            let bus = EventBus::new();
+            let seen = relayed_on(&bus);
+            let relay = start_event_relay(
+                &bus,
+                &a,
+                EventRelayOptions {
+                    poll: Duration::from_millis(20),
+                    ..opts("self")
+                },
+            )
+            .await;
+            sqlx::query(
+                r#"INSERT INTO server_events (origin, payload, created_at) VALUES
+                   ('other', '{"type":"nope"}', '2026-01-01T00:00:00.000Z'),
+                   ('other', '{"type":"task.changed","projectId":"p1","taskId":"t1"}', '2026-01-01T00:00:00.000Z')"#,
+            )
+            .execute(&a)
+            .await
+            .unwrap();
+            wait_until(|| seen.lock().unwrap().len() == 1).await;
+            drop(relay);
+            let leader = start_event_relay(
+                &bus,
+                &a,
+                EventRelayOptions {
+                    is_leader: Some(Arc::new(|| true)),
+                    ..opts("self")
+                },
+            )
+            .await;
+            leader.poll().await;
+            assert!(pg_repo::after(&a, 0, 10).await.unwrap().is_empty());
+            assert_eq!(numbered(&seen), ["t1"]);
+        })
+        .await;
     }
 }
