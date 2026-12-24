@@ -128,7 +128,7 @@ p50 / p99 in ms:
   of this machine), and `pg_test_fsync` gives ~0.6 ms per `fdatasync`: the commit flush is not the limit. The limit is
   the length of the locked transaction (several round trips) on a loaded host with 3 CPUs for server and generator.
 - **The multi-second tail at 20 and 100 agents did not reproduce.** A second 20-agent run of 45 s with
-  `log_min_duration_statement=300` had no slow statement during the load and a p99 of at most 132 ms (4 of 18 call
+  `log_min_duration_statement=300` had no slow statement during the load and a p99 of at most 132 ms (4 of 17 call
   types still above 100 ms, on few samples). The cause of the first tail is not established; load from other work on
   the host is the likely one.
 
