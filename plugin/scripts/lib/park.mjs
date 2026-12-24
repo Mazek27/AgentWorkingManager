@@ -143,24 +143,33 @@ export function park(tag, { agent, mapping = {}, task, subtask, kind, target, re
   const taskId = task || mapping.taskId;
   if (!agent || !taskId) return { end: async () => {} };
   const redact = redactor(agent, mapping);
-  // the mapping's subtask belongs to the mapping's task only
-  const subtaskId = subtask || (taskId === mapping.taskId ? mapping.subtaskId : undefined);
   // redact before clipping: a cut secret would no longer match
   const line = redact(target).replace(/\s+/g, ' ').trim();
-  const text =
-    resume ||
-    `The wait for ${line} has ended. Read the output of the waiting command for its outcome, then continue task ${taskId}${subtaskId ? `, subtask ${subtaskId}` : ''}.`;
-  const body = {
-    taskId,
-    subtaskId: subtaskId || undefined,
-    kind,
-    target: line.slice(0, TARGET_MAX) || kind,
-    resume: redact(text).slice(0, RESUME_MAX),
-    sessionId: mapping.sessionId,
-    harnessAgentId: mapping.harnessAgentId,
-    deadline: new Date(deadline).toISOString(),
+  const put = async () => {
+    // the mapping's subtask belongs to the mapping's task only, which --task may name by its key (AWM-12)
+    let subtaskId = subtask || (taskId === mapping.taskId ? mapping.subtaskId : undefined);
+    if (!subtaskId && mapping.subtaskId) {
+      const found = await api(`/api/tasks/${encodeURIComponent(taskId)}`, {
+        headers: agentHeaders(agent, mapping.sessionId),
+      }).catch(() => null);
+      if (found?.id === mapping.taskId) subtaskId = mapping.subtaskId;
+    }
+    const text =
+      resume ||
+      `The wait for ${line} has ended. Read the output of the waiting command for its outcome, then continue task ${taskId}${subtaskId ? `, subtask ${subtaskId}` : ''}.`;
+    const body = {
+      taskId,
+      subtaskId: subtaskId || undefined,
+      kind,
+      target: line.slice(0, TARGET_MAX) || kind,
+      resume: redact(text).slice(0, RESUME_MAX),
+      sessionId: mapping.sessionId,
+      harnessAgentId: mapping.harnessAgentId,
+      deadline: new Date(deadline).toISOString(),
+    };
+    await agentApi(agent, mapping.sessionId, '/park', { method: 'PUT', body });
   };
-  const written = agentApi(agent, mapping.sessionId, '/park', { method: 'PUT', body }).then(
+  const written = put().then(
     () => true,
     (err) => {
       process.stderr.write(`${tag}: no park record (${redact(err.message).replace(/\s+/g, ' ').slice(0, 200)})\n`);
