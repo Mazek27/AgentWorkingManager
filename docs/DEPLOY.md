@@ -84,6 +84,20 @@ recreating it, waits until it is healthy, backs up, and only then starts the new
 - A rollback to an image without PostgreSQL support needs `AWM_DATABASE_URL=` (set, but empty): that image reads the
   old SQLite file. With the line removed altogether the script refuses, so a lost `.env` cannot switch silently.
 
+### A single machine, server from source
+
+No PostgreSQL is bundled with `awm serve`: run the compose service alone, published on loopback, and point the server
+at it. Only for a machine without the board stack above (it uses that project's volume).
+
+```bash
+export AWM_PG_PASSWORD=<openssl rand -hex 32>   # keep it: the volume remembers the first one
+docker compose run -d --name awm-postgres -p 127.0.0.1:5432:5432 postgres
+AWM_DATABASE_URL=postgres://awm:$AWM_PG_PASSWORD@127.0.0.1:5432/awm pnpm serve
+```
+
+With `AWM_DATABASE_URL` set, `awm migrate`, `export`, `purge`, `user` and `backup` work on that database (`--db <file>`
+still means a SQLite file); `awm import` refuses. `awm backup` needs `pg_dump` / `pg_restore` 17 on the machine.
+
 ### Backup and restore
 
 `awm backup`, the scheduled backup and the deploy backup write `pg_dump -Fc` archives: `awm-<stamp>.dump` and

@@ -158,6 +158,10 @@ pub async fn observe(State(app): State<Arc<AppState>>, mut req: Request, next: N
 async fn scrape(State(app): State<Arc<AppState>>) -> Response {
     let (mail, hooks) = awm_core::metrics::outbox_counts(app.services.ctx().db.pool()).await;
     app.metrics.set_outbox(mail, hooks);
+    if let Some(p) = crate::health::pool_stats(&app.services.ctx().db) {
+        app.metrics
+            .set_db_pool(p.size as u64, p.idle as u64, p.max as u64);
+    }
     if let Some(r) = app
         .runtimes
         .backup_status()

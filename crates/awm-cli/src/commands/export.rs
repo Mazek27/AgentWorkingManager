@@ -4,7 +4,7 @@
 //! Also holds [`open_services`], the "services on a database file" helper of the direct-database commands (`purge`,
 //! `user`), which Node spreads over `openDb` + `createServices(db, cliBus(sqlite))`.
 
-use crate::client::{CliContext, CliError, run_cli_command};
+use crate::client::{CliContext, CliError, local_database, run_cli_command};
 use awm_core::errors::AwmError;
 use awm_core::event_relay::{Outbox, attach_outbox, event_relay_enabled};
 use awm_core::events::EventBus;
@@ -87,15 +87,15 @@ impl CliServices {
 
 /// Never creates a database: a missing file is `Database not found: <path> (use --db or AWM_DB_PATH)`.
 pub async fn open_services(ctx: &CliContext, db: Option<PathBuf>) -> Result<CliServices, CliError> {
-    let path = db.unwrap_or_else(awm_db::default_db_path);
-    if !path.exists() {
+    let path = local_database(ctx, db);
+    if !path.to_str().is_some_and(awm_db::is_pg_url) && !path.exists() {
         return Err(CliError::new(format!(
             "Database not found: {} (use --db or AWM_DB_PATH)",
             path.display()
         )));
     }
     let db = crate::client::open_local_db(Some(&path)).await?;
-    awm_db::migrations::run_migrations(db.sqlite_pool())
+    db.migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     let bus = EventBus::new();
