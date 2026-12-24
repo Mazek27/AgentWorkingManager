@@ -1,7 +1,8 @@
 //! Queries of the `agents` service (`services/agents.ts`). The agent secret lives in `agents.secret_hash`.
 
-use crate::Conn;
 use crate::rows::AgentsRow;
+use crate::sql::limit_lock_wait;
+use crate::{Conn, Pool};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -90,6 +91,27 @@ pub async fn touch_live(conn: &mut Conn, id: &str, last_seen_at: &str) -> R<Opti
     .bind(id)
     .fetch_optional(conn)
     .await
+}
+
+/// [`touch_live`] in a transaction of its own that does not take the write lock: PostgreSQL only, `None` on SQLite.
+/// Safe beside a locked writer because it is one UPDATE of one row that no check precedes: under READ COMMITTED,
+/// whichever of it and a sweep comes second waits for the row and checks its own WHERE again on the committed row.
+pub async fn touch_live_unlocked(
+    pool: &Pool,
+    id: &str,
+    last_seen_at: &str,
+) -> R<Option<AgentsRow>> {
+    let Some(pg) = pool.pg() else {
+        return Ok(None);
+    };
+    let mut conn = Conn::PgTx(
+        pg.begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?,
+    );
+    limit_lock_wait(&mut conn).await?;
+    let row = touch_live(&mut conn, id, last_seen_at).await?;
+    conn.commit().await?;
+    Ok(row)
 }
 
 /// Heartbeat that also clears the stale mark.

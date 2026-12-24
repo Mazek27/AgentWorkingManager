@@ -1240,3 +1240,137 @@ async fn registered_row_of_a_subagent_names_its_parent() {
     let act = f.latest(&child.project.id, "agent.registered").await;
     assert_eq!(Fx::payload(&act)["parentAgentId"], json!(parent.agent.id));
 }
+
+/// Waits until a connection of the test's PostgreSQL database is blocked by a lock.
+async fn wait_for_blocked(f: &Fx) {
+    for _ in 0..200 {
+        let blocked: i64 = awm_db::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(f.ctx.db.pool())
+        .await
+        .unwrap();
+        if blocked > 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("nothing waits for a lock");
+}
+
+#[tokio::test]
+async fn pg_heartbeat_of_a_live_agent_does_not_wait_for_the_write_lock() {
+    if !crate::on_pg() {
+        return;
+    }
+    let f = fx().await;
+    let live = f.register("live").await.agent;
+    let stale = f.register("stale").await.agent;
+    f.last_seen(&live.id, 5.0).await;
+    f.last_seen(&stale.id, 60.0).await;
+    f.svc.sweep_stale(Some(30 * MIN), None).await.unwrap();
+    let before = f.get(&live.id).await.last_seen_at;
+
+    let (locked_tx, locked) = tokio::sync::oneshot::channel();
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let ctx = f.ctx.clone();
+    let writer = tokio::spawn(async move {
+        ctx.mutate(|_| {
+            Box::pin(async move {
+                locked_tx.send(()).unwrap();
+                released.await.unwrap();
+                Ok(())
+            })
+        })
+        .await
+    });
+    locked.await.unwrap();
+
+    let wait = std::time::Duration::from_secs(2);
+    let seen = tokio::time::timeout(wait, f.svc.heartbeat(&live.id))
+        .await
+        .expect("the heartbeat waited for the write lock")
+        .unwrap();
+    assert!(seen.last_seen_at > before);
+    assert_eq!(f.get(&live.id).await.last_seen_at, seen.last_seen_at);
+
+    // Resuming a stale agent writes more than its row: that still takes the lock.
+    let svc = f.svc.clone();
+    let id = stale.id.clone();
+    let resume = tokio::spawn(async move { svc.heartbeat(&id).await });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!resume.is_finished());
+    release.send(()).unwrap();
+    writer.await.unwrap().unwrap();
+    assert_eq!(resume.await.unwrap().unwrap().stale_at, None);
+}
+
+#[tokio::test]
+async fn pg_heartbeat_during_a_stale_sweep_resumes_the_agent() {
+    if !crate::on_pg() {
+        return;
+    }
+    let f = fx().await;
+    let a = f.register("a").await.agent;
+    f.last_seen(&a.id, 60.0).await;
+    let svc = f.svc.clone();
+    let id = a.id.clone();
+    // The sweep's hook runs with the agent marked but not committed: the heartbeat starts there.
+    let (marked_tx, mut marked) = tokio::sync::mpsc::unbounded_channel();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let g = gate.clone();
+    f.svc.on_stale(Arc::new(move |_, _, _| {
+        let (marked_tx, g) = (marked_tx.clone(), g.clone());
+        Box::pin(async move {
+            marked_tx.send(()).unwrap();
+            g.notified().await;
+            Ok(())
+        })
+    }));
+    let sweep = tokio::spawn(async move { svc.sweep_stale(Some(30 * MIN), None).await });
+    marked.recv().await.unwrap();
+    let svc = f.svc.clone();
+    let beat = tokio::spawn(async move { svc.heartbeat(&id).await });
+    wait_for_blocked(&f).await;
+    gate.notify_one();
+
+    assert_eq!(sweep.await.unwrap().unwrap().agent_ids, [a.id.as_str()]);
+    assert_eq!(beat.await.unwrap().unwrap().stale_at, None);
+    assert_eq!(f.get(&a.id).await.stale_at, None);
+    assert_eq!(
+        f.types(&a.project_id).await[..2],
+        ["agent.resumed", "agent.stale"]
+    );
+}
+
+#[tokio::test]
+async fn pg_sweeps_skip_an_agent_whose_heartbeat_commits_first() {
+    if !crate::on_pg() {
+        return;
+    }
+    let f = fx().await;
+    let a = f.register("a").await.agent;
+    f.enable(&a.project_id, json!({"idleMinutes": 30})).await;
+    for removal in [false, true] {
+        f.last_seen(&a.id, 60.0).await;
+        let mut beat = awm_db::Conn::PgTx(f.ctx.db.pool().pg().unwrap().begin().await.unwrap());
+        repo::touch_live(&mut beat, &a.id, &now())
+            .await
+            .unwrap()
+            .unwrap();
+        let svc = f.svc.clone();
+        let sweep = tokio::spawn(async move {
+            if removal {
+                svc.sweep_removed(None).await.unwrap().agent_ids
+            } else {
+                let r = svc.sweep_stale(Some(30 * MIN), None).await;
+                r.unwrap().agent_ids
+            }
+        });
+        wait_for_blocked(&f).await;
+        beat.commit().await.unwrap();
+        assert!(sweep.await.unwrap().is_empty());
+        let now = f.get(&a.id).await;
+        assert_eq!((now.stale_at, now.removed_at), (None, None));
+    }
+}
