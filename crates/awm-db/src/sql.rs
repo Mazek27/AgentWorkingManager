@@ -15,7 +15,7 @@ use std::marker::PhantomData;
 type R<T> = Result<T, sqlx::Error>;
 
 // "awm-writ": the advisory lock that makes PostgreSQL run one writer at a time, as SQLite does.
-const WRITE_LOCK: i64 = 0x6177_6d2d_7772_6974;
+pub(crate) const WRITE_LOCK: i64 = 0x6177_6d2d_7772_6974;
 
 /// Takes the write lock for the rest of the current PostgreSQL transaction (no-op on SQLite, whose transaction holds
 /// it). [`crate::Db::mutate`] does this itself; only a transaction opened another way has to call it.

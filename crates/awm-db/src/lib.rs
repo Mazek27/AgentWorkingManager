@@ -33,6 +33,7 @@ pub mod cols;
 pub mod maintenance;
 pub mod migrations;
 pub mod pg_backup;
+pub mod pg_copy;
 #[cfg(any(test, feature = "pgtest"))]
 pub mod pgtest;
 pub mod repo;

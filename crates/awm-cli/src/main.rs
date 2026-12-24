@@ -636,6 +636,7 @@ async fn main() -> ExitCode {
             Err(code) => code,
         },
         Command::Migrate(a) => commands::migrate::run(a, &ctx).await,
+        Command::MigrateDb(a) => commands::migrate_db::run(a, &ctx).await,
         Command::Init(a) => commands::init::run(a, &ctx).await,
         Command::Export(a) => commands::export::run(a, &ctx).await,
         Command::Backup(a) => commands::backup::run(a, &ctx).await,
