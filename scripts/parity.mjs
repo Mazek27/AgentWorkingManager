@@ -10,20 +10,13 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseParityArgs } from './parity-args.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const env = { ...process.env };
-const rest = [];
-let load = false;
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--target') {
-    const t = args[++i];
-    env.AWM_PARITY_TARGET = existsSync(t) ? resolve(t) : t; // the suite runs in packages/parity
-  } else if (args[i] === '--record') rest.push('-u');
-  else if (args[i] === '--load') load = true;
-  else rest.push(args[i]);
-}
+const { target, load, rest } = parseParityArgs(args);
+if (target !== undefined) env.AWM_PARITY_TARGET = existsSync(target) ? resolve(target) : target; // the suite runs in packages/parity
 if (!env.AWM_PARITY_TARGET) {
   const exe = process.platform === 'win32' ? 'awm.exe' : 'awm';
   env.AWM_PARITY_TARGET = ['release', 'debug'].map((p) => join(root, 'target', p, exe)).find((p) => existsSync(p));
