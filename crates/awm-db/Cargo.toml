@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The PostgreSQL test helper (src/pgtest.rs) for the tests of other crates: dev-dependencies only.
+pgtest = []
+
 [dependencies]
 awm-shared.workspace = true
 chrono.workspace = true
