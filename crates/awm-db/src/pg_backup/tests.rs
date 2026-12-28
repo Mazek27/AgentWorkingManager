@@ -1,5 +1,4 @@
-//! The round trip needs a server (`node scripts/pg-test.mjs -- node scripts/cargo.mjs test -p awm-db pg_backup`) and is
-//! skipped without one. `pgtest::backup_env` says where it takes `pg_dump` / `pg_restore` from.
+//! `pgtest::backup_env` says where the round trip takes `pg_dump` / `pg_restore` from.
 
 use super::*;
 use crate::pgtest::{backup_env, database_name, with_pg};

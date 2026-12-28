@@ -188,12 +188,13 @@ fn default_backup_path_names_and_env() {
 #[test]
 fn unique_path_numbers_before_the_extension() {
     let dir = TempDir::new("bk");
-    for f in ["awm-1.db.gz", "awm-1.db"] {
+    for f in ["awm-1.db.gz", "awm-1.db", "awm-1.dump", "awm-1-2.dump"] {
         std::fs::write(dir.path().join(f), "x").unwrap();
     }
     let p = |f: &str| dir.path().join(f);
     assert_eq!(unique_path(&p("awm-1.db.gz")), p("awm-1-2.db.gz"));
     assert_eq!(unique_path(&p("awm-1.db")), p("awm-1-2.db"));
+    assert_eq!(unique_path(&p("awm-1.dump")), p("awm-1-3.dump"));
     assert_eq!(unique_path(&p("awm-2.db.gz")), p("awm-2.db.gz"));
 }
 

@@ -1,6 +1,9 @@
 // Needs Docker with the PostgreSQL image; skipped without them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -40,4 +43,39 @@ test('SIGTERM stops the command and removes the container', { skip }, async () =
   assert.equal(r.code, 143);
   assert.throws(() => process.kill(Number(r.out), 0), { code: 'ESRCH' });
   assertRemoved(r.name);
+});
+
+/** `node scripts/cargo.mjs <args>` with a cargo that only says whether it got a database, and exits 5. */
+function cargo(args, path = process.env.PATH) {
+  const bin = mkdtempSync(join(tmpdir(), 'awm-cargo-'));
+  const fake = '#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "database: ${AWM_TEST_DATABASE_URL:-none}"\nexit 5\n';
+  for (const name of ['cargo', 'cc']) writeFileSync(join(bin, name), fake, { mode: 0o755 });
+  const { AWM_TEST_DATABASE_URL: _, ...env } = process.env;
+  const cargoScript = fileURLToPath(new URL('./cargo.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [cargoScript, ...args], {
+    encoding: 'utf8',
+    env: { ...env, PATH: `${bin}:${path}` },
+  });
+  rmSync(bin, { recursive: true });
+  return r;
+}
+const noCargo = process.platform === 'win32' ? 'the fake cargo is a shell script' : false;
+
+test('cargo.mjs starts PostgreSQL for `test` and passes the exit code', { skip: skip || noCargo }, () => {
+  const r = cargo(['test', '-p', 'awm-db']);
+  assert.match(r.stdout, /^database: postgres:\/\/\S+\n$/);
+  assert.equal(r.status, 5);
+  assertRemoved(r.stderr.match(/awm-pgtest-\S+/)?.[0]);
+});
+
+test('cargo.mjs starts no PostgreSQL for commands without database tests', { skip: noCargo }, () => {
+  for (const args of [['fmt'], ['test', '-p', 'awm-db', '--no-run'], ['test', '-p', 'awm-shared']])
+    assert.equal(cargo(args).stdout, 'database: none\n', args.join(' '));
+});
+
+test('cargo.mjs `test` without Docker fails and says what to do', { skip: noCargo }, () => {
+  const r = cargo(['test', '-p', 'awm-db'], '/nonexistent');
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /install Docker, or set AWM_TEST_DATABASE_URL/);
 });

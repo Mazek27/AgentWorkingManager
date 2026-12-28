@@ -56,9 +56,8 @@ async fn migrated_sqlite() -> sqlx::SqlitePool {
     lite
 }
 
-/// The drift guard: same tables, columns, NOT NULL, foreign keys and index names as the migrated SQLite schema,
-/// and no column that PostgreSQL would sort or decode differently (docs/plans/postgres-schema.md). Search differs by
-/// design; `pg_search_docs_follow_their_sources` compares its content.
+/// The drift guard: same tables, columns, NOT NULL, foreign keys and index names as the migrated SQLite schema. Search
+/// differs by design; `pg_search_docs_follow_their_sources` checks its content.
 #[tokio::test]
 async fn pg_schema_matches_sqlite() {
     with_pg(|pool| async move {
@@ -125,15 +124,23 @@ async fn pg_schema_matches_sqlite() {
         )
         .await;
         assert_eq!(pg_indexes, indexes);
-
-        let odd = postgres(
-            "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema = 'public' \
-             AND (data_type IN ('integer', 'real', 'citext') OR (data_type = 'text' AND collation_name IS DISTINCT FROM 'C'))",
-        )
-        .await;
-        assert_eq!(odd, BTreeSet::new());
     })
     .await;
+}
+
+/// No column type that the row types do not read, and no text column with a collation of its own order
+/// (docs/plans/postgres-schema.md).
+#[tokio::test]
+async fn pg_columns_have_the_agreed_types_and_collation() {
+    let db = crate::pgtest::test_db::<()>().await;
+    let odd: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name || '.' || column_name FROM information_schema.columns WHERE table_schema = 'public' \
+         AND (data_type IN ('integer', 'real', 'citext') OR (data_type = 'text' AND collation_name IS DISTINCT FROM 'C'))",
+    )
+    .fetch_all(db.pool().pg().unwrap())
+    .await
+    .unwrap();
+    assert_eq!(odd, Vec::<String>::new());
 }
 
 /// NOCASE names: ASCII case is ignored by the unique index, other letters are not.
@@ -294,28 +301,28 @@ where
     }
 }
 
-/// The search triggers: after every statement, run on both databases, `search_docs` holds the same rows as in SQLite.
+/// The search triggers: after every statement `search_docs` holds the rows recorded in `search_docs.jsonl`
+/// (`[statement, rows]` per line, in the order of the test; what the SQLite triggers left too).
 #[tokio::test]
 async fn pg_search_docs_follow_their_sources() {
     with_pg(|pool| async move {
         run_migrations(&pool).await.unwrap();
-        let lite = migrated_sqlite().await;
         const DOCS: &str = "SELECT kind || '|' || ref_id || '|' || project_id || '|' || coalesce(task_id, '-') || '|' || title || '|' || body \
                             FROM search_docs ORDER BY kind, ref_id";
-        // Runs the statements on both and returns the rows.
-        let run = async |statements: &[&str]| {
+        let mut recorded = include_str!("../../../tests/fixtures/search_docs.jsonl")
+            .lines()
+            .map(|l| serde_json::from_str::<(String, Vec<String>)>(l).unwrap());
+        // Runs the statements and returns the rows after the last one.
+        let mut run = async |statements: &[&str]| {
             let mut docs: Vec<String> = Vec::new();
             for sql in statements {
                 sqlx::raw_sql(AssertSqlSafe(*sql))
-                    .execute(&lite)
-                    .await
-                    .unwrap_or_else(|e| panic!("SQLite: {sql}: {e}"));
-                sqlx::raw_sql(AssertSqlSafe(*sql))
                     .execute(&pool)
                     .await
-                    .unwrap_or_else(|e| panic!("PostgreSQL: {sql}: {e}"));
-                let want: Vec<String> = sqlx::query_scalar(DOCS).fetch_all(&lite).await.unwrap();
+                    .unwrap_or_else(|e| panic!("{sql}: {e}"));
                 docs = sqlx::query_scalar(DOCS).fetch_all(&pool).await.unwrap();
+                let (statement, want) = recorded.next().expect("a recorded line");
+                assert_eq!(statement, *sql);
                 assert_eq!(docs, want, "{sql}");
             }
             docs
@@ -362,7 +369,7 @@ async fn pg_search_docs_follow_their_sources() {
         );
 
         // Handoffs: the typed items in the order of the stored JSON, which jsonb does not keep; other shapes add nothing.
-        let handoff = async |summary: &str| {
+        let mut handoff = async |summary: &str| {
             let docs = run(&[&format!("UPDATE tasks SET summary = '{summary}' WHERE id = 't'")]).await;
             docs.iter()
                 .find_map(|d| d.strip_prefix("handoff|t|p|t|AWM-775|"))
@@ -453,6 +460,7 @@ async fn pg_search_docs_follow_their_sources() {
         ])
         .await;
         assert!(docs.is_empty(), "{docs:?}");
+        assert!(recorded.next().is_none(), "every recorded line was used");
     })
     .await;
 }

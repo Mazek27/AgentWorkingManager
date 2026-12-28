@@ -7,11 +7,10 @@ type R<T> = Result<T, sqlx::Error>;
 async fn db() -> (Db<E>, Arc<Mutex<Vec<E>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s = seen.clone();
-    let db = Db::open(":memory:")
+    let db = pgtest::test_db()
         .await
-        .unwrap()
         .with_sink(move |ev| s.lock().unwrap().extend(ev));
-    crate::query("create table t(id integer primary key, v text)")
+    crate::query("create table t(id bigint generated always as identity primary key, v text)")
         .execute(db.pool())
         .await
         .unwrap();

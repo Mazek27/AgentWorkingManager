@@ -6,6 +6,8 @@
 //   node scripts/cargo.mjs [--optional] @lint            cargo fmt --check, then clippy with warnings as errors
 //   node scripts/cargo.mjs [--optional] @test            cargo test for the whole workspace
 //
+// Tests need a PostgreSQL: with AWM_TEST_DATABASE_URL unset they run on a throwaway one (scripts/pg-test.mjs, Docker).
+//
 // Neither cargo nor Docker available: without --optional the script exits 1; with --optional (what `pnpm lint`
 // passes) it prints a notice and exits 0, so web-only and plugin-only work on such a machine is not
 // blocked. `AWM_REQUIRE_RUST=1` turns --optional off (use it where the Rust gate must not be skipped).
@@ -88,11 +90,14 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
       'HOME=/tmp',
       '-e',
       'RUSTUP_TOOLCHAIN=1.99.1',
-      // PostgreSQL tests (scripts/pg-test.mjs); without a value: passed on only when set. 127.0.0.1 needs the host network.
+      // Database tests; without a value: passed on only when set. 127.0.0.1 needs the host network. The image has its
+      // own PostgreSQL client tools and no docker CLI to run others with.
       '-e',
       'AWM_TEST_DATABASE_URL',
       '-e',
-      'AWM_REQUIRE_PG',
+      'AWM_PG_DUMP=pg_dump',
+      '-e',
+      'AWM_PG_RESTORE=pg_restore',
       '-v',
       `${cache}:/cargo`,
       '-v',
@@ -105,6 +110,19 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
     ]);
 } else {
   skip('neither cargo with a C compiler nor Docker found: Rust step skipped (set AWM_REQUIRE_RUST=1 to fail instead)');
+}
+
+// awm-shared has no database tests.
+const packages = args.filter((_, i) => args[i - 1] === '-p' || args[i - 1] === '--package');
+const needsPg =
+  steps[0][0] === 'test' &&
+  !args.includes('--no-run') &&
+  !(packages.length > 0 && packages.every((p) => p === 'awm-shared'));
+if (needsPg && !process.env.AWM_TEST_DATABASE_URL) {
+  // In this process, so that a signal reaches the script that removes the container. It runs this script again, with
+  // the URL set, and exits with its code.
+  process.argv = [process.execPath, 'pg-test.mjs', '--', process.execPath, fileURLToPath(import.meta.url), ...args];
+  await import('./pg-test.mjs');
 }
 
 for (const step of steps) {

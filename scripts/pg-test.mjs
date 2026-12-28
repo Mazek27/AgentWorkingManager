@@ -3,7 +3,7 @@
 // 127.0.0.1), sets AWM_TEST_DATABASE_URL (and AWM_TEST_PG_CONTAINER, the container's name) for the command, removes the
 // container and exits with the command's code.
 //
-//   node scripts/pg-test.mjs -- node scripts/cargo.mjs test -p awm-db pg
+//   node scripts/cargo.mjs test -p awm-db                    (goes through this script by itself)
 //   node scripts/pg-test.mjs -- pnpm parity rest-b-tasks     (the API suite: a database per spawned server)
 //
 // A `kill -9` of this script leaves the container behind: `docker ps --filter name=awm-pgtest-`.
@@ -50,7 +50,11 @@ async function startPostgres() {
     ],
     { ...process.env, POSTGRES_PASSWORD: password },
   );
-  if (started.status !== 0) throw new Error(`docker run failed: ${started.stderr || started.error}`);
+  if (started.error)
+    throw new Error(
+      `cannot run docker (${started.error.message}): install Docker, or set AWM_TEST_DATABASE_URL to a PostgreSQL 17 server whose user may create databases`,
+    );
+  if (started.status !== 0) throw new Error(`docker run failed: ${started.stderr}`);
   const deadline = Date.now() + READY_TIMEOUT_MS;
   // Over TCP: the temporary server of the image's init phase listens on the unix socket only.
   while (docker(['exec', name, 'pg_isready', '-q', '-h', '127.0.0.1', '-U', 'postgres']).status !== 0) {
