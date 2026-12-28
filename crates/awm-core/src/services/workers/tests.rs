@@ -22,8 +22,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1101,12 +1100,9 @@ async fn list_adds_task_key_and_recent_runs() {
     assert_eq!(after.recent_runs[0].task_key, None);
 }
 
-// Ported from workers.test.ts "the recentRuns query reads idx_worker_runs_finished (no scan of worker_runs, no temp sort)"
+// Ported from workers.test.ts "the recentRuns query reads idx_worker_runs_finished (no scan of worker_runs, no sort)"
 #[tokio::test]
 async fn the_recent_runs_query_reads_the_finished_index() {
-    if crate::on_pg() {
-        return; // SQLite-only: EXPLAIN QUERY PLAN.
-    }
     let f = fx().await;
     let st = f.setup().await;
     f.run_once(&st.agent_id, &st.task_id, "interrupted", false)
@@ -1114,26 +1110,30 @@ async fn the_recent_runs_query_reads_the_finished_index() {
     let sql = repo::RECENT_RUNS_SQL
         .replacen('?', &format!("'{}'", st.agent_id), 1)
         .replacen('?', "5", 1);
-    let plan: Vec<String> = awm_db::query(awm_db::sqlx::AssertSqlSafe(format!(
-        "EXPLAIN QUERY PLAN {sql}"
+    // The table is nearly empty: only without sequential scans does the planner show which index it can use.
+    let mut c = f.ctx.db.pool().acquire().await.unwrap();
+    for off in ["seqscan", "bitmapscan"] {
+        awm_db::query(awm_db::sqlx::AssertSqlSafe(format!(
+            "SET enable_{off} = off"
+        )))
+        .execute(&mut c)
+        .await
+        .unwrap();
+    }
+    let plan: Vec<String> = awm_db::query_scalar(awm_db::sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (COSTS OFF) {sql}"
     )))
-    .fetch_all(f.ctx.db.pool())
+    .fetch_all(&mut c)
     .await
-    .unwrap()
-    .iter()
-    .map(|r| r.get::<String, _>("detail"))
-    .collect();
+    .unwrap();
     let plan = plan.join("\n");
     assert!(
-        plan.contains("USING INDEX idx_worker_runs_finished (agent_id=?)")
-            && plan.contains("worker_runs"),
+        plan.contains("Index Scan Backward using idx_worker_runs_finished on worker_runs")
+            && plan.contains("Index Cond: (agent_id = "),
         "{plan}"
     );
-    assert!(
-        !plan.contains("SCAN worker_runs") && !plan.contains("SCAN wr"),
-        "{plan}"
-    );
-    assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+    assert!(!plan.contains("Seq Scan on worker_runs"), "{plan}");
+    assert!(!plan.contains("Sort"), "{plan}");
 }
 
 // --- lease (stale sweep)

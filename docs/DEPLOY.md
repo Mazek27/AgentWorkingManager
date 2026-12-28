@@ -1,6 +1,6 @@
 # Running AWM in Docker / Kubernetes
 
-The server is stateless apart from one SQLite file, so one container with a volume is all it needs.
+The server keeps the board in PostgreSQL 17 and its token, keys, backups and logs in one data directory (`/data`).
 Claude Code (hooks + MCP) keeps talking to `http://localhost:4000` exactly as with `pnpm serve`.
 
 ## Important: port must stay 4000
@@ -21,7 +21,7 @@ The normal setup is the blue/green stack of `docker-compose.yml` (a Caddy `proxy
 node scripts/deploy.mjs
 ```
 
-- Data: named volume `agentworkingmanager_awm-data` mounted at `/data` (`AWM_DB_PATH=/data/awm.db`, WAL mode).
+- Data: the database on the volume `agentworkingmanager_awm-pg-data` (service `postgres`, see "PostgreSQL"), the data directory on `agentworkingmanager_awm-data`, mounted at `/data`. `AWM_PG_PASSWORD` in `.env` is required.
 - Auth: token auth is **on** by default. The server generates a token on the first start into `/data/token`, which
   both colours share. The proxy publishes on `127.0.0.1` only, and clients on the Docker host need no token
   (`AWM_LOCAL_PEERS=gateway`). Other clients (with `AWM_BIND=0.0.0.0`) need it: read it with
@@ -29,9 +29,9 @@ node scripts/deploy.mjs
   `AWM_AUTH=off` in `.env` opts out: anyone who can reach the port then has full access, and on this wildcard bind
   the GitHub routes answer 503 unless `AWM_GITHUB_REMOTE=1` is set there too.
 - Logs: `docker compose -p agentworkingmanager logs -f`; `AWM_LOG_LEVEL=debug` in `.env` adds per-request lines.
-- Migrate only: `docker run --rm -v agentworkingmanager_awm-data:/data awm:local migrate`.
+- Migrate only: `docker compose -p agentworkingmanager run --rm --no-deps awm-blue migrate`.
 - Backup (safe while the server runs; use the colour that is running, see `docker compose -p agentworkingmanager ps`):
-  `docker compose -p agentworkingmanager exec awm-blue awm backup --out /data/backups/awm.db.gz --force`.
+  `docker compose -p agentworkingmanager exec awm-blue awm backup --out /data/backups/awm.dump --force`.
 
 A single standalone container, without the proxy and zero-downtime updates, is an alternative to the stack (not
 next to it: both want port 4000). Do not name it `awm`: `scripts/deploy.mjs` takes a container of that name for
@@ -39,12 +39,12 @@ the old single-container layout.
 
 ```bash
 docker build -t awm:local .
-docker run -d --name awm-standalone -p 127.0.0.1:4000:4000 -e AWM_LOCAL_PEERS=gateway -v awm-data:/data awm:local
+docker run -d --name awm-standalone -p 127.0.0.1:4000:4000 -e AWM_DATABASE_URL -e AWM_LOCAL_PEERS=gateway -v awm-data:/data awm:local
 docker logs -f awm-standalone
-docker exec awm-standalone awm backup --out /data/backups/awm.db.gz --force
+docker exec awm-standalone awm backup --out /data/backups/awm.dump --force
 ```
 
-It uses its own volume, `awm-data`. Auth is on here too (the image binds `0.0.0.0`); without
+It needs a PostgreSQL server of its own (`AWM_DATABASE_URL` in your shell, reachable from the container) and uses its own volume, `awm-data`. Auth is on here too (the image binds `0.0.0.0`); without
 `AWM_LOCAL_PEERS=gateway` even clients on the Docker host need the token
 (`docker exec awm-standalone cat /data/token`; with `-d` it is not printed in the logs). On Docker Desktop and
 rootless Docker every client looks like the gateway, so do not combine that variable with a non-loopback publish.
@@ -57,100 +57,64 @@ rootless Docker every client looks like the gateway, so do not combine that vari
 
 ## PostgreSQL
 
-The server runs on SQLite unless `AWM_DATABASE_URL` is a `postgres://` (or `postgresql://`) URL. Moving an existing
-board needs its data copied first ("Moving a SQLite board" below); setting the variable alone serves an empty (or partial) database.
+PostgreSQL 17 is the only database. `awm serve` and every command that opens the database need
+`AWM_DATABASE_URL` (`postgres://` or `postgresql://`); without it they exit with a message.
+
+A board that still lives in an `awm.db` (SQLite) file must be moved first, with the last release that reads it:
+`main` at `302c74ee` (image `awm:last-sqlite` on the board host), whose `awm migrate-db` copies it into PostgreSQL.
+`scripts/deploy.mjs` refuses to deploy over such a board.
 
 ### The compose service
 
 `docker-compose.yml` has a `postgres` service (`postgres:17-alpine`, user and database `awm`, volume `<project>_awm-pg-data`,
-no published port) that both colours share. It sits behind the `postgres` profile, so a SQLite board never starts it.
-In the host `.env` (never in git):
+no published port) that both colours share. `AWM_DATABASE_URL` defaults to it, so the host `.env` (never in git) only
+needs the password, in URL-safe characters:
 
 ```bash
-AWM_PG_PASSWORD=<openssl rand -hex 32>
-AWM_DATABASE_URL=postgres://awm:<the same password>@postgres:5432/awm
+AWM_PG_PASSWORD=<openssl rand -hex 24>
 ```
 
-A hex password needs no percent-encoding in the URL. Then `node scripts/deploy.mjs`: it starts `postgres` without
-recreating it, waits until it is healthy, backs up, and only then starts the new colour. A server you run yourself
-(any host other than `postgres`) needs only `AWM_DATABASE_URL`.
+Then `node scripts/deploy.mjs`: it starts `postgres` without recreating it, waits until it is healthy, backs up, and
+only then starts the new colour.
 
 - `AWM_PG_PASSWORD` is used only when the volume is first initialised. To change it later run `ALTER ROLE awm PASSWORD`
-  (`docker compose -p agentworkingmanager exec postgres psql -U awm awm`), then update both variables.
+  (`docker compose -p agentworkingmanager exec postgres psql -U awm awm`), then update the variable.
 - The deploy script never recreates `postgres`: apply a changed image or service definition by hand. A new major
   version needs a dump and a restore.
 - The `pg_dump` / `pg_restore` in the server image (17) must not be older than the server.
-- `--no-build` skips the disk check, and the first PostgreSQL deploy downloads the postgres image: check free space first.
-- A rollback to an image without PostgreSQL support needs `AWM_DATABASE_URL=` (set, but empty): that image reads the
-  old SQLite file. With the line removed altogether the script refuses, so a lost `.env` cannot switch silently.
+- `--no-build` skips the disk check, and the first deploy downloads the postgres image: check free space first.
+
+### An external server
+
+Set `AWM_DATABASE_URL` (percent-encode special characters of the password). The database needs the encoding `UTF8`
+with a UTF-8 locale that is not `C` (search depends on it and nothing checks it), the `unaccent` contrib extension and
+`CREATE` for the user. The deploy script uses such a server and does not manage it.
 
 ### A single machine, server from source
 
-No PostgreSQL is bundled with `awm serve`: run the compose service alone, published on loopback, and point the server
-at it. Only for a machine without the board stack above (it uses that project's volume).
+No PostgreSQL is bundled with `awm serve`. Install it ([INSTALL-NATIVE.md](INSTALL-NATIVE.md#postgresql-17)), or run the
+compose service alone, published on loopback (only on a machine without the board stack above: it uses that project's
+volume):
 
 ```bash
-export AWM_PG_PASSWORD=<openssl rand -hex 32>   # keep it: the volume remembers the first one
+export AWM_PG_PASSWORD=<openssl rand -hex 24>   # keep it: the volume remembers the first one
 docker compose run -d --name awm-postgres -p 127.0.0.1:5432:5432 postgres
 AWM_DATABASE_URL=postgres://awm:$AWM_PG_PASSWORD@127.0.0.1:5432/awm pnpm serve
 ```
 
-With `AWM_DATABASE_URL` set, `awm migrate`, `export`, `purge`, `user` and `backup` work on that database (`--db <file>`
-still means a SQLite file); `awm import` refuses. `awm backup` needs `pg_dump` / `pg_restore` 17 on the machine.
-
-### Moving a SQLite board
-
-The board in Docker: follow [the switch runbook](plans/postgres-switch-runbook.md) (window, checks, rollback).
-
-`awm migrate-db [--db <file>]` copies the SQLite database (default `AWM_DB_PATH`, `~/.awm/awm.db`) into the empty
-PostgreSQL database in `AWM_DATABASE_URL`. Stop everything that writes to the SQLite file first: the copy is one
-snapshot, later writes are not in it. The file is opened read-only.
-
-- The command creates the schema with the PostgreSQL migrations, then copies every table in one transaction. After an
-  error the target has no rows, so correct the cause and run it again. A target with rows in any table is refused.
-- The SQLite file must have exactly the migrations of this version: run `awm migrate --db <file>` before.
-- The target needs the encoding UTF8 with a UTF-8 locale (not `C`), the `unaccent` contrib extension and `CREATE` for
-  the user. The compose service has all three.
-- Nothing is changed or left out silently. Values PostgreSQL cannot hold (NUL characters, invalid JSON, a value of
-  another type than its column, a foreign key without its row) stop the copy before the first row; the message lists
-  each `table.column` with the number of rows, never the content. So try it on a copy of the file before the real move.
-- Not copied: the migration ledger, the search index (the triggers of the target build it) and the embedding tables of
-  the old Node server.
-- Before the commit every table is read back from PostgreSQL and compared with the source: the number of rows and a
-  checksum over the values of all columns, independent of the row order (`jsonb` by content, because PostgreSQL changes
-  its key order and number spelling). A difference undoes the copy and names the tables with both row counts. The output
-  has one line per table, `<table>: <rows> <checksum>`, and the total time. The copy ends with `ANALYZE`, so the
-  first requests get good query plans.
-
-To compare what the two databases answer, run one server on a **copy** of the SQLite file and one on a **copy** of the
-PostgreSQL database (a running server writes to its database), then:
-
-```bash
-AWM_TOKEN=<token> node scripts/compare-api.mjs http://127.0.0.1:4001 http://127.0.0.1:4002
-```
-
-The script only reads: projects, every project's tasks (with archived ones) and activity, a few single tasks, search and
-MCP `recall`. It prints per request equal or different, the item counts, the time on each side and the JSON paths that
-differ, never a value. Search and `recall` rank differently on PostgreSQL, so for them it prints how many results both
-servers returned. Exit code 0 = all other answers are equal.
-
 ### Backup and restore
 
 `awm backup`, the scheduled backup and the deploy backup write `pg_dump -Fc` archives: `awm-<stamp>.dump` and
-`awm-deploy-<stamp>.dump`, same directory, retention and off-host copy as the SQLite files (`.dump` files share their
-retention groups, so move an old `.db.gz` you want to keep out of the directory). An `--out` ending in `.db` or `.gz` is
-refused. `--db <path>` still backs up that SQLite file. `AWM_PG_DUMP` / `AWM_PG_RESTORE` override the tool commands.
+`awm-deploy-<stamp>.dump`, in `/data/backups`, with retention and off-host copy as in the README "Backup & restore".
 
-Restore with the server stopped, from a one-off container (the password goes in `PGPASSWORD`, not in the URL):
+`awm import <file.dump>` restores one: it checks the file, refuses while a server runs, saves the current database as
+`awm-pre-import-<timestamp>.dump` and restores in one transaction. On the compose stack it is a planned stop: stop the
+running colour, then import from a one-off container and start the colour again
+(`scripts/board-switch.mjs arrive --from <dir>` does all three):
 
 ```bash
-docker compose -p agentworkingmanager run --rm -T --no-deps -e PGPASSWORD --entrypoint sh <colour> -c \
-  'pg_restore --no-owner --exit-on-error --single-transaction --clean --if-exists \
-     -d postgres://awm@postgres:5432/awm /data/backups/awm-<stamp>.dump'
+docker compose -p agentworkingmanager run --rm -T --no-deps <colour> import /data/backups/awm-<stamp>.dump --yes
 ```
-
-Into an empty database leave out `--clean --if-exists`. `--clean` drops only what the archive holds, so tables added by
-a newer release stay; to get exactly the archive, recreate the database first.
 
 ## Kubernetes (Docker Desktop)
 
@@ -159,8 +123,9 @@ Docker Desktop → Settings → Kubernetes → *Enable Kubernetes*. Images built
 
 ```bash
 docker build -t awm:local .
-kubectl apply -f k8s/persistent   # once: namespace + PVC with the database (pnpm k8s:init)
-kubectl apply -k k8s/             # Deployment + Service
+kubectl apply -f k8s/persistent   # once: namespace + PVCs (pnpm k8s:init)
+kubectl -n awm create secret generic awm-postgres --from-literal=password="$(openssl rand -hex 24)"   # once
+kubectl apply -k k8s/             # server + PostgreSQL
 kubectl -n awm rollout status deploy/awm
 kubectl -n awm port-forward svc/awm 4000:4000   # not needed under Skaffold, which forwards 4000 itself
 ```
@@ -177,11 +142,11 @@ kubectl -n awm exec deploy/awm -- cat /data/token   # the token; browser: http:/
 Remote clients set `AWM_TOKEN` to it (see README "Security notes"). To expose the board beyond the
 cluster, add your own Ingress with TLS and `AWM_ALLOWED_HOSTS`; never publish it without the token.
 
-Manifests: `k8s/persistent/` holds the namespace `awm` and the PVC `awm-data` (1Gi, RWO, default
-StorageClass) with the SQLite database; it is applied on its own and never deleted by Skaffold.
-`k8s/` (kustomize) holds the replaceable part: Deployment with `replicas: 1` + `strategy: Recreate`
-(one SQLite writer), probes against `/api/health` with an explicit `Host: localhost:4000` header, and
-the `ClusterIP` Service on 4000. Deleting the database on purpose: `kubectl delete -f k8s/persistent`.
+Manifests: `k8s/persistent/` holds the namespace `awm` and the PVCs `awm-data` (the data directory) and `awm-pg-data`
+(the database); it is applied on its own and never deleted by Skaffold. `k8s/` (kustomize) holds the replaceable part:
+PostgreSQL (`postgres.yaml`; its password is the Secret `awm-postgres`, made by hand), the server Deployment with
+`replicas: 1` + `strategy: Recreate`, probes against `/api/health` with an explicit `Host: localhost:4000` header, and
+the `ClusterIP` Services. Deleting the data on purpose: `kubectl delete -f k8s/persistent`.
 
 Update after a code change (manual):
 
@@ -215,7 +180,7 @@ cache keeps the dependency layers, so a source-only change recompiles only the w
 forwards 4000, use `skaffold dev -p no-forward` to avoid a port clash. Images are tagged by content
 hash, so a rollout happens only when the build output actually changed.
 
-Remove: `kubectl delete -k k8s/` (add `kubectl -n awm delete pvc awm-data` to drop the data).
+Remove: `kubectl delete -k k8s/` (add `kubectl -n awm delete pvc awm-data awm-pg-data` to drop the data).
 
 ## WebSockets and blue/green deploys
 
@@ -229,7 +194,7 @@ carries a different `instanceId` (the client then resyncs). The web UI always us
 
 ## Monitoring with Prometheus
 
-`GET /metrics` (app root, not under `/api`) serves Prometheus text format: HTTP latency by route and status, open WebSocket clients, SQLite file and WAL size, mail and webhook outbox queues, the `awm_embeddings_*` gauges (always 0: the server has no embeddings, ADR-8), the stale sweeper and the leader lease, process memory and `awm_build_info`. The full table and the auth rule are in [CONTRACT "Metrics endpoint"](CONTRACT.md#metrics-endpoint).
+`GET /metrics` (app root, not under `/api`) serves Prometheus text format: HTTP latency by route and status, open WebSocket clients, the database connection pool, mail and webhook outbox queues, the `awm_embeddings_*` gauges (always 0: the server has no embeddings, ADR-8), the stale sweeper and the leader lease, process memory and `awm_build_info`. The full table and the auth rule are in [CONTRACT "Metrics endpoint"](CONTRACT.md#metrics-endpoint).
 
 Scrape config, `prometheus/prometheus.yml` next to `docker-compose.yml`:
 
@@ -276,7 +241,7 @@ Open `http://localhost:9090` and check the target `awm` is `UP`.
 ## Not covered
 
 - Authentication: the server needs an API token from non-local clients when it binds beyond loopback, and the compose stack, the standalone container and the k8s manifests all keep that on (`AWM_AUTH=off` is an explicit opt-out). The token travels in clear text over plain HTTP, so add TLS in front before exposing the board beyond a trusted network. See README "Security notes" and `docs/CONTRACT.md` "Authentication".
-- Multiple replicas: unsupported (SQLite). Scale with more AWM instances on different ports/projects.
+- Multiple replicas: not supported; the blue/green overlap is the only time two servers run. Scale with more AWM instances, each with its own database.
 
 ## Alerts: failed backup, board down
 

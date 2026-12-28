@@ -5,7 +5,7 @@
 // The check* functions are pure (file contents in, {errors, notices} out) so tests can use fixtures.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -14,11 +14,11 @@ const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const semver = (v) => (SEMVER.exec(String(v)) ?? []).slice(1).map(Number);
 const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
-// --- 1. Migrations: the `id:` entries of crates/awm-db/src/migrations/list.rs; the `_migrations` table is keyed by
-// these ids, so they act as the journal.
+// --- 1. Migrations: the `id:` entries of crates/awm-db/src/migrations.rs; the `_migrations` table is keyed by
+// these ids, so they act as the journal. `files`: the names in crates/awm-db/migrations-pg.
 export const migrationIds = (src) => [...src.matchAll(/^\s*id:\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
 
-export function checkMigrations(src, baseSrc) {
+export function checkMigrations(src, baseSrc, files) {
   const r = res();
   const seen = new Set();
   for (const id of migrationIds(src)) {
@@ -31,12 +31,19 @@ export function checkMigrations(src, baseSrc) {
       r.errors.push(`migration number ${id.slice(0, 4)} is used more than once (${id})`);
       continue;
     }
-    // Starts at 0000, gapless, ascending file order: each new number must equal the count of numbers seen so far.
-    if (n !== seen.size)
+    // Starts at 0001, gapless, ascending file order: each new number must be the count of numbers seen so far, plus one.
+    if (n !== seen.size + 1)
       r.errors.push(
-        `migration "${id}": numbers must start at 0000, be gapless and ascending (expected ${String(seen.size).padStart(4, '0')})`,
+        `migration "${id}": numbers must start at 0001, be gapless and ascending (expected ${String(seen.size + 1).padStart(4, '0')})`,
       );
     seen.add(n);
+  }
+  if (files) {
+    const ids = migrationIds(src);
+    for (const f of files)
+      if (!ids.includes(f.replace(/\.sql$/, '')))
+        r.errors.push(`migration file "${f}" is not registered in MIGRATIONS`);
+    for (const id of ids) if (!files.includes(`${id}.sql`)) r.errors.push(`migration "${id}" has no file ${id}.sql`);
   }
   // A merged migration is never renumbered, renamed or removed.
   if (baseSrc != null) {
@@ -191,13 +198,13 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   };
 
   const P = {
-    mig: 'crates/awm-db/src/migrations/list.rs',
+    mig: 'crates/awm-db/src/migrations.rs',
     shared: 'packages/shared/src/index.ts',
     fp: 'scripts/protocol-fingerprints.mjs',
     lib: 'plugin/hooks/scripts/lib.mjs',
     plugin: 'plugin/.claude-plugin/plugin.json',
   };
-  add(checkMigrations(read(P.mig), show(P.mig)));
+  add(checkMigrations(read(P.mig), show(P.mig), readdirSync(join(root, 'crates/awm-db/migrations-pg'))));
   const plugin = JSON.parse(read(P.plugin));
   const baseRaw = show(P.plugin);
   const basePlugin = baseRaw ? JSON.parse(baseRaw) : null;

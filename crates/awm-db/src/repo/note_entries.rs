@@ -54,7 +54,6 @@ pub async fn insert(conn: &mut Conn, row: &NoteEntriesRow) -> R<()> {
 
 /// Cursor of entry `id` when it belongs to the task.
 pub async fn cursor_of(conn: &mut Conn, task_id: &str, id: &str) -> R<Option<Cursor>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as("SELECT created_at, rowid FROM note_entries WHERE id = ? AND task_id = ?")
         .bind(id)
         .bind(task_id)
@@ -73,7 +72,7 @@ pub async fn page(
 ) -> R<Vec<NoteEntriesRow>> {
     let (cur_at, cur_rowid) =
         after_cursor.map_or((None, None), |(a, r)| (Some(a.as_str()), Some(*r)));
-    // -- dialect: sqlite (rowid tie-break of one millisecond)
+    // rowid tie-break of one millisecond
     crate::query_as(
         "SELECT e.* FROM note_entries e LEFT JOIN subtasks s ON s.id = e.subtask_id \
          WHERE e.task_id = ? AND (? IS NULL OR e.subtask_id = ?) AND s.deleted_at IS NULL \

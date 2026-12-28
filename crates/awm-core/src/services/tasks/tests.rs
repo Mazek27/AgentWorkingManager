@@ -21,8 +21,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1957,7 +1956,7 @@ async fn wait_for_change_times_out_aborts_and_polls() {
     let offset = since.replace('Z', "+00:00");
     let baseline = f.ctx.bus.listener_count();
 
-    // Fake clock, stepped by hand. `real` lets the SQLite thread work for real; the running blocking task also keeps
+    // Fake clock, stepped by hand. `real` lets the database work for real; the running blocking task also keeps
     // the paused clock from advancing on its own.
     let real = || {
         tokio::task::spawn_blocking(|| {

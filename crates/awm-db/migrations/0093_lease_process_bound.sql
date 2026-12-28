@@ -1,2 +1,0 @@
-
-ALTER TABLE project_leases ADD COLUMN process_bound INTEGER NOT NULL DEFAULT 0;

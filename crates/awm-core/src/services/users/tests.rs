@@ -10,8 +10,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 const SERVER_TOKEN: &str = "server-token-abcdefghijklmnop";
 
 async fn ctx() -> ServiceContext {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     ServiceContext::new(db, EventBus::new())
 }
 

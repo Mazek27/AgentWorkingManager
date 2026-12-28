@@ -23,8 +23,7 @@ struct Fx {
 }
 
 async fn fx_with(agents: Option<AgentsConfig>) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -700,13 +699,10 @@ async fn stale_after_ms_zero_keeps_holder() {
 // Ported from services.test.ts "corrupt stored JSON reads as null and is skipped by recentHandoffs"
 #[tokio::test]
 async fn corrupt_summary_is_skipped() {
-    if crate::on_pg() {
-        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
-    }
     let f = fx().await;
     let (_, _, project, task) = setup(&f).await;
     f.sql(&format!(
-        "UPDATE tasks SET summary = '{{not json' WHERE id = '{}'",
+        "UPDATE tasks SET summary = '\"not an object\"' WHERE id = '{}'",
         task.task.id
     ))
     .await;

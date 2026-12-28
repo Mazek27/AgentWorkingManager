@@ -11,8 +11,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 async fn services() -> Arc<Services> {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     Services::new(ServiceContext::new(db, EventBus::new())).start()
 }
 

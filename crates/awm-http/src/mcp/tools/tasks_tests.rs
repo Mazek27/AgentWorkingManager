@@ -1,4 +1,4 @@
-//! The tools of AWM-750 end to end through the call wrapper (`wrapper::call_tool`) over an in-memory database. Ported
+//! The tools of AWM-750 end to end through the call wrapper (`wrapper::call_tool`) over a test database. Ported
 //! from the task / subtask / criteria / note cases of `mcp.test.ts` that the parity scenarios cannot reach
 //! (`restore_task` of a trashed task needs a REST delete, `related` needs search).
 
@@ -17,8 +17,7 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 async fn services() -> Arc<Services> {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     Services::new(ServiceContext::new(db, EventBus::new())).start()
 }
 

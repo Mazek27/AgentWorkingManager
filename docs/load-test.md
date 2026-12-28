@@ -1,8 +1,8 @@
 # Load test (AWM-772)
 
-`pnpm load --db <backup.db> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out report.json]`
+`pnpm load --db <backup.dump> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out report.json]`
 (`packages/parity/load.ts`). It starts a throwaway server through the parity harness (`startTarget`, free
-loopback port, temp dir, token) on a **copy** of a backup file made by `awm backup` (never the live database), then plays
+loopback port, temp dir, token) on a throwaway PostgreSQL database restored from a backup file made by `awm backup` (never the live database), then plays
 N agents for `--duration` seconds. The target is the harness target: `target/release/awm`, else `target/debug/awm` (`--target <binary>` or
 `AWM_PARITY_TARGET` names another one). Not part of `pnpm parity`. The baseline below was measured on the Node
 server, which has since been removed; it is kept for comparison.
@@ -19,11 +19,11 @@ server, which has since been removed; it is kept for comparison.
   lease.acquired -> acquire_lease + release_lease. Other types are dropped.
 - **Read mix is an assumption** (reads are logged nowhere): 3 reads per write (`--read-ratio`), split get_task 40 %,
   list_tasks 20 %, read_messages 15 %, REST task / tasks page 10 % each, REST activity 5 %.
-- **Write-lock wait** (as measured for the baseline): the Node server had one synchronous better-sqlite3 connection (WAL, busy_timeout 5000), so there
+- **Write-lock wait** (as measured for the baseline, before PostgreSQL): the Node server had one synchronous better-sqlite3 connection (WAL, busy_timeout 5000), so there
   is no separate write queue: waiting is event-loop queueing, which hits reads and writes alike. Measured from outside:
   per call type p50 / p99, SQLITE_BUSY / "database is locked" matches, HTTP 5xx and timeouts per type, and a probe that
   calls `/api/health` (no database access) every 100 ms: its latency is the queue wait in front of the server. No
-  server change was made. For the Rust server (sqlx + SQLite) and PostgreSQL the probe stays comparable; add a real
+  server change was made. For the Rust server the probe stays comparable; add a real
   lock-wait metric there.
 
 ## Baseline: Node server + SQLite (2026-12-11, server since removed)
@@ -83,16 +83,13 @@ values before quoting a capacity.
 - **The machine was busy with other work.** Each run started after the 1-minute load fell below 12, but the load was
   15-22 during the 100 and 500 runs (the run itself accounts for part of it). Read the numbers as a lower bound.
 
-```sh
-target/release/awm migrate --db /abs/seed.db
-pnpm --filter @awm/parity exec tsx load-seed.ts /abs/seed.db
-export AWM_DATABASE_URL=...            # an EMPTY, throwaway PostgreSQL database, never a board in use
-target/release/awm migrate-db --db /abs/seed.db
-pnpm load --db /abs/seed.db --agents 100 --duration 90     # one level per database
-```
+The results below were measured before SQLite was removed (the seed was then copied with `awm migrate-db`). Today:
 
-With `AWM_DATABASE_URL` set, the spawned server runs on that database; `--db` still gives the load generator its call
-mix and the busiest project.
+```sh
+AWM_PARITY_TARGET="$PWD/target/release/awm" node scripts/pg-test.mjs -- \
+  pnpm --filter @awm/parity exec tsx load-seed.ts /abs/seed.dump
+pnpm load --db /abs/seed.dump --agents 100 --duration 90     # one level per run
+```
 
 ### Results
 

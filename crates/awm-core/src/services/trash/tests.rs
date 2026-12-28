@@ -31,8 +31,7 @@ const OLD: &str = "2026-01-01T00:00:00.000Z";
 /// Project `demo` (p1) with trashed old task `t` (2 subtasks), live task `other` (1 deleted old subtask, 1 live one),
 /// a freshly trashed task `fresh`; project `second` (p2) with trashed old task `t2`.
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();

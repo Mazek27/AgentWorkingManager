@@ -34,8 +34,7 @@ async fn fx_with(
     public_url: Option<&'static str>,
     sender: Option<MailSender>,
 ) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let clock = Arc::new(AtomicI64::new(t0()));
     let c = clock.clone();
@@ -748,14 +747,15 @@ async fn a_deleted_project_is_skipped() {
 // Ported from invites.test.ts "the conditional UPDATE refuses an invite used concurrently (rollback, no second user)"
 #[tokio::test]
 async fn the_conditional_update_refuses_a_concurrent_use() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     let res = f.svc.create(plain(), &a()).await.unwrap();
     // Another accept that committed between the read and the update: flip used_at under it via a trigger.
     f.sql(
-        "CREATE TRIGGER race AFTER INSERT ON users BEGIN UPDATE invites SET used_at = '2026-01-01T00:00:00.000Z'; END",
+        "DO $do$ BEGIN
+           CREATE FUNCTION race() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN UPDATE invites SET used_at = '2026-01-01T00:00:00.000Z'; RETURN NULL; END $$;
+           CREATE TRIGGER race AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION race();
+         END $do$",
         &[],
     )
     .await;
@@ -765,7 +765,7 @@ async fn the_conditional_update_refuses_a_concurrent_use() {
         conflict_of(InviteStatus::Accepted)
     );
     assert_eq!(f.user_count().await, before);
-    f.sql("DROP TRIGGER race", &[]).await;
+    f.sql("DROP TRIGGER race ON users", &[]).await;
     assert_eq!(
         f.svc.preview(&res.token).await.unwrap().status,
         InviteStatus::Pending

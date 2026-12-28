@@ -272,14 +272,8 @@ pub async fn owner_tasks(
 }
 
 /// `FROM` / `WHERE` of the handoff half of `GET /api/waiting`: one row `a` per `summary.ownerActions[]` item (with a text)
-/// of a done, live task. Shared with `projects::owner_action_counts`.
+/// of a done, live task: `value` is the item, `n` its place, from 1. Shared with `projects::owner_action_counts`.
 pub(super) const HANDOFF_ACTIONS: &str = "FROM tasks t, \
-     json_each(CASE WHEN json_valid(t.summary) THEN t.summary ELSE '{}' END, '$.ownerActions') a \
-     WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
-     AND json_type(t.summary, a.fullkey || '.text') = 'text'";
-
-/// [`HANDOFF_ACTIONS`] on PostgreSQL: `a` has `value` (the item) and `n` (its place, from 1).
-pub(super) const HANDOFF_ACTIONS_PG: &str = "FROM tasks t, \
      jsonb_array_elements(CASE WHEN jsonb_typeof(t.summary->'ownerActions') = 'array' \
      THEN t.summary->'ownerActions' ELSE '[]' END) WITH ORDINALITY AS a(value, n) \
      WHERE t.status = 'done' AND t.archived_at IS NULL AND t.deleted_at IS NULL \
@@ -294,26 +288,11 @@ pub async fn handoff_actions(
     conn: &mut Conn,
     project_ids: Option<&[String]>,
 ) -> R<Vec<HandoffAction>> {
-    let (since, index, text, from) = if conn.is_pg() {
-        (
-            "t.summary->>'createdAt'",
-            "a.n - 1",
-            "a.value->>'text'",
-            HANDOFF_ACTIONS_PG,
-        )
-    } else {
-        (
-            "json_extract(t.summary, '$.createdAt')",
-            "a.key",
-            "json_extract(t.summary, a.fullkey || '.text')",
-            HANDOFF_ACTIONS,
-        )
-    };
     let mut sql = format!(
         "SELECT t.id, t.project_id, \
          (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, \
-         t.title, COALESCE({since}, t.updated_at), \
-         {index}, {text} {from}"
+         t.title, COALESCE(t.summary->>'createdAt', t.updated_at), \
+         a.n - 1, a.value->>'text' {HANDOFF_ACTIONS}"
     );
     if let Some(ids) = project_ids {
         let marks = vec!["?"; ids.len()].join(", ");

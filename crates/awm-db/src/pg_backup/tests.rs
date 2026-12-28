@@ -1,5 +1,4 @@
-//! The round trip needs a server (`node scripts/pg-test.mjs -- node scripts/cargo.mjs test -p awm-db pg_backup`) and is
-//! skipped without one. `pgtest::backup_env` says where it takes `pg_dump` / `pg_restore` from.
+//! `pgtest::backup_env` says where the round trip takes `pg_dump` / `pg_restore` from.
 
 use super::*;
 use crate::pgtest::{backup_env, database_name, with_pg};
@@ -53,7 +52,7 @@ fn pg_backup_takes_the_password_out_of_the_url() {
 }
 
 #[tokio::test]
-async fn pg_backup_refuses_a_sqlite_name_and_an_existing_file() {
+async fn pg_backup_refuses_an_old_name_and_an_existing_file() {
     let dir = TempDir::new("pg-backup-names");
     // Nothing listens there: both checks come before the connection.
     let pg = source(vec![(
@@ -94,7 +93,7 @@ async fn row_counts(pool: &PgPool) -> Vec<(String, i64)> {
 async fn pg_backup_round_trip() {
     with_pg(|a| async move {
         with_pg(|b| async move {
-            crate::migrations::pg::run_migrations(&a).await.unwrap();
+            crate::migrations::run_migrations(&a).await.unwrap();
             sqlx::raw_sql(
                 "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'demo', 't', 't');
                  INSERT INTO tasks (id, project_id, title, created_at, updated_at)
@@ -110,6 +109,11 @@ async fn pg_backup_round_trip() {
             let pg = source(backup_env(&database_name(&a).await)).unwrap();
             let r = pg.backup(&out, false).await.unwrap();
             assert_eq!((r.projects, r.tasks), (1, 500));
+            assert_eq!(r.bytes, std::fs::metadata(&out).unwrap().len());
+            assert!(std::fs::read(&out).unwrap().starts_with(b"PGDMP"));
+            // --force replaces the file.
+            std::fs::write(&out, "old").unwrap();
+            let r = pg.backup(&out, true).await.unwrap();
             assert_eq!(r.bytes, std::fs::metadata(&out).unwrap().len());
             assert!(std::fs::read(&out).unwrap().starts_with(b"PGDMP"));
 

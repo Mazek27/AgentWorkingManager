@@ -17,7 +17,7 @@ pub async fn check_rows(
     start: &str,
     end: &str,
 ) -> R<Vec<CheckRow>> {
-    // -- dialect: sqlite (rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT c.task_id, t.project_id, c.kind, c.status, c.failures::text, c.retried_pass::text \
          FROM task_checks c INNER JOIN tasks t ON t.id = c.task_id \
@@ -41,7 +41,7 @@ pub async fn warning_rows(
     start: &str,
     end: &str,
 ) -> R<Vec<ActRow>> {
-    // -- dialect: sqlite (rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT project_id, task_id, type, payload::text, created_at FROM activity \
          WHERE (?1 IS NULL OR project_id = ?1) AND created_at >= ?2 AND created_at < ?3 \
@@ -62,10 +62,9 @@ pub async fn task_refs(
     conn: &mut Conn,
     ids_json: &str,
 ) -> R<Vec<(String, Option<String>, String, String)>> {
-    // -- dialect: sqlite (json_each)
     crate::query_as(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.project_id \
-         FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))",
+         FROM tasks t WHERE t.id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
     )
     .bind(ids_json)
     .fetch_all(conn)

@@ -21,12 +21,13 @@ pub struct VapidKeys {
     pub subject: String,
 }
 
-/// `vapid.json` next to the database (`~/.awm/vapid.json` by default, `/data/vapid.json` in Docker: shared by both
+/// `vapid.json` in the data directory (`~/.awm/vapid.json` by default, `/data/vapid.json` in Docker: shared by both
 /// colours).
-pub fn default_vapid_file(db_path: &str) -> PathBuf {
+pub fn default_vapid_file(data_dir: &Path) -> PathBuf {
     // shortcut: `absolute` does not collapse `..` as Node's `path.resolve` does; the file lands in the same directory.
-    let abs = std::path::absolute(db_path).unwrap_or_else(|_| PathBuf::from(db_path));
-    abs.parent().unwrap_or(Path::new(".")).join("vapid.json")
+    std::path::absolute(data_dir)
+        .unwrap_or_else(|_| data_dir.to_path_buf())
+        .join("vapid.json")
 }
 
 fn invalid(msg: String) -> io::Error {

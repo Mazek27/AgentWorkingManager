@@ -17,8 +17,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1341,13 +1340,10 @@ impl Fx {
 
     /// Every table with a `project_id` column, except the event outbox (its rows expire after minutes).
     async fn project_tables(&self) -> Vec<String> {
-        self.strings(if crate::on_pg() {
+        self.strings(
             "SELECT table_name::text FROM information_schema.columns WHERE table_schema = 'public' \
-             AND column_name = 'project_id' AND table_name <> 'server_events' ORDER BY table_name"
-        } else {
-            "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
-             WHERE m.type = 'table' AND c.name = 'project_id' AND m.name <> 'server_events' ORDER BY m.name"
-        })
+             AND column_name = 'project_id' AND table_name <> 'server_events' ORDER BY table_name",
+        )
         .await
     }
 
@@ -1355,24 +1351,8 @@ impl Fx {
     async fn dump(&self, pid: &str) -> Vec<(String, Vec<String>)> {
         let mut out = Vec::new();
         for t in self.project_tables().await {
-            if crate::on_pg() {
-                let sql =
-                    format!("SELECT x::text FROM {t} x WHERE project_id = '{pid}' ORDER BY 1");
-                let rows = self.strings(&sql).await;
-                out.push((t, rows));
-                continue;
-            }
-            let cols = self
-                .strings(&format!(
-                    "SELECT 'quote(\"' || name || '\")' FROM pragma_table_info('{t}')"
-                ))
-                .await
-                .join(" || '|' || ");
-            let rows = self
-                .strings(&format!(
-                    "SELECT {cols} FROM {t} WHERE project_id = '{pid}' ORDER BY 1"
-                ))
-                .await;
+            let sql = format!("SELECT x::text FROM {t} x WHERE project_id = '{pid}' ORDER BY 1");
+            let rows = self.strings(&sql).await;
             out.push((t, rows));
         }
         out
@@ -1381,46 +1361,56 @@ impl Fx {
     /// One made-up row of project `pid` in every table that has a `project_id` (no matter its foreign keys and
     /// checks), so a table added later is covered too. `skip`: tables left out.
     async fn seed_all(&self, pid: &str, skip: &[&str]) {
-        self.sql("PRAGMA foreign_keys = OFF").await;
-        self.sql("PRAGMA ignore_check_constraints = ON").await;
+        // For this connection only: no foreign keys and no search triggers. The CHECKs are gone for good.
+        let mut conn = self.ctx.db.pool().acquire().await.unwrap();
+        let mut run = async |sql: String| {
+            awm_db::query(awm_db::sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&mut conn)
+                .await
+                .unwrap_or_else(|e| panic!("{sql}: {e}"));
+        };
+        run("SET session_replication_role = replica".into()).await;
+        run("DO $$ DECLARE k record; BEGIN \
+             FOR k IN SELECT conrelid::regclass AS t, conname FROM pg_constraint WHERE contype = 'c' AND conrelid <> 0 LOOP \
+             EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', k.t, k.conname); END LOOP; END $$".into())
+            .await;
         for t in self.project_tables().await {
             if skip.contains(&t.as_str()) {
                 continue;
             }
             let cols = self
                 .strings(&format!(
-                    "SELECT name FROM pragma_table_info('{t}') WHERE name = 'project_id' \
-                     OR ((\"notnull\" = 1 OR pk > 0) AND dflt_value IS NULL AND type <> 'INTEGER')"
+                    "SELECT column_name || ' ' || data_type FROM information_schema.columns \
+                     WHERE table_schema = 'public' AND table_name = '{t}' AND (column_name = 'project_id' \
+                     OR (is_nullable = 'NO' AND column_default IS NULL AND is_identity = 'NO' AND is_generated = 'NEVER'))"
                 ))
                 .await;
-            let vals: Vec<String> = cols
+            let (cols, vals): (Vec<&str>, Vec<String>) = cols
                 .iter()
-                .map(|c| match c.as_str() {
-                    "project_id" => format!("'{pid}'"),
-                    _ => format!("'{t}-{c}-{pid}'"),
+                .map(|c| {
+                    let (name, kind) = c.split_once(' ').unwrap();
+                    let val = match (name, kind) {
+                        ("project_id", _) => format!("'{pid}'"),
+                        (_, "text") => format!("'{t}-{name}-{pid}'"),
+                        (_, "json" | "jsonb") => "'[]'".into(),
+                        (_, "boolean") => "true".into(),
+                        _ => "77".into(),
+                    };
+                    (name, val)
                 })
-                .collect();
-            let ints = self
-                .strings(&format!(
-                    "SELECT name FROM pragma_table_info('{t}') \
-                     WHERE \"notnull\" = 1 AND dflt_value IS NULL AND type = 'INTEGER'"
-                ))
-                .await;
-            let cols = [cols, ints.clone()].concat().join(", ");
-            let vals = [vals, ints.iter().map(|_| "77".into()).collect()]
-                .concat()
-                .join(", ");
-            self.sql(&format!(
-                "INSERT OR REPLACE INTO {t} ({cols}) VALUES ({vals})"
+                .unzip();
+            run(format!(
+                "INSERT INTO {t} ({}) VALUES ({}) ON CONFLICT DO NOTHING",
+                cols.join(", "),
+                vals.join(", ")
             ))
             .await;
         }
-        self.sql(&format!(
+        run(format!(
             "UPDATE project_notes SET text = '' WHERE project_id = '{pid}'"
         ))
         .await;
-        self.sql("PRAGMA ignore_check_constraints = OFF").await;
-        self.sql("PRAGMA foreign_keys = ON").await;
+        run("RESET session_replication_role".into()).await;
     }
 
     async fn task(&self, pid: &str, id: &str, archived: bool, deleted: bool) {
@@ -1552,9 +1542,6 @@ async fn delete_is_forbidden_to_an_agent_and_to_a_user_who_cannot_manage_the_pro
 
 #[tokio::test]
 async fn delete_leaves_no_row_of_the_project_in_any_table_and_no_other_project_changes() {
-    if crate::on_pg() {
-        return; // SQLite-only: walks the schema with SQLite PRAGMAs.
-    }
     let f = fx().await;
     let (gone, kept) = (f.create("gone").await, f.create("kept").await);
     f.seed_all(&gone.id, &["decisions"]).await;
@@ -1643,18 +1630,7 @@ async fn delete_takes_trashed_tasks_with_their_linked_rows() {
         "activity",
         "search_docs",
     ] {
-        // Search (AWM-775) has no PostgreSQL tables yet, and `pragma_foreign_key_check` is SQLite's own.
-        if crate::on_pg() && t == "search_docs" {
-            continue;
-        }
         let n = f.strings(&format!("SELECT 'x' FROM {t}")).await.len();
         assert_eq!(n, 0, "{t}");
-    }
-    if !crate::on_pg() {
-        assert!(
-            f.strings("SELECT \"table\" FROM pragma_foreign_key_check")
-                .await
-                .is_empty()
-        );
     }
 }

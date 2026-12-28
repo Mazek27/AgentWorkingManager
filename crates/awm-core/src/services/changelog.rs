@@ -398,7 +398,8 @@ impl ChangelogService {
         let mut field_values = HashMap::new();
         if !live_fields.is_empty() {
             let scope = SqlFrag {
-                sql: "tasks.id IN (SELECT value FROM json_each(?))".to_string(),
+                sql: "tasks.id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))"
+                    .to_string(),
                 binds: vec![Bind::Text(ids_json.clone())],
             };
             field_values = field_values_by_task(conn, &scope, ValuesMode::All).await?;

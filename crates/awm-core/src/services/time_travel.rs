@@ -56,7 +56,7 @@ const MESSAGE_TASKS_MAX: usize = 10;
 
 #[derive(Default)]
 pub struct RestoreOptions {
-    /// Directory of the pre-restore copy (default `backup_dir(db path)`: `AWM_BACKUP_DIR` or `<db dir>/backups`).
+    /// Directory of the pre-restore copy (default `AWM_BACKUP_DIR`, else `<AWM_HOME>/backups`).
     pub backup_dir: Option<PathBuf>,
     /// The `pg_dump` source of a PostgreSQL database (default: `PgBackup::from_env`).
     pub pg: Option<PgBackup>,
@@ -469,8 +469,8 @@ impl TimeTravelService {
 
     /// Restores the project's tasks and subtasks to `at` (CONTRACT "Time travel"). Nothing to restore, or a `token`
     /// that is not the current preview's -> Conflict, nothing written. Then writes a copy of the database
-    /// (`awm-pre-restore-<ts>.db`, on PostgreSQL a `pg_dump` `.dump`, in the backup directory; a failure is a Conflict, nothing written) and re-plans and
-    /// writes in one IMMEDIATE transaction (a token that changed meanwhile rolls back): the planned writes with the
+    /// (a `pg_dump` `awm-pre-restore-<ts>.dump` in the backup directory; a failure is a Conflict, nothing written) and
+    /// re-plans and writes in one transaction (a token that changed meanwhile rolls back): the planned writes with the
     /// regular services' activity rows (carrying the replaced values, plus `via: 'restore'`, emitting nothing), then
     /// `project.restored {at, backupPath, changes, tasks, subtasks, counts, affectedTasks, affectedTasksTotal}`, then
     /// the direct messages to live agents holding written tasks. Events after commit, like the regular services:
@@ -484,22 +484,16 @@ impl TimeTravelService {
         opts: RestoreOptions,
     ) -> Result<RestoreBoardResult, AwmError> {
         self.projects.must_get(project_id).await?;
-        let db_file = {
+        {
             let mut read = self.ctx.db.pool().begin().await?;
             let first = states(&mut read, project_id, at).await?;
-            let file = if self.ctx.db.is_pg() {
-                None
-            } else {
-                repo::main_db_file(&mut read).await?
-            };
             read.rollback().await?;
             check_plan(
                 &plan_restore(at, &first.target, &first.current, &first.refs),
                 token,
             )?;
-            file
-        };
-        let backup_path = self.pre_restore_copy(db_file, opts).await?;
+        }
+        let backup_path = self.pre_restore_copy(opts).await?;
 
         let (this, project_id, at, token) = (
             self.clone(),
@@ -567,45 +561,23 @@ impl TimeTravelService {
             .await
     }
 
-    /// Copies the database before a restore and returns the copy's path; `db_file` is SQLite's main file, `None` for an
-    /// in-memory database and on PostgreSQL.
-    async fn pre_restore_copy(
-        &self,
-        db_file: Option<String>,
-        opts: RestoreOptions,
-    ) -> Result<String, AwmError> {
-        let is_pg = self.ctx.db.is_pg();
-        // On PostgreSQL the file path only locates the default backup directory.
-        let source = match db_file {
-            Some(file) => PathBuf::from(file),
-            None if is_pg => awm_db::default_db_path(),
-            None => {
-                return Err(AwmError::Conflict(
-                    "Cannot back up an in-memory database; nothing was changed".into(),
-                ));
-            }
-        };
+    /// Copies the database before a restore and returns the copy's path.
+    async fn pre_restore_copy(&self, opts: RestoreOptions) -> Result<String, AwmError> {
         let env = &awm_db::backup::process_env;
-        let dir = opts
-            .backup_dir
-            .unwrap_or_else(|| awm_db::backup::backup_dir(&source, env));
-        let extension = if is_pg { "dump" } else { "db" };
+        let dir = opts.backup_dir.unwrap_or_else(|| {
+            let home = crate::auth::config::awm_home(env, std::env::home_dir());
+            awm_db::backup::backup_dir(&home, env)
+        });
         let backup_path = awm_db::backup::unique_path(&dir.join(format!(
-            "awm-pre-restore-{}.{extension}",
+            "awm-pre-restore-{}.dump",
             awm_db::backup::timestamp_for_file(Local::now())
         )));
-        let written = if is_pg {
-            match opts.pg.or_else(|| PgBackup::from_env(env)) {
-                Some(pg) => pg
-                    .backup(&backup_path, false)
-                    .await
-                    .map_err(|e| e.to_string()),
-                None => Err("AWM_DATABASE_URL does not name the PostgreSQL database".into()),
-            }
-        } else {
-            awm_db::backup::backup_db(self.ctx.db.sqlite_pool(), &backup_path, false)
+        let written = match opts.pg.or_else(|| PgBackup::from_env(env)) {
+            Some(pg) => pg
+                .backup(&backup_path, false)
                 .await
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string()),
+            None => Err("AWM_DATABASE_URL does not name the PostgreSQL database".into()),
         };
         if let Err(e) = written {
             return Err(AwmError::Conflict(format!(

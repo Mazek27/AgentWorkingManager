@@ -1,13 +1,13 @@
-// Fills an empty, migrated SQLite board with GENERATED data of about the live size, as the seed of the load test.
-//   target/release/awm migrate --db <seed.db> && pnpm --filter @awm/parity exec tsx load-seed.ts <seed.db>
-// See docs/load-test.md.
+// Writes a `.dump` of a board with GENERATED data of about the live size, as the seed of the load test.
+//   node scripts/pg-test.mjs -- pnpm --filter @awm/parity exec tsx load-seed.ts <seed.dump>
+// (AWM_PARITY_TARGET = the awm binary, as an absolute path.) See docs/load-test.md.
 
-import Database from 'better-sqlite3';
+import { writeFileSync } from 'node:fs';
+import { startTarget } from './harness.js';
+import { pgTool, psql } from './pg.js';
 
 const file = process.argv[2];
-if (!file) throw new Error('usage: tsx load-seed.ts <migrated empty seed.db>');
-const db = new Database(file);
-if ((db.prepare('select count(*) c from projects').get() as { c: number }).c) throw new Error(`${file} is not empty`);
+if (!file) throw new Error('usage: tsx load-seed.ts <seed.dump>');
 
 const rnd = (n: number): number => Math.floor(Math.random() * n);
 const pickOf = <T>(a: T[]): T => a[rnd(a.length)] as T;
@@ -23,9 +23,13 @@ const text = (chars: number): string => {
 const id = (p: string, i: number): string => `${p}${String(i).padStart(20 - p.length, '0')}`;
 const now = Date.now();
 const ago = (days: number): string => new Date(now - Math.random() * days * 864e5).toISOString();
+const statements: string[] = [];
+const literal = (v: unknown): string =>
+  v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`;
 const insert = (table: string, row: Record<string, unknown>): void => {
-  const keys = Object.keys(row);
-  db.prepare(`insert into ${table} (${keys.join()}) values (${keys.map((k) => `@${k}`).join()})`).run(row);
+  statements.push(
+    `insert into ${table} (${Object.keys(row).join()}) values (${Object.values(row).map(literal).join()});`,
+  );
 };
 
 // Activity types in about the proportions of the calls of the real board.
@@ -54,7 +58,7 @@ const ACTIVITY = 215_000;
 const MESSAGES = 15_000;
 const total = PROJECTS.reduce((a, p) => a + p.tasks, 0);
 
-db.transaction(() => {
+const generate = (): void => {
   let t = 0;
   let a = 0;
   let s = 0;
@@ -122,7 +126,7 @@ db.transaction(() => {
           id: id('crit', c++),
           task_id: taskId,
           text: text(100),
-          done: status === 'done' ? 1 : 0,
+          done: status === 'done' ? '1' : '0',
           position: i,
           created_at: at,
           updated_at: at,
@@ -153,14 +157,13 @@ db.transaction(() => {
         created_at: new Date(now - (1 - i / rows) * 90 * 864e5).toISOString(),
       });
   });
-})();
-db.pragma('wal_checkpoint(TRUNCATE)');
+};
 
-const tables = db.prepare("select name from sqlite_master where type = 'table'").all() as { name: string }[];
-const count = (n: string): number => (db.prepare(`select count(*) c from "${n}"`).get() as { c: number }).c;
-const bytes =
-  (db.pragma('page_count', { simple: true }) as number) * (db.pragma('page_size', { simple: true }) as number);
-console.log(
-  `${tables.length} tables, ${tables.reduce((sum, x) => sum + count(x.name), 0)} rows, ${(bytes / 1048576).toFixed(0)} MB`,
-);
-db.close();
+const target = await startTarget(); // migrates the empty database
+await target.stop();
+psql(target.database, 'drop schema parity cascade'); // the insert-order triggers of the scenarios
+generate();
+psql(target.database, `begin;\n${statements.join('\n')}\ncommit;`);
+writeFileSync(file, pgTool('pg_dump', target.database, ['-Fc']));
+await target.dispose();
+console.log(`${statements.length} rows written to ${file}`);

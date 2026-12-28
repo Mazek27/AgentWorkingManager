@@ -1,2 +1,0 @@
-
-ALTER TABLE projects ADD COLUMN tool_trace INTEGER NOT NULL DEFAULT 0;

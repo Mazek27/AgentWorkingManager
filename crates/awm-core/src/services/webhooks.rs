@@ -1060,7 +1060,7 @@ impl WebhooksService {
     }
 
     /// Dispatcher: leases up to `limit` due deliveries, at most one per webhook and none for a webhook that already
-    /// has one `sending` (serial per webhook). Disabled webhooks only send `ping`. Atomic (IMMEDIATE transaction),
+    /// has one `sending` (serial per webhook). Disabled webhooks only send `ping`. Atomic (write transaction),
     /// so concurrent claimers never get the same row. Emits nothing. A row whose stored envelope cannot be read is
     /// not leased: it is failed ("invalid envelope") so it cannot block the queue.
     pub async fn claim_due(

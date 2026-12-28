@@ -28,8 +28,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -711,7 +710,7 @@ async fn wait_polls_the_row() {
         )
         .await
     });
-    // The other blue/green instance answers on the shared DB file: no event on this process's bus.
+    // The other blue/green instance answers on the shared database: no event on this process's bus.
     f.sql(&format!(
         "UPDATE questions SET status = 'answered', answer = 'go' WHERE id = '{}'",
         q.id
@@ -1405,9 +1404,6 @@ async fn waiting_lists_open_questions_and_owner_tasks() {
 
 #[tokio::test]
 async fn waiting_lists_handoff_owner_actions_of_done_tasks() {
-    if crate::on_pg() {
-        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
-    }
     let f = fx().await;
     let update = |id: String, v: Value| {
         let tasks = f.tasks();
@@ -1422,10 +1418,10 @@ async fn waiting_lists_handoff_owner_actions_of_done_tasks() {
     let task = task["id"].as_str().unwrap().to_string();
     let actions = json!({"changed": "c", "ownerActions": [{"text": "buy"}, {"text": "sign"}]});
     update(task.clone(), json!({"status": "done", "summary": actions})).await;
-    // A summary that is not JSON must not break the list.
+    // A summary that is not an object must not break the list.
     let broken = f.create(json!({"title": "b"})).await;
     f.sql(&format!(
-        "UPDATE tasks SET status = 'done', summary = 'nope' WHERE id = '{}'",
+        "UPDATE tasks SET status = 'done', summary = '\"nope\"' WHERE id = '{}'",
         broken["id"].as_str().unwrap()
     ))
     .await;

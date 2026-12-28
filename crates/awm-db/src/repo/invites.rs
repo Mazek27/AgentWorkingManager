@@ -22,7 +22,7 @@ pub async fn by_token_hash(conn: &mut Conn, hash: &str) -> R<Option<InvitesRow>>
 
 /// Newest first; the rowid breaks ties of one millisecond.
 pub async fn list_all(conn: &mut Conn) -> R<Vec<InvitesRow>> {
-    // -- dialect: sqlite (rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as("SELECT * FROM invites ORDER BY created_at DESC, rowid DESC")
         .fetch_all(conn)
         .await
@@ -30,7 +30,7 @@ pub async fn list_all(conn: &mut Conn) -> R<Vec<InvitesRow>> {
 
 /// The invites a user created, newest first.
 pub async fn list_by_creator(conn: &mut Conn, user_id: &str) -> R<Vec<InvitesRow>> {
-    // -- dialect: sqlite (rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT * FROM invites WHERE created_by = ? ORDER BY created_at DESC, rowid DESC",
     )

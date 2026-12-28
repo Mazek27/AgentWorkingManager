@@ -72,7 +72,7 @@ pub async fn open_rows(
 
 /// Rows of the task in insertion order.
 pub async fn rows_of_task(conn: &mut Conn, task_id: &str) -> R<Vec<TaskPathReservationsRow>> {
-    // -- dialect: sqlite (rowid = insertion order, the order `DELETE .. RETURNING` gives in Node)
+    // rowid = insertion order
     crate::query_as(
         "SELECT id, task_id, project_id, agent_id, pattern, created_at FROM task_path_reservations \
          WHERE task_id = ? ORDER BY rowid",

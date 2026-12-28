@@ -38,7 +38,6 @@ pub async fn rows_of(conn: &mut Conn, kind: &str, ids: &[String]) -> R<Vec<React
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    // -- dialect: sqlite (rowid)
     let marks = vec!["?"; ids.len()].join(", ");
     let sql = format!(
         "SELECT * FROM reactions WHERE target_kind = ? AND target_id IN ({marks}) ORDER BY created_at ASC, rowid ASC"

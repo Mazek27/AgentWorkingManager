@@ -165,8 +165,7 @@ fn an_agent_carries_the_project_of_its_first_effort() {
 }
 
 async fn fx() -> (ServiceContext, Arc<AgentCostService>) {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone()).start().get::<AgentCostService>();
     for sql in [
@@ -229,9 +228,6 @@ async fn lists_the_measured_effort_of_each_agent() {
 // Ported from agent-cost.test.ts "sums time and priced cost per agent, ..." (only the efforts of live subtasks of live tasks count)
 #[tokio::test]
 async fn ignores_unmeasured_deleted_and_unparseable_efforts() {
-    if crate::on_pg() {
-        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
-    }
     let (ctx, svc) = fx().await;
     let e = |agent: &str, secs: i64| {
         format!(
@@ -243,7 +239,7 @@ async fn ignores_unmeasured_deleted_and_unparseable_efforts() {
     subtask(&ctx, "s3", "t1", None, false).await;
     subtask(&ctx, "s4", "t1", Some(&e("alice-id", 100)), true).await;
     subtask(&ctx, "s5", "t2", Some(&e("alice-id", 100)), false).await;
-    subtask(&ctx, "s6", "t1", Some("not json"), false).await;
+    subtask(&ctx, "s6", "t1", Some("\"not an effort\""), false).await;
     let rows = svc.list().await.unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(

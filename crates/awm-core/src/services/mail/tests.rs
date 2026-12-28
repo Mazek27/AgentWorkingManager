@@ -21,8 +21,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let t = Arc::new(AtomicI64::new(t0()));
     let c = t.clone();
@@ -242,8 +241,7 @@ async fn queues_a_notification_after_the_batch_window_and_skips_unreachable_user
 // Ported from mail.test.ts "reads the clock once per row: sendAfter - createdAt is exactly the batch window even when the clock ticks"
 #[tokio::test]
 async fn reads_the_clock_once_per_row() {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let tick = Arc::new(AtomicI64::new(t0()));
     let c = tick.clone();

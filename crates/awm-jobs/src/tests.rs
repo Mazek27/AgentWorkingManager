@@ -141,11 +141,10 @@ async fn jobs_fx(dir: &TempDir) -> Jobs {
             dispatcher: None,
         },
         JobsConfig {
-            db_path: dir.path().join("awm.db"),
+            data_dir: dir.path().to_path_buf(),
             holder: "test:1:x".into(),
             clock: system_clock(),
             message_retention_days: 14.0,
-            maintenance_every_ms: 3_600_000,
             backup: BackupConfig {
                 enabled: true,
                 cron: "0 3 * * *".into(),
@@ -169,8 +168,8 @@ async fn the_leader_gate_starts_every_loop_once_and_stop_ends_them() {
     jobs.start();
     assert!(jobs.is_running());
     let loops = jobs.running.lock().unwrap().len();
-    // stale, archive, retention, notification, device codes, maintenance (+ seed), backup (+ seed), 9 scheduler jobs
-    assert_eq!(loops, 18);
+    // stale, archive, retention, notification, device codes, backup (+ seed), 9 scheduler jobs
+    assert_eq!(loops, 16);
     jobs.start(); // acquiring the lease twice does not double the loops
     assert_eq!(jobs.running.lock().unwrap().len(), loops);
     jobs.stop();
@@ -186,7 +185,6 @@ async fn disabled_jobs_are_not_started() {
     let dir = TempDir::new("off");
     let mut jobs = jobs_fx(&dir).await;
     jobs.cfg.message_retention_days = 0.0;
-    jobs.cfg.maintenance_every_ms = 0;
     jobs.cfg.backup.enabled = false;
     jobs.start();
     // stale, archive, notification, device codes + 9 scheduler jobs

@@ -1,10 +1,10 @@
-//! Quality check against SQLite (AWM-775): the same generated corpus in both databases, a fixed query list, and the
-//! two queries compared. The matching rows must be the same; the order (bm25 against ts_rank) only has to be close.
+//! Quality check against the search of the SQLite server (AWM-775): a generated corpus and a fixed query list, compared
+//! with the answers SQLite gave to them, recorded in `tests/fixtures/search_quality.jsonl` (hits best first). The
+//! matching rows must be the same; the order (bm25 against ts_rank) only has to be close.
 //! `cargo test -p awm-db pg_search_quality -- --nocapture` prints the table.
 
 use super::*;
-use crate::pgtest::with_pg;
-use crate::repo::search as lite_repo;
+use crate::pgtest::test_db;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -23,12 +23,9 @@ fn ts_terms_quote_every_part() {
         ["('a' <-> 'b' <-> 'c':*)", "('x':*)", "('y':*)"]
     );
     assert!(ts_terms(" - \" ' ").is_empty());
-}
-
-/// The FTS5 query of the same words (`fts_query` in awm-core).
-fn fts_query(q: &str, any_word: bool) -> String {
-    let words: Vec<String> = q.split_whitespace().map(|w| format!("\"{w}\"*")).collect();
-    words.join(if any_word { " OR " } else { " " })
+    // a combining mark alone is neither a letter nor a digit
+    assert!(ts_terms("\u{301}").is_empty());
+    assert_eq!(ts_terms("x\u{301}"), ["('x\u{301}':*)"]);
 }
 
 const WORDS: &[&str] = &[
@@ -116,7 +113,7 @@ impl Rng {
     }
 }
 
-/// INSERTs that both databases accept; the triggers fill `search_docs`.
+/// The triggers fill `search_docs`.
 fn corpus() -> String {
     let mut r = Rng(775);
     let mut sql = String::from(
@@ -184,84 +181,75 @@ const QUERIES: &[(&str, bool)] = &[
 /// SQLite does not fold these: `unaccent` also folds `ł` (docs/plans/postgres-schema.md, section 10).
 const MORE_ON_POSTGRES: &[&str] = &["lodz"];
 
+/// What SQLite answered to one of [`QUERIES`]: the query, the marked title of the first hit, and the hits as
+/// `<kind>:<id>`, best first.
+type Recorded = (String, Option<String>, String);
+
 #[tokio::test]
 async fn pg_search_quality() {
-    with_pg(|pool| async move {
-        crate::migrations::pg::run_migrations(&pool).await.unwrap();
-        // One connection: a second one would see another, empty in-memory database.
-        let lite = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect_with(sqlx::sqlite::SqliteConnectOptions::new().in_memory(true))
-            .await
-            .unwrap();
-        crate::migrations::run_migrations(&lite).await.unwrap();
-        let data = corpus();
-        sqlx::raw_sql(sqlx::AssertSqlSafe(data.as_str()))
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::raw_sql(sqlx::AssertSqlSafe(data.as_str()))
-            .execute(&lite)
-            .await
-            .unwrap();
-        let mut pg = crate::Pool::Pg(pool.clone()).acquire().await.unwrap();
-        let mut sq = crate::Pool::Lite(lite.clone()).acquire().await.unwrap();
+    let recorded: Vec<Recorded> = include_str!("../../../tests/fixtures/search_quality.jsonl")
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let db = test_db::<()>().await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(corpus()))
+        .execute(db.pool().pg())
+        .await
+        .unwrap();
+    let mut pg = db.pool().acquire().await.unwrap();
 
-        let f = Filters::default();
-        let key = |h: &HitRow| format!("{}:{}", h.kind, h.id);
-        let (mut overlap, mut scored, mut table) = (0.0, 0, String::new());
-        for &(q, any) in QUERIES {
-            let m = fts_query(q, any);
-            let a = lite_repo::fts(&mut sq, "\u{2}", "\u{3}", &m, &f, 10_000)
-                .await
-                .unwrap();
-            let b = fts(&mut pg, S, E, &ts_terms(q), any, &f, 10_000)
-                .await
-                .unwrap();
-            let (sa, sb): (BTreeSet<_>, BTreeSet<_>) =
-                (a.iter().map(key).collect(), b.iter().map(key).collect());
-            if MORE_ON_POSTGRES.contains(&q) {
-                assert!(sb.is_superset(&sa), "{q}: missing {:?}", sa.difference(&sb));
-            } else {
-                assert_eq!(sb, sa, "{q}: other rows match");
-            }
-            let top = |h: &[HitRow]| h.iter().take(10).map(key).collect::<BTreeSet<_>>();
-            let same = top(&a).intersection(&top(&b)).count();
-            let of = a.len().min(10);
-            writeln!(
-                table,
-                "{q:60} matches {:4} / {:4}  top10 {same:2}/{of:2}  first {} / {}",
-                a.len(),
-                b.len(),
-                a.first().map(key).unwrap_or_default(),
-                b.first().map(key).unwrap_or_default()
-            )
+    let f = Filters::default();
+    let key = |h: &HitRow| format!("{}:{}", h.kind, h.id);
+    let (mut overlap, mut scored, mut table) = (0.0, 0, String::new());
+    assert_eq!(recorded.len(), QUERIES.len());
+    for (&(q, any), (old_q, first_title, hits)) in QUERIES.iter().zip(&recorded) {
+        assert_eq!(old_q, q);
+        let a: Vec<String> = hits.split_whitespace().map(String::from).collect();
+        let b = fts(&mut pg, S, E, &ts_terms(q), any, &f, 10_000)
+            .await
             .unwrap();
-            if of > 0 {
-                overlap += same as f64 / of as f64;
-                scored += 1;
-            }
-            // Titles outrank text in both: if SQLite puts a title hit first, so does PostgreSQL.
-            if let (Some(x), Some(y)) = (a.first(), b.first()) {
-                assert!(
-                    !x.title.contains(S) || y.title.contains(S),
-                    "{q}: {:?} then {:?}",
-                    x.title,
-                    y.title
-                );
-            }
-            // The same words are marked in the first hit both databases return.
-            if let Some(x) = a.first()
-                && let Some(y) = b.iter().find(|y| key(y) == key(x))
-                && !q.contains(['/', '.', '-', '_'])
-                && !MORE_ON_POSTGRES.contains(&q)
-            {
-                assert_eq!(y.title, x.title, "{q}: title marks");
-            }
+        let b_keys: Vec<String> = b.iter().map(key).collect();
+        let set = |keys: &[String]| keys.iter().cloned().collect::<BTreeSet<_>>();
+        let (sa, sb) = (set(&a), set(&b_keys));
+        if MORE_ON_POSTGRES.contains(&q) {
+            assert!(sb.is_superset(&sa), "{q}: missing {:?}", sa.difference(&sb));
+        } else {
+            assert_eq!(sb, sa, "{q}: other rows match");
         }
-        let mean = overlap / f64::from(scored);
-        println!("{table}mean top-10 overlap: {mean:.2} over {scored} queries");
-        assert!(mean >= 0.6, "{mean}\n{table}");
-    })
-    .await;
+        let top = |keys: &[String]| set(&keys[..keys.len().min(10)]);
+        let same = top(&a).intersection(&top(&b_keys)).count();
+        let of = a.len().min(10);
+        writeln!(
+            table,
+            "{q:60} matches {:4} / {:4}  top10 {same:2}/{of:2}  first {:?} / {:?}",
+            a.len(),
+            b.len(),
+            a.first(),
+            b_keys.first()
+        )
+        .unwrap();
+        if of > 0 {
+            overlap += same as f64 / of as f64;
+            scored += 1;
+        }
+        // Titles outrank text in both: if SQLite put a title hit first, so does PostgreSQL.
+        if let (Some(x), Some(y)) = (first_title, b.first()) {
+            assert!(
+                !x.contains(S) || y.title.contains(S),
+                "{q}: {x:?} then {:?}",
+                y.title
+            );
+        }
+        // The same words are marked in SQLite's first hit.
+        if let Some(x) = first_title
+            && let Some(y) = b.iter().find(|y| key(y) == a[0])
+            && !q.contains(['/', '.', '-', '_'])
+            && !MORE_ON_POSTGRES.contains(&q)
+        {
+            assert_eq!(&y.title, x, "{q}: title marks");
+        }
+    }
+    let mean = overlap / f64::from(scored);
+    println!("{table}mean top-10 overlap: {mean:.2} over {scored} queries");
+    assert!(mean >= 0.6, "{mean}\n{table}");
 }

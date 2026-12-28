@@ -40,7 +40,6 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<MailDeliveriesRow>> {
 
 /// `created_at` of the user's newest `test` mail (`rowid` breaks ties of one millisecond).
 pub async fn last_test_created_at(conn: &mut Conn, user_id: &str) -> R<Option<String>> {
-    // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     crate::query_scalar(
         "SELECT created_at FROM mail_deliveries WHERE user_id = ? AND kind = 'test' ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
@@ -66,7 +65,6 @@ impl<'r, C: Cols> FromRow<'r, C> for Claimable {
 
 /// Due rows, oldest `next_attempt_at` first (`rowid` as tie-break), at most `limit`.
 pub async fn claimable(conn: &mut Conn, now_iso: &str, limit: i64) -> R<Vec<Claimable>> {
-    // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {}, u.deactivated_at AS u_deactivated_at FROM mail_deliveries m LEFT JOIN users u ON u.id = m.user_id \
          WHERE m.status = 'pending' AND m.next_attempt_at <= ?1 AND (m.lease_until IS NULL OR m.lease_until <= ?1) \
@@ -189,7 +187,6 @@ pub async fn failed_since(conn: &mut Conn, since_iso: &str) -> R<i64> {
 
 /// `(created_at, rowid)` of a row: its place in the newest-first order.
 pub async fn cursor_of(conn: &mut Conn, id: &str) -> R<Option<(String, i64)>> {
-    // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     crate::query_as("SELECT created_at, rowid FROM mail_deliveries WHERE id = ?")
         .bind(id)
         .fetch_optional(conn)
@@ -203,7 +200,6 @@ pub async fn list(
     before: Option<&(String, i64)>,
     limit: i64,
 ) -> R<Vec<MailDeliveriesRow>> {
-    // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     let mut conds = Vec::new();
     if status.is_some() {
         conds.push("status = ?");

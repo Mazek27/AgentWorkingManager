@@ -32,8 +32,7 @@ struct Fx {
 }
 
 async fn fx_with(mode: AgentAuthMode, rotate_after: Option<i64>) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let lines = Arc::new(Mutex::new(Vec::new()));
     let l = lines.clone();

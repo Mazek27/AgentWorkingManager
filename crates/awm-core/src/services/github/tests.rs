@@ -226,8 +226,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -489,21 +488,19 @@ async fn import_creates_todo_and_done_tasks() {
     let act = f.activity(&t1.task.id).await;
     assert_eq!(act.len(), 1);
     assert_eq!(act[0].0, ActivityType::TaskCreated);
-    let keys: Vec<&String> = act[0].1.keys().collect();
-    // `jsonb` does not keep the order of object keys.
-    if !crate::on_pg() {
-        assert_eq!(
-            keys,
-            [
-                "title",
-                "key",
-                "subtaskCount",
-                "status",
-                "priority",
-                "externalRef"
-            ]
-        );
-    }
+    let mut keys: Vec<&String> = act[0].1.keys().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "externalRef",
+            "key",
+            "priority",
+            "status",
+            "subtaskCount",
+            "title"
+        ]
+    );
     assert_eq!(act[0].1["title"], "Issue 1");
     assert!(act[0].1["key"].is_string());
     assert_eq!(
@@ -690,20 +687,13 @@ async fn import_requires_a_repo() {
 // Ported from github.test.ts "rolls back every row on a DB error" (the second insert fails in a trigger)
 #[tokio::test]
 async fn import_rolls_back_every_row_on_a_db_error() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     let p = f.project().await;
     f.gh.add(1, |_| {});
     f.gh.add(2, |_| {});
-    awm_db::query(
-        "CREATE TRIGGER fail_second BEFORE INSERT ON tasks WHEN NEW.external_ref = 'github:octo/demo#2' \
-         BEGIN SELECT RAISE(ABORT, 'disk full'); END",
-    )
-    .execute(f.ctx.db.pool())
-    .await
-    .unwrap();
+    let second = "NEW.external_ref = 'github:octo/demo#2'";
+    awm_db::pgtest::fail_inserts(f.ctx.db.pool(), "fail_second", "tasks", second, "disk full")
+        .await;
     assert!(f.import(&p, json!({})).await.is_err());
     assert_eq!(f.task_count(&p).await, 0);
 }

@@ -157,7 +157,7 @@ pub async fn insert(conn: &mut Conn, r: &NotificationsRow) -> R<()> {
 
 /// `(created_at, rowid)` of the user's notification `id`: the keyset position of a feed page.
 pub async fn feed_cursor(conn: &mut Conn, user_id: &str, id: &str) -> R<Option<(String, i64)>> {
-    // -- dialect: sqlite (rowid breaks ties between rows of one millisecond: insertion order)
+    // rowid breaks ties between rows of one millisecond: insertion order
     crate::query_as("SELECT created_at, rowid FROM notifications WHERE user_id = ? AND id = ?")
         .bind(user_id)
         .bind(id)
@@ -185,7 +185,6 @@ pub async fn feed(
     if matches!(visible, Visible::Only(ids) if ids.is_empty()) {
         return Ok(Vec::new());
     }
-    // -- dialect: sqlite (rowid)
     let mut sql = String::from("SELECT * FROM notifications WHERE user_id = ?");
     if unread {
         sql.push_str(" AND read_at IS NULL");
@@ -275,7 +274,6 @@ pub async fn delete_old_read(conn: &mut Conn, cutoff: &str) -> R<u64> {
 
 /// Deletes everything beyond the newest `keep` rows per user; the count removed.
 pub async fn delete_over_cap(conn: &mut Conn, keep: i64) -> R<u64> {
-    // -- dialect: sqlite (rowid in the window order)
     crate::query(
         "DELETE FROM notifications WHERE id IN (\
            SELECT id FROM (\

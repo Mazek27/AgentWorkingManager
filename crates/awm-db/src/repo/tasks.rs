@@ -47,7 +47,6 @@ pub async fn deleted_at_of(conn: &mut Conn, id: &str) -> R<Option<Option<String>
 
 /// The task whose key is `project_key`-`number` (trashed rows included).
 pub async fn id_by_key(conn: &mut Conn, project_key: &str, number: i64) -> R<Option<String>> {
-    // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.id FROM tasks t JOIN projects p ON p.id = t.project_id \
          WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ?",
@@ -172,7 +171,6 @@ pub async fn bump_next_task_number(
     project_id: &str,
     in_use: i64,
 ) -> R<Option<i64>> {
-    // -- dialect: sqlite (two-argument scalar max(); PostgreSQL: GREATEST)
     crate::query_scalar(
         "UPDATE projects SET next_task_number = CASE WHEN next_task_number > ?1 THEN next_task_number ELSE ?1 END + 1 WHERE id = ?2 RETURNING next_task_number",
     )
@@ -317,7 +315,7 @@ pub async fn open_refs(
 
 /// Live prerequisites (insertion order) of `task_id`; `only_unmet`: those not done (`unmetDependencies`).
 pub async fn prerequisites(conn: &mut Conn, task_id: &str, only_unmet: bool) -> R<Vec<RefRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     let sql = if only_unmet {
         concat!(
             "SELECT t.id, ",
@@ -373,7 +371,6 @@ pub async fn subtasks_of(conn: &mut Conn, task_id: &str) -> R<Vec<SubtasksRow>> 
 /// When a subtask of the task was last written, by its `subtask.*` activity (`recordedAt` of a replayed row). Unlike
 /// the rows' `updated_at` it also covers pruned subtasks and replayed writes, which are dated in the past.
 pub async fn subtasks_written_at(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
-    // -- dialect: sqlite (json_extract of the payload)
     crate::query_scalar(
         "SELECT max(coalesce(payload->>'recordedAt', created_at)) FROM activity \
          WHERE task_id = ? AND type LIKE 'subtask.%'",

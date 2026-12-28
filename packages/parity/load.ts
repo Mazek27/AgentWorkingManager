@@ -1,12 +1,12 @@
 // Load generator: N simulated agents against a throwaway server that runs on a COPY of a backup file.
-//   pnpm load --db <backup.db> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out report.json]
+//   pnpm load --db <backup.dump> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out report.json]
 // Target = the harness target (AWM_PARITY_TARGET; `pnpm load` sets the release build of `awm`).
 // Not part of `pnpm parity` (no scenarios, no goldens). Report: docs/load-test.md.
 
 import { writeFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
-import Database from 'better-sqlite3';
 import { startTarget, type Target } from './harness.js';
+import { psql } from './pg.js';
 
 type Args = Record<string, string>;
 const argv: Args = {};
@@ -15,7 +15,7 @@ for (let i = 2; i < process.argv.length; i += 2)
 const DB = argv.db;
 if (!DB)
   throw new Error(
-    'usage: pnpm load --db <backup.db> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out file.json]',
+    'usage: pnpm load --db <backup.dump> [--agents 20,100,500] [--duration 60] [--think-ms 1000] [--read-ratio 3] [--out file.json]',
   );
 const LEVELS = (argv.agents ?? '20,100,500').split(',').map(Number);
 const DURATION_S = Number(argv.duration ?? 60);
@@ -51,14 +51,16 @@ const READ_SPLIT: Record<string, number> = {
   'rest:activity': 0.05,
 };
 
-export function deriveMix(dbFile: string): { weights: Record<string, number>; rows: number; since: string } {
-  const db = new Database(dbFile, { readonly: true });
+/** Call weights from the activity log of a restored database. */
+function deriveMix(database: string): { weights: Record<string, number>; rows: number; since: string } {
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
-  const rows = db.prepare('select type, count(*) c from activity where created_at > ? group by type').all(since) as {
-    type: string;
-    c: number;
-  }[];
-  db.close();
+  const rows = psql(database, `select type, count(*) from activity where created_at > '${since}' group by type`)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [type, c] = line.split('|') as [string, string];
+      return { type, c: Number(c) };
+    });
   const writes: Record<string, number> = {};
   let mapped = 0;
   for (const r of rows) {
@@ -125,7 +127,7 @@ async function runLevel(n: number, weights: Record<string, number>) {
     if (writeCalls.has(name)) writes++;
     if (err) {
       st.errors++;
-      if (/SQLITE_BUSY|database is locked|busy/i.test(err)) st.busy++;
+      if (/lock timeout|busy/i.test(err)) st.busy++;
       if (/^HTTP 5\d\d/.test(err)) st.http5xx++;
       if (/timeout|abort/i.test(err)) st.timeouts++;
     }
@@ -155,22 +157,13 @@ async function runLevel(n: number, weights: Record<string, number>) {
     });
 
   // Busiest project of the copy: agents share it, like the real board.
-  const projects = (await target.rest('GET', '/api/projects')).body as {
-    id: string;
-    name: string;
-    taskCount?: number;
-  }[];
-  const db = new Database(target.dbPath, { readonly: true });
-  const top = db
-    .prepare(
-      'select p.id, p.name from projects p order by (select count(*) from tasks t where t.project_id = p.id) desc limit 1',
-    )
-    .get() as {
-    id: string;
-    name: string;
-  };
-  db.close();
-  void projects;
+  const [topId, topName] = psql(
+    target.database,
+    'select p.id, p.name from projects p order by (select count(*) from tasks t where t.project_id = p.id) desc limit 1',
+  )
+    .trim()
+    .split('|') as [string, string];
+  const top = { id: topId, name: topName };
 
   // Setup (not measured): register + one task with 3 subtasks and 2 criteria per agent.
   const agents: Agent[] = [];
@@ -350,7 +343,9 @@ async function metricsSnapshot(t: Target): Promise<Record<string, number>> {
   };
 }
 
-const mix = deriveMix(DB);
+const seeded = await startTarget({}, DB);
+const mix = deriveMix(seeded.database);
+await seeded.dispose();
 const report: Record<string, unknown> = {
   machine: { cpus: cpus().length, cpuModel: cpus()[0]?.model, ramGb: +(totalmem() / 2 ** 30).toFixed(1) },
   settings: { durationS: DURATION_S, thinkMs: THINK_MS, readRatio: READ_RATIO, db: DB },

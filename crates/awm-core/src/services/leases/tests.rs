@@ -50,8 +50,7 @@ async fn fx_on(db: Db<ServerEvent>, poll_ms: u64) -> Fx {
 }
 
 async fn fx_poll(poll_ms: u64) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     fx_on(db, poll_ms).await
 }
 
@@ -1160,25 +1159,18 @@ async fn two_long_polling_waiters_are_served_in_queue_order() {
 
 // --- leases: atomicity across processes
 
-fn temp_db_path() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("awm-leases-{}", new_id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("awm.db")
+/// Two service containers ("processes") on one database, each with its own pool and bus.
+async fn two_processes(poll_ms: u64) -> (Fx, Fx) {
+    let url = awm_db::pgtest::test_url().await;
+    let one = Db::<ServerEvent>::open(&url).await.unwrap();
+    let two = Db::<ServerEvent>::open(&url).await.unwrap();
+    (fx_on(one, poll_ms).await, fx_on(two, poll_ms).await)
 }
 
-/// Two service containers ("processes") on one DB file, each with its own pool and bus.
-async fn two_processes(poll_ms: u64) -> (Fx, Fx, std::path::PathBuf) {
-    let file = temp_db_path();
-    let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    one.migrate().await.unwrap();
-    let two = Db::<ServerEvent>::open(&file).await.unwrap();
-    (fx_on(one, poll_ms).await, fx_on(two, poll_ms).await, file)
-}
-
-// Ported from leases.test.ts "two server processes on one DB file hand the lease out strictly one after the other"
+// Ported from leases.test.ts "two server processes on one database hand the lease out strictly one after the other"
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_processes_hand_the_lease_out_one_after_the_other() {
-    let (s1, s2, file) = two_processes(POLL_MS).await;
+    let (s1, s2) = two_processes(POLL_MS).await;
     let a = s1.agent("alice").await;
     let b = s2.agent("bob").await;
     assert_eq!(a.project_id, b.project_id);
@@ -1215,7 +1207,7 @@ async fn two_processes_hand_the_lease_out_one_after_the_other() {
     .await
     .unwrap_err()
     .to_string();
-    assert!(dup.contains("UNIQUE") || dup.contains("PRIMARY"), "{dup}");
+    assert!(dup.contains("project_leases_pkey"), "{dup}");
     wf.leases.release(&winner.id, rel()).await.unwrap();
     assert!(
         lf.leases
@@ -1228,14 +1220,13 @@ async fn two_processes_hand_the_lease_out_one_after_the_other() {
             .unwrap()
             .acquired
     );
-    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }
 
 // Two long-polling waiters in two processes race for the queue: they get distinct positions, and on release only
 // the queue head takes the lease (the other process learns of the release by its poll, not the bus).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_processes_race_for_the_queue() {
-    let (s1, s2, file) = two_processes(50).await;
+    let (s1, s2) = two_processes(50).await;
     let a = s1.agent("alice").await;
     let b = s1.agent("bob").await;
     let c = s2.agent("carol").await;
@@ -1271,5 +1262,4 @@ async fn two_processes_race_for_the_queue() {
     assert!(won.acquired && !lost.acquired, "exactly one holder");
     assert_eq!(won.state.holder.as_ref().unwrap().agent_id, head);
     assert_eq!(lost.position, Some(1));
-    let _ = std::fs::remove_dir_all(file.parent().unwrap());
 }

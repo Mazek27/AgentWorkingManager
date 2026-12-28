@@ -69,9 +69,7 @@ pub struct Tls {
 pub struct Config {
     pub host: String,
     pub port: u16,
-    /// `AWM_DB_PATH`, default `~/.awm/awm.db` (not under `AWM_HOME`, as Node `defaultDbPath`).
-    pub db_path: PathBuf,
-    /// `AWM_HOME`, default `~/.awm`.
+    /// The data directory (token, VAPID keys, backups, logs): `AWM_HOME`, default `~/.awm`.
     pub home: PathBuf,
     /// `AWM_AUTH=off`.
     pub auth_disabled: bool,
@@ -117,9 +115,7 @@ impl Config {
             },
         };
         let user_awm = home_dir.unwrap_or_default().join(".awm");
-        let home = var("AWM_HOME").map_or_else(|| user_awm.clone(), PathBuf::from);
-        // Node `defaultDbPath`: `AWM_DB_PATH` or `~/.awm/awm.db`; `AWM_HOME` moves only the token file.
-        let db_path = var("AWM_DB_PATH").map_or_else(|| user_awm.join("awm.db"), PathBuf::from);
+        let home = var("AWM_HOME").map_or(user_awm, PathBuf::from);
 
         let token = match get("AWM_TOKEN")
             .map(|t| t.trim().to_string())
@@ -201,7 +197,6 @@ impl Config {
         Ok(Self {
             host: var("AWM_HOST").unwrap_or_else(|| DEFAULT_HOST.into()),
             port,
-            db_path,
             home,
             auth_disabled: get("AWM_AUTH").is_some_and(|v| v.trim().eq_ignore_ascii_case("off")),
             token,
@@ -357,12 +352,9 @@ mod tests {
     fn defaults() {
         let c = cfg(&[]).unwrap();
         assert_eq!((c.host.as_str(), c.port), ("127.0.0.1", 4000));
-        assert_eq!(c.db_path, PathBuf::from("/home/u/.awm/awm.db"));
+        assert_eq!(c.home, PathBuf::from("/home/u/.awm"));
         let h = cfg(&[("AWM_HOME", "/data")]).unwrap();
-        assert_eq!(
-            (h.home, h.db_path),
-            (PathBuf::from("/data"), PathBuf::from("/home/u/.awm/awm.db"))
-        );
+        assert_eq!(h.home, PathBuf::from("/data"));
         assert_eq!(c.agent_auth, AgentAuthMode::Warn);
         assert_eq!((c.drain_delay_ms, c.drain_timeout_ms), (0, 25_000));
         assert_eq!(
@@ -402,10 +394,7 @@ mod tests {
             ),
         ])
         .unwrap();
-        assert_eq!(
-            (c.port, c.host.as_str(), c.db_path.to_str()),
-            (8080, "0.0.0.0", Some("/home/u/.awm/awm.db")) // AWM_HOME moves the token file only (Node `defaultDbPath`)
-        );
+        assert_eq!((c.port, c.host.as_str()), (8080, "0.0.0.0"));
         assert!(c.auth_disabled && !c.ws_enabled && c.email_enabled);
         assert_eq!((c.agent_auth, c.limits.rate_limit), (AgentAuthMode::On, 0));
         assert_eq!(c.public_url.as_deref(), Some("https://awm.example"));

@@ -55,7 +55,7 @@ pub async fn fields(conn: &mut Conn, project_id: &str) -> R<Vec<CustomFieldsRow>
         .await
 }
 
-/// A custom field by name (the column is `COLLATE NOCASE`).
+/// A custom field by name (case-insensitive).
 pub async fn field_by_name(
     conn: &mut Conn,
     project_id: &str,

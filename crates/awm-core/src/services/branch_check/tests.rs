@@ -79,8 +79,7 @@ struct Fx {
 }
 
 async fn fx(timeout_ms: Option<u64>) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let services = Services::new(ctx.clone())
         .with_config(BranchCheckConfig {

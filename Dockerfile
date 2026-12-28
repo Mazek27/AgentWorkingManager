@@ -2,7 +2,8 @@
 # AWM server (crates/awm-cli, binary `awm`) + built web UI. Image tag awm:local; the board is updated with
 # `node scripts/deploy.mjs`.
 # Build:  docker build -t awm:local .
-# Run:    docker run -p 4000:4000 -v awm-data:/data awm:local
+# Run:    docker run -p 4000:4000 -v awm-data:/data -e AWM_DATABASE_URL=postgres://... awm:local
+#         (PostgreSQL 17; /data holds the token, backups and logs)
 # Keep the published host port equal to AWM_PORT: the server's Host allowlist includes the port.
 
 ARG RUST_VERSION=1.99.1
@@ -18,7 +19,7 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/parity/package.json packages/parity/
 COPY packages/web/package.json    packages/web/
 COPY plugin/package.json          plugin/
-# the parity package is in the lockfile but not needed: skip its (native) dependencies
+# the parity package is in the lockfile but not needed: skip its dependencies
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --filter @awm/web...
 COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
@@ -29,10 +30,8 @@ RUN pnpm --filter @awm/shared build && pnpm --filter @awm/web build
 FROM rust:${RUST_VERSION}-bookworm AS skeleton
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-# .cargo/config.toml carries the SQLite compile flags; the dependency layer must be built with them.
-COPY .cargo ./.cargo
 COPY crates ./crates
-RUN set -e; mkdir /skel; cp -r Cargo.toml Cargo.lock rust-toolchain.toml .cargo /skel/; \
+RUN set -e; mkdir /skel; cp Cargo.toml Cargo.lock rust-toolchain.toml /skel/; \
     for d in crates/*/; do \
       mkdir -p /skel/$d/src; cp $d/Cargo.toml /skel/$d/; \
       if [ -f $d/src/main.rs ]; then echo 'fn main() {}' > /skel/$d/src/main.rs; else : > /skel/$d/src/lib.rs; fi; \
@@ -55,7 +54,7 @@ RUN --mount=type=cache,id=awm-cargo-registry,target=/usr/local/cargo/registry \
 
 # ---------- runtime ----------
 FROM debian:bookworm-slim AS runtime
-# postgresql-client-17 (pg_dump / pg_restore for `awm backup` on PostgreSQL) comes from the PGDG repository: bookworm
+# postgresql-client-17 (pg_dump / pg_restore for `awm backup` / `awm import`) comes from the PGDG repository: bookworm
 # only ships 15, which refuses to dump a 17 server. Keep the major equal to the `postgres` image in docker-compose.yml.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl postgresql-common \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
@@ -65,7 +64,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && mkdir -p /data && chown awm /data
 ENV AWM_HOST=0.0.0.0 \
     AWM_PORT=4000 \
-    AWM_DB_PATH=/data/awm.db \
     AWM_HOME=/data \
     AWM_STATIC_DIR=/app/web
 COPY --from=rust-build /src/target/release/awm /usr/local/bin/awm

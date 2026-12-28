@@ -29,8 +29,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let cfg = Config::from_env(|_| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services, &cfg, AppOptions::default()));
     Fx {

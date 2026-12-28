@@ -1,16 +1,16 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { WebSocket } from 'ws';
-import { createPgDatabase, dropPgDatabase, onPg, pgUrl, trackInsertOrder } from './pg.js';
+import { createPgDatabase, dropPgDatabase, pgTool, pgUrl, trackInsertOrder } from './pg.js';
 
 /**
  * The server under test: `AWM_PARITY_TARGET` = a command line (binary path plus optional leading args, split on
- * whitespace) that accepts `serve --host H --port P --token T --db FILE --no-push`. `scripts/parity.mjs` sets it
- * (default: the release build of `awm`).
+ * whitespace) that accepts `serve --host H --port P --token T --no-push` and takes its
+ * database from AWM_DATABASE_URL. `scripts/parity.mjs` sets it (default: the release build of `awm`).
  */
 export function targetCommand(): { cmd: string; args: string[]; label: string } {
   const raw = process.env.AWM_PARITY_TARGET?.trim();
@@ -28,9 +28,10 @@ export interface ApiResult {
 export interface Target {
   baseURL: string;
   token: string;
-  /** Temp AWM_HOME; holds the database file `dbPath` (on PostgreSQL no file: the path only names the database). */
+  /** Temp AWM_HOME. */
   home: string;
-  dbPath: string;
+  /** Name of the target's own database on the throwaway PostgreSQL. */
+  database: string;
   /** `Authorization: Bearer` request; never throws on a non-2xx status. A non-JSON body comes back as text. */
   rest(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<ApiResult>;
   /** One JSON-RPC call to `POST /mcp` (stateless endpoint). Returns the JSON-RPC message. */
@@ -80,28 +81,29 @@ async function waitHealthy(baseURL: string, proc: ChildProcess, timeoutMs = 30_0
 }
 
 /**
- * Spawns a throwaway server on a free loopback port with a temp database (empty, or a copy of `seedDb`) and a token;
- * `dispose()` kills it and removes the temp dir. `sharedDb`: the database file of another target instead (two server
- * processes on one database). On PostgreSQL (pg.ts) "database file" reads as a database of its own.
+ * Spawns a throwaway server on a free loopback port with a temp database (empty, or restored from the `.dump` file
+ * `seedDump`) and a token; `dispose()` kills it and drops the database. `sharedDb`: the database of another target
+ * instead (two server processes on one database).
  */
 export async function startTarget(
   extraEnv: Record<string, string> = {},
-  seedDb?: string,
+  seedDump?: string,
   sharedDb?: string,
 ): Promise<Target> {
   const home = mkdtempSync(join(tmpdir(), 'awm-parity-'));
   const port = await freePort();
   const token = randomBytes(16).toString('hex');
   const baseURL = `http://127.0.0.1:${port}`;
-  const dbPath = sharedDb ?? join(home, 'awm.db');
-  // The load test starts from a copy of a backup file (never the live database).
-  if (seedDb) copyFileSync(seedDb, dbPath);
+  const database = sharedDb ?? basename(home);
   const { cmd, args } = targetCommand();
-  const ownsPg = onPg && !sharedDb;
-  if (ownsPg) createPgDatabase(dbPath);
+  if (!sharedDb) {
+    createPgDatabase(database);
+    // The load test starts from a copy of a backup file (never the live database).
+    if (seedDump) pgTool('pg_restore', database, ['--no-owner', '--no-acl', '--exit-on-error'], readFileSync(seedDump));
+  }
   const proc = spawn(
     cmd,
-    [...args, 'serve', '--host', '127.0.0.1', '--port', String(port), '--token', token, '--db', dbPath, '--no-push'],
+    [...args, 'serve', '--host', '127.0.0.1', '--port', String(port), '--token', token, '--no-push'],
     {
       env: {
         ...process.env,
@@ -113,7 +115,8 @@ export async function startTarget(
         AWM_TOKEN_LOOPBACK: '1',
         AWM_AGENT_AUTH: 'off',
         AWM_RATE_LIMIT: '0',
-        ...(onPg ? { AWM_DATABASE_URL: pgUrl(dbPath) } : {}),
+        // Always set: never the caller's own database.
+        AWM_DATABASE_URL: pgUrl(database),
         ...extraEnv,
       },
       stdio: 'ignore',
@@ -121,10 +124,10 @@ export async function startTarget(
   );
   try {
     await waitHealthy(baseURL, proc);
-    if (ownsPg) trackInsertOrder(dbPath);
+    if (!sharedDb) trackInsertOrder(database);
   } catch (e) {
     proc.kill('SIGKILL');
-    if (ownsPg) dropPgDatabase(dbPath);
+    if (!sharedDb) dropPgDatabase(database);
     rmSync(home, { recursive: true, force: true });
     throw e;
   }
@@ -216,7 +219,7 @@ export async function startTarget(
     baseURL,
     token,
     home,
-    dbPath,
+    database,
     rest,
     mcp,
     async tool(name, args = {}) {
@@ -228,7 +231,7 @@ export async function startTarget(
     stop,
     async dispose() {
       await stop();
-      if (ownsPg) dropPgDatabase(dbPath);
+      if (!sharedDb) dropPgDatabase(database);
       rmSync(home, { recursive: true, force: true });
     },
   };

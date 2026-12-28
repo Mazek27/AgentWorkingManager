@@ -56,8 +56,8 @@ use awm_http::{AppOptions, AppState, router};
 use awm_integrations::dispatcher::{DispatcherOptions, WebhookDispatcher};
 use awm_integrations::github::{GithubClient, GithubClientOptions};
 use awm_integrations::mail::config::parse_mail_config;
-use awm_jobs::backup::{read_backup_status, resolve_backup_config};
-use awm_jobs::sweepers::{maintenance_interval_ms, message_retention_days};
+use awm_jobs::backup::{parse_backup_env, read_backup_status};
+use awm_jobs::sweepers::message_retention_days;
 use awm_jobs::{Jobs, JobsConfig, JobsDeps, system_clock};
 use awm_shared::model_d::ServerEvent;
 use axum::serve::ListenerExt;
@@ -156,7 +156,12 @@ struct Boot {
 
 /// Validates the environment (an invalid value stops the start before the database is opened), opens and migrates the
 /// database, attaches the event outbox, builds the services and the app state.
-async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boot, String> {
+async fn build_state(
+    cfg: &Config,
+    database: &str,
+    args: &ServeArgs,
+    origin: &str,
+) -> Result<Boot, String> {
     let (token, no_auth) = (args.token.clone(), args.no_auth);
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let auth = resolve_auth(ResolveAuthOptions {
@@ -176,11 +181,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         .map(mail_boot::MailBoot::new)
         .transpose()?;
     let tls = cfg.tls.as_ref().map(tls::load).transpose()?;
-    // A PostgreSQL URL wins over the SQLite file.
-    let database = env("AWM_DATABASE_URL")
-        .filter(|s| !s.is_empty())
-        .map_or_else(|| cfg.db_path.clone(), std::path::PathBuf::from);
-    let db = Db::<ServerEvent>::open(&database)
+    let db = Db::<ServerEvent>::open(database)
         .await
         .map_err(|e| e.to_string())?;
     db.migrate().await.map_err(|e| e.to_string())?;
@@ -199,7 +200,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
     }
     let bus = EventBus::new();
     let outbox = event_relay_enabled(env("AWM_EVENT_RELAY").as_deref())
-        .then(|| attach_outbox(&bus, &db, origin));
+        .then(|| attach_outbox(&bus, db.pool().pg(), origin));
     // `--stale-after` / `--archive-after-days` are the defaults of the stored board settings (CONTRACT "Server config").
     let mut defaults = ServerSettingsDefaults::default();
     let mut agents = AgentsConfig::default();
@@ -297,7 +298,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         },
     ));
     let push = (!args.no_push)
-        .then(|| push_boot::start(&state, &state.runtimes.db_path))
+        .then(|| push_boot::start(&state, &state.runtimes.data_dir))
         .flatten();
     lines.push((
         false,
@@ -348,9 +349,18 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     for w in &cfg.warnings {
         log.warn(w, json!({}));
     }
+    // Before anything is written: without a database there is no start.
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let database = match client::database_url(&env, &cfg.home) {
+        Ok(url) => url,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     // Origin of this process's outbox rows; the relay poller skips rows with this origin.
     let origin = process_holder_id();
-    let boot = match build_state(&cfg, &args, &origin).await {
+    let boot = match build_state(&cfg, &database, &args, &origin).await {
         Ok(b) => b,
         Err(e) => {
             log.error("cannot start", json!({"err": e}));
@@ -440,14 +450,14 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         pause: rate_pause.clone(),
     });
     let backup_env = awm_jobs::backup::process_env_fn();
-    let backup = resolve_backup_config(&cfg.db_path, &*backup_env, &mut |m| {
+    let backup = parse_backup_env(&*backup_env, &mut |m| {
         log.warn(m, json!({"sweeper": "backup"}));
     });
     {
         // `/api/health/details` `backup`: read on demand (lease row + state file), like Node's readBackupStatus.
         let (db, path, cfg, env) = (
             db.clone(),
-            cfg.db_path.clone(),
+            cfg.home.clone(),
             backup.clone(),
             backup_env.clone(),
         );
@@ -472,13 +482,12 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
             dispatcher: Some(dispatcher),
         },
         JobsConfig {
-            db_path: cfg.db_path.clone(),
+            data_dir: cfg.home.clone(),
             holder: origin.clone(),
             clock: system_clock(),
             message_retention_days: message_retention_days(
                 env("AWM_MESSAGE_RETENTION_DAYS").as_deref(),
             ),
-            maintenance_every_ms: maintenance_interval_ms(env("AWM_MAINTENANCE_HOURS").as_deref()),
             backup,
             env: backup_env,
         },
@@ -490,7 +499,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     let (start_jobs, stop_jobs) = (jobs.clone(), jobs.clone());
     let lease = Arc::new(
         start_leader_lease(
-            db.pool(),
+            db.pool().pg(),
             LeaderLeaseOptions::new(
                 Arc::new(move || {
                     if acquired.load(Ordering::SeqCst) {
@@ -526,17 +535,15 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         let l = lease.clone();
         let mut o = EventRelayOptions::new(origin);
         o.is_leader = Some(Arc::new(move || l.is_leader()));
-        Some(start_event_relay(&bus, &db, o).await)
+        Some(start_event_relay(&bus, db.pool().pg(), o).await)
     } else {
         None
     };
 
+    let target = client::database_target(&database);
     log.info(
-        &format!(
-            "AWM listening on {url}  (MCP: /mcp, UI: /, DB: {})",
-            cfg.db_path.display()
-        ),
-        json!({"url": url, "db": cfg.db_path.display().to_string()}),
+        &format!("AWM listening on {url}  (MCP: /mcp, UI: /, DB: {target})"),
+        json!({"url": url, "db": target}),
     );
     if args.open {
         open_browser(&url);
@@ -636,7 +643,6 @@ async fn main() -> ExitCode {
             Err(code) => code,
         },
         Command::Migrate(a) => commands::migrate::run(a, &ctx).await,
-        Command::MigrateDb(a) => commands::migrate_db::run(a, &ctx).await,
         Command::Init(a) => commands::init::run(a, &ctx).await,
         Command::Export(a) => commands::export::run(a, &ctx).await,
         Command::Backup(a) => commands::backup::run(a, &ctx).await,

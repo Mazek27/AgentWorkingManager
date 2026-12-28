@@ -1,14 +1,14 @@
 //! Project leases (`services/leases.ts`, CONTRACT "Project leases"): named, TTL-bound mutexes per project (e.g.
-//! `merge-deploy`) with a FIFO waiter queue. Every write runs in one IMMEDIATE transaction (`ctx.mutate`): the purge of
-//! expired / dead rows, the check and the insert happen under SQLite's write lock, so two agents (on any host, through
-//! any server process on the same DB file, Node or Rust) get a lease strictly one after the other; the primary key
+//! `merge-deploy`) with a FIFO waiter queue. Every write runs in one transaction (`ctx.mutate`): the purge of
+//! expired / dead rows, the check and the insert happen under the write lock, so two agents (on any host, through
+//! any server process on the same database) get a lease strictly one after the other; the primary key
 //! (project_id, name) is the last guard. A free lease goes to the queue head only. Changes of the holder or of the
 //! queue membership record `lease.*` activity and emit `lease.changed {projectId, name}` after commit; a waiter's
 //! `seen_at` refresh is silent (no event), so long-polling waiters never wake each other in a loop.
 //!
 //! The blocking `acquire` (`wait` + `timeoutSec > 0`) waits on a [`tokio::sync::Notify`] fed by a bus subscription
 //! (committed `lease.changed` of this project + name, relayed ones included), the holder's expiry, a `poll_ms` re-check
-//! (another process on the same DB file, which never reaches this bus), the timeout and an optional abort future. It
+//! (a lost event of another process), the timeout and an optional abort future. It
 //! never holds a transaction while waiting. SQL lives in `awm_db::repo::leases`.
 
 use super::activity::{ActivityService, RecordActivityInput};
@@ -44,7 +44,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 mod tests;
 
 /// How often a long-polling `acquire` re-checks besides the bus wake-ups and the expiry timer: catches changes written
-/// by another process on the same DB file (the other colour during a blue/green deploy), which never reach this bus.
+/// by another process on the same database (the other colour during a blue/green deploy), which never reach this bus.
 pub const LEASE_WAIT_POLL_MS: u64 = 2_000;
 
 /// A long-poll re-check that cannot acquire refreshes the waiter's `seen_at` at most this often (no write per poll).
@@ -453,7 +453,7 @@ impl LeasesService {
         Ok(())
     }
 
-    /// One acquire attempt in one IMMEDIATE transaction (CONTRACT "Project leases"): purge, then renew (the caller
+    /// One acquire attempt in one write transaction (CONTRACT "Project leases"): purge, then renew (the caller
     /// holds it), take it (free and the caller is the queue head or the queue is empty), or queue / stay queued
     /// (`wait`) or report the existing position (no `wait`: a non-waiting caller never jumps the queue).
     async fn attempt(

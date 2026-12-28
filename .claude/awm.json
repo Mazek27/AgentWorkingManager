@@ -1,7 +1,7 @@
 {
   "numberedPaths": [
-    "crates/awm-db/src/migrations/list.rs",
-    "crates/awm-db/migrations/**",
+    "crates/awm-db/src/migrations.rs",
+    "crates/awm-db/migrations-pg/**",
     "crates/awm-core/protocol/**",
     "scripts/protocol-fingerprints.mjs",
     "plugin/package.json",

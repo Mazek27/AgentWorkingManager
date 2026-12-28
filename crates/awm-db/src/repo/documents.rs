@@ -179,7 +179,6 @@ const META_SELECT: &str = "SELECT d.id, d.project_id, d.task_id, d.subtask_id, d
 /// Visible documents of a task (its own and its live subtasks'), without content (`content` is `''`):
 /// task-level first, then by subtask id and name.
 pub async fn metas(conn: &mut Conn, task_id: &str) -> R<Vec<TaskDocumentsRow>> {
-    // -- dialect: sqlite (NULL subtask ids sort first in ASC order)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "{META_SELECT} WHERE d.task_id = ? AND s.deleted_at IS NULL ORDER BY d.subtask_id ASC NULLS FIRST, d.name ASC"
     )))
@@ -194,7 +193,6 @@ pub async fn metas_of_subtask(
     task_id: &str,
     subtask_id: &str,
 ) -> R<Vec<TaskDocumentsRow>> {
-    // -- dialect: sqlite (NULL subtask ids sort first in ASC order)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "{META_SELECT} WHERE d.task_id = ? AND d.subtask_id = ? AND s.deleted_at IS NULL \
          ORDER BY d.subtask_id ASC NULLS FIRST, d.name ASC"

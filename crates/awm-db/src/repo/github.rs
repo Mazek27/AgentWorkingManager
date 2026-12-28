@@ -10,9 +10,8 @@ pub async fn linked_tasks(
     project_id: &str,
     refs_json: &str,
 ) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each: one statement for a list of refs)
     crate::query_as(
-        "SELECT id, external_ref FROM tasks WHERE project_id = ? AND external_ref IN (SELECT value FROM json_each(?))",
+        "SELECT id, external_ref FROM tasks WHERE project_id = ? AND external_ref IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
     )
     .bind(project_id)
     .bind(refs_json)

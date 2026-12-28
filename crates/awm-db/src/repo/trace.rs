@@ -46,9 +46,8 @@ pub async fn children(
 
 /// Live subtasks of the tasks in `ids_json` (a JSON array of ids), by position.
 pub async fn subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<SubtasksRow>> {
-    // -- dialect: sqlite (json_each as the IN list; rowid orders equal positions)
     crate::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {} FROM subtasks WHERE task_id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL \
+        "SELECT {} FROM subtasks WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND deleted_at IS NULL \
          ORDER BY position ASC, rowid ASC",
         SubtasksRow::COLS
     )))
@@ -59,10 +58,10 @@ pub async fn subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<SubtasksRow>> {
 
 /// Status changes of the tasks in `ids_json`, oldest first.
 pub async fn status_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<StatusTuple>> {
-    // -- dialect: sqlite (json_each as the IN list; rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     crate::query_as(
         "SELECT type, task_id, subtask_id, agent_name, payload::text, created_at FROM activity \
-         WHERE task_id IN (SELECT value FROM json_each(?)) AND type IN ('subtask.status_changed', 'task.status_changed') \
+         WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND type IN ('subtask.status_changed', 'task.status_changed') \
          ORDER BY created_at ASC, rowid ASC",
     )
     .bind(ids_json)
@@ -72,8 +71,7 @@ pub async fn status_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<StatusTuple>>
 
 /// `(id, name)` of the agents in `ids_json`.
 pub async fn agent_names(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each as the IN list)
-    crate::query_as("SELECT id, name FROM agents WHERE id IN (SELECT value FROM json_each(?))")
+    crate::query_as("SELECT id, name FROM agents WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))")
         .bind(ids_json)
         .fetch_all(conn)
         .await

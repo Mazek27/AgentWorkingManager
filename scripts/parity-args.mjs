@@ -10,5 +10,6 @@ export function parseParityArgs(args) {
     else if (args[i] === '--load') load = true;
     else rest.push(args[i]);
   }
-  return { target, load, rest };
+  const record = rest.some((x) => /^(-u|--update)/.test(x)); // vitest's own spelling counts too
+  return { target, load, record, rest };
 }

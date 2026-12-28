@@ -96,10 +96,10 @@ pub async fn recent_handoff_rows(
     project_id: &str,
     limit: i64,
 ) -> R<Vec<BriefRow>> {
-    // -- dialect: sqlite (json_valid / json_extract, rowid breaks ties)
+    // rowid breaks ties
     crate::query_as(
         "SELECT id, title, status, summary::text FROM tasks WHERE project_id = ? AND deleted_at IS NULL \
-         AND summary IS NOT NULL AND json_valid(summary) \
+         AND summary IS NOT NULL AND (summary IS JSON) \
          ORDER BY (summary->>'createdAt') COLLATE \"C\" DESC NULLS LAST, rowid DESC LIMIT ?",
     )
     .bind(project_id)
@@ -110,7 +110,7 @@ pub async fn recent_handoff_rows(
 
 /// Live prerequisites of the task that have a summary, insertion order (`dependencyHandoffs`).
 pub async fn dependency_handoff_rows(conn: &mut Conn, task_id: &str) -> R<Vec<BriefRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT t.id, t.title, t.status, t.summary::text FROM task_dependencies d \
          JOIN tasks t ON t.id = d.depends_on_task_id \
@@ -204,7 +204,7 @@ pub async fn update_commit_meta(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
 
 /// The task's checks, newest first, at most `limit` (`checksOf`).
 pub async fn checks_of(conn: &mut Conn, task_id: &str, limit: i64) -> R<Vec<TaskChecksRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM task_checks WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
@@ -219,7 +219,7 @@ pub type RelationRow = (String, Option<String>, String, String, String, String, 
 
 /// Relations the task owns, the other task live (`relationRefs`, outgoing half).
 pub async fn relations_outgoing(conn: &mut Conn, task_id: &str) -> R<Vec<RelationRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(concat!(
         "SELECT t.id, ",
         key_sql!(),
@@ -233,7 +233,7 @@ pub async fn relations_outgoing(conn: &mut Conn, task_id: &str) -> R<Vec<Relatio
 
 /// Relations pointing at the task, the other task live (`relationRefs`, incoming half).
 pub async fn relations_incoming(conn: &mut Conn, task_id: &str) -> R<Vec<RelationRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(concat!(
         "SELECT t.id, ",
         key_sql!(),
@@ -255,7 +255,7 @@ pub struct QuestionJoined {
 
 /// The task's questions, newest first (`questionsOf`).
 pub async fn questions_of(conn: &mut Conn, task_id: &str) -> R<Vec<QuestionJoined>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     let rows = crate::query(
         "SELECT questions.*, a.name AS asked_by_name, tu.name AS to_user_name, au.name AS answered_by_user_name \
          FROM questions LEFT JOIN agents a ON a.id = questions.asked_by_agent_id \
@@ -286,7 +286,7 @@ pub async fn note_entries_page(
     task_id: &str,
     limit: i64,
 ) -> R<Vec<NoteEntriesRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT note_entries.* FROM note_entries LEFT JOIN subtasks ON subtasks.id = note_entries.subtask_id \
          WHERE note_entries.task_id = ? AND subtasks.deleted_at IS NULL \
@@ -311,7 +311,7 @@ pub async fn note_entries_total(conn: &mut Conn, task_id: &str) -> R<i64> {
 
 /// The newest `limit` not-deleted comments of the task, newest first.
 pub async fn comments_page(conn: &mut Conn, task_id: &str, limit: i64) -> R<Vec<TaskCommentsRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM task_comments WHERE task_id = ? AND deleted_at IS NULL \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",
@@ -337,7 +337,7 @@ pub async fn comment_mentions(
     conn: &mut Conn,
     comment_id: &str,
 ) -> R<Vec<(String, String, String)>> {
-    // -- dialect: sqlite (rowid = insertion order)
+    // rowid = insertion order
     crate::query_as(
         "SELECT target_kind, target_id, target_name FROM comment_mentions WHERE comment_id = ? ORDER BY rowid",
     )
@@ -348,7 +348,7 @@ pub async fn comment_mentions(
 
 /// The reactions on a comment, oldest first.
 pub async fn comment_reactions(conn: &mut Conn, comment_id: &str) -> R<Vec<ReactionsRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM reactions WHERE target_kind = 'comment' AND target_id = ? ORDER BY created_at, rowid",
     )
@@ -407,7 +407,7 @@ pub async fn document_metas(conn: &mut Conn, task_id: &str) -> R<Vec<DocumentMet
 
 /// The task-level activity rows the status replay of the actual time reads (oldest first).
 pub async fn task_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM activity WHERE task_id = ? AND subtask_id IS NULL AND type IN ('task.created', \
          'task.status_changed', 'task.claimed', 'task.released', 'task.deleted', 'task.restored') \
@@ -420,7 +420,7 @@ pub async fn task_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow
 
 /// The subtask-level activity rows the replay of the subtasks' actual time reads (oldest first).
 pub async fn subtask_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM activity WHERE task_id = ? AND subtask_id IS NOT NULL AND type IN ('subtask.created', \
          'subtask.status_changed', 'subtask.deleted', 'subtask.restored') ORDER BY created_at, rowid",
@@ -432,7 +432,6 @@ pub async fn subtask_time_rows(conn: &mut Conn, task_id: &str) -> R<Vec<Activity
 
 /// Summed measured effort seconds of the task's live subtasks; `None` when none has effort.
 pub async fn effort_seconds(conn: &mut Conn, task_id: &str) -> R<Option<f64>> {
-    // -- dialect: sqlite (json_extract)
     crate::query_scalar(
         "SELECT CAST(sum((effort->>'seconds')::double precision) AS DOUBLE PRECISION) FROM subtasks \
          WHERE task_id = ? AND deleted_at IS NULL AND effort IS NOT NULL GROUP BY task_id",

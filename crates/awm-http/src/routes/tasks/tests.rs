@@ -1,4 +1,4 @@
-//! Smoke test of the tasks / comments / documents routes over an in-memory database (the parity scenarios
+//! Smoke test of the tasks / comments / documents routes over a test database (the parity scenarios
 //! `rest-b-tasks` and `rest-b-parts` are the full proof; they need the other route groups too).
 
 use crate::{AppOptions, AppState, router};
@@ -18,8 +18,7 @@ use tower::ServiceExt;
 
 async fn app() -> axum::Router {
     let cfg = Config::from_env(|_| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     router(Arc::new(AppState::new(
         services,

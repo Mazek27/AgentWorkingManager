@@ -1,28 +1,20 @@
-//! One query layer for SQLite and PostgreSQL (AWM-774): [`query`], [`query_as`], [`query_scalar`], [`Conn`] and
-//! [`Pool`] have the shape of their sqlx namesakes and run on whichever database [`crate::Db::open`] was given.
-//!
-//! A statement is written once: `?` / `?N` placeholders (`$n` on PostgreSQL), and the PostgreSQL casts and
-//! `COLLATE "C"` inline (stripped for SQLite). SQLite's `json_each`, `json_array_length`, `json_group_array` and
-//! `json_valid` are renamed for PostgreSQL ([`PG_JSON`]). Branch on [`Conn::is_pg`] only when that is not enough.
+//! The query layer: [`query`], [`query_as`], [`query_scalar`], [`Conn`] and [`Pool`] have the shape of their sqlx
+//! namesakes. A statement is PostgreSQL SQL with `?` / `?N` placeholders, which are sent as `$n`.
 
 use crate::cols::{Cols, Column};
 use sqlx::postgres::{PgConnection, PgPool, PgRow, Postgres};
-use sqlx::sqlite::{Sqlite, SqliteConnection, SqlitePool, SqliteRow};
 use sqlx::{AssertSqlSafe, FromRow, Transaction, pool::PoolConnection};
 use std::borrow::Cow;
 use std::marker::PhantomData;
 
 type R<T> = Result<T, sqlx::Error>;
 
-// "awm-writ": the advisory lock that makes PostgreSQL run one writer at a time, as SQLite does.
+// "awm-writ": the advisory lock that makes PostgreSQL run one writer at a time.
 pub(crate) const WRITE_LOCK: i64 = 0x6177_6d2d_7772_6974;
 
-/// Takes the write lock for the rest of the current PostgreSQL transaction (no-op on SQLite, whose transaction holds
-/// it). [`crate::Db::mutate`] does this itself; only a transaction opened another way has to call it.
+/// Takes the write lock for the rest of the current transaction. [`crate::Db::mutate`] does this itself; only a
+/// transaction opened another way has to call it.
 pub async fn write_lock(conn: &mut Conn) -> R<()> {
-    if !conn.is_pg() {
-        return Ok(());
-    }
     limit_lock_wait(conn).await?;
     query("SELECT pg_advisory_xact_lock(?)")
         .bind(WRITE_LOCK)
@@ -31,7 +23,7 @@ pub async fn write_lock(conn: &mut Conn) -> R<()> {
     Ok(())
 }
 
-/// Limits every lock wait of the current PostgreSQL transaction to 5 s, the `busy_timeout` of the SQLite side.
+/// Limits every lock wait of the current transaction to 5 s.
 pub(crate) async fn limit_lock_wait(conn: &mut Conn) -> R<()> {
     query("SET LOCAL lock_timeout = '5s'")
         .execute(conn)
@@ -39,122 +31,67 @@ pub(crate) async fn limit_lock_wait(conn: &mut Conn) -> R<()> {
         .map(|_| ())
 }
 
-/// A connection of either database: a pooled one, or one inside a transaction (which rolls back when dropped).
+/// A connection: a pooled one, or one inside a transaction (which rolls back when dropped).
 #[derive(Debug)]
 pub enum Conn {
-    /// SQLite, autocommit.
-    Lite(PoolConnection<Sqlite>),
-    /// SQLite transaction.
-    LiteTx(Transaction<'static, Sqlite>),
-    /// PostgreSQL, autocommit.
-    Pg(PoolConnection<Postgres>),
-    /// PostgreSQL transaction.
-    PgTx(Transaction<'static, Postgres>),
-}
-
-enum Raw<'a> {
-    Lite(&'a mut SqliteConnection),
-    Pg(&'a mut PgConnection),
+    /// Autocommit.
+    Pooled(PoolConnection<Postgres>),
+    /// Inside a transaction.
+    Tx(Transaction<'static, Postgres>),
 }
 
 impl Conn {
-    fn raw(&mut self) -> Raw<'_> {
+    fn raw(&mut self) -> &mut PgConnection {
         match self {
-            Conn::Lite(c) => Raw::Lite(c),
-            Conn::LiteTx(t) => Raw::Lite(t),
-            Conn::Pg(c) => Raw::Pg(c),
-            Conn::PgTx(t) => Raw::Pg(t),
-        }
-    }
-
-    /// True on PostgreSQL.
-    pub fn is_pg(&self) -> bool {
-        matches!(self, Conn::Pg(_) | Conn::PgTx(_))
-    }
-
-    /// The SQLite connection, for SQLite-only code.
-    pub fn sqlite(&mut self) -> Option<&mut SqliteConnection> {
-        match self.raw() {
-            Raw::Lite(c) => Some(c),
-            Raw::Pg(_) => None,
+            Conn::Pooled(c) => c,
+            Conn::Tx(t) => t,
         }
     }
 
     /// Commits a transaction; nothing to do for an autocommit connection.
     pub async fn commit(self) -> R<()> {
         match self {
-            Conn::LiteTx(t) => t.commit().await,
-            Conn::PgTx(t) => t.commit().await,
-            Conn::Lite(_) | Conn::Pg(_) => Ok(()),
+            Conn::Tx(t) => t.commit().await,
+            Conn::Pooled(_) => Ok(()),
         }
     }
 
     /// Rolls a transaction back.
     pub async fn rollback(self) -> R<()> {
         match self {
-            Conn::LiteTx(t) => t.rollback().await,
-            Conn::PgTx(t) => t.rollback().await,
-            Conn::Lite(_) | Conn::Pg(_) => Ok(()),
+            Conn::Tx(t) => t.rollback().await,
+            Conn::Pooled(_) => Ok(()),
         }
     }
 }
 
-/// The pool of either database.
+/// The connection pool.
 #[derive(Debug, Clone)]
-pub enum Pool {
-    /// SQLite.
-    Lite(SqlitePool),
-    /// PostgreSQL.
-    Pg(PgPool),
-}
+pub struct Pool(pub(crate) PgPool);
 
 impl Pool {
-    /// True on PostgreSQL.
-    pub fn is_pg(&self) -> bool {
-        matches!(self, Pool::Pg(_))
-    }
-
-    /// The SQLite pool, for SQLite-only code.
-    pub fn sqlite(&self) -> Option<&SqlitePool> {
-        match self {
-            Pool::Lite(p) => Some(p),
-            Pool::Pg(_) => None,
-        }
-    }
-
-    /// The PostgreSQL pool.
-    pub fn pg(&self) -> Option<&PgPool> {
-        match self {
-            Pool::Pg(p) => Some(p),
-            Pool::Lite(_) => None,
-        }
+    /// The sqlx pool.
+    pub fn pg(&self) -> &PgPool {
+        &self.0
     }
 
     /// An autocommit connection.
     pub async fn acquire(&self) -> R<Conn> {
-        Ok(match self {
-            Pool::Lite(p) => Conn::Lite(p.acquire().await?),
-            Pool::Pg(p) => Conn::Pg(p.acquire().await?),
-        })
+        Ok(Conn::Pooled(self.0.acquire().await?))
     }
 
     /// A transaction for reading one snapshot; writes go through [`crate::Db::mutate`].
     pub async fn begin(&self) -> R<Conn> {
-        Ok(match self {
-            Pool::Lite(p) => Conn::LiteTx(p.begin().await?),
-            Pool::Pg(p) => Conn::PgTx(
-                p.begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
-                    .await?,
-            ),
-        })
+        Ok(Conn::Tx(
+            self.0
+                .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+                .await?,
+        ))
     }
 
     /// Closes the pool.
     pub async fn close(&self) {
-        match self {
-            Pool::Lite(p) => p.close().await,
-            Pool::Pg(p) => p.close().await,
-        }
+        self.0.close().await;
     }
 }
 
@@ -187,9 +124,9 @@ pub enum Value {
     Int(Option<i64>),
     /// `double precision`.
     Real(Option<f64>),
-    /// `boolean` (0 / 1 on SQLite).
+    /// `boolean`.
     Bool(Option<bool>),
-    /// `bytea` / `BLOB`.
+    /// `bytea`.
     Bytes(Option<Vec<u8>>),
 }
 
@@ -252,79 +189,20 @@ impl IntoSql for AssertSqlSafe<&str> {
     }
 }
 
-/// The casts that only PostgreSQL knows, longest first where one is a prefix of another.
-const PG_ONLY: &[&str] = &[
-    "::double precision",
-    "::boolean",
-    "::bigint",
-    "::jsonb",
-    "::json",
-    "::text",
-    " COLLATE \"C\"",
-];
-
-/// SQLite's JSON functions and their PostgreSQL namesakes. `json_each` yields the column `value` on both (arrays of
-/// strings only: a number would differ); a `?` as its argument is bound as text, so it gets `::jsonb`.
-const PG_JSON: &[(&str, &str)] = &[
-    ("json_each(", "jsonb_array_elements_text("),
-    ("json_array_length(", "jsonb_array_length("),
-    ("json_group_array(", "jsonb_agg("),
-];
-
-/// The statement for one database. Quoted text and `--` comments are left alone.
-pub fn dialect_sql(sql: Cow<'static, str>, pg: bool) -> Cow<'static, str> {
-    let touched = if pg {
-        sql.contains('?') || sql.contains("json_")
-    } else {
-        PG_ONLY.iter().any(|p| sql.contains(p))
-    };
-    if !touched {
+/// `sql` with its `?` / `?N` placeholders as `$n`. Quoted text and `--` comments are left alone.
+fn numbered(sql: Cow<'static, str>) -> Cow<'static, str> {
+    if !sql.contains('?') {
         return sql;
     }
     let mut out = String::with_capacity(sql.len() + 16);
     let mut rest: &str = &sql;
     let mut n = 0;
     while let Some(c) = rest.chars().next() {
-        if !pg && let Some(p) = PG_ONLY.iter().find(|p| rest.starts_with(**p)) {
-            rest = &rest[p.len()..];
-            continue;
-        }
-        // Every `LIKE` with an `ESCAPE` is a user search, which ignores ASCII case as SQLite's `LIKE` does.
-        if pg && rest.starts_with("LIKE ? ESCAPE") {
-            out.push('I');
-        }
-        if pg && c == 'j' {
-            if let Some((from, to)) = PG_JSON.iter().find(|(from, _)| rest.starts_with(from)) {
-                out.push_str(to);
-                rest = &rest[from.len()..];
-                if *from == "json_each(" && rest.starts_with('?') {
-                    let end = 1 + rest[1..].bytes().take_while(u8::is_ascii_digit).count();
-                    n += 1;
-                    let number = if end == 1 {
-                        n.to_string()
-                    } else {
-                        rest[1..end].to_string()
-                    };
-                    out.push_str(&format!("${number}::jsonb"));
-                    rest = &rest[end..];
-                }
-                continue;
-            }
-            // `json_valid(column)`: a column name only.
-            if let Some((arg, tail)) = rest
-                .strip_prefix("json_valid(")
-                .and_then(|r| r.split_once(')'))
-            {
-                out.push_str(&format!("({arg} IS JSON)"));
-                rest = tail;
-                continue;
-            }
-        }
         let mut len = c.len_utf8();
         match c {
             '\'' | '"' => len = rest[1..].find(c).map_or(rest.len(), |i| i + 2),
             '-' if rest.starts_with("--") => len = rest.find('\n').unwrap_or(rest.len()),
-            '?' if pg => {
+            '?' => {
                 let digits = rest[1..].bytes().take_while(u8::is_ascii_digit).count();
                 n += 1;
                 out.push('$');
@@ -344,21 +222,13 @@ pub fn dialect_sql(sql: Cow<'static, str>, pg: bool) -> Cow<'static, str> {
     out.into()
 }
 
-/// A row of either database, for code that reads columns by hand.
-pub enum Row {
-    /// SQLite.
-    Lite(SqliteRow),
-    /// PostgreSQL.
-    Pg(PgRow),
-}
+/// A row, for code that reads columns by hand.
+pub struct Row(PgRow);
 
 impl Row {
     /// The column `name`; see [`crate::cols`].
     pub fn col<T: Column>(&self, name: &str) -> R<T> {
-        match self {
-            Row::Lite(r) => r.col(name),
-            Row::Pg(r) => r.col(name),
-        }
+        self.0.col(name)
     }
 
     /// [`Row::col`], under the name sqlx code knows.
@@ -369,36 +239,22 @@ impl Row {
     /// `sqlx::Row::get`, by name or position; panics on a missing column or another type.
     pub fn get<T, I>(&self, index: I) -> T
     where
-        I: sqlx::ColumnIndex<SqliteRow> + sqlx::ColumnIndex<PgRow>,
-        T: for<'r> sqlx::Decode<'r, Sqlite> + sqlx::Type<Sqlite>,
+        I: sqlx::ColumnIndex<PgRow>,
         T: for<'r> sqlx::Decode<'r, Postgres> + sqlx::Type<Postgres>,
     {
-        use sqlx::Row as _;
-        match self {
-            Row::Lite(r) => r.get(index),
-            Row::Pg(r) => r.get(index),
-        }
+        sqlx::Row::get(&self.0, index)
     }
 
     /// The whole row as `T`.
     pub fn read<T: Decode>(&self) -> R<T> {
-        match self {
-            Row::Lite(r) => T::from_row(r),
-            Row::Pg(r) => T::from_row(r),
-        }
+        T::from_row(&self.0)
     }
 }
 
-/// What [`query_as`] can return: a tuple, or a struct with a `FromRow` for both databases.
-pub trait Decode:
-    for<'r> FromRow<'r, SqliteRow> + for<'r> FromRow<'r, PgRow> + Send + Unpin
-{
-}
+/// What [`query_as`] can return: a tuple, or a struct with a `FromRow`.
+pub trait Decode: for<'r> FromRow<'r, PgRow> + Send + Unpin {}
 
-impl<T> Decode for T where
-    T: for<'r> FromRow<'r, SqliteRow> + for<'r> FromRow<'r, PgRow> + Send + Unpin
-{
-}
+impl<T> Decode for T where T: for<'r> FromRow<'r, PgRow> + Send + Unpin {}
 
 /// Result of [`Query::execute`].
 #[derive(Debug, Clone, Copy)]
@@ -412,9 +268,9 @@ impl Done {
 }
 
 macro_rules! bind_all {
-    ($sql:expr, $args:expr) => {{
-        let mut q = sqlx::query(AssertSqlSafe($sql));
-        for a in $args {
+    ($query:expr) => {{
+        let mut q = sqlx::query(AssertSqlSafe(numbered($query.sql).into_owned()));
+        for a in $query.args {
             q = match a {
                 Value::Text(v) => q.bind(v),
                 Value::Int(v) => q.bind(v),
@@ -464,16 +320,8 @@ impl Query {
                 &mut pooled
             }
         };
-        Ok(Done(match conn.raw() {
-            Raw::Lite(c) => bind_all!(dialect_sql(self.sql, false).into_owned(), self.args)
-                .execute(c)
-                .await?
-                .rows_affected(),
-            Raw::Pg(c) => bind_all!(dialect_sql(self.sql, true).into_owned(), self.args)
-                .execute(c)
-                .await?
-                .rows_affected(),
-        }))
+        let done = bind_all!(self).execute(conn.raw()).await?;
+        Ok(Done(done.rows_affected()))
     }
 
     async fn rows(self, target: Target<'_>, how: Fetch) -> R<Vec<Row>> {
@@ -485,19 +333,12 @@ impl Query {
                 &mut pooled
             }
         };
-        macro_rules! run {
-            ($c:expr, $pg:expr, $row:path) => {{
-                let q = bind_all!(dialect_sql(self.sql, $pg).into_owned(), self.args);
-                match how {
-                    Fetch::All => q.fetch_all($c).await?.into_iter().map($row).collect(),
-                    Fetch::Optional => q.fetch_optional($c).await?.into_iter().map($row).collect(),
-                }
-            }};
-        }
-        Ok(match conn.raw() {
-            Raw::Lite(c) => run!(c, false, Row::Lite),
-            Raw::Pg(c) => run!(c, true, Row::Pg),
-        })
+        let q = bind_all!(self);
+        let rows = match how {
+            Fetch::All => q.fetch_all(conn.raw()).await?,
+            Fetch::Optional => q.fetch_optional(conn.raw()).await?.into_iter().collect(),
+        };
+        Ok(rows.into_iter().map(Row).collect())
     }
 
     /// All rows.
@@ -597,25 +438,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_statement_serves_both_databases() {
-        let sql = "SELECT a::text, '?::text' FROM t -- why?\nWHERE b = ? AND c = ?1 AND d = lower(? COLLATE \"C\") AND e = ?::jsonb";
+    fn placeholders_are_numbered_outside_quotes_and_comments() {
+        let sql = "SELECT a::text, '?::text' FROM t -- why?\nWHERE b = ? AND c = ?1 AND \"d?\" = lower(? COLLATE \"C\") AND e = ?::jsonb";
         assert_eq!(
-            dialect_sql(sql.into(), true),
-            "SELECT a::text, '?::text' FROM t -- why?\nWHERE b = $1 AND c = $1 AND d = lower($3 COLLATE \"C\") AND e = $4::jsonb"
+            numbered(sql.into()),
+            "SELECT a::text, '?::text' FROM t -- why?\nWHERE b = $1 AND c = $1 AND \"d?\" = lower($3 COLLATE \"C\") AND e = $4::jsonb"
         );
-        assert_eq!(
-            dialect_sql(sql.into(), false),
-            "SELECT a, '?::text' FROM t -- why?\nWHERE b = ? AND c = ?1 AND d = lower(?) AND e = ?"
-        );
-    }
-
-    #[test]
-    fn json_functions_are_renamed_for_postgresql() {
-        let sql = "SELECT json_array_length(a) FROM t, json_each(a) j, json_each(?) k WHERE json_valid(t.a) AND b IN (SELECT value FROM json_each(?2)) AND c LIKE ? ESCAPE '!' AND d LIKE 'x.%'";
-        assert_eq!(
-            dialect_sql(sql.into(), true),
-            "SELECT jsonb_array_length(a) FROM t, jsonb_array_elements_text(a) j, jsonb_array_elements_text($1::jsonb) k WHERE (t.a IS JSON) AND b IN (SELECT value FROM jsonb_array_elements_text($2::jsonb)) AND c ILIKE $3 ESCAPE '!' AND d LIKE 'x.%'"
-        );
-        assert_eq!(dialect_sql(sql.into(), false), sql);
     }
 }

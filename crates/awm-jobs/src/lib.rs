@@ -77,14 +77,13 @@ pub fn spawn_periodic(
 
 /// Settings of the loops (`startServer` options and environment of Node).
 pub struct JobsConfig {
-    pub db_path: PathBuf,
+    /// Places the default backup directory and state file.
+    pub data_dir: PathBuf,
     /// Holder id written with each claimed due time (`process_holder_id()`).
     pub holder: String,
     pub clock: Clock,
     /// `AWM_MESSAGE_RETENTION_DAYS` already parsed (`<= 0` = off).
     pub message_retention_days: f64,
-    /// `AWM_MAINTENANCE_HOURS` in ms (`<= 0` = off).
-    pub maintenance_every_ms: i64,
     pub backup: BackupConfig,
     pub env: Arc<backup::EnvFn>,
 }
@@ -201,22 +200,6 @@ impl Jobs {
             }
         );
 
-        let every = self.cfg.maintenance_every_ms;
-        if every > 0 {
-            let (db, holder) = (self.deps.db.clone(), self.cfg.holder.clone());
-            let check = (every as u64).min(sweepers::MAINTENANCE_CHECK_MS);
-            let seed = {
-                let (db, holder, clock) = (db.clone(), holder.clone(), clock.clone());
-                tokio::spawn(async move {
-                    sweepers::maintenance_seed(&db, &holder, every, clock()).await;
-                })
-            };
-            jobs.push(seed.abort_handle());
-            job!(jobs, "maintenance", check, false, [db, holder, clock], {
-                sweepers::maintenance_tick(&db, &holder, every, clock()).await;
-            });
-        }
-
         if self.cfg.backup.enabled {
             let copy_cfg = self.cfg.backup.clone();
             let clock_for_prune = clock.clone();
@@ -241,7 +224,7 @@ impl Jobs {
             let scheduler = Arc::new(BackupScheduler {
                 db: self.deps.db.clone(),
                 services: self.deps.services.clone(),
-                db_path: self.cfg.db_path.clone(),
+                data_dir: self.cfg.data_dir.clone(),
                 cfg: self.cfg.backup.clone(),
                 holder: self.cfg.holder.clone(),
                 env: self.cfg.env.clone(),

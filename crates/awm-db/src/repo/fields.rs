@@ -13,13 +13,12 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<CustomFieldsRow>> {
         .await
 }
 
-/// Case-insensitive (the column is COLLATE NOCASE); `name` is already trimmed.
+/// Case-insensitive; `name` is already trimmed.
 pub async fn get_by_name(
     conn: &mut Conn,
     project_id: &str,
     name: &str,
 ) -> R<Option<CustomFieldsRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE column)
     crate::query_as(
         "SELECT * FROM custom_fields WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
     )

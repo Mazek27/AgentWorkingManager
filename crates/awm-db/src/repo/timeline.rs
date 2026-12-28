@@ -38,7 +38,7 @@ pub async fn activity_rows(
     to: &str,
     limit: i64,
 ) -> R<Vec<ActivityTuple>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond; PostgreSQL gets a sequence column)
+    // rowid breaks ties of one millisecond
     crate::query_as(
         "SELECT type, task_id, subtask_id, agent_id, agent_name, payload::text, created_at FROM activity \
          WHERE project_id = ? AND created_at >= ? AND created_at <= ? \
@@ -61,7 +61,6 @@ pub async fn agents(conn: &mut Conn, project_id: &str) -> R<Vec<AgentTuple>> {
 
 /// Effort JSON of live subtasks of live tasks whose `measuredAt` is in `[from, to]`.
 pub async fn efforts(conn: &mut Conn, project_id: &str, from: &str, to: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (json_extract on the effort JSON column)
     let rows: Vec<(String,)> = crate::query_as(
         "SELECT s.effort::text FROM subtasks s INNER JOIN tasks t ON s.task_id = t.id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NULL AND s.effort IS NOT NULL \

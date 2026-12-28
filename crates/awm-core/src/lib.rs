@@ -1,19 +1,14 @@
 //! Services, domain errors, configuration and logging of the AWM server (replaces
 //! `packages/server/src/{services,errors.ts,log.ts,util.ts,net.ts}` and the env reading of `server.ts` / `cli.ts`).
 
-/// `assert_eq!` of stored JSON texts: byte for byte on SQLite, by value on PostgreSQL, where `jsonb` does not keep
-/// the order of object keys (docs/plans/postgres-schema.md section 2).
+/// `assert_eq!` of stored JSON texts by value: `jsonb` does not keep the order of object keys.
 #[cfg(test)]
 macro_rules! assert_stored_eq {
     ($left:expr, $right:expr $(,)?) => {
-        if crate::on_pg() {
-            assert_eq!(
-                crate::Stored::stored(&$left),
-                crate::Stored::stored(&$right)
-            );
-        } else {
-            assert_eq!($left, $right);
-        }
+        assert_eq!(
+            crate::Stored::stored(&$left),
+            crate::Stored::stored(&$right)
+        )
     };
 }
 #[cfg(test)]
@@ -35,12 +30,6 @@ pub mod webhooks;
 
 /// Agent protocol version the server speaks (`AWM_PROTOCOL_VERSION` of `@awm/shared`; `crates/awm-shared` takes over).
 pub const PROTOCOL_VERSION: u32 = 60;
-
-/// The crate tests run against PostgreSQL (`AWM_TEST_ON_PG=1`); a SQLite-only test returns early then.
-#[cfg(test)]
-pub(crate) fn on_pg() -> bool {
-    std::env::var("AWM_TEST_ON_PG").as_deref() == Ok("1")
-}
 
 /// A stored JSON text (or a list of them) read as a value, so that key order does not count.
 #[cfg(test)]

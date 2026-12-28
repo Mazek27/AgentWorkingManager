@@ -1,6 +1,6 @@
 //! Ported from `schedules.test.ts` (one test per `it`), plus the `cron-due.ts` helpers against instants computed by
 //! the Node `nextCronRun` (time zones, DST gaps and overlaps, the catch-up cap). Labels and milestones are plain
-//! INSERTs (their services are not ported); a failing `tasks.create` (the Node tests stub it) is a SQLite trigger
+//! INSERTs (their services are not ported); a failing `tasks.create` (the Node tests stub it) is a trigger
 //! that aborts the task insert with `boom`.
 
 use super::*;
@@ -28,8 +28,7 @@ fn at(iso: &str) -> DateTime<Utc> {
 
 /// `setup()` of the Node test: alice registered in project `demo`; the clock on Friday 2026-10-09 10:00Z.
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -126,10 +125,11 @@ impl Fx {
     }
     /// Makes `tasks.create` fail with `boom` for titles starting with `prefix` (the Node tests stub the method).
     async fn fail_tasks(&self, prefix: &str) {
-        self.sql(&format!("CREATE TRIGGER boom BEFORE INSERT ON tasks WHEN NEW.title LIKE '{prefix}%' BEGIN SELECT RAISE(ABORT, 'boom'); END")).await;
+        let when = format!("NEW.title LIKE '{prefix}%'");
+        awm_db::pgtest::fail_inserts(self.ctx.db.pool(), "boom", "tasks", &when, "boom").await;
     }
     async fn heal_tasks(&self) {
-        self.sql("DROP TRIGGER boom").await;
+        self.sql("DROP TRIGGER boom ON tasks").await;
     }
     /// The task as its REST JSON.
     async fn task(&self, id: &str) -> Value {
@@ -668,9 +668,6 @@ async fn run_now_dated_now_keeps_next_run() {
 // Ported from schedules.test.ts "a failing schedule is reported and the others still run"
 #[tokio::test]
 async fn failing_schedule_reported_others_run() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let fx = fx().await;
     fx.create(json!({"name": "a", "cron": "0 8 * * *", "title": "A"}))
         .await;
@@ -700,9 +697,6 @@ async fn failing_schedule_reported_others_run() {
 // Ported from schedules.test.ts "retries a failing schedule after a doubling backoff, resets on success, and disables it after 10 failures in a row"
 #[tokio::test]
 async fn retries_with_backoff_resets_and_disables() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let fx = fx().await;
     let s = fx
         .create(json!({"name": "b", "cron": "*/5 * * * *", "title": "B"}))

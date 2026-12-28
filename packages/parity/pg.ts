@@ -1,45 +1,55 @@
 import { execFileSync } from 'node:child_process';
-import { basename, dirname } from 'node:path';
 
-// The suite on PostgreSQL: `node scripts/pg-test.mjs -- pnpm parity [file filter]`. pg-test.mjs names its container and
-// the server's URL; every target gets its own database there (named after its temp home) and drops it on dispose.
-const container = process.env.AWM_TEST_PG_CONTAINER;
-const server = process.env.AWM_TEST_DATABASE_URL;
-/** False with an explicit `AWM_DATABASE_URL`: the target then runs on that database and nothing is created or dumped. */
-export const onPg = Boolean(container && server && !process.env.AWM_DATABASE_URL);
-
-const nameOf = (dbPath: string) => basename(dirname(dbPath));
-
-/** Runs SQL through the container's psql (trusted local socket, so no password and no client library). */
-function psql(database: string, sql: string): string {
-  return execFileSync(
-    'docker',
-    ['exec', '-i', container as string, 'psql', '-U', 'postgres', '-d', database, '-qXAt', '-v', 'ON_ERROR_STOP=1'],
-    { input: sql, maxBuffer: 1 << 28 },
-  ).toString();
+// The server under test runs on PostgreSQL: every target gets its own database on the server of AWM_TEST_DATABASE_URL
+// (`scripts/parity.mjs` and `pnpm e2e` start a throwaway one with `scripts/pg-test.mjs`) and drops it on dispose.
+function server(): string {
+  const url = process.env.AWM_TEST_DATABASE_URL;
+  if (!url) throw new Error('AWM_TEST_DATABASE_URL is not set; run through `pnpm parity` / `pnpm e2e`');
+  return url;
 }
 
-export function createPgDatabase(dbPath: string): void {
-  psql('postgres', `CREATE DATABASE "${nameOf(dbPath)}"`);
-}
-
-export function dropPgDatabase(dbPath: string): void {
-  psql('postgres', `DROP DATABASE IF EXISTS "${nameOf(dbPath)}" WITH (FORCE)`);
-}
-
-export function pgUrl(dbPath: string): string {
-  const url = new URL(server as string);
-  url.pathname = `/${nameOf(dbPath)}`;
+export function pgUrl(database: string): string {
+  const url = new URL(server());
+  url.pathname = `/${database}`;
   return url.href;
+}
+
+/**
+ * A PostgreSQL client tool on one database: inside pg-test.mjs's container (trusted local socket, nothing needed on
+ * the host), else from PATH against AWM_TEST_DATABASE_URL.
+ */
+export function pgTool(
+  tool: 'psql' | 'pg_restore' | 'pg_dump',
+  database: string,
+  args: string[],
+  input?: string | Buffer,
+) {
+  const container = process.env.AWM_TEST_PG_CONTAINER;
+  const [cmd, ...pre] = container
+    ? ['docker', 'exec', '-i', container, tool, '-U', 'postgres', '-d', database]
+    : [tool, '-d', pgUrl(database)];
+  return execFileSync(cmd as string, [...pre, ...args], { input: input ?? '', maxBuffer: 1 << 30 });
+}
+
+/** Runs SQL, returns the unaligned tuples-only output. */
+export const psql = (database: string, sql: string): string =>
+  pgTool('psql', database, ['-qXAt', '-v', 'ON_ERROR_STOP=1'], sql).toString();
+
+export function createPgDatabase(database: string): void {
+  psql('postgres', `CREATE DATABASE "${database}"`);
+}
+
+export function dropPgDatabase(database: string): void {
+  psql('postgres', `DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
 }
 
 /**
  * Tables without a `rowid` column keep no insertion order on PostgreSQL: a trigger notes it per primary key, outside
  * the `public` schema. Call on the migrated database, before the first request.
  */
-export function trackInsertOrder(dbPath: string): void {
+export function trackInsertOrder(database: string): void {
   psql(
-    nameOf(dbPath),
+    database,
     `
 CREATE SCHEMA parity;
 CREATE TABLE parity.inserted (n bigserial, tbl text, pk jsonb);
@@ -73,9 +83,11 @@ interface Column {
   pk: number | null;
 }
 
-/** The rows as the SQLite file would hold them: insertion order, booleans as 0/1, JSON as compact text, no `rowid`. */
-export function dumpPg(dbPath: string, wanted: (table: string) => boolean): Record<string, unknown[]> {
-  const database = nameOf(dbPath);
+/**
+ * The rows in the shape of the golden files (first recorded on SQLite): insertion order, booleans as 0/1, JSON as
+ * compact text, no `rowid`.
+ */
+export function dumpPg(database: string, wanted: (table: string) => boolean): Record<string, unknown[]> {
   const columns = (
     JSON.parse(
       psql(
@@ -120,7 +132,8 @@ export function dumpPg(dbPath: string, wanted: (table: string) => boolean): Reco
 }
 
 /**
- * Removes what may differ from the SQLite golden files: `jsonb` does not keep the key order of an object, which shows
+ * Removes what may differ from the golden files (many were recorded on SQLite): `jsonb` does not keep the key order
+ * of an object, which shows
  * in JSON carried as text (MCP results, JSON columns), and the health answer has the `pool` of the PostgreSQL server.
  * Array order and every value still count.
  */

@@ -58,10 +58,9 @@ pub async fn delete_by_endpoint(conn: &mut Conn, endpoint: &str) -> R<bool> {
 
 /// Anonymous subscriptions (no user) whose `kinds` list `kind`.
 pub async fn anonymous_for_kind(conn: &mut Conn, kind: &str) -> R<Vec<PushSubscriptionsRow>> {
-    // -- dialect: sqlite (json_each over the JSON text column)
     crate::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLS} FROM push_subscriptions WHERE user_id IS NULL \
-         AND EXISTS (SELECT 1 FROM json_each(push_subscriptions.kinds) AS je WHERE je.value = ?)"
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(push_subscriptions.kinds) AS je WHERE je.value = ?)"
     )))
     .bind(kind)
     .fetch_all(conn)

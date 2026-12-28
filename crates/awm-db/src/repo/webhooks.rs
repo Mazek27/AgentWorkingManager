@@ -24,7 +24,6 @@ pub async fn count_in_project(conn: &mut Conn, project_id: &str) -> R<i64> {
 
 /// By creation time; `rowid` breaks ties of one millisecond.
 pub async fn list_in_project(conn: &mut Conn, project_id: &str) -> R<Vec<WebhooksRow>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as(
         "SELECT * FROM webhooks WHERE project_id = ? ORDER BY created_at ASC, rowid ASC",
     )
@@ -192,7 +191,6 @@ pub async fn upsert_digest_notice(
     webhook_name: &str,
     created_at: &str,
 ) -> R<()> {
-    // -- dialect: sqlite (ON CONFLICT upsert syntax also exists in PostgreSQL; kept for the grep)
     crate::query(
         "INSERT INTO project_digest_notices (project_id, reason, webhook_name, created_at) \
          VALUES (?, 'webhook_deleted', ?, ?) \
@@ -221,7 +219,6 @@ pub async fn last_delivery(
     conn: &mut Conn,
     webhook_id: &str,
 ) -> R<Option<(String, Option<String>, String, Option<i64>)>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as(
         "SELECT status, last_attempt_at, created_at, response_status FROM webhook_deliveries \
          WHERE webhook_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -238,7 +235,6 @@ pub async fn list_deliveries(
     status: Option<&str>,
     limit: i64,
 ) -> R<Vec<WebhookDeliveriesRow>> {
-    // -- dialect: sqlite (rowid)
     match status {
         Some(s) => {
             crate::query_as(
@@ -341,7 +337,7 @@ pub async fn reset_for_retry(conn: &mut Conn, id: &str, ts: &str) -> R<()> {
 /// Ids of the deliveries the dispatcher may lease now: at most one per webhook, none for a webhook that already has
 /// one `sending`; disabled webhooks only send `ping`. Oldest due first.
 pub async fn claim_due_ids(conn: &mut Conn, now_iso: &str, limit: i64) -> R<Vec<String>> {
-    // -- dialect: sqlite (rowid, ROW_NUMBER tie-break)
+    // rowid, ROW_NUMBER tie-break
     crate::query_scalar(
         "SELECT id FROM (
            SELECT d.id AS id, d.next_attempt_at AS due, d.rowid AS rid,
@@ -430,7 +426,7 @@ pub async fn prune_older_than(conn: &mut Conn, cutoff: &str) -> R<u64> {
 
 /// Finished deliveries beyond the newest `keep` of their webhook.
 pub async fn prune_beyond_newest(conn: &mut Conn, keep: i64) -> R<u64> {
-    // -- dialect: sqlite (rowid, ROW_NUMBER tie-break)
+    // rowid, ROW_NUMBER tie-break
     crate::query(
         "DELETE FROM webhook_deliveries WHERE status IN ('success', 'failed') AND id IN (
            SELECT id FROM (

@@ -352,8 +352,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'one', 't', 't')",
@@ -734,12 +733,12 @@ async fn sort_keys_order_per_type() {
     let all = all_fields();
     f.put("t1", json!({"f_notes": "banana", "f_sev": "o_high", "f_pts": 10, "f_flag": true, "f_due": "2030-02-01"})).await;
     f.put("t2", json!({"f_notes": "Apple", "f_sev": "o_low", "f_pts": 9, "f_flag": false, "f_due": "2030-01-01"})).await;
-    // t3 has no values: NULL keys sort first ascending in SQLite, the list ticket puts them last.
+    // t3 has no values: its key is NULL.
     let order = |fld: &CustomField| {
         let key = field_sort_key(fld);
         let f = &f;
         async move {
-            // The product's text key: `lower(expr)` orders as the NOCASE column does, on both databases.
+            // The product's text key: `lower(expr)` orders case-insensitively.
             let k = if key.collate {
                 format!("lower({})", key.expr.sql)
             } else {

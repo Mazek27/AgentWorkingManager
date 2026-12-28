@@ -1,5 +1,5 @@
-//! Queries of the sprints service (`services/sprints.ts`). `sprints.name` is declared COLLATE NOCASE, so a name lookup
-//! is case-insensitive; a partial unique index allows one `active` sprint per project.
+//! Queries of the sprints service. A name lookup is case-insensitive; a partial unique index allows one `active` sprint
+//! per project.
 
 use crate::Conn;
 use crate::rows::SprintsRow;
@@ -15,7 +15,6 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<SprintsRow>> {
 
 /// `name` must be trimmed by the caller.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<SprintsRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE column: the equality is case-insensitive)
     crate::query_as(
         "SELECT * FROM sprints WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
     )
@@ -33,7 +32,7 @@ pub async fn active(conn: &mut Conn, project_id: &str) -> R<Option<SprintsRow>> 
 }
 
 pub async fn rows_of(conn: &mut Conn, project_id: &str) -> R<Vec<SprintsRow>> {
-    // -- dialect: sqlite (rowid: insertion order, as the unordered Node select)
+    // rowid: insertion order
     crate::query_as("SELECT * FROM sprints WHERE project_id = ? ORDER BY rowid")
         .bind(project_id)
         .fetch_all(conn)
@@ -150,7 +149,6 @@ pub async fn live_task_count(conn: &mut Conn, sprint_id: &str) -> R<i64> {
 
 /// Every task of the sprint, deleted ones too.
 pub async fn all_task_ids(conn: &mut Conn, sprint_id: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (rowid)
     crate::query_scalar("SELECT id FROM tasks WHERE sprint_id = ? ORDER BY rowid")
         .bind(sprint_id)
         .fetch_all(conn)

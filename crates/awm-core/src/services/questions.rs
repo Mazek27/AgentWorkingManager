@@ -44,7 +44,7 @@ use tokio::sync::Notify;
 pub const PROJECT_QUESTIONS_LIMIT: i64 = 100;
 
 /// How often `wait_for_answer` re-reads the row besides the bus wake-up: catches answers written by another process on
-/// the same DB file (the other blue/green colour, an `awm` CLI), which never reach this process's bus.
+/// the same database (the other blue/green colour, an `awm` CLI), which never reach this process's bus.
 pub const WAIT_FOR_ANSWER_POLL: Duration = Duration::from_millis(2_000);
 
 /// An agent's further questions within this time of a notified one do not notify again (the inbox still lists them).

@@ -1,5 +1,4 @@
-//! Web Push at boot (`startServer`, CONTRACT "Web Push"): on unless `AWM_PUSH=off` (and off for an in-memory database
-//! without env VAPID keys). Loads or creates the VAPID keys, starts the sender (router channel + admin device
+//! Web Push at boot (`startServer`, CONTRACT "Web Push"): on unless `AWM_PUSH=off`. Loads or creates the VAPID keys, starts the sender (router channel + admin device
 //! notification) and hands the routes the public key and `sendTest`. A key failure only logs: push stays off.
 
 use awm_core::log::logger;
@@ -23,22 +22,20 @@ impl PushTestSender for TestSender {
     }
 }
 
-/// Whether push starts: `AWM_PUSH` is not `off`, and a file database or both env VAPID keys.
-fn push_on(db_path: &Path, env: &dyn Fn(&str) -> Option<String>) -> bool {
+/// Whether push starts: `AWM_PUSH` is not `off`.
+fn push_on(env: &dyn Fn(&str) -> Option<String>) -> bool {
     env("AWM_PUSH").as_deref() != Some("off")
-        && (db_path != Path::new(":memory:")
-            || (env("AWM_VAPID_PUBLIC_KEY").is_some() && env("AWM_VAPID_PRIVATE_KEY").is_some()))
 }
 
 /// Starts Web Push when it is on; the caller stops the returned sender on shutdown. `None` = push off.
-pub fn start(state: &AppState, db_path: &Path) -> Option<PushSender> {
+pub fn start(state: &AppState, data_dir: &Path) -> Option<PushSender> {
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-    if !push_on(db_path, &env) {
+    if !push_on(&env) {
         return None;
     }
     let file = env("AWM_VAPID_FILE")
         .map(Into::into)
-        .unwrap_or_else(|| default_vapid_file(&db_path.to_string_lossy()));
+        .unwrap_or_else(|| default_vapid_file(data_dir));
     let started = load_or_create_vapid(&file, &env)
         .map_err(|e| e.to_string())
         .and_then(|vapid| {
@@ -67,15 +64,27 @@ pub fn start(state: &AppState, db_path: &Path) -> Option<PushSender> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use awm_core::config::Config;
+    use awm_db::backup::backup_dir;
+    use std::path::PathBuf;
 
     #[test]
-    fn push_is_on_unless_off_or_memory_without_keys() {
-        let none = |_: &str| None;
-        assert!(push_on(Path::new("/data/awm.db"), &none));
-        assert!(!push_on(Path::new(":memory:"), &none));
-        let off = |k: &str| (k == "AWM_PUSH").then(|| "off".to_string());
-        assert!(!push_on(Path::new("/data/awm.db"), &off));
-        let keys = |k: &str| k.starts_with("AWM_VAPID_P").then(|| "x".to_string());
-        assert!(push_on(Path::new(":memory:"), &keys));
+    fn push_is_on_unless_off() {
+        assert!(push_on(&|_| None));
+        assert!(!push_on(&|k| (k == "AWM_PUSH").then(|| "off".to_string())));
+    }
+
+    /// The image sets `AWM_HOME=/data`: the files of the volume stay where releases with `AWM_DB_PATH=/data/awm.db`
+    /// put them.
+    #[test]
+    fn the_image_keeps_its_volume_paths() {
+        let env = |k: &str| (k == "AWM_HOME").then(|| "/data".to_string());
+        let home = Config::from_env(env, Some("/data".into())).unwrap().home;
+        assert_eq!(default_vapid_file(&home), PathBuf::from("/data/vapid.json"));
+        assert_eq!(backup_dir(&home, &env), PathBuf::from("/data/backups"));
+        assert_eq!(
+            awm_core::auth::config::token_file_path(&home),
+            PathBuf::from("/data/token")
+        );
     }
 }

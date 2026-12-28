@@ -111,7 +111,7 @@ mod tests {
     #[tokio::test]
     async fn pg_headline_only_adds_marks() {
         crate::pgtest::with_pg(|pool| async move {
-            crate::migrations::pg::run_migrations(&pool).await.unwrap();
+            crate::migrations::run_migrations(&pool).await.unwrap();
             let text =
                 "Łódź:\n\n  crates/search.rs — „Poleceń” 12e45abc 😀 <b>&amp;</b>\tkoniec.\n";
             let (plain, marked): (String, String) = sqlx::query_as(

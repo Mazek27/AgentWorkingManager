@@ -40,12 +40,8 @@ pub async fn abandoned_todos(
     now: &str,
 ) -> R<Vec<(String, String, bool, i64)>> {
     // `now` minus the row's `days`, in the text form of the stored timestamps.
-    let cutoff = if conn.is_pg() {
-        "to_char((?::timestamptz - make_interval(days => days::int)) AT TIME ZONE 'UTC', \
-         'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
-    } else {
-        "strftime('%Y-%m-%dT%H:%M:%fZ', ?, '-' || days || ' days')"
-    };
+    let cutoff = "to_char((?::timestamptz - make_interval(days => days::int)) AT TIME ZONE 'UTC', \
+         'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')";
     let sql = format!(
         "SELECT id, agent_id, removed_at IS NOT NULL, days FROM (SELECT t.id, t.created_at, g.id AS agent_id, \
          g.removed_at, g.stale_at, coalesce(r.unassign_days, ?) AS days FROM tasks t \
@@ -89,7 +85,7 @@ pub async fn open_tasks(conn: &mut Conn, project_id: &str) -> R<Vec<TasksRow>> {
 
 /// The task's `task.handoff` / `task.claimed` / `task.released` rows, oldest first (`handoffHistory`).
 pub async fn handoff_activity(conn: &mut Conn, task_id: &str) -> R<Vec<ActivityRow>> {
-    // -- dialect: sqlite (rowid breaks created_at ties)
+    // rowid breaks created_at ties
     crate::query_as(
         "SELECT * FROM activity WHERE task_id = ? AND type IN ('task.handoff', 'task.claimed', 'task.released') \
          ORDER BY created_at, rowid",

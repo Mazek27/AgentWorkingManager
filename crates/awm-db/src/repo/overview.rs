@@ -45,7 +45,6 @@ pub async fn created_since(conn: &mut Conn, since: &str) -> R<Vec<(String, Strin
 
 /// `(latest '-> done' time, project_id)` of live `done` tasks, when that time is at or after `since`.
 pub async fn completed_since(conn: &mut Conn, since: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_extract on the activity payload)
     crate::query_as(
         "SELECT max(a.created_at) AS at, t.project_id AS project_id FROM activity a JOIN tasks t ON t.id = a.task_id \
          WHERE t.deleted_at IS NULL AND t.status = 'done' AND a.type = 'task.status_changed' \
@@ -60,11 +59,10 @@ pub async fn completed_since(conn: &mut Conn, since: &str) -> R<Vec<(String, Str
 /// `(task_id, latest claim or assignment time)`: `task.claimed` rows and `task.updated` rows that changed
 /// `assignedAgentId`, for the tasks in `ids` (JSON array).
 pub async fn claimed_at(conn: &mut Conn, ids: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each on the activity payload)
     crate::query_as(
-        "SELECT task_id, max(created_at) FROM activity WHERE task_id IN (SELECT value FROM json_each(?)) \
+        "SELECT task_id, max(created_at) FROM activity WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
            AND subtask_id IS NULL AND (type = 'task.claimed' OR (type = 'task.updated' \
-           AND EXISTS (SELECT 1 FROM json_each(payload->'changed') WHERE value = 'assignedAgentId'))) \
+           AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(payload->'changed') WHERE value = 'assignedAgentId'))) \
          GROUP BY task_id",
     )
     .bind(ids)

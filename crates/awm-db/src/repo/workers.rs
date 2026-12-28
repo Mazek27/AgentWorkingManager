@@ -34,10 +34,11 @@ pub type LiveTask = (String, String, Option<String>);
 const WITH_TASK: &str = "SELECT wr.*, t.title AS task_title, t.number AS task_number, p.key AS project_key \
      FROM worker_runs wr JOIN tasks t ON t.id = wr.task_id JOIN projects p ON p.id = t.project_id";
 
-/// The finished runs of one agent, newest first, bounded (`?` = agent id, limit). Reads `idx_worker_runs_finished`.
+/// The finished runs of one agent, newest first, bounded (`?` = agent id, limit). Reads `idx_worker_runs_finished`
+/// backwards, so without `NULLS LAST`: a run with an outcome has its `finished_at`.
 pub const RECENT_RUNS_SQL: &str = "SELECT wr.*, t.title AS task_title, t.number AS task_number, p.key AS project_key \
      FROM worker_runs wr JOIN tasks t ON t.id = wr.task_id JOIN projects p ON p.id = t.project_id \
-     WHERE wr.agent_id = ? AND wr.outcome IS NOT NULL ORDER BY wr.finished_at DESC NULLS LAST, wr.started_at DESC LIMIT ?";
+     WHERE wr.agent_id = ? AND wr.outcome IS NOT NULL ORDER BY wr.finished_at DESC, wr.started_at DESC LIMIT ?";
 
 pub async fn worker(conn: &mut Conn, agent_id: &str) -> R<Option<WorkersRow>> {
     crate::query_as("SELECT * FROM workers WHERE agent_id = ?")

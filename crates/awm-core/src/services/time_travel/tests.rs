@@ -535,7 +535,7 @@ fn odd_payload_shapes_are_tolerated() {
 }
 
 // ---------------------------------------------------------------------------
-// Services (file database: a restore writes a backup next to it)
+// Services (a restore writes a backup into `dir`)
 // ---------------------------------------------------------------------------
 
 struct Fx {
@@ -553,8 +553,8 @@ impl Drop for Fx {
 
 async fn fx_with(config: Option<AgentsConfig>) -> Fx {
     let dir = std::env::temp_dir().join(format!("awm-tt-{}", new_id()));
-    let db = Db::<ServerEvent>::open(dir.join("awm.db")).await.unwrap();
-    db.migrate().await.unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -600,6 +600,23 @@ fn conflict<T: std::fmt::Debug>(r: Result<T, AwmError>) -> String {
 }
 
 impl Fx {
+    /// Backups into `dir`, by tools that only pretend: `pg_pre_restore_copy_is_a_dump` runs the real ones.
+    fn options(&self) -> RestoreOptions {
+        let env = |key: &str| {
+            Some(match key {
+                "AWM_DATABASE_URL" => {
+                    let pool = self.ctx.db.pool().pg();
+                    awm_db::sqlx::ConnectOptions::to_url_lossy(&*pool.connect_options()).to_string()
+                }
+                "AWM_PG_DUMP" => "echo".into(),
+                _ => "true".into(),
+            })
+        };
+        RestoreOptions {
+            backup_dir: Some(self.dir.join("backups")),
+            pg: PgBackup::from_env(&env),
+        }
+    }
     fn tt(&self) -> Arc<TimeTravelService> {
         self.services.get::<TimeTravelService>()
     }
@@ -748,12 +765,7 @@ impl Fx {
     async fn preview_and_restore(&self, project_id: &str, at: &str) -> RestoreBoardResult {
         let preview = self.tt().board(project_id, at).await.unwrap();
         self.tt()
-            .restore(
-                project_id,
-                at,
-                &preview.restore.token,
-                RestoreOptions::default(),
-            )
+            .restore(project_id, at, &preview.restore.token, self.options())
             .await
             .unwrap()
     }
@@ -1489,7 +1501,7 @@ async fn labels_deleted_since() {
     );
 
     f.tt()
-        .restore(&pid, &at, &board.restore.token, RestoreOptions::default())
+        .restore(&pid, &at, &board.restore.token, f.options())
         .await
         .unwrap();
     let detail = f.get(&t).await;
@@ -1591,12 +1603,7 @@ async fn restore_writes_back_and_stays_undoable() {
     f.clear();
     let result = f
         .tt()
-        .restore(
-            &pid,
-            &target_at,
-            &preview.restore.token,
-            RestoreOptions::default(),
-        )
+        .restore(&pid, &target_at, &preview.restore.token, f.options())
         .await
         .unwrap();
     assert_eq!(result.changes, preview.restore.changes);
@@ -1706,7 +1713,7 @@ async fn restore_wakes_waiters_and_refreshes_dependents() {
     let preview = f.tt().board(&pid, &at).await.unwrap();
     f.clear();
     f.tt()
-        .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+        .restore(&pid, &at, &preview.restore.token, f.options())
         .await
         .unwrap();
     let events = f.events();
@@ -1805,12 +1812,7 @@ async fn restore_brings_back_removed_assignee() {
     let redo = f.tt().board(&pid, &done_at).await.unwrap();
     assert!(redo.restore.changes > 0);
     f.tt()
-        .restore(
-            &pid,
-            &done_at,
-            &redo.restore.token,
-            RestoreOptions::default(),
-        )
+        .restore(&pid, &done_at, &redo.restore.token, f.options())
         .await
         .unwrap();
     assert_eq!(f.get(&t).await["status"], "done");
@@ -1880,7 +1882,7 @@ async fn gate_on_brings_task_back_to_review() {
     assert_eq!(item.changed_fields, ["status"]);
     assert!(preview.restore.unrecoverable.is_empty());
     f.tt()
-        .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+        .restore(&pid, &at, &preview.restore.token, f.options())
         .await
         .unwrap();
     let restored = f.get(&t).await;
@@ -1930,13 +1932,13 @@ async fn gate_off_never_writes_in_review() {
     assert_ne!(preview.restore.token, gated.restore.token);
     conflict(
         f.tt()
-            .restore(&pid, &at, &gated.restore.token, RestoreOptions::default())
+            .restore(&pid, &at, &gated.restore.token, f.options())
             .await,
     );
     assert_eq!(preview.restore.changes, 0);
     conflict(
         f.tt()
-            .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+            .restore(&pid, &at, &preview.restore.token, f.options())
             .await,
     );
     assert_eq!(f.get(&t).await["status"], "done");
@@ -1957,7 +1959,7 @@ async fn stale_token_is_conflict_without_backup() {
     let before = f.state(&pid).await;
     let msg = conflict(
         f.tt()
-            .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+            .restore(&pid, &at, &preview.restore.token, f.options())
             .await,
     );
     assert_eq!(
@@ -1989,7 +1991,7 @@ async fn edit_of_overwritten_value_is_conflict() {
     let before = f.state(&pid).await;
     let msg = conflict(
         f.tt()
-            .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+            .restore(&pid, &at, &preview.restore.token, f.options())
             .await,
     );
     assert!(msg.contains("changed since the preview"));
@@ -2059,12 +2061,7 @@ async fn prs_reconstruct_and_restore() {
             .contains(&"prs".to_string())
     );
     f.tt()
-        .restore(
-            &pid,
-            &added,
-            &preview.restore.token,
-            RestoreOptions::default(),
-        )
+        .restore(&pid, &added, &preview.restore.token, f.options())
         .await
         .unwrap();
     assert_eq!(f.get(&tid).await["prs"], json!([pr(1), pr(2)]));
@@ -2127,7 +2124,7 @@ async fn notifies_live_holders() {
 
     let result = f
         .tt()
-        .restore(&pid, &at, &preview.restore.token, RestoreOptions::default())
+        .restore(&pid, &at, &preview.restore.token, f.options())
         .await
         .unwrap();
     assert_eq!(result.notified_agent_ids, std::slice::from_ref(&alice.id));
@@ -2195,8 +2192,10 @@ async fn logs_a_summary() {
         "affectedTasks": [{"id": a, "title": "A"}, {"id": b, "title": "B"}, {"id": c, "title": "C"}],
         "affectedTasksTotal": 3,
     });
-    // Stored key order is the Node order.
-    assert_eq!(row, serde_json::to_string(&expected).unwrap());
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&row).unwrap(),
+        expected
+    );
 }
 
 // Ported from time-travel.test.ts "nothing to restore is a 409"
@@ -2211,12 +2210,7 @@ async fn nothing_to_restore_is_conflict() {
     assert_eq!(preview.restore.changes, 0);
     let msg = conflict(
         f.tt()
-            .restore(
-                &project.id,
-                &at,
-                &preview.restore.token,
-                RestoreOptions::default(),
-            )
+            .restore(&project.id, &at, &preview.restore.token, f.options())
             .await,
     );
     assert_eq!(
@@ -2246,7 +2240,7 @@ async fn failing_backup_is_conflict() {
                 &preview.restore.token,
                 RestoreOptions {
                     backup_dir: Some(blocker.join("sub")),
-                    ..Default::default()
+                    ..f.options()
                 },
             )
             .await,
@@ -2257,49 +2251,6 @@ async fn failing_backup_is_conflict() {
 }
 
 // Ported from time-travel.test.ts "refuses an in-memory database (no backup possible)"
-#[tokio::test]
-async fn refuses_in_memory_database() {
-    if crate::on_pg() {
-        return; // SQLite-only: backs up a SQLite database.
-    }
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
-    let ctx = ServiceContext::new(db, EventBus::new());
-    let services = Services::new(ctx.clone()).start();
-    let p = services
-        .get::<ProjectsService>()
-        .create(de!({"name": "m"}), &ui())
-        .await
-        .unwrap();
-    let at = moment().await;
-    services
-        .get::<TasksService>()
-        .create(
-            de!({"projectId": p.id, "title": "x"}),
-            &ui(),
-            CreateOpts::default(),
-        )
-        .await
-        .unwrap();
-    let tt = services.get::<TimeTravelService>();
-    let preview = tt.board(&p.id, &at).await.unwrap();
-    let msg = conflict(
-        tt.restore(
-            &p.id,
-            &at,
-            &preview.restore.token,
-            RestoreOptions::default(),
-        )
-        .await,
-    );
-    assert!(msg.contains("in-memory"), "{msg}");
-    let count: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
-        .fetch_one(ctx.db.pool())
-        .await
-        .unwrap();
-    assert_eq!(count, 1);
-}
-
 // --- custom field values (Node `describe('custom field values')`; fields through the fields service)
 
 struct FieldsFx {
@@ -2434,7 +2385,7 @@ async fn reconstructs_and_restores_field_values() {
     let before_restore = f.state(pid).await;
     let before_at = moment().await;
     f.tt()
-        .restore(pid, &at, &board.restore.token, RestoreOptions::default())
+        .restore(pid, &at, &board.restore.token, f.options())
         .await
         .unwrap();
     // The required Points value is cleared (a restore checks no field rules).
@@ -2546,7 +2497,7 @@ async fn option_removed_since_is_undone_in_the_preview() {
     assert_eq!(board.restore.unrecoverable_total, 2);
 
     f.tt()
-        .restore(pid, &at, &board.restore.token, RestoreOptions::default())
+        .restore(pid, &at, &board.restore.token, f.options())
         .await
         .unwrap();
     // Severity keeps its current value (its option at the moment is gone), Tags gets its surviving option back.
@@ -2632,7 +2583,7 @@ async fn archived_and_deleted_fields_are_ignored() {
         ["fields"]
     );
     f.tt()
-        .restore(pid, &at, &after.restore.token, RestoreOptions::default())
+        .restore(pid, &at, &after.restore.token, f.options())
         .await
         .unwrap();
     assert_eq!(
@@ -2665,13 +2616,13 @@ async fn field_value_edit_changes_the_token() {
     assert_ne!(now_board.restore.token, preview.restore.token);
     let m = conflict(
         f.tt()
-            .restore(pid, &at, &preview.restore.token, RestoreOptions::default())
+            .restore(pid, &at, &preview.restore.token, f.options())
             .await,
     );
     assert!(m.contains("changed since the preview"), "{m}");
 }
 
-/// The copy step alone: the preview before it still needs `repo::time_travel` on PostgreSQL.
+/// The copy step alone, with the real `pg_dump`.
 #[tokio::test]
 async fn pg_pre_restore_copy_is_a_dump() {
     awm_db::pgtest::with_pg(|pool| async move {
@@ -2687,7 +2638,7 @@ async fn pg_pre_restore_copy_is_a_dump() {
             backup_dir: Some(dir.clone()),
             pg,
         };
-        let path = PathBuf::from(tt.pre_restore_copy(None, opts).await.unwrap());
+        let path = PathBuf::from(tt.pre_restore_copy(opts).await.unwrap());
         let name = path.file_name().unwrap().to_str().unwrap();
         assert!(
             name.starts_with("awm-pre-restore-") && name.ends_with(".dump"),

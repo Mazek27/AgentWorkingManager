@@ -59,7 +59,7 @@ pub async fn checks_of(
     task_id: &str,
     limit: Option<i64>,
 ) -> R<Vec<TaskChecksRow>> {
-    // -- dialect: sqlite (rowid breaks ties of equal created_at)
+    // rowid breaks ties of equal created_at
     crate::query_as(
         "SELECT * FROM task_checks WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
     )
@@ -71,7 +71,7 @@ pub async fn checks_of(
 
 /// Status of the task's newest check of `kind`.
 pub async fn latest_check_status(conn: &mut Conn, task_id: &str, kind: &str) -> R<Option<String>> {
-    // -- dialect: sqlite (rowid breaks ties of equal created_at)
+    // rowid breaks ties of equal created_at
     crate::query_scalar(
         "SELECT status FROM task_checks WHERE task_id = ? AND kind = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )

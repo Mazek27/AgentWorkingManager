@@ -20,22 +20,16 @@ pub async fn due_tasks(
     cutoff: &str,
     now: &str,
 ) -> R<Vec<(String, String, String)>> {
-    // julianday(), not text order: a client's deadline may omit the milliseconds `now` has.
-    let deadline_ahead = if conn.is_pg() {
-        "p.deadline::timestamptz > ?::timestamptz"
-    } else {
-        "julianday(p.deadline) > julianday(?)"
-    };
-    let sql = format!(
+    // Compared as times, not text: a client's deadline may omit the milliseconds `now` has.
+    crate::query_as(
         "SELECT t.id, a.id, a.stale_at FROM tasks t INNER JOIN agents a ON a.id = t.assigned_agent_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status = 'in_progress' \
          AND a.stale_at IS NOT NULL AND a.stale_at <= ? \
          AND NOT EXISTS (SELECT 1 FROM agent_parks p INNER JOIN agents pa ON pa.id = p.agent_id \
          LEFT JOIN agents pp ON pp.id = pa.parent_agent_id \
-         WHERE p.task_id = t.id AND {deadline_ahead} \
+         WHERE p.task_id = t.id AND p.deadline::timestamptz > ?::timestamptz \
          AND a.id IN (pa.id, pa.parent_agent_id, pp.parent_agent_id)) ORDER BY a.stale_at ASC, t.id ASC"
-    );
-    crate::query_as(sqlx::AssertSqlSafe(sql))
+    )
         .bind(project_id)
         .bind(cutoff)
         .bind(now)

@@ -124,10 +124,9 @@ pub async fn upsert(conn: &mut Conn, v: &PrValues<'_>) -> R<()> {
 
 /// Live tasks linking `url` (archived ones too: they get the activity, never a move).
 pub async fn tasks_linking(conn: &mut Conn, url: &str) -> R<Vec<LinkingTask>> {
-    // -- dialect: sqlite (json_each, json_valid)
     crate::query_as(
         "SELECT t.id, t.project_id, t.status, t.archived_at, t.prs::text \
-         FROM tasks t, json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j \
+         FROM tasks t, jsonb_array_elements_text(CASE WHEN (t.prs IS JSON) THEN t.prs ELSE '[]' END) j \
          WHERE t.deleted_at IS NULL AND j.value = ? GROUP BY t.id",
     )
     .bind(url)
@@ -137,9 +136,8 @@ pub async fn tasks_linking(conn: &mut Conn, url: &str) -> R<Vec<LinkingTask>> {
 
 /// True when one of the linked PRs `prs` (a JSON array of URLs) is still open or draft, by the cached rows.
 pub async fn has_open_pr(conn: &mut Conn, prs: &str) -> R<bool> {
-    // -- dialect: sqlite (json_each)
     let n: i64 = crate::query_scalar(
-        "SELECT COUNT(*) FROM json_each(?) j JOIN pr_statuses ps ON ps.url = j.value \
+        "SELECT COUNT(*) FROM jsonb_array_elements_text(?::jsonb) j JOIN pr_statuses ps ON ps.url = j.value \
          WHERE ps.state IN ('open', 'draft')",
     )
     .bind(prs)
@@ -150,10 +148,9 @@ pub async fn has_open_pr(conn: &mut Conn, prs: &str) -> R<bool> {
 
 /// Deletes the rows no live task links any more.
 pub async fn gc(conn: &mut Conn) -> R<()> {
-    // -- dialect: sqlite (json_each, json_valid)
     crate::query(
         "DELETE FROM pr_statuses WHERE url NOT IN (\
-         SELECT j.value FROM tasks t, json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j \
+         SELECT j.value FROM tasks t, jsonb_array_elements_text(CASE WHEN (t.prs IS JSON) THEN t.prs ELSE '[]' END) j \
          WHERE t.deleted_at IS NULL)",
     )
     .execute(conn)
@@ -163,18 +160,13 @@ pub async fn gc(conn: &mut Conn) -> R<()> {
 
 /// The PR URLs (strings only) of live, non-archived, not-done tasks with the stored state of their row.
 pub async fn due_rows(conn: &mut Conn) -> R<Vec<DueRow>> {
-    let lite = "SELECT DISTINCT j.value AS url, ps.state AS state, ps.fetched_at AS fetched_at, ps.etag AS etag \
-         FROM tasks t, json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j \
+    let sql = format!(
+        "SELECT DISTINCT j.value AS url, ps.state AS state, ps.fetched_at AS fetched_at, ps.etag AS etag \
+         FROM tasks t, {} \
          LEFT JOIN pr_statuses ps ON ps.url = j.value \
-         WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done' AND j.type = 'text'";
-    let sql = if conn.is_pg() {
-        lite.replace(
-            "json_each(CASE WHEN json_valid(t.prs) THEN t.prs ELSE '[]' END) j",
-            &super::commit_meta::pg_elements("t.prs"),
-        )
-    } else {
-        lite.to_string()
-    };
+         WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND t.status <> 'done' AND j.type = 'text'",
+        super::commit_meta::elements("t.prs")
+    );
     crate::query_as(sqlx::AssertSqlSafe(sql))
         .fetch_all(conn)
         .await

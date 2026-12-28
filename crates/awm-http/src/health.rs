@@ -18,13 +18,14 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-/// The PostgreSQL pool of this instance; `None` on SQLite.
-pub fn pool_stats(db: &awm_db::Db<ServerEvent>) -> Option<DbPool> {
-    db.pool().pg().map(|p| DbPool {
+/// The PostgreSQL pool of this instance.
+pub fn pool_stats(db: &awm_db::Db<ServerEvent>) -> DbPool {
+    let p = db.pool().pg();
+    DbPool {
         size: p.size().into(),
         idle: p.num_idle() as i64,
         max: p.options().get_max_connections().into(),
-    })
+    }
 }
 
 /// `{status, name, serverVersion, protocolVersion, features, embeddings}`.
@@ -62,9 +63,7 @@ async fn health(State(state): State<Arc<AppState>>, req: Request) -> Response {
         (StatusCode::OK, "ok")
     };
     let mut body = health_body(&state, status);
-    if let Some(pool) = pool_stats(&state.services.ctx().db) {
-        body["pool"] = json!(pool);
-    }
+    body["pool"] = json!(pool_stats(&state.services.ctx().db));
     (code, [(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 

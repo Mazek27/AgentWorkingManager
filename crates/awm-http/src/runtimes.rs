@@ -44,7 +44,7 @@ pub type BackupStatusFn = Box<dyn Fn() -> awm_shared::model_a::BackupStatus + Se
 
 pub struct Runtimes {
     pub started_at: chrono::DateTime<chrono::Utc>,
-    pub db_path: PathBuf,
+    pub data_dir: PathBuf,
     webhooks: OnceLock<Arc<WebhookDispatcher>>,
     mail: OnceLock<MailRuntime>,
     push: OnceLock<PushRuntime>,
@@ -53,10 +53,10 @@ pub struct Runtimes {
 }
 
 impl Runtimes {
-    pub fn new(db_path: PathBuf) -> Self {
+    pub fn new(data_dir: PathBuf) -> Self {
         Self {
             started_at: chrono::Utc::now(),
-            db_path,
+            data_dir,
             webhooks: OnceLock::new(),
             mail: OnceLock::new(),
             push: OnceLock::new(),

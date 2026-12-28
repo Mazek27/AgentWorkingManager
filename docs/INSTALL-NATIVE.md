@@ -5,6 +5,52 @@ dependency-free Node scripts: they never run the `awm` binary, they only talk to
 below are builds of `awm` for machines without a Rust toolchain. From a checkout, build it with
 `node scripts/cargo.mjs build --release -p awm-cli` (-> `target/release/awm`).
 
+## PostgreSQL 17
+
+The board lives in PostgreSQL 17; `awm` does not bundle it. It also runs the client tools `pg_dump` / `pg_restore`
+(version 17) for backups and `awm import`: keep them on `PATH`, or name them in `AWM_PG_DUMP` / `AWM_PG_RESTORE`.
+
+Install:
+
+- Debian / Ubuntu (PostgreSQL's own apt repository):
+
+  ```bash
+  sudo apt install -y postgresql-common
+  sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+  sudo apt install -y postgresql-17
+  ```
+
+- Windows: `winget install PostgreSQL.PostgreSQL.17` (tools in `C:\Program Files\PostgreSQL\17\bin`).
+- macOS: `brew install postgresql@17 && brew services start postgresql@17`.
+- Other systems: <https://www.postgresql.org/download/>. In Docker: [DEPLOY.md](DEPLOY.md#postgresql).
+
+Create the role and the database (encoding `UTF8` with a UTF-8 locale that is not `C`: search depends on it and nothing
+checks it):
+
+```bash
+# Linux
+sudo -u postgres createuser --pwprompt awm
+sudo -u postgres createdb -O awm -E UTF8 --locale=en_US.UTF-8 -T template0 awm
+# Windows (PowerShell, in the bin folder; asks for the installer's postgres password)
+# macOS: createuser --pwprompt awm, then createdb -O awm -E UTF8 awm
+.\createuser.exe -U postgres --pwprompt awm
+.\createdb.exe -U postgres -O awm -E UTF8 awm
+```
+
+Set the variable for the shell or service that runs `awm` (percent-encode special characters of the password):
+
+```bash
+export AWM_DATABASE_URL=postgres://awm:<password>@127.0.0.1:5432/awm        # Linux, macOS
+```
+
+```powershell
+setx AWM_DATABASE_URL "postgres://awm:<password>@127.0.0.1:5432/awm"        # Windows; open a new terminal
+```
+
+`awm serve` creates the schema on its first start. A board in an `awm.db` file of an older release is moved with
+`awm migrate-db` of `main` at `302c74ee`, the last release with SQLite; releases built before SQLite was removed
+(AWM-910) use such a file unless `AWM_DATABASE_URL` is set.
+
 ## Files (GitHub Releases, marked pre-release)
 
 Releases on <https://github.com/Mazek27/AgentWorkingManager/releases> are published by hand, tagged
@@ -15,7 +61,7 @@ Mazek27/AgentWorkingManager` shows them. Each has:
 | File | Platform |
 | --- | --- |
 | `awm-linux-x86_64` | Linux x86_64 (glibc) |
-| `awm-windows-x86_64.exe` | Windows x86_64 (cross-built with mingw, bundled SQLite) |
+| `awm-windows-x86_64.exe` | Windows x86_64 (cross-built with mingw) |
 | `SHA256SUMS` | checksums of both |
 
 No embeddings (ADR-8): search is keyword only. The binary does not contain the web UI: point `AWM_STATIC_DIR` at a

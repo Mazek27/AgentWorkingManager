@@ -1,7 +1,7 @@
 //! Queries of the `projects` service (`services/projects.ts`). Rows come back as `awm_db::rows` types; the service
 //! converts them to `awm-shared` entities.
 
-use super::questions::{HANDOFF_ACTIONS, HANDOFF_ACTIONS_PG};
+use super::questions::HANDOFF_ACTIONS;
 use crate::Conn;
 use crate::rows::{ProjectNotesRow, ProjectsRow};
 use sqlx::AssertSqlSafe;
@@ -15,7 +15,7 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<ProjectsRow>> {
         .await
 }
 
-/// `projects.name` is declared COLLATE NOCASE, so this lookup is case-insensitive.
+/// Case-insensitive.
 pub async fn get_by_name(conn: &mut Conn, name: &str) -> R<Option<ProjectsRow>> {
     crate::query_as("SELECT * FROM projects WHERE lower(name) = lower(? COLLATE \"C\")")
         .bind(name)
@@ -24,7 +24,6 @@ pub async fn get_by_name(conn: &mut Conn, name: &str) -> R<Option<ProjectsRow>> 
 }
 
 pub async fn get_by_key(conn: &mut Conn, key: &str) -> R<Option<ProjectsRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE, like the unique index projects_key_uq)
     crate::query_as("SELECT * FROM projects WHERE lower(key) = lower(? COLLATE \"C\")")
         .bind(key)
         .fetch_optional(conn)
@@ -199,14 +198,9 @@ pub async fn open_question_counts(conn: &mut Conn) -> R<Vec<(String, i64)>> {
 /// Owner-action tasks and handoff owner actions per project, the non-question part of `GET /api/waiting` (same rules as
 /// `questions::owner_tasks` / `questions::handoff_actions`).
 pub async fn owner_action_counts(conn: &mut Conn) -> R<Vec<(String, i64)>> {
-    let handoffs = if conn.is_pg() {
-        HANDOFF_ACTIONS_PG
-    } else {
-        HANDOFF_ACTIONS
-    };
     let sql = format!(
         "SELECT project_id, COUNT(*) FROM (SELECT project_id FROM tasks WHERE owner_action = TRUE AND status <> 'done' \
-         AND archived_at IS NULL AND deleted_at IS NULL UNION ALL SELECT t.project_id {handoffs}) AS waiting \
+         AND archived_at IS NULL AND deleted_at IS NULL UNION ALL SELECT t.project_id {HANDOFF_ACTIONS}) AS waiting \
          GROUP BY project_id"
     );
     crate::query_as(AssertSqlSafe(sql)).fetch_all(conn).await
@@ -324,16 +318,12 @@ pub async fn delete(conn: &mut Conn, id: &str) -> R<()> {
         "DELETE FROM activity WHERE project_id = ?",
         // An invite for this project only goes away: with the id taken out, `[]` would read as an unscoped invite.
         "DELETE FROM invites WHERE project_ids <> '[]' \
-         AND NOT EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value <> ?)",
-        "UPDATE invites SET project_ids = (SELECT json_group_array(value) FROM json_each(project_ids) WHERE value <> ?1) \
-         WHERE EXISTS (SELECT 1 FROM json_each(project_ids) WHERE value = ?1)",
+         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(project_ids) WHERE value <> ?)",
+        "UPDATE invites SET project_ids = (SELECT jsonb_agg(value) FROM jsonb_array_elements_text(project_ids) WHERE value <> ?1) \
+         WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(project_ids) WHERE value = ?1)",
         "DELETE FROM projects WHERE id = ?",
         "DELETE FROM search_docs WHERE project_id = ?",
     ] {
-        // shortcut: PostgreSQL has no search tables yet (AWM-775).
-        if conn.is_pg() && sql.contains("search_docs") {
-            continue;
-        }
         crate::query(sql).bind(id).execute(&mut *conn).await?;
     }
     Ok(())

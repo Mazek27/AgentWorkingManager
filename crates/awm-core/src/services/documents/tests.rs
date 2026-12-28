@@ -31,8 +31,7 @@ async fn scalar(ctx: &ServiceContext, sql: &str) -> i64 {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -406,16 +405,15 @@ async fn purging_the_task_removes_documents_and_versions() {
     );
 }
 
-// Ported from documents.test.ts "two connections attaching the same name serialize into versions (IMMEDIATE transaction)"
+// Ported from documents.test.ts "two connections attaching the same name serialize into versions "
 #[tokio::test]
 async fn two_connections_serialize_into_versions() {
-    let path = std::env::temp_dir().join(format!("awm-docs-{}.db", new_id()));
+    let url = awm_db::pgtest::test_url().await;
     let open = || async {
-        let db = Db::<ServerEvent>::open(&path).await.unwrap();
+        let db = Db::<ServerEvent>::open(&url).await.unwrap();
         ServiceContext::new(db, EventBus::new())
     };
     let a = open().await;
-    a.db.migrate().await.unwrap();
     let b = open().await;
     for sql in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'p', 't', 't')",
@@ -440,7 +438,4 @@ async fn two_connections_serialize_into_versions() {
         sa.get(&first.meta.id, Some(1)).await.unwrap().content,
         "from a"
     );
-    for ext in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
-    }
 }

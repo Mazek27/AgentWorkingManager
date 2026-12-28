@@ -1,8 +1,7 @@
 //! One tick of each sweeper (`stale-sweeper.ts`, `archive-sweeper.ts`, `message-retention-sweeper.ts`,
-//! `notification-sweeper.ts`, `maintenance-sweeper.ts`, the device-code sweep of `server.ts`). A tick takes the time as
+//! `notification-sweeper.ts`, the device-code sweep of `server.ts`). A tick takes the time as
 //! an argument and never panics on a failing service: it logs (`sweeper` logger, like Node) and the next tick retries.
 
-use awm_core::leader::{claim_due, iso, seed_due_at};
 use awm_core::log::{Logger, logger};
 use awm_core::metrics::{AppMetrics, SweepReport};
 use awm_core::services::Services;
@@ -15,11 +14,6 @@ use awm_core::services::notifications::NotificationsService;
 use awm_core::services::server_settings::ServerSettingsService;
 use awm_core::services::tasks::ArchiveDoneOptions;
 use awm_core::services::tasks::TasksService;
-use awm_db::Db;
-use awm_db::maintenance::{
-    MaintenanceResult, VacuumThresholds, maintenance_summary, run_maintenance,
-};
-use awm_shared::model_d::ServerEvent;
 use serde_json::json;
 
 pub const STALE_SWEEP_INTERVAL_MS: u64 = 60_000;
@@ -28,11 +22,6 @@ pub const MESSAGE_RETENTION_SWEEP_INTERVAL_MS: u64 = 3_600_000;
 pub const NOTIFICATION_SWEEP_INTERVAL_MS: u64 = 3_600_000;
 pub const DEVICE_CODE_SWEEP_MS: u64 = 3_600_000;
 pub const DEFAULT_MESSAGE_RETENTION_DAYS: f64 = 14.0;
-pub const DEFAULT_MAINTENANCE_HOURS: f64 = 24.0;
-/// `leases` row holding the next maintenance due time.
-pub const MAINTENANCE_DUE_NAME: &str = "maintenance";
-/// Longest wait between due checks, so a new leader picks up an overdue pass within a minute.
-pub const MAINTENANCE_CHECK_MS: u64 = 60_000;
 
 fn log(sweeper: &str) -> (Logger, serde_json::Value) {
     (logger("sweeper"), json!({"sweeper": sweeper}))
@@ -210,70 +199,6 @@ pub async fn device_code_tick(svc: &Services) -> u64 {
             0
         }
     }
-}
-
-/// `AWM_MAINTENANCE_HOURS` (fractions allowed, `0` = off; default 24 h) -> ms. Invalid values fall back to 24 h.
-pub fn maintenance_interval_ms(value: Option<&str>) -> i64 {
-    let default = (DEFAULT_MAINTENANCE_HOURS * 3_600_000.0) as i64;
-    let Some(v) = value.filter(|v| !v.trim().is_empty()) else {
-        return default;
-    };
-    match v.trim().parse::<f64>() {
-        Ok(h) if h.is_finite() && h >= 0.0 => (h * 3_600_000.0).round() as i64,
-        _ => {
-            let (l, f) = log("maintenance");
-            l.warn(
-                &format!(
-                    "ignoring AWM_MAINTENANCE_HOURS={v} (not a number >= 0); using {DEFAULT_MAINTENANCE_HOURS}"
-                ),
-                f,
-            );
-            default
-        }
-    }
-}
-
-/// A fresh database: the first pass is one interval from now; an existing later due time is pulled in.
-pub async fn maintenance_seed(db: &Db<ServerEvent>, holder: &str, every_ms: i64, now_ms: i64) {
-    let (holder, next) = (holder.to_string(), iso(now_ms + every_ms));
-    let r: Result<(), awm_db::sqlx::Error> = db
-        .mutate(|tx| {
-            Box::pin(
-                async move { seed_due_at(tx.conn(), MAINTENANCE_DUE_NAME, &holder, &next).await },
-            )
-        })
-        .await;
-    if let Err(e) = r {
-        fail("maintenance", "maintenance due check failed", e);
-    }
-}
-
-/// Checkpoint, conditional VACUUM and `PRAGMA optimize` on the server's own pool when the stored due time passed
-/// (`claim_due`: one process fires a due pass). Returns the pass when one ran.
-pub async fn maintenance_tick(
-    db: &Db<ServerEvent>,
-    holder: &str,
-    every_ms: i64,
-    now_ms: i64,
-) -> Option<MaintenanceResult> {
-    match claim_due(db, MAINTENANCE_DUE_NAME, holder, every_ms, now_ms).await {
-        Ok(true) => {}
-        Ok(false) => return None,
-        Err(e) => {
-            fail("maintenance", "maintenance due check failed", e);
-            return None;
-        }
-    }
-    // SQLite maintenance (pragmas, VACUUM); PostgreSQL has autovacuum.
-    let result = run_maintenance(db.pool().sqlite()?, &VacuumThresholds::default()).await;
-    let (l, f) = log("maintenance");
-    let line = maintenance_summary(&result);
-    if result.ok {
-        l.info(&line, f);
-    } else {
-        l.error(&line, f);
-    }
-    Some(result)
 }
 
 #[cfg(test)]

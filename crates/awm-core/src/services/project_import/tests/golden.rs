@@ -42,37 +42,64 @@ const ISO: &str = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z";
 
 type Dumped = Vec<(Vec<String>, Vec<Vec<Value>>)>;
 
-/// `(columns, rows)` of every table, in rowid order.
+/// `(columns, rows)` of every table, in insertion order. JSON columns as text, booleans as 0 / 1, like the recording.
 async fn dump(ctx: &ServiceContext) -> Dumped {
+    let pool = ctx.db.pool();
     let mut out = Vec::new();
+    let with_rowid: Vec<String> = awm_db::query_scalar(
+        "SELECT table_name::text FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'rowid'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
     for t in TABLES {
-        let q = format!("select name from pragma_table_info('{t}') order by cid");
-        let cols: Vec<String> = awm_db::query(AssertSqlSafe(q))
-            .fetch_all(ctx.db.pool())
+        let cols: Vec<String> = awm_db::query_scalar(
+            "SELECT column_name::text FROM information_schema.columns WHERE table_schema = 'public' \
+             AND table_name = ? AND column_name <> 'rowid' ORDER BY ordinal_position",
+        )
+        .bind(t)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        // An archived field is written twice, which moves its row; the other tables without a rowid are only inserted into.
+        let order = match t {
+            "custom_fields" => "position",
+            _ if with_rowid.iter().any(|x| x == t) => "rowid",
+            _ => "ctid",
+        };
+        let q = format!("SELECT to_jsonb(x)::text FROM {t} x ORDER BY {order}");
+        let rows: Vec<String> = awm_db::query_scalar(AssertSqlSafe(q))
+            .fetch_all(pool)
             .await
-            .unwrap()
+            .unwrap();
+        let rows = rows
             .iter()
-            .map(|r| r.get::<String, _>(0))
-            .collect();
-        let q = format!(
-            "select json_array({}) from {t} order by rowid",
-            cols.join(", ")
-        );
-        let rows = awm_db::query(AssertSqlSafe(q))
-            .fetch_all(ctx.db.pool())
-            .await
-            .unwrap()
-            .iter()
-            .map(
-                |r| match serde_json::from_str::<Value>(&r.get::<String, _>(0)).unwrap() {
-                    Value::Array(a) => a,
-                    _ => unreachable!(),
-                },
-            )
+            .map(|r| {
+                let mut row: Map<String, Value> = serde_json::from_str(r).unwrap();
+                cols.iter()
+                    .map(|c| match row.remove(c).unwrap() {
+                        Value::Bool(b) => json!(i64::from(b)),
+                        v @ (Value::Array(_) | Value::Object(_)) => json!(v.to_string()),
+                        v => v,
+                    })
+                    .collect()
+            })
             .collect();
         out.push((cols, rows));
     }
     out
+}
+
+/// The JSON texts of a row as values: `jsonb` does not keep the order of object keys.
+fn parsed(mut row: Value) -> Value {
+    for c in SUBSTRING_COLS {
+        if let Some(Value::String(s)) = row.get(c)
+            && let Ok(v) = serde_json::from_str::<Value>(s)
+        {
+            row[c] = v;
+        }
+    }
+    row
 }
 
 /// Floats with an integral value are integers (JS has one number type).
@@ -219,9 +246,6 @@ fn normalise(dumped: &Dumped, result: &Value, keep: &HashSet<String>) -> (Value,
 
 #[tokio::test]
 async fn matches_the_node_import() {
-    if crate::on_pg() {
-        return; // SQLite-only: reads the columns with pragma_table_info.
-    }
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/golden/project-import/cases.json"
@@ -295,7 +319,7 @@ async fn matches_the_node_import() {
             // Deviation: the field values of one task are written in sorted key order (the Rust
             // `CreateTaskFields.fields` is a BTreeMap), Node writes them in file order: compare as sets.
             let sorted = |v: &Value| {
-                let mut a = v.as_array().unwrap().clone();
+                let mut a: Vec<Value> = v.as_array().unwrap().iter().cloned().map(parsed).collect();
                 if t == "task_field_values" {
                     a.sort_by_key(|x| x.to_string());
                 }

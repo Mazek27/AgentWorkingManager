@@ -1,6 +1,5 @@
 //! Concurrent writers (AWM-774): 50 clients on several `Db` handles of one database, as several server processes
-//! would be. Exactly one wins, or the numbers are unique. On SQLite (a file) and, under
-//! `node scripts/pg-test.mjs -- ...`, on PostgreSQL.
+//! would be. Exactly one wins, or the numbers are unique.
 
 use crate::events::EventBus;
 use crate::services::Services;
@@ -9,8 +8,7 @@ use crate::services::context::{Actor, ServiceContext};
 use crate::services::counters::CountersService;
 use crate::services::leases::{AcquireOptions, LeasesService};
 use crate::services::tasks::{CreateOpts, TasksService};
-use awm_db::sqlx::postgres::PgPoolOptions;
-use awm_db::{Db, Pool};
+use awm_db::Db;
 use awm_shared::model_d::ServerEvent;
 use serde_json::json;
 use std::collections::BTreeSet;
@@ -135,37 +133,12 @@ async fn races(handles: Vec<Arc<Services>>) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_writers_on_sqlite() {
-    let dir = std::env::temp_dir().join(format!("awm-race-{}", std::process::id()));
-    let path = dir.join("awm.db");
-    let first = Db::<ServerEvent>::open(&path).await.unwrap();
-    first.migrate().await.unwrap();
-    let mut handles = vec![services(first)];
-    for _ in 1..HANDLES {
-        handles.push(services(Db::open(&path).await.unwrap()));
+async fn concurrent_writers() {
+    // A pool per handle: what one server process has.
+    let url = awm_db::pgtest::test_url().await;
+    let mut handles = Vec::new();
+    for _ in 0..HANDLES {
+        handles.push(services(Db::open(&url).await.unwrap()));
     }
     races(handles).await;
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn concurrent_writers_on_postgresql() {
-    awm_db::pgtest::with_pg(|pool| async move {
-        let database = (*pool.connect_options()).clone();
-        Db::<ServerEvent>::from_pool(Pool::Pg(pool))
-            .migrate()
-            .await
-            .unwrap();
-        // A pool per handle: what one server process has.
-        let handles = (0..HANDLES)
-            .map(|_| {
-                let pool = PgPoolOptions::new()
-                    .max_connections(10)
-                    .connect_lazy_with(database.clone());
-                services(Db::from_pool(Pool::Pg(pool)))
-            })
-            .collect();
-        races(handles).await;
-    })
-    .await;
 }

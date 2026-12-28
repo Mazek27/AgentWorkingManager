@@ -83,18 +83,20 @@ pub fn schedule_retry_delay_ms(failures: i64) -> i64 {
         .min(SCHEDULE_RETRY_MAX_MS)
 }
 
-/// `errorText`: the error's message, clipped to LAST_ERROR_MAX UTF-16 units. A database failure keeps SQLite's own
-/// message (what Node's `SqliteError.message` is), not the generic 500 text.
+/// `errorText`: the error's message, clipped to LAST_ERROR_MAX UTF-16 units. A database failure keeps the
+/// server's own message, not the generic 500 text.
 pub(crate) fn error_text(error: &AwmError) -> String {
     let text = match error {
         AwmError::Internal(d) => {
             let d = d
                 .strip_prefix("error returned from database: ")
                 .unwrap_or(d);
-            match (d.starts_with("(code: "), d.find(") ")) {
-                (true, Some(i)) => d[i + 2..].to_string(),
-                _ => d.to_string(),
-            }
+            // The PostgreSQL driver appends the line of the server's source file.
+            let d = match d.rsplit_once(" at line ") {
+                Some((text, n)) if n.bytes().all(|b| b.is_ascii_digit()) => text,
+                _ => d,
+            };
+            d.to_string()
         }
         e => e.message().to_string(),
     };

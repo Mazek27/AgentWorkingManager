@@ -7,11 +7,10 @@ type R<T> = Result<T, sqlx::Error>;
 async fn db() -> (Db<E>, Arc<Mutex<Vec<E>>>) {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let s = seen.clone();
-    let db = Db::open(":memory:")
+    let db = pgtest::test_db()
         .await
-        .unwrap()
         .with_sink(move |ev| s.lock().unwrap().extend(ev));
-    crate::query("create table t(id integer primary key, v text)")
+    crate::query("create table t(id bigint generated always as identity primary key, v text)")
         .execute(db.pool())
         .await
         .unwrap();
@@ -26,40 +25,16 @@ async fn count(db: &Db<E>) -> i64 {
 }
 
 #[tokio::test]
-async fn pragmas_on_a_file() {
-    let dir = std::env::temp_dir().join(format!("awm-db-{}", std::process::id()));
-    let db = Db::<E>::open(dir.join("sub/awm.db")).await.unwrap();
-    let jm: String = crate::query_scalar("pragma journal_mode")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
-    assert_eq!(jm, "wal");
-    for (p, want) in [
-        ("synchronous", 1),
-        ("foreign_keys", 1),
-        ("busy_timeout", 5000),
-    ] {
-        let got: i64 = crate::query_scalar(sqlx::AssertSqlSafe(format!("pragma {p}")))
-            .fetch_one(db.pool())
-            .await
-            .unwrap();
-        assert_eq!(got, want, "{p}");
+async fn open_takes_a_postgres_url_only_and_creates_no_file() {
+    let file = std::env::temp_dir().join(format!("awm-db-open-{}.db", std::process::id()));
+    let sqlite_url = format!("sqlite://{}", file.display());
+    for url in ["", ":memory:", file.to_str().unwrap(), &sqlite_url] {
+        let Err(sqlx::Error::Configuration(e)) = Db::<E>::open(url).await else {
+            panic!("{url:?} was not refused");
+        };
+        assert!(e.is::<NotPostgresUrl>(), "{url:?}: {e}");
     }
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-// The repo's `.cargo/config.toml` sets `LIBSQLITE3_FLAGS`; a build that loses it gets the global allocation lock back.
-#[tokio::test]
-async fn sqlite_is_built_without_memory_statistics() {
-    let db = Db::<E>::open(":memory:").await.unwrap();
-    let off: i64 = crate::query_scalar("select sqlite_compileoption_used('DEFAULT_MEMSTATUS=0')")
-        .fetch_one(db.pool())
-        .await
-        .unwrap();
-    assert_eq!(
-        off, 1,
-        "SQLite was built with memory statistics (LIBSQLITE3_FLAGS not applied)"
-    );
+    assert!(!file.exists());
 }
 
 #[tokio::test]

@@ -2,6 +2,7 @@
 //! injectable [`CliContext`], and the local-database mode (`open_local_db`) the admin commands use without a server.
 
 use awm_core::auth::config::{awm_home, read_token_file, token_file_path};
+use awm_db::sqlx::postgres::PgConnectOptions;
 use awm_shared::model_d::ServerEvent;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -326,35 +327,49 @@ pub fn error_message(status: u16, text: &str) -> String {
     }
 }
 
-/// Local-database mode: opens the database file directly (no server), for the commands that work on the file
-/// (`migrate`, `backup`, `export`, `import`, `purge`, ...). Which one: [`local_database`].
-pub async fn open_local_db(path: Option<&Path>) -> Result<awm_db::Db<ServerEvent>, CliError> {
-    let path = path.map_or_else(awm_db::default_db_path, Path::to_path_buf);
-    awm_db::Db::open(&path).await.map_err(|e| {
-        CliError::new(format!(
-            "cannot open database {}: {e}",
-            database_label(&path)
-        ))
-    })
-}
+pub const NEEDS_DATABASE: &str = "awm needs a PostgreSQL database: set AWM_DATABASE_URL, e.g. AWM_DATABASE_URL=postgres://awm:password@localhost:5432/awm (see docs/DEPLOY.md).";
+pub const SQLITE_REMOVED: &str = "SQLite is no longer supported; the last release with SQLite and `awm migrate-db` is main 302c74ee (image awm:last-sqlite on the board host).";
 
-/// The database of local mode: `--db` > `AWM_DATABASE_URL` (a PostgreSQL URL) > `AWM_DB_PATH` > `~/.awm/awm.db`.
-pub fn local_database(ctx: &CliContext, db: Option<PathBuf>) -> PathBuf {
-    db.or_else(|| {
-        ctx.var("AWM_DATABASE_URL")
-            .filter(|u| awm_db::is_pg_url(u))
-            .map(PathBuf::from)
-    })
-    .unwrap_or_else(awm_db::default_db_path)
-}
-
-/// The database as messages name it: the file path, or just `PostgreSQL` (the URL holds the password).
-pub fn database_label(path: &Path) -> String {
-    if path.to_str().is_some_and(awm_db::is_pg_url) {
-        "PostgreSQL".into()
-    } else {
-        path.display().to_string()
+/// The database of `serve` and of every command that opens one: `AWM_DATABASE_URL`, nothing else. A caller that still
+/// has a SQLite setup (`AWM_DB_PATH`, an `awm.db` in the data directory) is told the way out.
+pub fn database_url(
+    env: &dyn Fn(&str) -> Option<String>,
+    data_dir: &Path,
+) -> Result<String, CliError> {
+    if let Some(url) = env("AWM_DATABASE_URL").filter(|u| awm_db::is_pg_url(u)) {
+        return Ok(url);
     }
+    let mut message = NEEDS_DATABASE.to_string();
+    if env("AWM_DB_PATH").is_some_and(|p| !p.is_empty()) || data_dir.join("awm.db").exists() {
+        message = format!("{message}\n{SQLITE_REMOVED}");
+    }
+    Err(CliError::new(message))
+}
+
+/// The data directory (token, VAPID keys, backups, logs): `AWM_HOME`, default `~/.awm`.
+pub fn data_dir(ctx: &CliContext) -> PathBuf {
+    awm_home(&|k| ctx.var(k).map(str::to_string), ctx.home_dir.clone())
+}
+
+/// The database as messages and logs name it: host and database, never the URL (it holds the password).
+pub fn database_target(url: &str) -> String {
+    match url.parse::<PgConnectOptions>() {
+        // A password with an unescaped `/` ends up in the database name: then name nothing.
+        Ok(o) if !o.get_database().unwrap_or_default().contains('@') => format!(
+            "PostgreSQL {}/{}",
+            o.get_host(),
+            o.get_database().unwrap_or_default()
+        ),
+        _ => "PostgreSQL".into(),
+    }
+}
+
+/// Local-database mode: opens the database directly (no server), for the commands that work on it
+/// (`migrate`, `export`, `purge`, `user`, ...).
+pub async fn open_local_db(url: &str) -> Result<awm_db::Db<ServerEvent>, CliError> {
+    awm_db::Db::open(url)
+        .await
+        .map_err(|e| CliError::new(format!("cannot open the PostgreSQL database: {e}")))
 }
 
 /// Runs a command body and maps the outcome to an exit code (0 ok, the error's code, 1 for anything else).
@@ -383,6 +398,54 @@ mod tests {
             .collect();
         c.home_dir = Some("/nonexistent-awm-home".into());
         c
+    }
+
+    #[test]
+    fn database_url_is_required_and_the_message_names_the_way_out() {
+        let dir = std::env::temp_dir().join(format!("awm-resolve-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let of = |vars: &[(&str, &str)]| {
+            let env = |k: &str| vars.iter().find(|v| v.0 == k).map(|v| v.1.to_string());
+            database_url(&env, &dir).map_err(|e| e.message)
+        };
+        for vars in [
+            &[][..],
+            &[("AWM_DATABASE_URL", "")],
+            &[("AWM_DATABASE_URL", "mysql://u:hunter2@h/d")],
+        ] {
+            assert_eq!(of(vars).unwrap_err(), NEEDS_DATABASE, "{vars:?}");
+        }
+        let gone = format!("{NEEDS_DATABASE}\n{SQLITE_REMOVED}");
+        assert_eq!(of(&[("AWM_DB_PATH", "/x/awm.db")]).unwrap_err(), gone);
+        assert!(
+            std::fs::read_dir(&dir).unwrap().next().is_none(),
+            "nothing is created"
+        );
+        std::fs::write(dir.join("awm.db"), "x").unwrap();
+        assert_eq!(of(&[]).unwrap_err(), gone);
+        // with a URL the leftovers do not matter
+        let url = "postgres://h/d";
+        let vars = [("AWM_DATABASE_URL", url), ("AWM_DB_PATH", "/x/awm.db")];
+        assert_eq!(of(&vars).unwrap(), url);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn database_target_never_holds_the_password() {
+        assert_eq!(
+            database_target("postgres://awm:hunter2@db:5433/board"),
+            "PostgreSQL db/board"
+        );
+        for url in [
+            "postgres://awm:hun%40ter2@db/board",
+            "postgres://awm:hunter2@ter2@db/board",
+            "postgres://db/board?password=hunter2",
+            "postgres://awm:12/hunter2@db/board",
+            "postgres://awm:hunter2#@db/board",
+        ] {
+            let shown = database_target(url);
+            assert!(!shown.contains("ter2"), "{url}: {shown}");
+        }
     }
 
     #[test]
