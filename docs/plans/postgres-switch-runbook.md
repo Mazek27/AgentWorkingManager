@@ -1,3 +1,5 @@
+> History: the switch was done on 2026-12-28 and SQLite was removed in AWM-910; the commands below no longer exist.
+
 # Switching the board from SQLite to PostgreSQL (AWM-778)
 
 A planned stop/start on the board host, not blue/green: the two databases are not synced, so nothing may write

@@ -23,8 +23,8 @@ Constraints you must respect:
   starts there. JSON camelCase, ISO-8601 timestamps, nanoid ids.
 - Every state change goes through a service that writes the activity log and emits a bus event.
   REST and MCP stay thin. Domain errors: `NotFoundError`/`ConflictError`.
-- SQLite via sqlx (`crates/awm-db`): new tables/columns need a migration (`src/migrations/list.rs` +
-  `migrations/<id>.sql`, row type in `src/rows.rs`); existing DBs must migrate cleanly.
+- PostgreSQL via sqlx (`crates/awm-db`): new tables/columns need a migration (`src/migrations.rs` +
+  `migrations-pg/<id>.sql`, row type in `src/rows.rs`); existing DBs must migrate cleanly.
 - `docs/CONTRACT.md` must be updated with any REST/SSE/activity/status-rule change.
 - If the agent protocol changes, the CLAUDE.md block in
   `crates/awm-core/protocol/claude-md-block.txt` changes too and `awm init` must re-apply it.
@@ -45,7 +45,7 @@ The plan must contain these sections, in this order:
 3. **Data model** – new/changed tables and columns (migration SQL, row types), zod schema changes in `shared`,
    migration notes, backfill for existing rows.
 4. **Services** – new/changed functions with signatures, invariants, concurrency concerns
-   (SQLite transactions), activity types + payloads, bus events.
+   (database transactions), activity types + payloads, bus events.
 5. **MCP tools** – table: tool, purpose, args, result shape, error cases. Mark changes to
    existing tools. Include the exact text to add/change in the CLAUDE.md agent-protocol block.
 6. **REST & SSE** – endpoints, bodies, responses, new `ServerEvent` types, query-invalidation
