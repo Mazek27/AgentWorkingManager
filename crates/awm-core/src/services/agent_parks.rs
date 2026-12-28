@@ -26,6 +26,20 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// The plugin names a subagent `<parent>/sub-<first 8 chars of its harness id, without `agent-`>`
+/// (`subagentSuffix` in subagent-lifecycle.mjs); no other agent has a harness id to park with.
+fn is_harness_of(name: &str, harness_id: &str) -> bool {
+    let bare = match harness_id.get(..6) {
+        Some(p) if p.eq_ignore_ascii_case("agent-") => &harness_id[6..],
+        _ => harness_id,
+    };
+    let suffix: String = bare.chars().take(8).collect();
+    !suffix.is_empty()
+        && name
+            .rsplit_once("/sub-")
+            .is_some_and(|(_, own)| own == suffix)
+}
+
 /// Why a park record was removed (`task.unparked.reason`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnparkReason {
@@ -155,7 +169,7 @@ impl AgentParksService {
 
     /// Records what `agent_id` waits for, in place of its earlier record. The task must be in_progress in the agent's
     /// project (Conflict). Allowed for the assignee, and for a delegated agent (one with a parent) that names a
-    /// subtask; anyone else is Forbidden. A subtask of another task is NotFound.
+    /// subtask; anyone else is Forbidden, and so is a `harnessAgentId` that is not the agent's own. A subtask of another task is NotFound.
     pub async fn park(
         &self,
         agent_id: &str,
@@ -219,6 +233,14 @@ impl AgentParksService {
                 return Err(AwmError::Forbidden(
                     "Only the task's assignee, or a delegated agent on a named subtask, can park on it"
                         .into(),
+                ));
+            }
+        }
+        if let Some(h) = &input.harness_agent_id {
+            let name = agents_repo::get(tx.conn(), agent_id).await?.map(|a| a.name);
+            if !name.is_some_and(|n| is_harness_of(&n, h)) {
+                return Err(AwmError::Forbidden(
+                    "harnessAgentId is not the calling agent's".into(),
                 ));
             }
         }

@@ -156,10 +156,34 @@ fn status<T: std::fmt::Debug>(r: Result<T, AwmError>) -> u16 {
     r.unwrap_err().status()
 }
 
+/// The harness id of a plugin subagent is in its name (`<parent>/sub-<8 chars>`); nobody else has one.
+#[tokio::test]
+async fn a_foreign_harness_agent_id_is_forbidden() {
+    let f = fx().await;
+    for (name, foreign) in [
+        ("lead/sub-a13bf3ae", "bbbbbbbbbbbbbbbbb"),
+        ("lead/sub-a13bf3ae", "a13"),
+        ("alice", "a13bf3aee52c26090"),
+    ] {
+        let (a, t) = f.holder(name).await;
+        let r = f
+            .park(&a, json!({"taskId": t.task.id, "harnessAgentId": foreign}))
+            .await;
+        assert_eq!(status(r), 403, "{name} {foreign}");
+        assert!(f.of_task(&t.task.id).await.is_empty());
+    }
+    let (a, t) = f.holder("lead/sub-a13bf3ae").await;
+    for own in ["a13bf3aee52c26090", "agent-a13bf3aee52c26090"] {
+        f.park(&a, json!({"taskId": t.task.id, "harnessAgentId": own}))
+            .await
+            .unwrap();
+    }
+}
+
 #[tokio::test]
 async fn parks_and_unparks_with_activity_and_events() {
     let f = fx().await;
-    let (a, t) = f.holder("alice").await;
+    let (a, t) = f.holder("lead/sub-h").await;
     let id = t.task.id.as_str();
     f.changed(id);
     let p = f
@@ -174,7 +198,7 @@ async fn parks_and_unparks_with_activity_and_events() {
     assert_eq!(f.of_task(id).await, std::slice::from_ref(&p.detail));
     assert_eq!(
         json!(p),
-        json!({"agentId": a, "agentName": "alice", "subtaskId": t.subtasks[0].id, "kind": "command",
+        json!({"agentId": a, "agentName": "lead/sub-h", "subtaskId": t.subtasks[0].id, "kind": "command",
                "target": "tests", "since": p.detail.park.since, "deadline": DEADLINE, "wakeClaimedAt": null,
                "resume": "go on", "sessionId": "s", "harnessAgentId": "h", "taskId": id})
     );
