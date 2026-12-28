@@ -698,7 +698,8 @@ const SUBAGENT_FILES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * Deletes subagent / pending files (`<sid>.subagents/`, `<sid>.pending/` of any session) older than 24 h: left
  * behind by a subagent whose SubagentStop never ran, or a call whose subagent never started; subtask timer files
  * (`<sid>.timers/`) and subagent credentials (`<sid>.creds/`) after 7 days; ancestor heartbeat marks (`<sid>.beats/`)
- * after 24 h like the subagent files. A directory is removed once it is empty and itself that old (so a session that
+ * after 24 h like the subagent files. A parked subagent's mapping counts its 24 h from the park deadline
+ * (`parkDeadline`). A directory is removed once it is empty and itself that old (so a session that
  * is using it is never raced). Called from SessionStart. Never throws.
  */
 export function pruneSubagentFiles(now = Date.now()) {
@@ -719,11 +720,19 @@ export function pruneSubagentFiles(now = Date.now()) {
     const maxAge =
       name.endsWith('.timers') || name.endsWith('.creds') ? SUBTASK_TIMER_MAX_AGE_MS : SUBAGENT_FILES_MAX_AGE_MS;
     const old = (path) => now - statSync(path).mtimeMs > maxAge;
+    const parkRunning = (path) => {
+      try {
+        return now - Date.parse(JSON.parse(readFileSync(path, 'utf8')).parkDeadline) <= maxAge;
+      } catch {
+        return false;
+      }
+    };
     const dir = join(stateDir(), name);
     try {
       for (const file of readdirSync(dir)) {
         try {
-          if (old(join(dir, file))) unlinkSync(join(dir, file));
+          const path = join(dir, file);
+          if (old(path) && !(name.endsWith('.subagents') && parkRunning(path))) unlinkSync(path);
         } catch {
           // vanished or not a file
         }
