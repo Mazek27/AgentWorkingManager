@@ -9,7 +9,8 @@ import { INTERIM_NOTE, MUTED } from './lib/wake';
 // engine beneath the plugin (clock, env, fs, http, agents, panes, session).
 
 type World = {
-  agents: AgentInfo[];
+  // only the fields the pane reads (AgentInfoLike); the engine's AgentInfo requires many more
+  agents: Pick<AgentInfo, 'id' | 'description' | 'type' | 'status'>[];
   placed: boolean;
   opened: string[];
   fetch: (url: string) => HttpResponse | Error;
@@ -70,7 +71,7 @@ function world(on: On): { w: World; clock: ReturnType<typeof mock.clock> } {
   on('ui.panes', () => ({
     value: w.opened.map((id) => ({ id, title: id, isShown: true, isFocused: false, isPlaced: w.placed })),
   }));
-  on('agent.list', () => ({ value: w.agents }));
+  on('agent.list', () => ({ value: w.agents as AgentInfo[] }));
   on('fs.read', (_$, e) => {
     const text = w.files[e.path];
     return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: text };

@@ -6885,13 +6885,17 @@ describe('subagent-lifecycle', () => {
     writeSubagent('pk2', SUB, { taskId: 't1', subtaskId: null, agentId: 'sub1', startedAt: minutesAgo(5) });
     const file = join(awmHome, 'sessions', 'pk2.subagents', `${SUB}.json`);
     const read = () => JSON.parse(readFileSync(file, 'utf8'));
-    routes['GET /api/tasks/t1'] = () => [200, task({ parked: [] })];
+    const deadline = '2030-01-01T00:00:00.000Z';
+    routes['GET /api/tasks/t1'] = () => [200, task({ parked: [{ agentId: 'sub1', deadline }] })];
     await stop('pk2', SUB, 'AWM-Result: parked kind=lease');
     expect(read().parkedAt).toBeDefined();
+    expect(read().parkDeadline).toBe(deadline);
     requests.length = 0;
     expect((await start('pk2', SUB, 'awm:implementer')).stdout).toBe('');
     expect(read().parkedAt).toBeUndefined();
+    expect(read().parkDeadline).toBeUndefined();
     expect(requests).toEqual([]);
+    routes['GET /api/tasks/t1'] = () => [200, task({ parked: [] })];
     await stop('pk2', SUB, 'done now');
     expect(existsSync(file)).toBe(false);
     expect(writes()).toEqual([]);
@@ -7065,6 +7069,17 @@ describe('subagent-lifecycle', () => {
     writeSubagent('old', 'agent-stale', { subtaskId: 'st9', taskId: 't9' });
     writeSubagent('old', 'agent-fresh', { subtaskId: 'st8', taskId: 't9' });
     utimesSync(join(sessions, 'old.subagents', 'agent-stale.json'), day, day);
+    // A parked mapping lives until 24 h after its park deadline.
+    const hours = (n) => new Date(Date.now() + n * 60 * 60 * 1000).toISOString();
+    for (const [id, parkDeadline] of [
+      ['agent-waiting', hours(100)],
+      ['agent-due', hours(-1)],
+      ['agent-over', hours(-25)],
+      ['agent-bad', 'soon'],
+    ]) {
+      writeSubagent('parked', id, { subtaskId: 'st7', taskId: 't9', parkDeadline });
+      utimesSync(join(sessions, 'parked.subagents', `${id}.json`), day, day);
+    }
     mkdirSync(join(sessions, 'gone.pending'), { recursive: true });
     writeFileSync(join(sessions, 'gone.pending', 'toolu_1.json'), '{}');
     utimesSync(join(sessions, 'gone.pending', 'toolu_1.json'), day, day);
@@ -7079,6 +7094,7 @@ describe('subagent-lifecycle', () => {
     await sessionStart();
     // The stale file goes; the fresh one stays.
     expect(readdirSync(join(sessions, 'old.subagents'))).toEqual(['agent-fresh.json']);
+    expect(readdirSync(join(sessions, 'parked.subagents')).sort()).toEqual(['agent-due.json', 'agent-waiting.json']);
     // gone.pending was emptied just now (fresh dir mtime): kept until it is old itself.
     expect(readdirSync(join(sessions, 'gone.pending'))).toEqual([]);
     utimesSync(join(sessions, 'gone.pending'), day, day);
