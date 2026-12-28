@@ -127,7 +127,7 @@ async function runLevel(n: number, weights: Record<string, number>) {
     if (writeCalls.has(name)) writes++;
     if (err) {
       st.errors++;
-      if (/SQLITE_BUSY|database is locked|busy/i.test(err)) st.busy++;
+      if (/lock timeout|busy/i.test(err)) st.busy++;
       if (/^HTTP 5\d\d/.test(err)) st.http5xx++;
       if (/timeout|abort/i.test(err)) st.timeouts++;
     }

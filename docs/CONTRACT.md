@@ -1831,8 +1831,6 @@ MCP tools only (`crates/awm-http/src/mcp/`); the shared schemas and REST keep th
 |---|---|---|---|
 | `awm_http_request_duration_seconds` | histogram | `method`, `route`, `status` | Duration of finished HTTP requests (buckets 5 ms .. 10 s) |
 | `awm_websocket_clients` | gauge | | Open `/api/ws` sockets |
-| `awm_sqlite_db_bytes` | gauge | | Always 0 (the database is PostgreSQL; the name is part of the scrape contract) |
-| `awm_sqlite_wal_bytes` | gauge | | Always 0, as above |
 | `awm_mail_outbox_pending` | gauge | | `mail_deliveries` rows with status `pending` |
 | `awm_mail_outbox_failed` | gauge | | `mail_deliveries` rows with status `failed` |
 | `awm_webhook_outbox_pending` | gauge | | `webhook_deliveries` rows `pending` or `sending` |
@@ -2191,7 +2189,7 @@ No REST endpoint, MCP tool, activity type or live event. These are CLI / server-
 - `awm backup [--out] [--force]`: `pg_dump -Fc` into a temp file, checked with `pg_restore --list`, renamed into place. The password is passed in `PGPASSWORD`, never as an argument. Default `<backup dir>/awm-YYYYMMDD-HHmmss.dump` (local time); backup dir = `AWM_BACKUP_DIR`, else `<AWM_HOME>/backups`. An `--out` ending in `.db` / `.gz` is an error. Exit 0 / 1.
 - `awm backup-prune [--dir]`: applies the retention of the scheduled backup (`AWM_BACKUP_KEEP`, `AWM_BACKUP_MAX_AGE_DAYS`, same groups) to `--dir` (default the backup dir) and prints the deleted names; does not open the database. `scripts/deploy.mjs` runs it (best effort, a separate exec) after its backup. Exit 0 / 1.
 - A board restore (`POST /api/projects/:id/restore`, see "Time travel") writes the same kind of dump first, `awm-pre-restore-YYYYMMDD-HHmmss.dump` in the backup dir (`-2`, `-3`, ... when the name is taken); `awm import` of that file brings the whole database back to the moment before the restore.
-- `awm import <file.dump> [--port] [--yes]`: full replace of the database from a dump (importing tasks from CSV / JSON files is `awm task import`, see "Export and import" and "CLI"). It checks the file, refuses while a server runs, asks y/N unless `--yes` (required without a TTY), writes the safety dump `awm-pre-import-<ts>.dump` to the backup dir and restores in one transaction. The token (`$AWM_HOME/token`) is not in the database and is unaffected. Agent ids in hook state (`~/.awm/sessions`) may be absent from the restored database; agents call `register_agent` again.
+- `awm import <file.dump> [--port] [--yes]`: full replace of the database from a dump (importing tasks from CSV / JSON files is `awm task import`, see "Export and import" and "CLI"). It checks the file, refuses a dump of a newer release (unknown migrations) and one that lacks migrations the database already has (import that one into an empty database), refuses while a server runs, asks y/N unless `--yes` (required without a TTY), writes the safety dump `awm-pre-import-<ts>.dump` to the backup dir, restores in one transaction and applies the pending migrations. The token (`$AWM_HOME/token`) is not in the database and is unaffected. Agent ids in hook state (`~/.awm/sessions`) may be absent from the restored database; agents call `register_agent` again.
 
 ### Scheduled backups
 
