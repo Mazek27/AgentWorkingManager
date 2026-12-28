@@ -91,6 +91,11 @@ pub(crate) fn error_text(error: &AwmError) -> String {
             let d = d
                 .strip_prefix("error returned from database: ")
                 .unwrap_or(d);
+            // The PostgreSQL driver appends the line of the server's source file.
+            let d = match d.rsplit_once(" at line ") {
+                Some((text, n)) if n.bytes().all(|b| b.is_ascii_digit()) => text,
+                _ => d,
+            };
             match (d.starts_with("(code: "), d.find(") ")) {
                 (true, Some(i)) => d[i + 2..].to_string(),
                 _ => d.to_string(),

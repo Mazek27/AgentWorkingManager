@@ -174,7 +174,7 @@ async fn backfill(
                     if let Some(files) = rewrite(&parse_json(t.try_get("files")?), &roots) {
                         res.tasks += 1;
                         if !dry_run {
-                            awm_db::query("UPDATE tasks SET files = ? WHERE id = ?")
+                            awm_db::query("UPDATE tasks SET files = ?::jsonb WHERE id = ?")
                                 .bind(files_json(&files))
                                 .bind(&tid)
                                 .execute(&mut *tx.conn())
@@ -189,7 +189,7 @@ async fn backfill(
                         res.summaries += 1;
                         if !dry_run {
                             summary["files"] = serde_json::json!(sf);
-                            awm_db::query("UPDATE tasks SET summary = ? WHERE id = ?")
+                            awm_db::query("UPDATE tasks SET summary = ?::jsonb WHERE id = ?")
                                 .bind(summary.to_string())
                                 .bind(&tid)
                                 .execute(&mut *tx.conn())
@@ -207,7 +207,7 @@ async fn backfill(
                         res.subtasks += 1;
                         if !dry_run {
                             let sid: String = s.try_get("id")?;
-                            awm_db::query("UPDATE subtasks SET files = ? WHERE id = ?")
+                            awm_db::query("UPDATE subtasks SET files = ?::jsonb WHERE id = ?")
                                 .bind(files_json(&nf))
                                 .bind(sid)
                                 .execute(&mut *tx.conn())
@@ -276,28 +276,19 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    use awm_db::migrations::run_migrations;
-
-    fn seed(db_path: &std::path::Path) {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        rt.block_on(async {
-            let db = open_local_db(Some(db_path)).await.unwrap();
-            run_migrations(db.sqlite_pool()).await.unwrap();
-            let now = "2026-01-01T00:00:00.000Z";
-            awm_db::query("INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES ('p','P','/repo',?,?)")
+    async fn seed(db_path: &std::path::Path) {
+        let db = open_local_db(Some(db_path)).await.unwrap();
+        let now = "2026-01-01T00:00:00.000Z";
+        awm_db::query("INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES ('p','P','/repo',?,?)")
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
-            awm_db::query("INSERT INTO tasks (id, project_id, title, files, summary, created_at, updated_at) VALUES ('t','p','T',?,?,?,?)")
+        awm_db::query("INSERT INTO tasks (id, project_id, title, files, summary, created_at, updated_at) VALUES ('t','p','T',?::jsonb,?::jsonb,?,?)")
                 .bind(json!(["/repo/a.ts", "/repo/.claude/worktrees/w/b.ts", "c.ts", "/repo/a.ts"]).to_string())
                 .bind(json!({"changed": "x", "files": ["/repo/.claude/worktrees/w/d.ts", "/other/e.ts"], "remaining": ""}).to_string())
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
-            awm_db::query("INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES ('s','t','S',?,?,?)")
+        awm_db::query("INSERT INTO subtasks (id, task_id, title, files, created_at, updated_at) VALUES ('s','t','S',?::jsonb,?,?)")
                 .bind(json!(["/repo/x.ts"]).to_string())
                 .bind(now).bind(now).execute(db.pool()).await.unwrap();
-            db.pool().close().await;
-        });
+        db.pool().close().await;
     }
 
     async fn read(db_path: &std::path::Path) -> (Value, Value, Value) {
@@ -319,43 +310,35 @@ mod tests {
         out
     }
 
-    #[test]
-    fn dry_run_changes_nothing_then_relativises_and_is_idempotent() {
-        let dir = std::env::temp_dir().join(format!("awm-backfill-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = dir.join("awm.db");
-        seed(&db);
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        rt.block_on(async {
-            let dry = run_backfill_links(db.clone(), true).await.unwrap();
-            assert_eq!((dry.tasks, dry.subtasks, dry.summaries), (1, 1, 1));
-            assert_eq!(read(&db).await.0[0], "/repo/a.ts");
-            assert_eq!(
-                backfill_summary(&dry),
-                "Would rewrite file links on 1 task(s), 1 subtask(s) and 1 handoff summary(ies) (dry run: nothing was changed).\n"
-            );
-            let done = run_backfill_links(db.clone(), false).await.unwrap();
-            assert_eq!((done.tasks, done.subtasks, done.summaries), (1, 1, 1));
-            let (tf, sum, sf) = read(&db).await;
-            assert_eq!(tf, json!(["a.ts", "b.ts", "c.ts"]));
-            assert_eq!(
-                sum,
-                json!({"changed": "x", "files": ["d.ts", "/other/e.ts"], "remaining": ""})
-            );
-            assert_eq!(sf, json!(["x.ts"]));
-            let again = run_backfill_links(db.clone(), false).await.unwrap();
-            assert_eq!((again.tasks, again.subtasks, again.summaries), (0, 0, 0));
-            assert_eq!(
-                backfill_summary(&again),
-                "Rewrote file links on 0 task(s), 0 subtask(s) and 0 handoff summary(ies).\n"
-            );
-            let missing = run_backfill_links(dir.join("nope.db"), true).await.unwrap_err();
-            assert!(missing.message.starts_with("Database not found: "));
-        });
-        let _ = std::fs::remove_dir_all(dir);
+    #[tokio::test]
+    async fn dry_run_changes_nothing_then_relativises_and_is_idempotent() {
+        let db = PathBuf::from(awm_db::pgtest::test_url().await);
+        seed(&db).await;
+        let dry = run_backfill_links(db.clone(), true).await.unwrap();
+        assert_eq!((dry.tasks, dry.subtasks, dry.summaries), (1, 1, 1));
+        assert_eq!(read(&db).await.0[0], "/repo/a.ts");
+        assert_eq!(
+            backfill_summary(&dry),
+            "Would rewrite file links on 1 task(s), 1 subtask(s) and 1 handoff summary(ies) (dry run: nothing was changed).\n"
+        );
+        let done = run_backfill_links(db.clone(), false).await.unwrap();
+        assert_eq!((done.tasks, done.subtasks, done.summaries), (1, 1, 1));
+        let (tf, sum, sf) = read(&db).await;
+        assert_eq!(tf, json!(["a.ts", "b.ts", "c.ts"]));
+        assert_eq!(
+            sum,
+            json!({"changed": "x", "files": ["d.ts", "/other/e.ts"], "remaining": ""})
+        );
+        assert_eq!(sf, json!(["x.ts"]));
+        let again = run_backfill_links(db.clone(), false).await.unwrap();
+        assert_eq!((again.tasks, again.subtasks, again.summaries), (0, 0, 0));
+        assert_eq!(
+            backfill_summary(&again),
+            "Rewrote file links on 0 task(s), 0 subtask(s) and 0 handoff summary(ies).\n"
+        );
+        let missing = run_backfill_links("/nope/awm.db".into(), true)
+            .await
+            .unwrap_err();
+        assert!(missing.message.starts_with("Database not found: "));
     }
 }

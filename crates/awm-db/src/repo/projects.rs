@@ -330,10 +330,6 @@ pub async fn delete(conn: &mut Conn, id: &str) -> R<()> {
         "DELETE FROM projects WHERE id = ?",
         "DELETE FROM search_docs WHERE project_id = ?",
     ] {
-        // shortcut: PostgreSQL has no search tables yet (AWM-775).
-        if conn.is_pg() && sql.contains("search_docs") {
-            continue;
-        }
         crate::query(sql).bind(id).execute(&mut *conn).await?;
     }
     Ok(())

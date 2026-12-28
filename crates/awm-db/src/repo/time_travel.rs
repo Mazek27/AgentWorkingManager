@@ -43,6 +43,9 @@ const SUBTASK_COLUMNS: &[&str] = &[
     "commits",
 ];
 
+/// Those of both lists that are `jsonb`: a text parameter needs a cast.
+const JSON_COLUMNS: &[&str] = &["dod_check", "files", "commits", "prs"];
+
 // --- the board state (`loadBoardState`)
 
 /// The project's tasks, trashed and archived ones included.
@@ -237,7 +240,12 @@ async fn update_cols(
     let mut sql = format!("UPDATE {table} SET updated_at = ?");
     for (c, _) in cols {
         assert!(allowed.contains(c), "column {c} is not writable here");
-        sql.push_str(&format!(", {c} = ?"));
+        let cast = if JSON_COLUMNS.contains(c) {
+            "::jsonb"
+        } else {
+            ""
+        };
+        sql.push_str(&format!(", {c} = ?{cast}"));
     }
     sql.push_str(" WHERE id = ?");
     let mut q = crate::query(sqlx::AssertSqlSafe(sql)).bind(updated_at.to_string());
