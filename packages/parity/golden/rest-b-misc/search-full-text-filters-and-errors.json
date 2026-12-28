@@ -810,6 +810,61 @@
     "status": 200
   },
   {
+    "req": "GET /api/search?q=zebrafish+nomatchatallxyz&kinds=task",
+    "res": {
+      "query": "zebrafish nomatchatallxyz",
+      "results": []
+    },
+    "status": 200
+  },
+  {
+    "req": "GET /api/search?q=zebrafish+nomatchatallxyz&kinds=task&anyWordFallback=true",
+    "res": {
+      "query": "zebrafish nomatchatallxyz",
+      "results": [
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:15>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:8>",
+          "projectName": "rb-search-other",
+          "snippet": "",
+          "taskId": "<id:15>",
+          "taskKey": "RSO-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish elsewhere",
+          "title": "\u0002Zebrafish\u0003 elsewhere"
+        },
+        {
+          "archived": false,
+          "assignedAgent": null,
+          "date": "<ts>",
+          "dueDate": null,
+          "fromName": null,
+          "id": "<id:11>",
+          "kind": "task",
+          "openQuestions": 0,
+          "orphaned": false,
+          "projectId": "<id:4>",
+          "projectName": "rb-search",
+          "snippet": "moving the \u0002zebrafish\u0003 tank",
+          "taskId": "<id:11>",
+          "taskKey": "RS-1",
+          "taskStatus": "todo",
+          "taskTitle": "Zebrafish migration plan",
+          "title": "\u0002Zebrafish\u0003 migration plan"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
     "req": "GET /api/search?q=",
     "res": {
       "details": [

@@ -53,8 +53,10 @@ describe('recommend', () => {
 });
 
 describe('recommendUrl', () => {
-  it('searches the tasks of the project with the default mode', () => {
-    expect(recommendUrl(' a b ', 'p 1')).toBe('/api/search?q=a%20b&kinds=task&limit=10&projectId=p%201');
+  it('searches the tasks of the project matching any word when none holds all', () => {
+    expect(recommendUrl(' a b ', 'p 1')).toBe(
+      '/api/search?q=a%20b&kinds=task&limit=10&anyWordFallback=true&projectId=p%201',
+    );
   });
 });
 

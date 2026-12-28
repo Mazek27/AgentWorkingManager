@@ -2467,6 +2467,8 @@ m! {
         pub project_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub kinds: Option<Vec<SearchKind>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub any_word_fallback: Option<bool>,
     }
     pub struct SearchHitAgent { pub id: String, pub name: String, pub last_seen_at: String, pub stale_at: Option<String> }
     pub struct SearchHit {

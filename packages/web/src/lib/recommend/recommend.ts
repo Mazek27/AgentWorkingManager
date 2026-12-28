@@ -77,9 +77,9 @@ export function recommend(
   return { top, alternatives: rest.slice(0, RECOMMEND_MAX_ALTERNATIVES) };
 }
 
-/** `GET /api/search` URL for the form: tasks of the project only. */
+/** `GET /api/search` URL for the form: tasks of the project only; a title no task holds in full matches any word. */
 export function recommendUrl(q: string, projectId: string): string {
-  return `/api/search?q=${encodeURIComponent(q.trim())}&kinds=task&limit=10&projectId=${encodeURIComponent(projectId)}`;
+  return `/api/search?q=${encodeURIComponent(q.trim())}&kinds=task&limit=10&anyWordFallback=true&projectId=${encodeURIComponent(projectId)}`;
 }
 
 export type RelationChoice = 'duplicates' | 'relates';

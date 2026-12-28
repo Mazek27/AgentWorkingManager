@@ -8912,13 +8912,15 @@ export const SEARCH_QUERY_MAX = 200;
 
 /**
  * `GET /api/search?q=&limit=&projectId=&kinds=`: every project unless `projectId` is given; every kind unless
- * `kinds` (one kind or a comma list, `kinds=decision,handoff`) is given.
+ * `kinds` (one kind or a comma list, `kinds=decision,handoff`) is given. Every word must match; with
+ * `anyWordFallback=true` a search that finds nothing is repeated matching any word.
  */
 export const SearchQuery = z.object({
   q: z.string().trim().min(1).max(SEARCH_QUERY_MAX),
   limit: IntParam(1, SEARCH_MAX_LIMIT, SEARCH_DEFAULT_LIMIT),
   projectId: z.preprocess(emptyAsAbsent, z.string().min(1).optional()),
   kinds: commaList(SearchKindSchema),
+  anyWordFallback: z.preprocess(emptyAsAbsent, z.stringbool().optional()),
 });
 export type SearchQuery = z.infer<typeof SearchQuery>;
 

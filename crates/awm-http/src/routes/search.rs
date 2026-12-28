@@ -1,4 +1,4 @@
-//! REST route `GET /api/search?q=&limit=&projectId=&kinds=` (`http/routes/search.ts`): search across the projects
+//! REST route `GET /api/search?q=&limit=&projectId=&kinds=&anyWordFallback=` (`http/routes/search.ts`): search across the projects
 //! the caller sees (CONTRACT "Search"); read-only.
 
 use super::tasks::query;
@@ -19,7 +19,8 @@ async fn search(
     State(app): State<Arc<AppState>>,
     RawQuery(q): RawQuery,
 ) -> Result<Json<SearchResult>, ApiError> {
-    let mut raw: Map<String, Value> = query(q.as_deref(), &["limit"], &[], |_| Ok(()))?;
+    let mut raw: Map<String, Value> =
+        query(q.as_deref(), &["limit"], &["anyWordFallback"], |_| Ok(()))?;
     // `query` drops empty values, but zod sees `q=` (or blank) as a string: too_small, not invalid_type.
     if !raw.contains_key("q") {
         let has_q = q
@@ -63,7 +64,12 @@ async fn search(
         .await?;
     drop(conn);
     let search = app.services.get::<SearchService>();
-    Ok(Json(search.search(&input, &visible, false).await?))
+    let found = if input.any_word_fallback == Some(true) {
+        search.search_or_any(&input, &visible).await?
+    } else {
+        search.search(&input, &visible, false).await?
+    };
+    Ok(Json(found))
 }
 
 pub fn routes() -> Router<Arc<AppState>> {

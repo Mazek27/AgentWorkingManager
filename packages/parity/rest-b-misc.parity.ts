@@ -45,6 +45,8 @@ parity(
     await s.rest('GET', '/api/search?q=zebrafish&kinds=bogus'); // 400
     await s.rest('GET', '/api/search?q=zebrafish&mode=hybrid'); // older clients: the parameter is ignored
     await s.rest('GET', '/api/search?q=nomatchatallxyz');
+    await s.rest('GET', '/api/search?q=zebrafish+nomatchatallxyz&kinds=task'); // all words: no hit
+    await s.rest('GET', '/api/search?q=zebrafish+nomatchatallxyz&kinds=task&anyWordFallback=true'); // any word
     await s.rest('GET', '/api/search?q='); // 400
     await s.rest('GET', '/api/search'); // 400
     await s.rest('GET', '/api/search?q=zebrafish&limit=0'); // 400

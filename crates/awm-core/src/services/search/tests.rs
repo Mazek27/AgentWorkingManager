@@ -210,6 +210,11 @@ async fn ands_the_words_unless_any_word() {
     );
     let any = f.search.search(&q, &all, true).await.unwrap();
     assert_eq!(any.results.iter().map(|h| &h.id).collect::<Vec<_>>(), [&t]);
+    let retried = f.search.search_or_any(&q, &all).await.unwrap();
+    assert_eq!(
+        retried.results.iter().map(|h| &h.id).collect::<Vec<_>>(),
+        [&t]
+    );
 }
 
 // Ported from search.test.ts "finds tasks by title, description and notes, marks the matches and ranks title hits first"
