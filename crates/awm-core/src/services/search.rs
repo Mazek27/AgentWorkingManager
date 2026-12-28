@@ -126,7 +126,7 @@ impl Service for SearchService {
 
 impl SearchService {
     /// Full-text search. `visible` is filtered in SQL so `limit` counts visible
-    /// hits. Every word must match, unless `any_word` (used by `related`, never by REST).
+    /// hits. Every word must match, unless `any_word` (`related`, and the retry of [`Self::search_or_any`]).
     pub async fn search(
         &self,
         query: &SearchQuery,
@@ -187,6 +187,19 @@ impl SearchService {
         })
     }
 
+    /// All words first; when that finds nothing (natural-language text rarely matches every word), any word.
+    pub async fn search_or_any(
+        &self,
+        query: &SearchQuery,
+        visible: &VisibleProjects,
+    ) -> Result<SearchResult, AwmError> {
+        let found = self.search(query, visible, false).await?;
+        if found.results.is_empty() {
+            return self.search(query, visible, true).await;
+        }
+        Ok(found)
+    }
+
     /// Earlier work similar to a task, for the `related` hints of claim_task / create_task: handoffs, decisions, tasks
     /// and project notes of the project matching any word of title + description, without `exclude_task_ids`, at most
     /// [`RELATED_LIMIT`]. The caller adds the handoff / decision context. Never fails: any error yields no hits.
@@ -216,6 +229,7 @@ impl SearchService {
                 SearchKind::Task,
                 SearchKind::ProjectNotes,
             ]),
+            any_word_fallback: None,
         };
         let Ok(res) = self.search(&q, visible, true).await else {
             return vec![];

@@ -70,13 +70,10 @@ async fn recall(c: ToolCtx, a: Args) -> ToolResult {
         limit: i.limit.unwrap_or(8) as u32,
         project_id: i.project_id,
         kinds: i.kinds.filter(|k| !k.is_empty()),
+        any_word_fallback: None,
     };
     let search = c.services.get::<SearchService>();
-    let mut found = search.search(&q, &visible, false).await?;
-    // Natural-language queries rarely match every word: no hit for all words retries with any word.
-    if found.results.is_empty() {
-        found = search.search(&q, &visible, true).await?;
-    }
+    let found = search.search_or_any(&q, &visible).await?;
     let hits = to_recall_hits(&c.services, found.results, RECALL_CONTEXT_CHARS).await;
     Ok(json!({ "mode": "fts", "hits": hits }))
 }
