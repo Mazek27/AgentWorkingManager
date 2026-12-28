@@ -5,14 +5,14 @@ use chrono::TimeZone;
 #[test]
 fn default_backup_path_names_and_env() {
     let now = Local.with_ymd_and_hms(2026, 10, 8, 7, 5, 3).unwrap();
-    let db = Path::new("/d/awm.db");
+    let home = Path::new("/d");
     assert_eq!(
-        default_backup_path(db, now, &|_| None),
+        default_backup_path(home, now, &|_| None),
         Path::new("/d/backups/awm-20261008-070503.dump")
     );
     let elsewhere = |k: &str| (k == "AWM_BACKUP_DIR").then(|| "/e".to_string());
     assert_eq!(
-        default_backup_path(db, now, &elsewhere),
+        default_backup_path(home, now, &elsewhere),
         Path::new("/e/awm-20261008-070503.dump")
     );
 }

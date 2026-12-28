@@ -1,22 +1,18 @@
 //! `awm migrate`: open the database, apply pending migrations, print a summary (output as the Node CLI).
 
-use crate::client::{CliContext, CliError, database_label, local_database, open_local_db};
+use super::backup::ctx_env;
+use crate::client::{CliContext, CliError, data_dir, database_url, open_local_db};
 use awm_db::migrations::MIGRATIONS;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(clap::Args, Debug)]
 #[command(about = "Open the database, apply pending migrations and print a summary")]
-pub struct Args {
-    /// SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)
-    #[arg(long, value_name = "path")]
-    pub db: Option<PathBuf>,
-}
+pub struct Args {}
 
 /// The four summary lines; `applied` = the ids this run applied (ascending), the rest of the known ones were there.
-pub fn summary(db_path: &str, known: usize, applied: &[String]) -> String {
+pub fn summary(database: &str, known: usize, applied: &[String]) -> String {
     format!(
-        "Database: {db_path}\nApplied now: {}\nAlready applied: {}\nPending: 0\n",
+        "Database: {database}\nApplied now: {}\nAlready applied: {}\nPending: 0\n",
         if applied.is_empty() {
             "(none)".to_string()
         } else {
@@ -26,20 +22,19 @@ pub fn summary(db_path: &str, known: usize, applied: &[String]) -> String {
     )
 }
 
-async fn migrate(ctx: &CliContext, args: Args) -> Result<(), CliError> {
-    let path = local_database(ctx, args.db);
-    let db = open_local_db(Some(&path)).await?;
+async fn migrate(ctx: &CliContext) -> Result<(), CliError> {
+    let db = open_local_db(&database_url(&ctx_env(ctx), &data_dir(ctx))?).await?;
     let applied = db
         .migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     db.pool().close().await;
-    ctx.out(&summary(&database_label(&path), MIGRATIONS.len(), &applied));
+    ctx.out(&summary("PostgreSQL", MIGRATIONS.len(), &applied));
     Ok(())
 }
 
-pub async fn run(args: Args, ctx: &CliContext) -> ExitCode {
-    crate::client::run_cli_command(ctx, migrate(ctx, args)).await
+pub async fn run(_args: Args, ctx: &CliContext) -> ExitCode {
+    crate::client::run_cli_command(ctx, migrate(ctx)).await
 }
 
 #[cfg(test)]
@@ -59,7 +54,7 @@ mod tests {
             let n = MIGRATIONS.len();
             for (applied, already) in [("0001_baseline", 0), ("(none)", n)] {
                 out.lock().unwrap().clear();
-                migrate(&ctx, Args { db: None }).await.unwrap();
+                migrate(&ctx).await.unwrap();
                 let text = out.lock().unwrap().clone();
                 assert!(
                     text.starts_with(&format!("Database: PostgreSQL\nApplied now: {applied}")),

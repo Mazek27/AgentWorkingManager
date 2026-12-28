@@ -6,7 +6,7 @@
 //! stdout / stdin only, never a file argument. The password reaches the tools in `PGPASSWORD`, never on their command
 //! line.
 //!
-//! Restore into an empty database: `pg_restore --no-owner --exit-on-error --single-transaction -d <url> < <file>`; over
+//! `awm import` restores with the flags below ([`PgBackup::restore`]). By hand, into an empty database: `pg_restore --no-owner --exit-on-error --single-transaction -d <url> < <file>`; over
 //! an existing board add `--clean --if-exists`. The test below runs both.
 
 use crate::backup::{BackupError, BackupResult, Env};
@@ -17,7 +17,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::fs::File;
-use tokio::io::{AsyncReadExt, copy, sink};
+use tokio::io::{AsyncReadExt, copy};
 use url::Url;
 
 /// The PostgreSQL database to back up and the tools to do it with. No `Debug`: the URL holds the password.
@@ -82,6 +82,74 @@ impl PgBackup {
         run
     }
 
+    /// The migration ids recorded in the dump `file`, which is first checked with `pg_restore --list`. Changes nothing.
+    pub async fn dump_migrations(&self, file: &Path) -> Result<Vec<String>, BackupError> {
+        run_tool(&self.pg_restore, &["--list"], None, Some(file), None).await?;
+        let args = ["--data-only", "--table=_migrations", "--file=-"];
+        let sql = run_tool(&self.pg_restore, &args, None, Some(file), None).await?;
+        Ok(String::from_utf8_lossy(&sql)
+            .lines()
+            .skip_while(|l| !l.starts_with("COPY public._migrations "))
+            .skip(1)
+            .take_while(|l| *l != "\\.")
+            .filter_map(|l| l.split('\t').next().map(str::to_string))
+            .collect())
+    }
+
+    /// Whether the database has any table, and the migration ids it has applied.
+    pub async fn contents(&self) -> Result<(bool, Vec<String>), BackupError> {
+        let mut conn = PgConnection::connect(&self.url).await?;
+        let tables: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = current_schema())",
+        )
+        .fetch_one(&mut conn)
+        .await?;
+        let ledger: bool = sqlx::query_scalar("SELECT to_regclass('_migrations') IS NOT NULL")
+            .fetch_one(&mut conn)
+            .await?;
+        let applied = if ledger {
+            sqlx::query_scalar("SELECT id FROM _migrations ORDER BY id")
+                .fetch_all(&mut conn)
+                .await?
+        } else {
+            vec![]
+        };
+        let _ = conn.close().await;
+        Ok((tables, applied))
+    }
+
+    /// Replaces what the dump `file` holds, in one transaction: a failure leaves the database as it was.
+    pub async fn restore(&self, file: &Path) -> Result<(), BackupError> {
+        let (url, password) = split_password(&self.url)?;
+        let args = [
+            "--clean",
+            "--if-exists",
+            "--no-owner",
+            "--exit-on-error",
+            "--single-transaction",
+            "--no-password",
+            "-d",
+            &url,
+        ];
+        run_tool(
+            &self.pg_restore,
+            &args,
+            password.as_deref(),
+            Some(file),
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// The numbers of projects and tasks.
+    pub async fn counts(&self) -> Result<(i64, i64), BackupError> {
+        let mut conn = PgConnection::connect(&self.url).await?;
+        let counts = count_rows(&mut conn).await?;
+        let _ = conn.close().await;
+        Ok(counts)
+    }
+
     /// Dumps into `tmp`; returns the project and task counts of the same snapshot.
     async fn dump(&self, tmp: &Path) -> Result<(i64, i64), BackupError> {
         let (url, password) = split_password(&self.url)?;
@@ -93,18 +161,23 @@ impl PgBackup {
         let snapshot: String = sqlx::query_scalar("SELECT pg_export_snapshot()")
             .fetch_one(&mut conn)
             .await?;
-        let mut counts = [0i64; 2];
-        for (n, table) in counts.iter_mut().zip(["projects", "tasks"]) {
-            *n = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-                .fetch_one(&mut conn)
-                .await?;
-        }
+        let counts = count_rows(&mut conn).await?;
         let snapshot = format!("--snapshot={snapshot}");
         let args = ["-Fc", "--no-password", &snapshot, "-d", &url];
         run_tool(&self.pg_dump, &args, password.as_deref(), None, Some(tmp)).await?;
         let _ = conn.close().await;
-        Ok((counts[0], counts[1]))
+        Ok(counts)
     }
+}
+
+async fn count_rows(conn: &mut PgConnection) -> Result<(i64, i64), BackupError> {
+    let mut counts = [0i64; 2];
+    for (n, table) in counts.iter_mut().zip(["projects", "tasks"]) {
+        *n = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+            .fetch_one(&mut *conn)
+            .await?;
+    }
+    Ok((counts[0], counts[1]))
 }
 
 /// The URL without its password (user info or `?password=`), and the decoded password.
@@ -132,7 +205,7 @@ fn split_password(url: &str) -> Result<(String, Option<String>), BackupError> {
     Ok((url.into(), password))
 }
 
-/// Runs `tool` with `input` on its stdin and its stdout written to `output` (discarded when `None`). Always through
+/// Runs `tool` with `input` on its stdin and its stdout written to `output` (returned when `None`). Always through
 /// pipes: the snap build of the docker CLI fails when its stdout is a regular file.
 async fn run_tool(
     tool: &str,
@@ -140,7 +213,7 @@ async fn run_tool(
     password: Option<&str>,
     input: Option<&Path>,
     output: Option<&Path>,
-) -> Result<(), BackupError> {
+) -> Result<Vec<u8>, BackupError> {
     let mut words = tool.split_whitespace();
     let program = words.next().unwrap_or_default();
     let mut cmd = tokio::process::Command::new(program);
@@ -172,17 +245,19 @@ async fn run_tool(
     };
     let save = async move {
         let Some(path) = output else {
-            return copy(&mut stdout, &mut sink()).await.map(|_| ());
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes).await?;
+            return Ok(bytes);
         };
         let mut file = File::create(path).await?;
         copy(&mut stdout, &mut file).await?;
-        file.sync_all().await
+        file.sync_all().await.map(|()| Vec::new())
     };
     let mut messages = Vec::new();
     let (fed, saved, _, status) =
         tokio::join!(feed, save, stderr.read_to_end(&mut messages), child.wait());
     // First: a full disk also makes the tool fail, with a less useful message.
-    saved?;
+    let saved = saved?;
     let status = status?;
     if !status.success() {
         return Err(BackupError(format!(
@@ -190,7 +265,8 @@ async fn run_tool(
             String::from_utf8_lossy(&messages).trim()
         )));
     }
-    Ok(fed?)
+    fed?;
+    Ok(saved)
 }
 
 #[cfg(test)]

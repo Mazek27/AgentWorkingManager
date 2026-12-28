@@ -156,7 +156,12 @@ struct Boot {
 
 /// Validates the environment (an invalid value stops the start before the database is opened), opens and migrates the
 /// database, attaches the event outbox, builds the services and the app state.
-async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boot, String> {
+async fn build_state(
+    cfg: &Config,
+    database: &str,
+    args: &ServeArgs,
+    origin: &str,
+) -> Result<Boot, String> {
     let (token, no_auth) = (args.token.clone(), args.no_auth);
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let auth = resolve_auth(ResolveAuthOptions {
@@ -176,9 +181,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         .map(mail_boot::MailBoot::new)
         .transpose()?;
     let tls = cfg.tls.as_ref().map(tls::load).transpose()?;
-    let database =
-        env("AWM_DATABASE_URL").unwrap_or_else(|| cfg.db_path.to_string_lossy().into_owned());
-    let db = Db::<ServerEvent>::open(&database)
+    let db = Db::<ServerEvent>::open(database)
         .await
         .map_err(|e| e.to_string())?;
     db.migrate().await.map_err(|e| e.to_string())?;
@@ -295,7 +298,7 @@ async fn build_state(cfg: &Config, args: &ServeArgs, origin: &str) -> Result<Boo
         },
     ));
     let push = (!args.no_push)
-        .then(|| push_boot::start(&state, &state.runtimes.db_path))
+        .then(|| push_boot::start(&state, &state.runtimes.data_dir))
         .flatten();
     lines.push((
         false,
@@ -346,9 +349,18 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
     for w in &cfg.warnings {
         log.warn(w, json!({}));
     }
+    // Before anything is written: without a database there is no start.
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let database = match client::database_url(&env, &cfg.home) {
+        Ok(url) => url,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::FAILURE;
+        }
+    };
     // Origin of this process's outbox rows; the relay poller skips rows with this origin.
     let origin = process_holder_id();
-    let boot = match build_state(&cfg, &args, &origin).await {
+    let boot = match build_state(&cfg, &database, &args, &origin).await {
         Ok(b) => b,
         Err(e) => {
             log.error("cannot start", json!({"err": e}));
@@ -445,7 +457,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         // `/api/health/details` `backup`: read on demand (lease row + state file), like Node's readBackupStatus.
         let (db, path, cfg, env) = (
             db.clone(),
-            cfg.db_path.clone(),
+            cfg.home.clone(),
             backup.clone(),
             backup_env.clone(),
         );
@@ -470,7 +482,7 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
             dispatcher: Some(dispatcher),
         },
         JobsConfig {
-            db_path: cfg.db_path.clone(),
+            data_dir: cfg.home.clone(),
             holder: origin.clone(),
             clock: system_clock(),
             message_retention_days: message_retention_days(
@@ -528,12 +540,10 @@ async fn serve(mut cfg: Config, args: ServeArgs) -> ExitCode {
         None
     };
 
+    let target = client::database_target(&database);
     log.info(
-        &format!(
-            "AWM listening on {url}  (MCP: /mcp, UI: /, DB: {})",
-            cfg.db_path.display()
-        ),
-        json!({"url": url, "db": cfg.db_path.display().to_string()}),
+        &format!("AWM listening on {url}  (MCP: /mcp, UI: /, DB: {target})"),
+        json!({"url": url, "db": target}),
     );
     if args.open {
         open_browser(&url);

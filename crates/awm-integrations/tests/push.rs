@@ -172,7 +172,7 @@ fn a_file_written_by_node_loads_unchanged_and_signs() {
 #[test]
 fn default_file_is_next_to_the_database() {
     assert_eq!(
-        default_vapid_file("/data/awm.db"),
+        default_vapid_file(std::path::Path::new("/data")),
         PathBuf::from("/data/vapid.json")
     );
 }

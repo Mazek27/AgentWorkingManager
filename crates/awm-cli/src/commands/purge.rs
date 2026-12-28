@@ -1,5 +1,5 @@
 //! `awm purge` (AWM-765; `cli/purge.ts`): hard-deletes trashed tasks and subtasks, reading the database directly (works
-//! with the server stopped or running). Never creates a database. The Node command has no confirmation prompt, only
+//! with the server stopped or running). The Node command has no confirmation prompt, only
 //! `--dry-run` (a read-only count); the flags and texts here are the Node ones.
 
 use super::backup::plural;
@@ -7,7 +7,6 @@ use super::export::{open_services, resolve_project};
 use crate::client::{CliContext, CliError, run_cli_command};
 use awm_core::services::projects::ProjectsService;
 use awm_core::services::trash::{PurgeOptions, PurgeResult, TrashService};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(clap::Args, Debug)]
@@ -27,9 +26,6 @@ pub struct Args {
     /// print what would be removed; change nothing
     #[arg(long)]
     pub dry_run: bool,
-    /// SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)
-    #[arg(long, value_name = "path")]
-    pub db: Option<PathBuf>,
 }
 
 pub const PURGE_USAGE: &str = "Pass --older-than <days> (e.g. --older-than 30) to remove trashed items deleted at least that long ago, or --all for every trashed item.";
@@ -100,7 +96,7 @@ pub fn purge_summary(result: &PurgeResult, older_than_days: Option<i64>) -> Vec<
 
 pub async fn purge(ctx: &CliContext, args: Args) -> Result<(), CliError> {
     let older_than_days = parse_older_than(&args)?;
-    let cs = open_services(ctx, args.db.clone()).await?;
+    let cs = open_services(ctx).await?;
     let result = async {
         let project_id = match args.project.as_deref() {
             Some(p) => Some(

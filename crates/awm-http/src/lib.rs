@@ -174,7 +174,7 @@ impl AppState {
             agent_auth: cfg.agent_auth,
             draining: AtomicBool::new(false),
             errors: Arc::new(ErrorCapture::with_metrics(metrics.clone())),
-            runtimes: runtimes::Runtimes::new(cfg.db_path.clone()),
+            runtimes: runtimes::Runtimes::new(cfg.home.clone()),
             metrics,
         }
     }

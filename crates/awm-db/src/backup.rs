@@ -1,5 +1,5 @@
 //! Names and places of the backups [`crate::pg_backup`] writes: `awm-YYYYMMDD-HHmmss.dump` in local time, in
-//! `AWM_BACKUP_DIR` or `<dirname(db)>/backups`. `awm backup`, `backup-prune`, the backup scheduler's retention and
+//! `AWM_BACKUP_DIR` or `<data dir>/backups` (the data dir is `AWM_HOME`, default `~/.awm`). `awm backup`, `backup-prune`, the backup scheduler's retention and
 //! `scripts/deploy.mjs` read them.
 
 use chrono::{DateTime, Local};
@@ -50,17 +50,17 @@ pub fn timestamp_for_file(now: DateTime<Local>) -> String {
     now.format("%Y%m%d-%H%M%S").to_string()
 }
 
-/// `AWM_BACKUP_DIR`, else `<dirname(db_path)>/backups`.
-pub fn backup_dir(db_path: &Path, env: Env) -> PathBuf {
+/// `AWM_BACKUP_DIR`, else `<data_dir>/backups`.
+pub fn backup_dir(data_dir: &Path, env: Env) -> PathBuf {
     match env("AWM_BACKUP_DIR").filter(|d| !d.is_empty()) {
         Some(d) => d.into(),
-        None => db_path.parent().unwrap_or(Path::new("")).join("backups"),
+        None => data_dir.join("backups"),
     }
 }
 
-/// `<backup_dir>/awm-YYYYMMDD-HHmmss.dump`; `db_path` only locates the default directory.
-pub fn default_backup_path(db_path: &Path, now: DateTime<Local>, env: Env) -> PathBuf {
-    backup_dir(db_path, env).join(format!("awm-{}.dump", timestamp_for_file(now)))
+/// `<backup_dir>/awm-YYYYMMDD-HHmmss.dump`; `data_dir` only locates the default directory.
+pub fn default_backup_path(data_dir: &Path, now: DateTime<Local>, env: Env) -> PathBuf {
+    backup_dir(data_dir, env).join(format!("awm-{}.dump", timestamp_for_file(now)))
 }
 
 /// `base.dump`, else `base-2.dump`, `base-3.dump`, ... (first one that does not exist).

@@ -56,7 +56,7 @@ const MESSAGE_TASKS_MAX: usize = 10;
 
 #[derive(Default)]
 pub struct RestoreOptions {
-    /// Directory of the pre-restore copy (default `backup_dir(db path)`: `AWM_BACKUP_DIR` or `<db dir>/backups`).
+    /// Directory of the pre-restore copy (default `AWM_BACKUP_DIR`, else `<AWM_HOME>/backups`).
     pub backup_dir: Option<PathBuf>,
     /// The `pg_dump` source of a PostgreSQL database (default: `PgBackup::from_env`).
     pub pg: Option<PgBackup>,
@@ -564,9 +564,10 @@ impl TimeTravelService {
     /// Copies the database before a restore and returns the copy's path.
     async fn pre_restore_copy(&self, opts: RestoreOptions) -> Result<String, AwmError> {
         let env = &awm_db::backup::process_env;
-        let dir = opts
-            .backup_dir
-            .unwrap_or_else(|| awm_db::backup::backup_dir(&awm_db::default_db_path(), env));
+        let dir = opts.backup_dir.unwrap_or_else(|| {
+            let home = crate::auth::config::awm_home(env, std::env::home_dir());
+            awm_db::backup::backup_dir(&home, env)
+        });
         let backup_path = awm_db::backup::unique_path(&dir.join(format!(
             "awm-pre-restore-{}.dump",
             awm_db::backup::timestamp_for_file(Local::now())

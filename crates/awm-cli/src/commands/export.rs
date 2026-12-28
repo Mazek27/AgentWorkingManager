@@ -1,10 +1,11 @@
 //! `awm export` (AWM-765; `cli/export.ts`): the changelog of a project (Markdown or JSON), or with `--all` the full task
-//! export (JSON envelope or CSV), read straight from the database (no server needed). Never creates a database.
+//! export (JSON envelope or CSV), read straight from the database (no server needed).
 //!
 //! Also holds [`open_services`], the "services on a database" helper of the direct-database commands (`purge`,
 //! `user`).
 
-use crate::client::{CliContext, CliError, database_label, local_database, run_cli_command};
+use super::backup::ctx_env;
+use crate::client::{CliContext, CliError, data_dir, database_url, run_cli_command};
 use awm_core::errors::AwmError;
 use awm_core::event_relay::{Outbox, attach_outbox, event_relay_enabled};
 use awm_core::events::EventBus;
@@ -57,9 +58,6 @@ pub struct Args {
     /// write to this file instead of stdout
     #[arg(short = 'o', long, value_name = "file")]
     pub out: Option<PathBuf>,
-    /// SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)
-    #[arg(long, value_name = "path")]
-    pub db: Option<PathBuf>,
 }
 
 impl From<AwmError> for CliError {
@@ -68,7 +66,7 @@ impl From<AwmError> for CliError {
     }
 }
 
-/// Services on an existing database file (migrated like Node's `openDb`); its events reach a running server through
+/// Services on the database (migrated like Node's `openDb`); its events reach a running server through
 /// the outbox unless `AWM_EVENT_RELAY=off` (Node `cliBus`). Call [`CliServices::finish`] before returning.
 pub struct CliServices {
     pub svc: Arc<Services>,
@@ -85,16 +83,9 @@ impl CliServices {
     }
 }
 
-/// Never creates a database: a missing file is `Database not found: <path> (use --db or AWM_DB_PATH)`.
-pub async fn open_services(ctx: &CliContext, db: Option<PathBuf>) -> Result<CliServices, CliError> {
-    let path = local_database(ctx, db);
-    if !path.to_str().is_some_and(awm_db::is_pg_url) && !path.exists() {
-        return Err(CliError::new(format!(
-            "Database not found: {} (use --db or AWM_DB_PATH)",
-            database_label(&path)
-        )));
-    }
-    let db = crate::client::open_local_db(Some(&path)).await?;
+pub async fn open_services(ctx: &CliContext) -> Result<CliServices, CliError> {
+    let url = database_url(&ctx_env(ctx), &data_dir(ctx))?;
+    let db = crate::client::open_local_db(&url).await?;
     db.migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
@@ -298,7 +289,7 @@ pub async fn export(ctx: &CliContext, args: Args) -> Result<(), CliError> {
     }
     // Argument errors come before the database is touched, as in Node (its `Database not found` check follows
     // the query validation).
-    let cs = open_services(ctx, args.db.clone()).await?;
+    let cs = open_services(ctx).await?;
     let result = if args.all {
         full(&args, &cs.svc).await
     } else {

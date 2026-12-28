@@ -3,11 +3,11 @@
 //! One file per command group under `commands/`, all pre-declared: a command ticket fills its own
 //! `commands/<group>.rs` (its clap `Args`, its `run`) and never edits this file (recipe: docs/plans/rust-cli-commands.md).
 
+use crate::client::{NEEDS_DATABASE, SQLITE_REMOVED};
 use crate::commands as c;
 use awm_core::config::Config;
 use awm_shared::model_a::AWM_PROTOCOL_VERSION;
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand};
-use std::path::PathBuf;
 use std::sync::LazyLock;
 
 /// `awm --version`: `<server version> (protocol <n>)`.
@@ -48,10 +48,12 @@ pub enum Command {
     Worker(c::worker::Args),
 }
 
-/// `awm serve` flags. Env fallbacks (`AWM_PORT`, `AWM_HOST`, `AWM_DB_PATH`, `AWM_TOKEN`, `AWM_AUTH`, `AWM_TLS_*`,
+/// `awm serve` flags. Env fallbacks (`AWM_PORT`, `AWM_HOST`, `AWM_DATABASE_URL`, `AWM_TOKEN`, `AWM_AUTH`, `AWM_TLS_*`,
 /// `AWM_PUSH`) are read by `Config`; a flag wins over the environment.
 #[derive(Args, Debug, Default)]
-#[command(about = "Start the AWM server (REST API, MCP endpoint and web UI)")]
+#[command(
+    about = "Start the AWM server (REST API, MCP endpoint and web UI) on the PostgreSQL database of AWM_DATABASE_URL"
+)]
 pub struct ServeArgs {
     /// port to listen on (env AWM_PORT, default 4000)
     #[arg(short = 'p', long, value_name = "n", value_parser = parse_port)]
@@ -59,9 +61,6 @@ pub struct ServeArgs {
     /// interface to bind (env AWM_HOST, default 127.0.0.1)
     #[arg(long, value_name = "addr")]
     pub host: Option<String>,
-    /// SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)
-    #[arg(long, value_name = "path")]
-    pub db: Option<PathBuf>,
     /// mark agents stale after this many silent minutes; 0 disables (env AWM_STALE_AFTER_MIN, default 15)
     #[arg(long, value_name = "min", env = "AWM_STALE_AFTER_MIN", value_parser = parse_stale_after)]
     pub stale_after: Option<u64>,
@@ -96,9 +95,6 @@ impl ServeArgs {
         }
         if let Some(p) = self.port {
             cfg.port = p;
-        }
-        if let Some(d) = &self.db {
-            cfg.db_path.clone_from(d);
         }
         match (&self.tls_cert, &self.tls_key) {
             (None, None) => {}
@@ -162,8 +158,24 @@ fn exit_code(first: Option<&str>, clap_code: i32) -> u8 {
     }
 }
 
+/// The message for `--db` (any command, before `--`) and `awm migrate-db`, which clap would call unknown.
+fn removed_flag(args: &[String]) -> Option<String> {
+    let used = args.first().is_some_and(|a| a == "migrate-db")
+        || args
+            .iter()
+            .take_while(|a| *a != "--")
+            .any(|a| a == "--db" || a.starts_with("--db="));
+    used.then(|| {
+        format!("`--db` and `awm migrate-db` were removed.\n{NEEDS_DATABASE}\n{SQLITE_REMOVED}")
+    })
+}
+
 /// Parses `args` (without the program name). `Err` = the exit code, after help / version / the usage error was printed.
 pub fn parse_from(args: &[String]) -> Result<Cli, u8> {
+    if let Some(message) = removed_flag(args) {
+        eprintln!("{message}");
+        return Err(exit_code(args.first().map(String::as_str), 1));
+    }
     let cmd = Cli::command().version(VERSION.as_str());
     let argv = std::iter::once("awm".to_string()).chain(args.iter().cloned());
     match cmd
@@ -194,8 +206,6 @@ mod tests {
             "4100",
             "--host",
             "0.0.0.0",
-            "--db",
-            "/tmp/x.db",
             "--no-auth",
             "--no-push",
         ]))
@@ -206,8 +216,23 @@ mod tests {
         let mut cfg = Config::from_env(|_| None, None).unwrap();
         s.apply(&mut cfg).unwrap();
         assert_eq!((cfg.port, cfg.host.as_str()), (4100, "0.0.0.0"));
-        assert_eq!(cfg.db_path, PathBuf::from("/tmp/x.db"));
         assert!(s.no_auth && s.no_push);
+    }
+
+    #[test]
+    fn db_flag_and_migrate_db_are_refused_with_the_way_out() {
+        for a in [
+            &["serve", "--db", "/tmp/x.db"][..],
+            &["export", "--db=/tmp/x.db"],
+            &["user", "list", "--db", "x"],
+            &["migrate-db", "--from", "x"],
+        ] {
+            let message = removed_flag(&args(a)).unwrap();
+            assert!(message.contains("AWM_DATABASE_URL") && message.contains("302c74ee"));
+            assert_eq!(parse_from(&args(a)).err(), Some(1), "{a:?}");
+        }
+        assert_eq!(removed_flag(&args(&["task", "add", "--", "--db"])), None);
+        assert_eq!(removed_flag(&args(&["serve"])), None);
     }
 
     #[test]

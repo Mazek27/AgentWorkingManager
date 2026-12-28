@@ -3,7 +3,7 @@
 //! own backup. Never touches the database.
 
 use super::backup::{ctx_env, plural, resolve_path};
-use crate::client::{CliContext, CliError, run_cli_command};
+use crate::client::{CliContext, CliError, data_dir, run_cli_command};
 use awm_db::backup::backup_dir;
 use awm_jobs::backup::{apply_retention, parse_backup_env};
 use std::path::PathBuf;
@@ -14,21 +14,17 @@ use std::process::ExitCode;
     about = "Apply the backup retention (env AWM_BACKUP_KEEP, AWM_BACKUP_MAX_AGE_DAYS) to the backup directory; used by scripts/deploy.mjs after its backup"
 )]
 pub struct Args {
-    /// backup directory (env AWM_BACKUP_DIR, default <db dir>/backups)
+    /// backup directory (env AWM_BACKUP_DIR, default <AWM_HOME>/backups)
     #[arg(long, value_name = "path")]
     pub dir: Option<PathBuf>,
-    /// SQLite database file locating the default directory (env AWM_DB_PATH, default ~/.awm/awm.db)
-    #[arg(long, value_name = "path")]
-    pub db: Option<PathBuf>,
 }
 
 pub fn prune(ctx: &CliContext, args: Args, now_ms: i64) -> Result<(), CliError> {
-    let db_path = args.db.unwrap_or_else(awm_db::default_db_path);
     let dir = resolve_path(
         ctx,
         &args
             .dir
-            .unwrap_or_else(|| backup_dir(&db_path, &ctx_env(ctx))),
+            .unwrap_or_else(|| backup_dir(&data_dir(ctx), &ctx_env(ctx))),
     );
     let env = ctx.env.clone();
     let cfg = parse_backup_env(

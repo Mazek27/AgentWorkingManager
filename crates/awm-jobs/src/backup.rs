@@ -231,11 +231,11 @@ pub fn read_backup_state(dir: &Path) -> Option<BackupLastRun> {
 /// Body of `GET /api/health/details` `backup`: reads the lease row and the state file, not process memory.
 pub async fn read_backup_status(
     db: &Db<ServerEvent>,
-    db_path: &Path,
+    data_dir: &Path,
     cfg: &BackupConfig,
     env: &EnvFn,
 ) -> BackupStatus {
-    let dir = awm_db::backup::backup_dir(db_path, env);
+    let dir = awm_db::backup::backup_dir(data_dir, env);
     let mut next_run_at = None;
     if cfg.enabled {
         next_run_at = sqlx_expires_at(db).await;
@@ -387,14 +387,14 @@ fn local(ms: i64) -> DateTime<Local> {
 /// logged, not fatal) and returns the state. A retention failure keeps `ok: true` with `stage: retention` + `error`; a
 /// failed copy is `ok: false`, `stage: copy` (the local file stays).
 pub async fn run_backup(
-    db_path: &Path,
+    data_dir: &Path,
     cfg: &BackupConfig,
     copy: Option<&BackupCopy>,
     env: &EnvFn,
     now: &(dyn Fn() -> i64 + Send + Sync),
 ) -> BackupLastRun {
     let started = now();
-    let dir = awm_db::backup::backup_dir(db_path, env);
+    let dir = awm_db::backup::backup_dir(data_dir, env);
     let mut state = BackupLastRun {
         last_run_at: iso(started),
         ok: true,
@@ -409,7 +409,7 @@ pub async fn run_backup(
     let mut file = PathBuf::new();
     let written = match PgBackup::from_env(env) {
         Some(pg) => {
-            let out = unique_path(&default_backup_path(db_path, local(started), env));
+            let out = unique_path(&default_backup_path(data_dir, local(started), env));
             pg.backup(&out, false).await
         }
         None => Err(BackupError(
@@ -470,7 +470,7 @@ pub async fn run_backup(
 pub struct BackupScheduler {
     pub db: Db<ServerEvent>,
     pub services: std::sync::Arc<Services>,
-    pub db_path: PathBuf,
+    pub data_dir: PathBuf,
     pub cfg: BackupConfig,
     pub holder: String,
     pub env: std::sync::Arc<EnvFn>,
@@ -534,7 +534,7 @@ impl BackupScheduler {
         }
         self.running.store(true, Ordering::SeqCst);
         let result = run_backup(
-            &self.db_path,
+            &self.data_dir,
             &self.cfg,
             self.copy.as_deref(),
             &*self.env,

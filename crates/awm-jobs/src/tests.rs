@@ -141,7 +141,7 @@ async fn jobs_fx(dir: &TempDir) -> Jobs {
             dispatcher: None,
         },
         JobsConfig {
-            db_path: dir.path().join("awm.db"),
+            data_dir: dir.path().to_path_buf(),
             holder: "test:1:x".into(),
             clock: system_clock(),
             message_retention_days: 14.0,

@@ -77,7 +77,8 @@ pub fn spawn_periodic(
 
 /// Settings of the loops (`startServer` options and environment of Node).
 pub struct JobsConfig {
-    pub db_path: PathBuf,
+    /// Places the default backup directory and state file.
+    pub data_dir: PathBuf,
     /// Holder id written with each claimed due time (`process_holder_id()`).
     pub holder: String,
     pub clock: Clock,
@@ -223,7 +224,7 @@ impl Jobs {
             let scheduler = Arc::new(BackupScheduler {
                 db: self.deps.db.clone(),
                 services: self.deps.services.clone(),
-                db_path: self.cfg.db_path.clone(),
+                data_dir: self.cfg.data_dir.clone(),
                 cfg: self.cfg.backup.clone(),
                 holder: self.cfg.holder.clone(),
                 env: self.cfg.env.clone(),

@@ -33,7 +33,6 @@ pub use sql::{
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use std::future::Future;
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,17 +48,6 @@ const POOL_SIZE: u32 = 10;
 /// The future a [`Db::mutate`] / [`Tx::nested`] closure returns (`Box::pin(async move { .. })`).
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 type After = Box<dyn FnOnce() + Send>;
-
-/// `AWM_DB_PATH` or `~/.awm/awm.db`: no database, but the path that places the default backup directory beside it.
-pub fn default_db_path() -> PathBuf {
-    if let Some(p) = std::env::var_os("AWM_DB_PATH").filter(|p| !p.is_empty()) {
-        return p.into();
-    }
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .unwrap_or_default();
-    PathBuf::from(home).join(".awm").join("awm.db")
-}
 
 /// Database handle; `E` is the event type queued by mutations (`ServerEvent` in the server).
 pub struct Db<E> {

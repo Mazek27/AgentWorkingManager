@@ -230,19 +230,6 @@ impl AppMetrics {
             "Open WebSocket clients.",
             ws,
         );
-        // The names are part of the scrape contract; there is no database file any more.
-        gauge(
-            &mut o,
-            "awm_sqlite_db_bytes",
-            "Always 0: the database is PostgreSQL.",
-            0,
-        );
-        gauge(
-            &mut o,
-            "awm_sqlite_wal_bytes",
-            "Always 0: the database is PostgreSQL.",
-            0,
-        );
         gauge(
             &mut o,
             "process_resident_memory_bytes",

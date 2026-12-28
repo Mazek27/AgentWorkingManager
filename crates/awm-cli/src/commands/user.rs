@@ -1,5 +1,5 @@
 //! `awm user ...` (AWM-765; `cli/user-cmd.ts` and the `user` tree of `cli.ts`): users, project access, invites and
-//! the user's email address, run on the database file directly, so they work without a running server and on a board
+//! the user's email address, run on the database directly, so they work without a running server and on a board
 //! with authentication on. A command's outcome is its lines plus an exit code: 0 ok (stdout), 1 a domain error
 //! (unknown user, taken name, last admin; stderr), 2 a usage or validation error (stderr).
 
@@ -20,7 +20,6 @@ use awm_shared::model_d::{
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(clap::Args, Debug)]
@@ -33,7 +32,6 @@ pub struct Args {
     pub command: Cmd,
 }
 
-const DB_HELP: &str = "SQLite database file (env AWM_DB_PATH, default ~/.awm/awm.db)";
 const URL_HELP: &str =
     "board URL for the login link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)";
 
@@ -51,8 +49,6 @@ pub enum Cmd {
         email: Option<String>,
         #[arg(long, help = URL_HELP)]
         url: Option<String>,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Create a single-use invite link (expires; shown once) for a new user
     Invite {
@@ -70,22 +66,15 @@ pub enum Cmd {
             help = "board URL for the link (env AWM_PUBLIC_URL, default http://localhost:$AWM_PORT)"
         )]
         url: Option<String>,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// List the users (name, role, state)
-    List {
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
-    },
+    List,
     /// Set a user's email address (`none` clears it)
     Email {
         /// user name
         name: String,
         /// email address, or none
         address: String,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Issue a new login link for a user (the old one and the user's sessions stop working)
     Link {
@@ -93,22 +82,16 @@ pub enum Cmd {
         name: String,
         #[arg(long, help = URL_HELP)]
         url: Option<String>,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Deactivate a user (the token is refused; the name stays in history)
     Deactivate {
         /// user name
         name: String,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Reactivate a user
     Activate {
         /// user name
         name: String,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Add a user to a project or change their project role (CONTRACT "Project access")
     Grant {
@@ -119,8 +102,6 @@ pub enum Cmd {
         /// member | owner
         #[arg(long, default_value = "member")]
         role: String,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Remove a user's membership of a project
     Revoke {
@@ -128,8 +109,6 @@ pub enum Cmd {
         name: String,
         /// project name
         project: String,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
     /// Show a project's visibility and members; --visibility switches it
     Access {
@@ -138,8 +117,6 @@ pub enum Cmd {
         /// open | restricted
         #[arg(long)]
         visibility: Option<String>,
-        #[arg(long, value_name = "path", help = DB_HELP)]
-        db: Option<PathBuf>,
     },
 }
 
@@ -493,7 +470,7 @@ fn board_url(ctx: &CliContext, url: Option<String>) -> String {
         .unwrap_or_else(|| format!("http://localhost:{}", ctx.var("AWM_PORT").unwrap_or("4000")))
 }
 
-/// Runs one command on the database file; the lines go to stdout (exit 0) or stderr, the exit code is the outcome's.
+/// Runs one command on the database; the lines go to stdout (exit 0) or stderr, the exit code is the outcome's.
 async fn execute(ctx: &CliContext, cmd: Cmd) -> Result<UserCmdResult, CliError> {
     macro_rules! parse {
         ($e:expr) => {
@@ -503,18 +480,6 @@ async fn execute(ctx: &CliContext, cmd: Cmd) -> Result<UserCmdResult, CliError> 
             }
         };
     }
-    let db = match &cmd {
-        Cmd::Add { db, .. }
-        | Cmd::Invite { db, .. }
-        | Cmd::List { db }
-        | Cmd::Email { db, .. }
-        | Cmd::Link { db, .. }
-        | Cmd::Deactivate { db, .. }
-        | Cmd::Activate { db, .. }
-        | Cmd::Grant { db, .. }
-        | Cmd::Revoke { db, .. }
-        | Cmd::Access { db, .. } => db.clone(),
-    };
     // Flag errors (exit 2) come before the database is opened, as in Node.
     let role = match &cmd {
         Cmd::Add { role, .. } | Cmd::Invite { role, .. } => Some(parse!(parse_role(role))),
@@ -531,7 +496,7 @@ async fn execute(ctx: &CliContext, cmd: Cmd) -> Result<UserCmdResult, CliError> 
         } => Some(parse!(parse_visibility(v))),
         _ => None,
     };
-    let cs: CliServices = open_services(ctx, db).await?;
+    let cs: CliServices = open_services(ctx).await?;
     let s = cs.svc.clone();
     let users = s.get::<UsersService>();
     let result = match cmd {
@@ -562,7 +527,7 @@ async fn execute(ctx: &CliContext, cmd: Cmd) -> Result<UserCmdResult, CliError> 
             )
             .await
         }
-        Cmd::List { .. } => user_list(&users).await,
+        Cmd::List => user_list(&users).await,
         Cmd::Email { name, address, .. } => user_set_email(&users, &name, &address).await,
         Cmd::Link { name, url, .. } => user_link(&users, &name, &board_url(ctx, url)).await,
         Cmd::Deactivate { name, .. } => user_set_active(&users, &name, false).await,

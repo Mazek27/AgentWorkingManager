@@ -358,8 +358,8 @@ impl Bk {
         move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
     }
     /// Only names the default backup directory.
-    fn db_path(&self) -> PathBuf {
-        self.dir.path().join("awm.db")
+    fn data_dir(&self) -> PathBuf {
+        self.dir.path().to_path_buf()
     }
 }
 
@@ -380,7 +380,7 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("awm-20200101-000000.dump"), "old").unwrap();
     std::fs::write(dir.join("awm-20200102-000000.dump"), "old2").unwrap();
-    let r = run_backup(&b.db_path(), &cfg(2, 0), None, &b.env(), &move || now).await;
+    let r = run_backup(&b.data_dir(), &cfg(2, 0), None, &b.env(), &move || now).await;
     assert!(r.ok, "{r:?}");
     assert!(
         Regex::new(r"^awm-\d{8}-\d{6}\.dump$")
@@ -404,8 +404,8 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
 async fn a_second_run_in_the_same_second_gets_a_numbered_name() {
     let b = bk().await;
     let now = ms("2026-06-30T12:00:00Z");
-    let a = run_backup(&b.db_path(), &cfg(0, 0), None, &b.env(), &move || now).await;
-    let c = run_backup(&b.db_path(), &cfg(0, 0), None, &b.env(), &move || now).await;
+    let a = run_backup(&b.data_dir(), &cfg(0, 0), None, &b.env(), &move || now).await;
+    let c = run_backup(&b.data_dir(), &cfg(0, 0), None, &b.env(), &move || now).await;
     assert!(a.ok && c.ok);
     assert_ne!(a.file, c.file);
     assert!(c.file.contains("-2.dump"), "{}", c.file);
@@ -417,7 +417,7 @@ async fn a_backup_failure_is_a_failed_run_with_the_stage() {
     // the backup directory path is a file: nothing can be written there
     std::fs::write(b.dir(), "not a directory").unwrap();
     let now = ms("2026-06-30T12:00:00Z");
-    let r = run_backup(&b.db_path(), &cfg(2, 0), None, &b.env(), &move || now).await;
+    let r = run_backup(&b.data_dir(), &cfg(2, 0), None, &b.env(), &move || now).await;
     assert!(!r.ok);
     assert_eq!(r.stage, Some(BackupStage::Backup));
     assert!(r.error.is_some() && r.file.is_empty());
@@ -434,7 +434,7 @@ async fn a_failing_copy_is_a_failed_run_but_the_local_file_stays() {
     )
     .unwrap();
     let r = run_backup(
-        &b.db_path(),
+        &b.data_dir(),
         &cfg(2, 0),
         Some(&copy),
         &b.env(),
@@ -466,7 +466,7 @@ fn scheduler(b: &Bk, holder: &str) -> BackupScheduler {
     BackupScheduler {
         db: b.fx.db.clone(),
         services: b.fx.services.clone(),
-        db_path: b.db_path(),
+        data_dir: b.data_dir(),
         cfg: cfg(14, 30),
         holder: holder.into(),
         env: Arc::new(b.env()),
@@ -505,7 +505,7 @@ async fn seeds_the_next_run_then_runs_once_when_due_and_moves_the_due_time() {
         b.fx.count("SELECT count(*) FROM activity WHERE type = 'backup.completed'")
             .await;
     assert_eq!(rows, 1);
-    let status = read_backup_status(&b.fx.db, &b.db_path(), &s.cfg, &*s.env).await;
+    let status = read_backup_status(&b.fx.db, &b.data_dir(), &s.cfg, &*s.env).await;
     assert_eq!(
         status.next_run_at.as_deref(),
         Some("2026-07-04T03:00:00.000Z")
@@ -573,7 +573,7 @@ async fn a_run_writes_a_dump_and_copies_it() {
     let copy = create_backup_copy(&env_of(&target), BackupCopyOptions::default()).unwrap();
     let now = ms("2026-06-30T12:00:00Z");
     let r = run_backup(
-        &b.db_path(),
+        &b.data_dir(),
         &cfg(0, 0),
         Some(&copy),
         &b.env(),
@@ -583,7 +583,7 @@ async fn a_run_writes_a_dump_and_copies_it() {
     assert!(r.ok, "{r:?}");
     let copied = std::fs::read(copies.join(&r.file)).unwrap();
     assert!(copied.starts_with(b"PGDMP"));
-    let status = read_backup_status(&b.fx.db, &b.db_path(), &cfg(0, 0), &b.env()).await;
+    let status = read_backup_status(&b.fx.db, &b.data_dir(), &cfg(0, 0), &b.env()).await;
     assert_eq!(status.dir, b.dir().display().to_string());
     assert_eq!(status.last.unwrap().file, r.file);
 }
