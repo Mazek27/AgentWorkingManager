@@ -1,6 +1,5 @@
 //! The task list / page queries of `task-queries.ts` (`taskFilterWhere`, `queryTaskPage`'s keyset, `orphanedTask`,
 //! `needsInputTask`): the conditions are SQL text over constants with `?` placeholders, every value is bound.
-//! `// -- dialect: sqlite` marks the SQLite-only constructs (rowid, COLLATE NOCASE, LIKE ... ESCAPE).
 
 use crate::Conn;
 use crate::repo::task_fields::{Bind, CursorValue, SortKey, SqlFrag};
@@ -108,8 +107,7 @@ fn not_on_trashed(subtask_col: &str) -> String {
 /// name / content (rows of trashed subtasks excluded) or a live text custom field value.
 fn term_match(term: &str) -> SqlFrag {
     let p = like_pattern(term);
-    // -- dialect: sqlite (LIKE ... ESCAPE, ASCII case-insensitive)
-    let like = |col: &str| format!("{col} LIKE ? ESCAPE '\\'");
+    let like = |col: &str| format!("{col} ILIKE ? ESCAPE '\\'");
     let text_field = crate::repo::task_fields::text_term_match(&p);
     let sql = format!(
         "({} OR {} OR {} \
@@ -380,7 +378,6 @@ fn key_bind(v: &KeyValue) -> Bind {
 fn after_cursor(cursor: &Cursor, key: Option<&SortKey>) -> SqlFrag {
     match cursor {
         Cursor::Deleted { d, r } => frag(
-            // -- dialect: sqlite (rowid)
             "(tasks.deleted_at < ? OR (tasks.deleted_at = ? AND tasks.rowid < ?))",
             vec![text(d), text(d), Bind::Num(*r as f64)],
         ),
@@ -454,7 +451,6 @@ fn order_by(order: &Order) -> (String, Vec<Bind>) {
             format!("tasks.due_date IS NULL, tasks.due_date, {BOARD_ORDER}"),
             vec![],
         ),
-        // -- dialect: sqlite (rowid)
         Order::Deleted => (
             "tasks.deleted_at DESC, tasks.rowid DESC".to_string(),
             vec![],
@@ -526,8 +522,6 @@ pub fn page_keys_sql(
     }
     let (order_sql, order_binds) = order_by(order);
     binds.extend(order_binds);
-    // Bound like Node's: a literal LIMIT makes SQLite prefer (project_id, deleted_at) + a full sort over the
-    // project's position index.
     let limit_sql = match limit {
         Some(l) => {
             binds.push(Bind::Num(l as f64));

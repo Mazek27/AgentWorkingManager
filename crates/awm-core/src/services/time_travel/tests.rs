@@ -605,7 +605,7 @@ impl Fx {
         let env = |key: &str| {
             Some(match key {
                 "AWM_DATABASE_URL" => {
-                    let pool = self.ctx.db.pool().pg().unwrap();
+                    let pool = self.ctx.db.pool().pg();
                     awm_db::sqlx::ConnectOptions::to_url_lossy(&*pool.connect_options()).to_string()
                 }
                 "AWM_PG_DUMP" => "echo".into(),
@@ -2251,46 +2251,6 @@ async fn failing_backup_is_conflict() {
 }
 
 // Ported from time-travel.test.ts "refuses an in-memory database (no backup possible)"
-#[tokio::test]
-async fn refuses_in_memory_database() {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
-    let ctx = ServiceContext::new(db, EventBus::new());
-    let services = Services::new(ctx.clone()).start();
-    let p = services
-        .get::<ProjectsService>()
-        .create(de!({"name": "m"}), &ui())
-        .await
-        .unwrap();
-    let at = moment().await;
-    services
-        .get::<TasksService>()
-        .create(
-            de!({"projectId": p.id, "title": "x"}),
-            &ui(),
-            CreateOpts::default(),
-        )
-        .await
-        .unwrap();
-    let tt = services.get::<TimeTravelService>();
-    let preview = tt.board(&p.id, &at).await.unwrap();
-    let msg = conflict(
-        tt.restore(
-            &p.id,
-            &at,
-            &preview.restore.token,
-            RestoreOptions::default(),
-        )
-        .await,
-    );
-    assert!(msg.contains("in-memory"), "{msg}");
-    let count: i64 = awm_db::query_scalar("SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL")
-        .fetch_one(ctx.db.pool())
-        .await
-        .unwrap();
-    assert_eq!(count, 1);
-}
-
 // --- custom field values (Node `describe('custom field values')`; fields through the fields service)
 
 struct FieldsFx {
@@ -2678,7 +2638,7 @@ async fn pg_pre_restore_copy_is_a_dump() {
             backup_dir: Some(dir.clone()),
             pg,
         };
-        let path = PathBuf::from(tt.pre_restore_copy(None, opts).await.unwrap());
+        let path = PathBuf::from(tt.pre_restore_copy(opts).await.unwrap());
         let name = path.file_name().unwrap().to_str().unwrap();
         assert!(
             name.starts_with("awm-pre-restore-") && name.ends_with(".dump"),

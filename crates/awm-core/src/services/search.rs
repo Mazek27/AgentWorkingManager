@@ -1,15 +1,15 @@
-//! Global search (`services/search.ts`, CONTRACT "Search"), keyword path only: an FTS5 query over `search_index` (PostgreSQL:
-//! `search_docs.tsv`), which triggers keep in sync with tasks, handoffs, subtasks, notes, comments, messages, project notes, decisions,
-//! documents and text field values. Pure read: no activity, no events. SQL lives in `awm_db::repo::search`.
+//! Global search (`services/search.ts`, CONTRACT "Search"), keyword path only: a full-text query over
+//! `search_docs.tsv`, which triggers keep in sync with tasks, handoffs, subtasks, notes, comments, messages, project
+//! notes, decisions, documents and text field values. Pure read: no activity, no events. SQL lives in
+//! `awm_db::repo::search`.
 //!
-//! No embeddings (ADR-8): keyword search only, never a vector query, and `search_vec` is never touched.
+//! No embeddings (ADR-8): keyword search only, never a vector query.
 
 use super::access::VisibleProjects;
 use super::container::{Service, Services};
 use super::context::ServiceContext;
 use crate::errors::AwmError;
 use awm_db::repo::search::{self as repo, AlertRow, Filters, HitRow};
-use awm_db::repo::search_pg;
 use awm_shared::helpers::task_key::parse_task_key;
 use awm_shared::model_a::Status;
 use awm_shared::model_d::{
@@ -22,26 +22,6 @@ use std::collections::{HashMap, HashSet};
 /// `related` (claim_task / create_task): hits kept, and the search limit before the exclusion.
 pub const RELATED_LIMIT: usize = 5;
 const RELATED_SEARCH_LIMIT: u32 = 10;
-
-/// JS `/[\p{L}\p{N}]/u` exactly (`char::is_alphanumeric` also accepts combining marks).
-fn has_letter_or_digit() -> &'static regex::Regex {
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    RE.get_or_init(|| regex::Regex::new(r"[\p{L}\p{N}]").expect("static pattern"))
-}
-
-/// The user's words as an FTS5 query: every word must match (AND), each as a quoted prefix (`"word"*`), so FTS5 syntax
-/// in the input is plain text. Words without a letter or digit are dropped. `None` when no word is left. `any_word`
-/// matches any word instead (bm25 still ranks docs with more of them first).
-pub fn fts_query(q: &str, any_word: bool) -> Option<String> {
-    let words: Vec<String> = q
-        .split(|c: char| c.is_whitespace() || c == '\u{feff}') // JS \s also has the BOM
-        .filter(|w| !w.is_empty())
-        .map(|w| w.replace('"', ""))
-        .filter(|w| has_letter_or_digit().is_match(w))
-        .map(|w| format!("\"{w}\"*"))
-        .collect();
-    (!words.is_empty()).then(|| words.join(if any_word { " OR " } else { " " }))
-}
 
 /// `^#?([A-Za-z0-9_-]{8,32})$`: looks like an AWM id, matched exactly against task ids.
 fn id_of(q: &str) -> Option<&str> {
@@ -137,37 +117,20 @@ impl SearchService {
         let limit = query.limit as usize;
         let mut c = self.ctx.db.pool().acquire().await?;
         let exact = self.exact_hits(&mut c, query, &f).await?;
-        let found = if c.is_pg() {
-            let terms = search_pg::ts_terms(&query.q);
-            if terms.is_empty() {
-                vec![]
-            } else {
-                search_pg::fts(
-                    &mut c,
-                    SEARCH_MARK_START,
-                    SEARCH_MARK_END,
-                    &terms,
-                    any_word,
-                    &f,
-                    limit as i64,
-                )
-                .await?
-            }
+        let terms = repo::ts_terms(&query.q);
+        let found = if terms.is_empty() {
+            vec![]
         } else {
-            match fts_query(&query.q, any_word) {
-                Some(m) => {
-                    repo::fts(
-                        &mut c,
-                        &SEARCH_MARK_START.to_string(),
-                        &SEARCH_MARK_END.to_string(),
-                        &m,
-                        &f,
-                        limit as i64,
-                    )
-                    .await?
-                }
-                None => vec![],
-            }
+            repo::fts(
+                &mut c,
+                SEARCH_MARK_START,
+                SEARCH_MARK_END,
+                &terms,
+                any_word,
+                &f,
+                limit as i64,
+            )
+            .await?
         };
         let exact_ids: HashSet<String> = exact.iter().map(|e| e.id.clone()).collect();
         let hits = exact

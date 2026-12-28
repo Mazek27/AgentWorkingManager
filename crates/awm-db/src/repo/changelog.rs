@@ -1,5 +1,6 @@
 //! Queries of the changelog export (`services/changelog.ts`): read-only. The candidate ids are found first, the other
-//! reads take them as one JSON array (`json_each`), so a project with many done tasks does not hit the bind limit.
+//! reads take them as one JSON array (`jsonb_array_elements_text`), so a project with many done tasks does not hit the
+//! bind limit.
 
 use crate::Conn;
 use crate::rows::{ActivityRow, CustomFieldsRow};
@@ -33,10 +34,10 @@ pub async fn candidate_ids(
 
 /// Task-level status rows of the tasks in `ids_json` (a JSON array of ids), oldest first.
 pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>> {
-    // -- dialect: sqlite (json_each, rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT id, project_id, task_id, subtask_id, agent_id, agent_name, type, payload::text, created_at, user_id, user_name \
-         FROM activity WHERE task_id IN (SELECT value FROM json_each(?)) AND subtask_id IS NULL \
+         FROM activity WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND subtask_id IS NULL \
          AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted') \
          ORDER BY created_at ASC, rowid ASC",
     )
@@ -47,9 +48,8 @@ pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>>
 
 /// `(task_id, effort JSON)` of the live subtasks with a measured effort.
 pub async fn effort_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each)
     crate::query_as(
-        "SELECT task_id, effort::text FROM subtasks WHERE task_id IN (SELECT value FROM json_each(?)) \
+        "SELECT task_id, effort::text FROM subtasks WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
          AND deleted_at IS NULL AND effort IS NOT NULL",
     )
     .bind(ids_json)
@@ -59,9 +59,8 @@ pub async fn effort_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, Stri
 
 /// `(task_id, title)` of the done, live subtasks, board order.
 pub async fn done_subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each)
     crate::query_as(
-        "SELECT task_id, title FROM subtasks WHERE task_id IN (SELECT value FROM json_each(?)) \
+        "SELECT task_id, title FROM subtasks WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
          AND status = 'done' AND deleted_at IS NULL ORDER BY position ASC, created_at ASC, id ASC",
     )
     .bind(ids_json)
@@ -71,9 +70,9 @@ pub async fn done_subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, St
 
 /// `(task_id, body)` of the task-level note entries, oldest first (the caller keeps the newest per task).
 pub async fn last_entries(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each, rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
-        "SELECT task_id, body FROM note_entries WHERE task_id IN (SELECT value FROM json_each(?)) \
+        "SELECT task_id, body FROM note_entries WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
          AND subtask_id IS NULL ORDER BY created_at ASC, rowid ASC",
     )
     .bind(ids_json)

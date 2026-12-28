@@ -9,7 +9,6 @@ type R<T> = Result<T, sqlx::Error>;
 // --- labels (`labels.ts` getByName / listPlain / resolveIds)
 
 pub async fn label_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<LabelsRow>> {
-    // `name` is COLLATE NOCASE in the DDL.
     crate::query_as(
         "SELECT * FROM labels WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
     )
@@ -188,7 +187,7 @@ pub async fn required_field_names(conn: &mut Conn, project_id: &str) -> R<Vec<St
 
 /// Ids of the project's trashed tasks, newest trashed first (`deletedTasksInProject` order).
 pub async fn deleted_task_ids(conn: &mut Conn, project_id: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (rowid breaks deleted_at ties)
+    // rowid breaks deleted_at ties
     crate::query_scalar(
         "SELECT id FROM tasks WHERE project_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, rowid DESC",
     )
@@ -202,7 +201,7 @@ pub async fn deleted_subtasks(
     conn: &mut Conn,
     project_id: &str,
 ) -> R<Vec<(crate::rows::SubtasksRow, String)>> {
-    // -- dialect: sqlite (rowid breaks deleted_at ties)
+    // rowid breaks deleted_at ties
     let rows = crate::query(
         "SELECT s.*, t.title AS task_title FROM subtasks s JOIN tasks t ON t.id = s.task_id \
          WHERE t.project_id = ? AND t.deleted_at IS NULL AND s.deleted_at IS NOT NULL \

@@ -43,7 +43,7 @@ pub async fn insert(conn: &mut Conn, r: &TaskCommentsRow) -> R<TaskCommentsRow> 
 
 /// `(created_at, rowid)` of a comment of the task: the `beforeId` cursor.
 pub async fn cursor(conn: &mut Conn, task_id: &str, id: &str) -> R<Option<(String, i64)>> {
-    // -- dialect: sqlite (rowid breaks ties between comments written in the same millisecond)
+    // rowid breaks ties between comments written in the same millisecond
     crate::query_as("SELECT created_at, rowid FROM task_comments WHERE id = ? AND task_id = ?")
         .bind(id)
         .bind(task_id)
@@ -59,7 +59,6 @@ pub async fn page(
     before: Option<&(String, i64)>,
     limit: i64,
 ) -> R<Vec<TaskCommentsRow>> {
-    // -- dialect: sqlite (rowid)
     const HEAD: &str = "SELECT * FROM task_comments WHERE task_id = ?";
     const LIVE: &str = " AND deleted_at IS NULL";
     const BEFORE: &str = " AND (created_at < ? OR (created_at = ? AND rowid < ?))";
@@ -94,7 +93,6 @@ pub async fn mentions_of(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    // -- dialect: sqlite (rowid)
     let marks = vec!["?"; ids.len()].join(", ");
     let sql = format!(
         "SELECT comment_id, target_kind, target_id, target_name FROM comment_mentions \
@@ -117,7 +115,6 @@ pub async fn insert_mention(
     task_id: &str,
     created_at: &str,
 ) -> R<()> {
-    // -- dialect: sqlite (INSERT OR IGNORE)
     crate::query(
         "INSERT INTO comment_mentions (comment_id, target_kind, target_id, target_name, task_id, created_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
@@ -159,7 +156,6 @@ pub async fn soft_delete(conn: &mut Conn, id: &str, deleted_at: &str) -> R<TaskC
 
 /// Active users `(id, name)`, in insertion order.
 pub async fn active_users(conn: &mut Conn) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as("SELECT id, name FROM users WHERE deactivated_at IS NULL ORDER BY rowid")
         .fetch_all(conn)
         .await
@@ -167,7 +163,6 @@ pub async fn active_users(conn: &mut Conn) -> R<Vec<(String, String)>> {
 
 /// The project's agents that were not removed, `(id, name)`, in insertion order.
 pub async fn live_agents(conn: &mut Conn, project_id: &str) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as(
         "SELECT id, name FROM agents WHERE project_id = ? AND removed_at IS NULL ORDER BY rowid",
     )

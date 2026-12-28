@@ -3,7 +3,7 @@
 //! real services at a time passed in, and the timers themselves are the runner's tests (`tests.rs`).
 
 use super::*;
-use crate::testutil::{Fx, TempDir, fx, fx_at};
+use crate::testutil::{Fx, fx};
 use awm_core::leader::now_ms;
 use awm_shared::model_d::ServerSettingsPatch;
 
@@ -231,86 +231,4 @@ async fn notification_and_device_code_ticks_run_without_rows() {
     let f = fx().await;
     assert_eq!(notification_tick(&f.services, now_ms()).await, 0);
     assert_eq!(device_code_tick(&f.services).await, 0);
-}
-
-// --- maintenance-sweeper.test.ts
-
-#[test]
-fn maintenance_interval_ms_parses_the_variable() {
-    let day = 24 * 3_600_000;
-    assert_eq!(maintenance_interval_ms(None), day);
-    assert_eq!(maintenance_interval_ms(Some("")), day);
-    assert_eq!(maintenance_interval_ms(Some("6")), 6 * 3_600_000);
-    assert_eq!(maintenance_interval_ms(Some("0.5")), 1_800_000);
-    assert_eq!(maintenance_interval_ms(Some("0")), 0);
-    assert_eq!(maintenance_interval_ms(Some("-1")), day);
-    assert_eq!(maintenance_interval_ms(Some("soon")), day);
-}
-
-async fn due(f: &Fx) -> Option<String> {
-    awm_db::query_scalar::<_, String>("SELECT expires_at FROM leases WHERE name = 'maintenance'")
-        .fetch_optional(f.db.pool())
-        .await
-        .unwrap()
-}
-
-#[tokio::test]
-async fn maintenance_runs_when_the_stored_due_time_passed_and_moves_it_on() {
-    let dir = TempDir::new("maint");
-    let f = fx_at(dir.path().join("awm.db").to_str().unwrap(), |s| s).await;
-    let (every, t0) = (3_600_000, 1_800_000_000_000_i64);
-    maintenance_seed(&f.db, "a:1:x", every, t0).await;
-    assert_eq!(due(&f).await.unwrap(), awm_core::leader::iso(t0 + every));
-    // not due yet: nothing runs and the due time stays
-    assert!(
-        maintenance_tick(&f.db, "a:1:x", every, t0 + every - 1)
-            .await
-            .is_none()
-    );
-    assert_eq!(due(&f).await.unwrap(), awm_core::leader::iso(t0 + every));
-    // due: one pass, the due time moves one interval past `now`
-    let r = maintenance_tick(&f.db, "a:1:x", every, t0 + every)
-        .await
-        .expect("pass ran");
-    assert!(r.ok, "{:?}", r.error);
-    assert_eq!(
-        due(&f).await.unwrap(),
-        awm_core::leader::iso(t0 + 2 * every)
-    );
-    assert!(
-        maintenance_tick(&f.db, "a:1:x", every, t0 + every + 1)
-            .await
-            .is_none()
-    );
-}
-
-#[tokio::test]
-async fn seeding_keeps_an_earlier_due_time_and_pulls_a_later_one_in() {
-    let f = fx().await;
-    let (every, t0) = (3_600_000, 1_800_000_000_000_i64);
-    maintenance_seed(&f.db, "a:1:x", every, t0).await;
-    maintenance_seed(&f.db, "b:2:y", every, t0 + 600_000).await; // a restart: the stored one is earlier, it stays
-    assert_eq!(due(&f).await.unwrap(), awm_core::leader::iso(t0 + every));
-    maintenance_seed(&f.db, "b:2:y", 600_000, t0).await; // a shorter interval pulls it in
-    assert_eq!(due(&f).await.unwrap(), awm_core::leader::iso(t0 + 600_000));
-}
-
-#[tokio::test]
-async fn only_one_of_two_processes_fires_a_due_pass() {
-    let dir = TempDir::new("race");
-    let path = dir.path().join("awm.db");
-    let f = fx_at(path.to_str().unwrap(), |s| s).await;
-    let other = awm_db::Db::<ServerEvent>::open(&path).await.unwrap(); // the second process on the same file
-    let (every, t0) = (3_600_000, 1_800_000_000_000_i64);
-    maintenance_seed(&f.db, "a:1:x", every, t0).await;
-    let now = t0 + every;
-    let (a, b) = tokio::join!(
-        maintenance_tick(&f.db, "a:1:x", every, now),
-        maintenance_tick(&other, "b:2:y", every, now)
-    );
-    assert_eq!(
-        [a.is_some(), b.is_some()].iter().filter(|r| **r).count(),
-        1,
-        "exactly one process runs the pass"
-    );
 }

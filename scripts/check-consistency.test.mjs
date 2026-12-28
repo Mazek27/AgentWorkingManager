@@ -24,23 +24,29 @@ const has = (r, re) =>
   );
 
 test('migrations: clean sequence passes', () => {
-  assert.deepEqual(checkMigrations(mig('0000_init', '0001_a', '0002_b_c')).errors, []);
+  assert.deepEqual(checkMigrations(mig('0001_init', '0002_a', '0003_b_c')).errors, []);
 });
 test('migrations: duplicate number is an error', () => {
-  has(checkMigrations(mig('0000_init', '0001_a', '0001_b')), /0001 is used more than once/);
+  has(checkMigrations(mig('0001_init', '0002_a', '0002_b')), /0002 is used more than once/);
 });
 test('migrations: gap, wrong start and out-of-order are errors', () => {
-  has(checkMigrations(mig('0000_init', '0002_a')), /expected 0001/);
-  has(checkMigrations(mig('0001_a')), /expected 0000/);
-  has(checkMigrations(mig('0000_init', '0002_a', '0001_b')), /expected 0001/);
+  has(checkMigrations(mig('0001_init', '0003_a')), /expected 0002/);
+  has(checkMigrations(mig('0002_a')), /expected 0001/);
+  has(checkMigrations(mig('0001_init', '0003_a', '0002_b')), /expected 0002/);
 });
 test('migrations: bad name is an error', () => {
-  has(checkMigrations(mig('0000_Init')), /must match NNNN_name/);
+  has(checkMigrations(mig('0001_Init')), /must match NNNN_name/);
 });
 test('migrations: a renumbered base migration is an error, an appended one is fine', () => {
-  const base = mig('0000_init', '0001_a', '0002_b');
-  has(checkMigrations(mig('0000_init', '0001_a', '0002_c', '0003_b'), base), /"0002_b" exists on base/);
-  assert.deepEqual(checkMigrations(mig('0000_init', '0001_a', '0002_b', '0003_c'), base).errors, []);
+  const base = mig('0001_init', '0002_a', '0003_b');
+  has(checkMigrations(mig('0001_init', '0002_a', '0003_c', '0004_b'), base), /"0003_b" exists on base/);
+  assert.deepEqual(checkMigrations(mig('0001_init', '0002_a', '0003_b', '0004_c'), base).errors, []);
+});
+test('migrations: a file without an entry and an entry without a file are errors', () => {
+  const src = mig('0001_init', '0002_a');
+  assert.deepEqual(checkMigrations(src, null, ['0001_init.sql', '0002_a.sql']).errors, []);
+  has(checkMigrations(src, null, ['0001_init.sql', '0002_a.sql', '0003_b.sql']), /"0003_b.sql" is not registered/);
+  has(checkMigrations(src, null, ['0001_init.sql']), /"0002_a" has no file/);
 });
 
 const fp = (obj) =>
@@ -153,8 +159,8 @@ test('CLI on the real repo: default base exits 0', () => {
 
 test('migrations: the Rust list form (double quotes) is read too', () => {
   const rust = (...ids) => ids.map((i) => `Entry {\n id: "${i}",\n}`).join('\n');
-  assert.deepEqual(checkMigrations(rust('0000_init', '0001_a'), null).errors, []);
-  has(checkMigrations(rust('0000_init', '0002_a'), null), /gapless/);
+  assert.deepEqual(checkMigrations(rust('0001_init', '0002_a'), null).errors, []);
+  has(checkMigrations(rust('0001_init', '0003_a'), null), /gapless/);
 });
 
 test('protocol texts: hashes, version markers and the instruction limits', () => {

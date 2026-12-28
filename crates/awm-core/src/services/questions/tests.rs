@@ -710,7 +710,7 @@ async fn wait_polls_the_row() {
         )
         .await
     });
-    // The other blue/green instance answers on the shared DB file: no event on this process's bus.
+    // The other blue/green instance answers on the shared database: no event on this process's bus.
     f.sql(&format!(
         "UPDATE questions SET status = 'answered', answer = 'go' WHERE id = '{}'",
         q.id

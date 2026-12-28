@@ -816,7 +816,7 @@ async fn list_sorted_by_name_active_unless_include_released() {
     );
 }
 
-// Ported from counters.test.ts "counters: atomicity" "two server instances on one DB file never hand out the same
+// Ported from counters.test.ts "counters: atomicity" "two server instances on one database never hand out the same
 // value"
 #[tokio::test]
 async fn two_instances_on_one_database_never_share_a_value() {

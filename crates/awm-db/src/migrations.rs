@@ -1,28 +1,32 @@
-//! The PostgreSQL ledger and runner (AWM-773). A ledger of its own, numbered from `0001`: the SQLite ids in `list.rs`
-//! are never applied here, the baseline is the SQLite schema after `0100_agent_parks` (docs/plans/postgres-schema.md).
-//! A new schema change now needs a SQLite migration and one here; `pg_schema_matches_sqlite` fails until both exist.
+//! The migration runner. Ledger: `_migrations (id, applied_at)`, `applied_at` an ISO-8601 UTC string. A new migration
+//! is an entry in [`MIGRATIONS`] plus `crates/awm-db/migrations-pg/<id>.sql` (number from `reserve_number`) and the row
+//! type in `rows.rs`. `scripts/check-consistency.mjs` checks the numbers.
 //!
-//! Expand/contract is unchanged (see the parent module): ids this build does not know are skipped, never an error.
+//! # Newer database ("expand/contract")
+//! [`unknown_migrations`] lists ledger ids this build does not know: the database was migrated by a newer release
+//! (rollback to an older image). They are skipped, never an error; the server keeps working as long as those
+//! migrations were backward compatible (CONTRACT "Migrations: expand/contract": new columns nullable or defaulted,
+//! new tables ignorable, no drop or rename in the same release that stops using it).
 
 use chrono::{SecondsFormat, Utc};
 use sqlx::{AssertSqlSafe, PgPool};
 
-/// One PostgreSQL migration. DDL is transactional here, so there are no Rust steps and no foreign key switch.
+/// One migration; its SQL and its ledger row commit together.
 #[derive(Debug, Clone, Copy)]
-pub struct PgEntry {
+pub struct Entry {
     pub id: &'static str,
     pub sql: &'static str,
 }
 
-/// All PostgreSQL migrations, ascending by id.
-pub const PG_MIGRATIONS: &[PgEntry] = &[
-    PgEntry {
+/// All migrations, ascending by id.
+pub const MIGRATIONS: &[Entry] = &[
+    Entry {
         id: "0001_baseline",
-        sql: include_str!("../../migrations-pg/0001_baseline.sql"),
+        sql: include_str!("../migrations-pg/0001_baseline.sql"),
     },
-    PgEntry {
+    Entry {
         id: "0002_search",
-        sql: include_str!("../../migrations-pg/0002_search.sql"),
+        sql: include_str!("../migrations-pg/0002_search.sql"),
     },
 ];
 
@@ -31,12 +35,12 @@ const LOCK: i64 = 0x6177_6d2d_6d69_6772;
 
 /// Applies the pending migrations in id order and returns the ids this call applied.
 pub async fn run_migrations(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
-    run_list(pool, PG_MIGRATIONS).await
+    run_list(pool, MIGRATIONS).await
 }
 
 /// [`run_migrations`] for any list (tests).
-pub async fn run_list(pool: &PgPool, list: &[PgEntry]) -> Result<Vec<String>, sqlx::Error> {
-    let mut sorted: Vec<&PgEntry> = list.iter().collect();
+pub async fn run_list(pool: &PgPool, list: &[Entry]) -> Result<Vec<String>, sqlx::Error> {
+    let mut sorted: Vec<&Entry> = list.iter().collect();
     sorted.sort_by_key(|m| m.id);
     let mut ran = Vec::new();
     for m in sorted {
@@ -81,7 +85,7 @@ pub async fn unknown_migrations(pool: &PgPool) -> Result<Vec<String>, sqlx::Erro
         .await?;
     Ok(applied
         .into_iter()
-        .filter(|id| PG_MIGRATIONS.iter().all(|m| m.id != id))
+        .filter(|id| MIGRATIONS.iter().all(|m| m.id != id))
         .collect())
 }
 

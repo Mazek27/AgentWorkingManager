@@ -33,7 +33,7 @@ pub async fn insert(conn: &mut Conn, row: &NoteVersionsRow) -> R<()> {
 
 /// Deletes all but the newest `keep` versions of the target (`subtask_id` `None` = the task's own notes).
 pub async fn prune(conn: &mut Conn, task_id: &str, subtask_id: Option<&str>, keep: i64) -> R<()> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond; `IS ?` is a null-safe comparison)
+    // rowid breaks ties of one millisecond
     crate::query(
         "DELETE FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? AND id NOT IN \
          (SELECT id FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? \
@@ -81,7 +81,7 @@ pub async fn list(
     subtask_id: Option<&str>,
     limit: i64,
 ) -> R<Vec<NoteVersionsRow>> {
-    // -- dialect: sqlite (rowid tie-break; `IS ?` null-safe comparison)
+    // rowid breaks ties of one millisecond
     crate::query_as(
         "SELECT * FROM note_versions WHERE task_id = ? AND subtask_id IS NOT DISTINCT FROM ? \
          ORDER BY created_at DESC, rowid DESC LIMIT ?",

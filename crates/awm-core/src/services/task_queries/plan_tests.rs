@@ -24,7 +24,7 @@ const GROWING: [&str; 8] = [
 
 async fn db() -> Db<ServerEvent> {
     let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
-    let mut conn = db.pool().pg().unwrap().acquire().await.unwrap();
+    let mut conn = db.pool().pg().acquire().await.unwrap();
     // `replica`: no foreign keys and no search triggers, only rows for the planner's statistics.
     sqlx::raw_sql(
         "SET session_replication_role = replica;

@@ -60,7 +60,7 @@ pub async fn unassigned_in_progress(
         "SELECT id, title, since FROM (SELECT t.id, t.title, coalesce(g.removed_at, ",
         "(SELECT max(a.created_at) FROM activity a WHERE a.task_id = t.id AND (a.type IN ",
         "('task.claimed', 'task.released', 'task.status_changed') OR (a.type = 'task.updated' AND EXISTS ",
-        "(SELECT 1 FROM json_each(a.payload->'changed') c WHERE c.value = 'assignedAgentId')))), ",
+        "(SELECT 1 FROM jsonb_array_elements_text(a.payload->'changed') c WHERE c.value = 'assignedAgentId')))), ",
         "t.created_at) AS since FROM tasks t LEFT JOIN agents g ON g.id = t.assigned_agent_id WHERE ",
         live!(),
         " AND t.status = 'in_progress' AND (t.assigned_agent_id IS NULL OR g.removed_at IS NOT NULL)) ",

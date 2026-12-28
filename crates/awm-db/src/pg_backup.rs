@@ -1,6 +1,5 @@
-//! Backup of a PostgreSQL database with `pg_dump -Fc` (AWM-777), the counterpart of [`crate::backup`]: same
-//! directory, same `awm-<stamp>` names with the extension `.dump` (the custom format is already compressed), same
-//! temp file + rename and `force` semantics. Selected by `AWM_DATABASE_URL` = `postgres://` / `postgresql://`.
+//! Database backup with `pg_dump -Fc` (AWM-777): the custom format is already compressed; written to a temp file and
+//! renamed into place. The database is the one of `AWM_DATABASE_URL`.
 //!
 //! `AWM_PG_DUMP` / `AWM_PG_RESTORE` replace the tools; the value is split on whitespace, so it can be a wrapper such as
 //! `docker run --rm -i --network host -e PGPASSWORD postgres:17-alpine pg_dump`. For that reason the dump goes through
@@ -10,8 +9,7 @@
 //! Restore into an empty database: `pg_restore --no-owner --exit-on-error --single-transaction -d <url> < <file>`; over
 //! an existing board add `--clean --if-exists`. The test below runs both.
 
-use crate::backup::{BackupError, BackupResult, Env, backup_dir, timestamp_for_file};
-use chrono::{DateTime, Local};
+use crate::backup::{BackupError, BackupResult, Env};
 use percent_encoding::percent_decode_str;
 use sqlx::postgres::PgConnection;
 use sqlx::{AssertSqlSafe, Connection};
@@ -22,11 +20,6 @@ use tokio::fs::File;
 use tokio::io::{AsyncReadExt, copy, sink};
 use url::Url;
 
-/// `<backup_dir>/awm-YYYYMMDD-HHmmss.dump`; `db_path` only locates the default directory, as for SQLite.
-pub fn default_pg_backup_path(db_path: &Path, now: DateTime<Local>, env: Env) -> PathBuf {
-    backup_dir(db_path, env).join(format!("awm-{}.dump", timestamp_for_file(now)))
-}
-
 /// The PostgreSQL database to back up and the tools to do it with. No `Debug`: the URL holds the password.
 pub struct PgBackup {
     url: String,
@@ -35,10 +28,9 @@ pub struct PgBackup {
 }
 
 impl PgBackup {
-    /// `None` when `AWM_DATABASE_URL` does not name a PostgreSQL database: use the SQLite backup.
+    /// `None` when `AWM_DATABASE_URL` does not name a PostgreSQL database.
     pub fn from_env(env: Env) -> Option<Self> {
-        let url = env("AWM_DATABASE_URL")
-            .filter(|u| u.starts_with("postgres://") || u.starts_with("postgresql://"))?;
+        let url = env("AWM_DATABASE_URL").filter(|u| crate::is_pg_url(u))?;
         let tool = |key, default: &str| {
             env(key)
                 .filter(|v| !v.trim().is_empty())
@@ -52,13 +44,13 @@ impl PgBackup {
     }
 
     /// Consistent online dump into `out`, checked with `pg_restore --list`, then renamed into place. Any failure removes
-    /// the temp file and leaves no partial `out`. Refuses an existing `out` unless `force`, and an `out` named like a
-    /// SQLite or gzip file.
+    /// the temp file and leaves no partial `out`. Refuses an existing `out` unless `force`, and an `out` named like
+    /// the backups of older releases (`.db`, `.db.gz`).
     pub async fn backup(&self, out: &Path, force: bool) -> Result<BackupResult, BackupError> {
         let name = out.to_string_lossy().to_lowercase();
         if name.ends_with(".db") || name.ends_with(".gz") {
             return Err(BackupError(format!(
-                "AWM_DATABASE_URL selects PostgreSQL, whose backup is a pg_dump file: use a name ending in .dump, not {}",
+                "the backup is a pg_dump file: use a name ending in .dump, not {}",
                 out.display()
             )));
         }

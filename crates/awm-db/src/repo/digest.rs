@@ -36,7 +36,7 @@ pub async fn opened_items(
     until: &str,
     limit: i64,
 ) -> R<Vec<(String, String, String, String)>> {
-    // -- dialect: sqlite (rowid breaks the tie of one millisecond)
+    // rowid breaks the tie of one millisecond
     crate::query_as(
         "SELECT t.id, t.title, t.status, t.created_at FROM tasks t WHERE t.project_id = ? AND t.deleted_at IS NULL \
          AND t.created_at >= ? AND t.created_at < ? ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?",
@@ -143,7 +143,7 @@ pub async fn blocked_steps(
 
 /// Body of the newest note entry of a step.
 pub async fn newest_step_note(conn: &mut Conn, subtask_id: &str) -> R<Option<String>> {
-    // -- dialect: sqlite (rowid breaks the tie of one millisecond)
+    // rowid breaks the tie of one millisecond
     crate::query_scalar(
         "SELECT body FROM note_entries WHERE subtask_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
     )
@@ -154,7 +154,7 @@ pub async fn newest_step_note(conn: &mut Conn, subtask_id: &str) -> R<Option<Str
 
 /// Body of the newest task-level note entry (not on a step).
 pub async fn newest_task_note(conn: &mut Conn, task_id: &str) -> R<Option<String>> {
-    // -- dialect: sqlite (rowid breaks the tie of one millisecond)
+    // rowid breaks the tie of one millisecond
     crate::query_scalar(
         "SELECT body FROM note_entries WHERE task_id = ? AND subtask_id IS NULL \
          ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -214,7 +214,6 @@ pub type InReviewRow = (
 );
 
 pub async fn in_review(conn: &mut Conn, project_id: &str, limit: i64) -> R<Vec<InReviewRow>> {
-    // -- dialect: sqlite (json_extract reads the status out of the activity payload)
     crate::query_as(concat!(
         "SELECT t.id, t.title, a.name, t.summary::text, t.updated_at, coalesce((",
         "SELECT max(x.created_at) FROM activity x WHERE x.task_id = t.id AND x.subtask_id IS NULL AND (",
@@ -303,9 +302,8 @@ pub async fn agents_named(
     project_id: &str,
     names_json: &str,
 ) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (json_each unpacks the name list)
     crate::query_as(
-        "SELECT id, name FROM agents WHERE project_id = ? AND name IN (SELECT value FROM json_each(?))",
+        "SELECT id, name FROM agents WHERE project_id = ? AND name IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
     )
     .bind(project_id)
     .bind(names_json)
@@ -353,9 +351,8 @@ pub async fn webhook_info(conn: &mut Conn, webhook_id: &str) -> R<Option<(String
 
 /// Ids of the users (of `ids_json`) that have an address and are not deactivated.
 pub async fn reachable_users(conn: &mut Conn, ids_json: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (json_each unpacks the id list)
     crate::query_scalar(
-        "SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?)) AND email IS NOT NULL AND email != '' \
+        "SELECT id FROM users WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND email IS NOT NULL AND email != '' \
          AND deactivated_at IS NULL",
     )
     .bind(ids_json)
@@ -394,7 +391,6 @@ pub async fn upsert(
     next_run_at: Option<&str>,
     ts: &str,
 ) -> R<ProjectDigestsRow> {
-    // -- dialect: sqlite (ON CONFLICT upsert with RETURNING)
     crate::query_as(
         "INSERT INTO project_digests (project_id, cron, timezone, webhook_id, last_run_at, next_run_at, created_at, \
          updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (project_id) DO UPDATE SET cron = excluded.cron, \

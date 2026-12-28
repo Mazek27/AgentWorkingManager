@@ -49,7 +49,7 @@ pub async fn of_task(conn: &mut Conn, task_id: &str) -> R<Vec<NamedPark>> {
 pub async fn of_tasks(conn: &mut Conn, ids: &[String]) -> R<Vec<NamedPark>> {
     crate::query_as(
         "SELECT p.*, a.name AS agent_name FROM agent_parks p INNER JOIN agents a ON a.id = p.agent_id \
-         WHERE p.task_id IN (SELECT value FROM json_each(?)) ORDER BY p.since, p.agent_id",
+         WHERE p.task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) ORDER BY p.since, p.agent_id",
     )
     .bind(ids_json(ids))
     .fetch_all(conn)

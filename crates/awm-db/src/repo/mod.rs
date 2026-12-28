@@ -1,16 +1,12 @@
 //! Repository functions: the only place SQL is written (ADR-3, ADR-7). One module per Node service, pre-declared so
 //! a porting ticket edits only its own file (docs/plans/rust-service-porting.md). Functions take
-//! `&mut Conn` (`tx.conn()` inside `Db::mutate`, a pooled connection for reads), return row types of
-//! `crate::rows`, and mark every SQLite-only statement with a `// -- dialect: sqlite` comment.
+//! `&mut Conn` (`tx.conn()` inside `Db::mutate`, a pooled connection for reads) and return row types of `crate::rows`.
 
 // --- activity (AWM-723)
 pub mod activity;
 
 // --- server-events (AWM-748)
 pub mod server_events;
-
-// --- server-events on PostgreSQL (AWM-776)
-pub mod pg_server_events;
 
 // --- access
 pub mod access;
@@ -210,7 +206,6 @@ pub mod schedules;
 // --- search
 pub mod search;
 pub mod search_marks;
-pub mod search_pg;
 
 // --- server-settings
 pub mod server_settings;

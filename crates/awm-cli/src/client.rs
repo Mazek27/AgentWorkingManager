@@ -326,16 +326,18 @@ pub fn error_message(status: u16, text: &str) -> String {
     }
 }
 
-/// Local-database mode: opens the database file directly (no server), for the commands that work on the file
+/// Local-database mode: opens the database directly (no server), for the commands that work on it
 /// (`migrate`, `backup`, `export`, `import`, `purge`, ...). Which one: [`local_database`].
 pub async fn open_local_db(path: Option<&Path>) -> Result<awm_db::Db<ServerEvent>, CliError> {
     let path = path.map_or_else(awm_db::default_db_path, Path::to_path_buf);
-    awm_db::Db::open(&path).await.map_err(|e| {
-        CliError::new(format!(
-            "cannot open database {}: {e}",
-            database_label(&path)
-        ))
-    })
+    awm_db::Db::open(&path.to_string_lossy())
+        .await
+        .map_err(|e| {
+            CliError::new(format!(
+                "cannot open database {}: {e}",
+                database_label(&path)
+            ))
+        })
 }
 
 /// The database of local mode: `--db` > `AWM_DATABASE_URL` (a PostgreSQL URL) > `AWM_DB_PATH` > `~/.awm/awm.db`.

@@ -1,2 +1,0 @@
-
-ALTER TABLE projects ADD COLUMN root_paths TEXT NOT NULL DEFAULT '[]';

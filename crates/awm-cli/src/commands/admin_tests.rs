@@ -1,11 +1,10 @@
 //! Tests of the direct-database admin commands (`backup`, `backup-prune`, `import`, `export`, `purge`, `user`), ported
-//! from `backup.test.ts`, `export.test.ts`, `purge.test.ts` and `user-cmd.test.ts`. Every database is a test database
-//! (`backup` of SQLite and `import`: a temp file); no server, no mail. Expected texts are copied from the Node CLI tests and output (no recorded golden file).
+//! from `backup.test.ts`, `export.test.ts`, `purge.test.ts` and `user-cmd.test.ts`. Every database is a test database;
+//! no server, no mail. Expected texts are copied from the Node CLI tests and output (no recorded golden file).
 
 use crate::cli::{Command, parse_from};
 use crate::client::CliContext;
 use crate::commands::backup::{format_bytes, plural};
-use crate::commands::import::ImportIo;
 use crate::commands::{backup, backup_prune, export, import, purge, user};
 use awm_db::sqlx::AssertSqlSafe;
 use std::path::{Path, PathBuf};
@@ -73,8 +72,8 @@ impl Cap {
     }
 }
 
-/// Parses `args` like `main` does and runs the command; `tty` / `answer` drive the import confirmation.
-async fn awm_io(cap: &Cap, args: &[&str], tty: bool, answer: &'static str) -> u8 {
+/// Parses `args` like `main` does and runs the command.
+async fn awm(cap: &Cap, args: &[&str]) -> u8 {
     let argv: Vec<String> = args.iter().map(ToString::to_string).collect();
     let cli = parse_from(&argv).unwrap_or_else(|c| panic!("usage error {c}: {args:?}"));
     let ctx = &cap.ctx;
@@ -84,13 +83,7 @@ async fn awm_io(cap: &Cap, args: &[&str], tty: bool, answer: &'static str) -> u8
         Command::Export(a) => export::run(a, ctx).await,
         Command::Purge(a) => purge::run(a, ctx).await,
         Command::User(a) => user::run(a, ctx).await,
-        Command::Import(a) => {
-            let io = ImportIo {
-                is_tty: tty,
-                prompt: Box::new(move |_| answer.to_string()),
-            };
-            ExitCode::from(import::import(ctx, a, &io).await)
-        }
+        Command::Import(a) => import::run(a, ctx).await,
         Command::Migrate(a) => crate::commands::migrate::run(a, ctx).await,
         Command::BackfillLinks(a) => crate::commands::backfill_links::run(a, ctx).await,
         other => panic!("not an admin command: {other:?}"),
@@ -100,14 +93,10 @@ async fn awm_io(cap: &Cap, args: &[&str], tty: bool, answer: &'static str) -> u8
         .expect("exit code")
 }
 
-async fn awm(cap: &Cap, args: &[&str]) -> u8 {
-    awm_io(cap, args, false, "").await
-}
-
 const OLD: &str = "2026-01-01T00:00:00.000Z";
 
 async fn exec(db: &Path, q: &str) {
-    let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(db)
+    let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&db.to_string_lossy())
         .await
         .unwrap();
     awm_db::query(AssertSqlSafe(q.to_string()))
@@ -118,7 +107,7 @@ async fn exec(db: &Path, q: &str) {
 }
 
 async fn count(db: &Path, q: &str) -> i64 {
-    let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(db)
+    let pool = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&db.to_string_lossy())
         .await
         .unwrap();
     let n = awm_db::query_scalar(AssertSqlSafe(q.to_string()))
@@ -127,17 +116,6 @@ async fn count(db: &Path, q: &str) -> i64 {
         .unwrap();
     pool.pool().close().await;
     n
-}
-
-/// The rows of [`seeded`] in a SQLite file, for the commands that only know SQLite.
-async fn seeded_file(dir: &Dir, name: &str) -> PathBuf {
-    let path = dir.path(name);
-    let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&path)
-        .await
-        .unwrap();
-    db.migrate().await.unwrap();
-    db.pool().close().await;
-    seed(path).await
 }
 
 /// The URL of a database with project `demo` (p1: one done task, a trashed old task with two subtasks, a fresh trashed
@@ -167,94 +145,8 @@ fn db_arg(p: &Path) -> String {
 // ---- backup ----------------------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn backup_writes_a_gzip_snapshot_and_refuses_to_overwrite() {
+async fn backup_refuses_an_old_name_and_a_db_file() {
     let dir = Dir::new();
-    let db = seeded_file(&dir, "a.db").await;
-    let cap = Cap::new(&dir, &[]);
-    let out = dir.path("snap.db.gz");
-    assert_eq!(
-        awm(&cap, &["backup", "--db", &db_arg(&db), "-o", &db_arg(&out)]).await,
-        0
-    );
-    let line = cap.out();
-    assert!(
-        line.starts_with(&format!("Backup written: {} (", out.display()))
-            && line.ends_with("; 2 projects, 4 tasks)\n"),
-        "{line}"
-    );
-    assert!(awm_db::backup::is_gzip_file(&out));
-    // the second run refuses; --force overwrites
-    assert_eq!(
-        awm(&cap, &["backup", "--db", &db_arg(&db), "-o", &db_arg(&out)]).await,
-        1
-    );
-    assert_eq!(
-        cap.err(),
-        format!(
-            "Backup file already exists: {} (use --force to overwrite)\n",
-            out.display()
-        )
-    );
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "backup",
-                "--db",
-                &db_arg(&db),
-                "-o",
-                &db_arg(&out),
-                "--force"
-            ]
-        )
-        .await,
-        0
-    );
-    // a plain name is not compressed
-    let raw = dir.path("raw.db");
-    assert_eq!(
-        awm(&cap, &["backup", "--db", &db_arg(&db), "-o", "raw.db"]).await,
-        0
-    );
-    assert!(raw.exists() && !awm_db::backup::is_gzip_file(&raw));
-}
-
-#[tokio::test]
-async fn backup_defaults_to_the_backup_directory_and_reports_errors() {
-    let dir = Dir::new();
-    let db = seeded_file(&dir, "a.db").await;
-    let cap = Cap::new(&dir, &[]);
-    assert_eq!(awm(&cap, &["backup", "--db", &db_arg(&db)]).await, 0);
-    let files: Vec<String> = std::fs::read_dir(dir.path("backups"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert!(
-        files.len() == 1 && files[0].starts_with("awm-") && files[0].ends_with(".db.gz"),
-        "{files:?}"
-    );
-    cap.out();
-    let missing = dir.path("nope.db");
-    assert_eq!(awm(&cap, &["backup", "--db", &db_arg(&missing)]).await, 1);
-    assert_eq!(
-        cap.err(),
-        format!(
-            "Database not found: {} (use --db or AWM_DB_PATH)\n",
-            missing.display()
-        )
-    );
-    assert_eq!(awm(&cap, &["backup", "--db", ":memory:"]).await, 1);
-    assert_eq!(
-        cap.err(),
-        "Cannot back up an in-memory database (--db :memory:).\n"
-    );
-    assert!(!missing.exists(), "a backup never creates the database");
-}
-
-#[tokio::test]
-async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
-    let dir = Dir::new();
-    let db = seeded_file(&dir, "a.db").await;
     let cap = Cap::new(
         &dir,
         &[("AWM_DATABASE_URL", "postgres://u:hunter2@127.0.0.1:1/x")],
@@ -267,10 +159,18 @@ async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
     let err = cap.err();
     assert!(!err.is_empty() && !err.contains("hunter2"), "{err}");
     assert!(!dir.path("x.db.gz").exists() && !dir.path("x.dump").exists());
-    // an explicit --db is the SQLite file
-    let args = ["backup", "--db", &db_arg(&db), "-o", "x.db.gz"];
-    assert_eq!(awm(&cap, &args).await, 0);
-    assert!(awm_db::backup::is_gzip_file(&dir.path("x.db.gz")));
+    // --db names a file, and without a URL there is nothing to dump
+    std::fs::write(dir.path("a.db"), "x").unwrap();
+    let no_url = Cap::new(&dir, &[]);
+    for (cap, args) in [
+        (&cap, &["backup", "--db", "a.db", "-o", "y.dump"][..]),
+        (&no_url, &["backup", "-o", "y.dump"]),
+    ] {
+        assert_eq!(awm(cap, args).await, 1);
+        let err = cap.err();
+        assert!(err.contains("AWM_DATABASE_URL"), "{err}");
+    }
+    assert!(!dir.path("y.dump").exists());
 }
 
 #[tokio::test]
@@ -316,23 +216,6 @@ async fn backup_of_postgres_writes_a_dump_and_prune_removes_old_ones() {
         cap.err()
     );
     assert!(std::fs::read(&out).unwrap().starts_with(b"PGDMP"));
-}
-
-#[tokio::test]
-async fn backup_compress_off_writes_a_plain_file() {
-    let dir = Dir::new();
-    let db = seeded_file(&dir, "a.db").await;
-    let cap = Cap::new(&dir, &[("AWM_BACKUP_COMPRESS", "off")]);
-    assert_eq!(awm(&cap, &["backup", "--db", &db_arg(&db)]).await, 0);
-    let name = std::fs::read_dir(dir.path("backups"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .file_name()
-        .into_string()
-        .unwrap();
-    assert!(name.ends_with(".db") && !name.ends_with(".gz"), "{name}");
 }
 
 #[test]
@@ -411,335 +294,14 @@ async fn backup_prune_warns_about_a_bad_setting() {
     assert!(cap.out().contains("keep 14"));
 }
 
-// ---- import (the database restore) -----------------------------------------------------------------------------
-
-async fn free_port() -> u16 {
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    l.local_addr().unwrap().port()
-}
+// ---- import ----------------------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn import_replaces_the_database_after_a_safety_copy() {
+async fn import_points_to_pg_restore() {
     let dir = Dir::new();
-    let source = seeded_file(&dir, "source.db").await;
-    let target = dir.path("live.db");
-    // the live database has its own, different project
-    let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&target)
-        .await
-        .unwrap();
-    db.migrate().await.unwrap();
-    db.pool().close().await;
-    exec(&target, "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('old', 'old project', 't', 't')").await;
     let cap = Cap::new(&dir, &[]);
-    let backup_file = dir.path("b.db.gz");
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "backup",
-                "--db",
-                &db_arg(&source),
-                "-o",
-                &db_arg(&backup_file)
-            ]
-        )
-        .await,
-        0
-    );
-    cap.out();
-    let port = free_port().await.to_string();
-    let args = [
-        "import",
-        &db_arg(&backup_file),
-        "--db",
-        &db_arg(&target),
-        "--port",
-        &port,
-        "--yes",
-    ];
-    assert_eq!(awm(&cap, &args).await, 0, "{}", cap.err());
-    let line = cap.out();
-    assert!(
-        line.starts_with(&format!(
-            "Restored {} from {} (2 projects, 4 tasks; migrated: none). Safety copy: ",
-            target.display(),
-            backup_file.display()
-        )) && line.ends_with(". Restart 'awm serve' and have agents call register_agent again.\n"),
-        "{line}"
-    );
-    assert_eq!(
-        count(&target, "SELECT count(*) FROM projects WHERE name = 'demo'").await,
-        1
-    );
-    assert_eq!(
-        count(
-            &target,
-            "SELECT count(*) FROM projects WHERE name = 'old project'"
-        )
-        .await,
-        0
-    );
-    // the safety copy holds the replaced data and is a gzip file next to the database
-    let copies: Vec<PathBuf> = std::fs::read_dir(dir.path("backups"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| {
-            p.file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("awm-pre-import-")
-        })
-        .collect();
-    assert_eq!(copies.len(), 1, "{copies:?}");
-    assert!(awm_db::backup::is_gzip_file(&copies[0]));
-    // no temp files are left beside the database
-    let leftovers: Vec<String> = std::fs::read_dir(&dir.0)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|n| n.contains(".import-") || n.contains(".gunzip-"))
-        .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
-}
-
-#[tokio::test]
-async fn import_creates_the_database_when_there_is_none() {
-    let dir = Dir::new();
-    let source = seeded_file(&dir, "source.db").await;
-    let cap = Cap::new(&dir, &[]);
-    let target = dir.path("fresh/live.db");
-    let port = free_port().await.to_string();
-    let args = [
-        "import",
-        &db_arg(&source),
-        "--db",
-        &db_arg(&target),
-        "-p",
-        &port,
-        "-y",
-    ];
-    assert_eq!(awm(&cap, &args).await, 0, "{}", cap.err());
-    assert!(
-        cap.out()
-            .contains("Safety copy: (none, there was no database).")
-    );
-    assert_eq!(count(&target, "SELECT count(*) FROM tasks").await, 4);
-}
-
-#[tokio::test]
-async fn import_asks_unless_yes_and_refuses_non_terminals() {
-    let dir = Dir::new();
-    let source = seeded_file(&dir, "source.db").await;
-    let target = dir.path("live.db");
-    let cap = Cap::new(&dir, &[]);
-    let port = free_port().await.to_string();
-    let args = [
-        "import",
-        &db_arg(&source),
-        "--db",
-        &db_arg(&target),
-        "--port",
-        &port,
-    ];
-    assert_eq!(awm_io(&cap, &args, false, "").await, 1);
-    assert_eq!(
-        cap.err(),
-        "Refusing to import without confirmation: stdin is not a terminal, pass --yes.\n"
-    );
-    assert_eq!(awm_io(&cap, &args, true, "n\n").await, 1);
-    assert_eq!(cap.err(), "Import cancelled; nothing was changed.\n");
-    assert!(!target.exists());
-    assert_eq!(awm_io(&cap, &args, true, "Yes\n").await, 0);
-    assert!(target.exists());
-}
-
-#[tokio::test]
-async fn import_refuses_while_a_server_answers_and_bad_backups() {
-    let dir = Dir::new();
-    let source = seeded_file(&dir, "source.db").await;
-    let target = dir.path("live.db");
-    let cap = Cap::new(&dir, &[]);
-    // something that answers HTTP on the probed port
-    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = l.local_addr().unwrap().port();
-    tokio::spawn(async move {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        loop {
-            let Ok((mut s, _)) = l.accept().await else {
-                return;
-            };
-            let mut buf = [0u8; 512];
-            let _ = s.read(&mut buf).await;
-            let _ = s
-                .write_all(b"HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n")
-                .await;
-        }
-    });
-    let p = port.to_string();
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "import",
-                &db_arg(&source),
-                "--db",
-                &db_arg(&target),
-                "--port",
-                &p,
-                "--yes"
-            ]
-        )
-        .await,
-        1
-    );
-    assert_eq!(
-        cap.err(),
-        format!(
-            "An AWM server is running on port {port}; stop it before importing (import replaces the database file).\n"
-        )
-    );
-    assert!(!target.exists());
-    let free = free_port().await.to_string();
-    let garbage = dir.path("garbage.db");
-    std::fs::write(
-        &garbage,
-        b"this is not a database at all, not even close, nope",
-    )
-    .unwrap();
-    for (file, want) in [
-        (dir.path("missing.db"), "Backup file not found: "),
-        (garbage.clone(), "Not a SQLite database: "),
-    ] {
-        assert_eq!(
-            awm(
-                &cap,
-                &[
-                    "import",
-                    &db_arg(&file),
-                    "--db",
-                    &db_arg(&target),
-                    "--port",
-                    &free,
-                    "-y"
-                ]
-            )
-            .await,
-            1
-        );
-        assert!(cap.err().starts_with(want));
-    }
-    let empty = dir.path("empty.db");
-    std::fs::write(&empty, b"").unwrap();
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "import",
-                &db_arg(&empty),
-                "--db",
-                &db_arg(&target),
-                "--port",
-                &free,
-                "-y"
-            ]
-        )
-        .await,
-        1
-    );
-    assert_eq!(
-        cap.err(),
-        format!("Not an AWM backup (empty file): {}\n", empty.display())
-    );
-    // a SQLite file without the AWM tables
-    let other = dir.path("other.db");
-    exec(&other, "CREATE TABLE t (a)").await;
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "import",
-                &db_arg(&other),
-                "--db",
-                &db_arg(&target),
-                "--port",
-                &free,
-                "-y"
-            ]
-        )
-        .await,
-        1
-    );
-    assert!(cap.err().starts_with("Not an AWM backup (missing tables: projects, agents, tasks, subtasks, activity, _migrations): "));
-    // a backup of a newer AWM
-    exec(
-        &source,
-        "INSERT INTO _migrations (id, applied_at) VALUES ('9999_future', 't')",
-    )
-    .await;
-    assert_eq!(
-        awm(
-            &cap,
-            &[
-                "import",
-                &db_arg(&source),
-                "--db",
-                &db_arg(&target),
-                "--port",
-                &free,
-                "-y"
-            ]
-        )
-        .await,
-        1
-    );
-    assert_eq!(
-        cap.err(),
-        "The backup is from a newer AWM (unknown migrations: 9999_future); upgrade AWM before importing it.\n"
-    );
-    assert!(!target.exists());
-}
-
-#[tokio::test]
-async fn import_migrates_an_older_backup() {
-    let dir = Dir::new();
-    let source = seeded_file(&dir, "source.db").await;
-    let last = awm_db::migrations::MIGRATIONS.last().unwrap().id;
-    exec(
-        &source,
-        &format!("DELETE FROM _migrations WHERE id = '{last}'"),
-    )
-    .await;
-    // the last migration is already in the schema, so undo only the ledger row and let it run again when it can;
-    // an idempotent last step is not guaranteed, so this checks the report only when the import succeeded
-    let cap = Cap::new(&dir, &[]);
-    let target = dir.path("live.db");
-    let port = free_port().await.to_string();
-    let code = awm(
-        &cap,
-        &[
-            "import",
-            &db_arg(&source),
-            "--db",
-            &db_arg(&target),
-            "--port",
-            &port,
-            "-y",
-        ],
-    )
-    .await;
-    if code == 0 {
-        assert!(
-            cap.out().contains(&format!("migrated: {last})")),
-            "{}",
-            cap.out()
-        );
-    } else {
-        assert!(
-            cap.err().starts_with("Migrating the backup failed: "),
-            "{}",
-            cap.err()
-        );
-        assert!(!target.exists(), "a failed import leaves the target alone");
-    }
+    assert_eq!(awm(&cap, &["import", "b.db", "--yes"]).await, 1);
+    assert!(cap.err().contains("pg_restore"));
 }
 
 // ---- export ----------------------------------------------------------------------------------------------------

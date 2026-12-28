@@ -85,15 +85,6 @@ fn warns_and_falls_back_on_invalid_values() {
     assert_eq!(w.len(), 4, "{w:?}");
 }
 
-#[test]
-fn an_in_memory_database_never_backs_up() {
-    let env = env_of(&[]);
-    let cfg = |p: &str| resolve_backup_config(Path::new(p), &env, &mut |_| {});
-    assert!(cfg("/x/awm.db").enabled);
-    assert!(!cfg(":memory:").enabled);
-    assert!(!cfg("").enabled);
-}
-
 // --- applyRetention
 
 struct Dir {
@@ -389,15 +380,7 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("awm-20200101-000000.dump"), "old").unwrap();
     std::fs::write(dir.join("awm-20200102-000000.dump"), "old2").unwrap();
-    let r = run_backup(
-        &b.fx.db,
-        &b.db_path(),
-        &cfg(2, 0),
-        None,
-        &b.env(),
-        &move || now,
-    )
-    .await;
+    let r = run_backup(&b.db_path(), &cfg(2, 0), None, &b.env(), &move || now).await;
     assert!(r.ok, "{r:?}");
     assert!(
         Regex::new(r"^awm-\d{8}-\d{6}\.dump$")
@@ -421,24 +404,8 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
 async fn a_second_run_in_the_same_second_gets_a_numbered_name() {
     let b = bk().await;
     let now = ms("2026-06-30T12:00:00Z");
-    let a = run_backup(
-        &b.fx.db,
-        &b.db_path(),
-        &cfg(0, 0),
-        None,
-        &b.env(),
-        &move || now,
-    )
-    .await;
-    let c = run_backup(
-        &b.fx.db,
-        &b.db_path(),
-        &cfg(0, 0),
-        None,
-        &b.env(),
-        &move || now,
-    )
-    .await;
+    let a = run_backup(&b.db_path(), &cfg(0, 0), None, &b.env(), &move || now).await;
+    let c = run_backup(&b.db_path(), &cfg(0, 0), None, &b.env(), &move || now).await;
     assert!(a.ok && c.ok);
     assert_ne!(a.file, c.file);
     assert!(c.file.contains("-2.dump"), "{}", c.file);
@@ -450,15 +417,7 @@ async fn a_backup_failure_is_a_failed_run_with_the_stage() {
     // the backup directory path is a file: nothing can be written there
     std::fs::write(b.dir(), "not a directory").unwrap();
     let now = ms("2026-06-30T12:00:00Z");
-    let r = run_backup(
-        &b.fx.db,
-        &b.db_path(),
-        &cfg(2, 0),
-        None,
-        &b.env(),
-        &move || now,
-    )
-    .await;
+    let r = run_backup(&b.db_path(), &cfg(2, 0), None, &b.env(), &move || now).await;
     assert!(!r.ok);
     assert_eq!(r.stage, Some(BackupStage::Backup));
     assert!(r.error.is_some() && r.file.is_empty());
@@ -475,7 +434,6 @@ async fn a_failing_copy_is_a_failed_run_but_the_local_file_stays() {
     )
     .unwrap();
     let r = run_backup(
-        &b.fx.db,
         &b.db_path(),
         &cfg(2, 0),
         Some(&copy),
@@ -589,7 +547,7 @@ async fn a_disabled_scheduler_and_a_running_one_do_nothing() {
 // --- PostgreSQL (`AWM_DATABASE_URL`)
 
 #[test]
-fn postgres_dumps_age_out_with_the_sqlite_files_of_their_group() {
+fn dumps_age_out_with_the_old_db_files_of_their_group() {
     let d = Dir::new();
     d.touch("awm-20260101-030000.db.gz", 0);
     d.touch("awm-20260102-030000.dump", 0);
@@ -607,12 +565,6 @@ fn postgres_dumps_age_out_with_the_sqlite_files_of_their_group() {
     );
 }
 
-#[test]
-fn postgres_backs_up_whatever_the_sqlite_path_is() {
-    let env = env_of(&[("AWM_DATABASE_URL", "postgres://h/awm")]);
-    assert!(resolve_backup_config(Path::new(":memory:"), &env, &mut |_| {}).enabled);
-}
-
 #[tokio::test]
 async fn a_run_writes_a_dump_and_copies_it() {
     let b = bk().await;
@@ -621,7 +573,6 @@ async fn a_run_writes_a_dump_and_copies_it() {
     let copy = create_backup_copy(&env_of(&target), BackupCopyOptions::default()).unwrap();
     let now = ms("2026-06-30T12:00:00Z");
     let r = run_backup(
-        &b.fx.db,
         &b.db_path(),
         &cfg(0, 0),
         Some(&copy),

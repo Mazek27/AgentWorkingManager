@@ -217,13 +217,13 @@ pub enum CursorValue {
 pub struct SortKey {
     /// An expression on `tasks` (NULL = no value).
     pub expr: SqlFrag,
-    /// Compare with `COLLATE NOCASE` (text fields).
+    /// Compare without regard to ASCII case (text fields).
     pub collate: bool,
     pub cursor_value: CursorValue,
 }
 
 /// Sort key of a field of `field_type` (`text`, `number`, `date`, `choice`, `boolean`) with the ids of its `options`
-/// in order: text = `value_text` (compare with NOCASE), date = `value_text` (`YYYY-MM-DD`), number / boolean =
+/// in order: text = `value_text` (ASCII case ignored), date = `value_text` (`YYYY-MM-DD`), number / boolean =
 /// `value_num`, choice = the option's index (NULL for an id no longer among them).
 pub fn sort_key(field_type: &str, field_id: &str, option_ids: &[String]) -> SortKey {
     let column = if field_type == "number" || field_type == "boolean" {
@@ -314,10 +314,9 @@ pub fn match_choice_in(field_id: &str, values: &[String]) -> SqlFrag {
 
 /// Multi-choice field: the value list holds one of the option ids.
 pub fn match_multi_in(field_id: &str, values: &[String]) -> SqlFrag {
-    // -- dialect: sqlite (json_each over the JSON text of the value; PostgreSQL: jsonb_array_elements_text)
     let extra = SqlFrag::new(
         format!(
-            "EXISTS (SELECT 1 FROM json_each(match_field.value_json) AS je WHERE je.value IN ({}))",
+            "EXISTS (SELECT 1 FROM jsonb_array_elements_text(match_field.value_json) AS je WHERE je.value IN ({}))",
             placeholders(values.len())
         ),
         texts(values),
@@ -376,7 +375,7 @@ pub fn text_term_match(pattern: &str) -> SqlFrag {
     SqlFrag::new(
         "EXISTS (SELECT 1 FROM task_field_values AS match_fv JOIN custom_fields AS match_cf ON match_cf.id = match_fv.field_id \
          WHERE match_fv.task_id = tasks.id AND match_cf.type = 'text' AND match_cf.archived_at IS NULL \
-         AND match_fv.value_text LIKE ? ESCAPE '\\')",
+         AND match_fv.value_text ILIKE ? ESCAPE '\\')",
         vec![Bind::Text(pattern.to_string())],
     )
 }

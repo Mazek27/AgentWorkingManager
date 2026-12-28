@@ -6,7 +6,7 @@ use crate::rows::{AgentsRow, ProjectLeaseWaitersRow, ProjectLeasesRow};
 
 type R<T> = Result<T, sqlx::Error>;
 
-/// `ids` as the JSON array `json_each` reads (an `IN` list of any length with one bind).
+/// `ids` as the JSON array `jsonb_array_elements_text` reads (an `IN` list of any length with one bind).
 fn json_ids(ids: &[String]) -> String {
     serde_json::to_string(ids).unwrap_or_else(|_| "[]".into())
 }
@@ -25,7 +25,7 @@ pub async fn waiters(
     project_id: &str,
     name: &str,
 ) -> R<Vec<ProjectLeaseWaitersRow>> {
-    // -- dialect: sqlite (rowid as the insertion-order tie-break)
+    // rowid as the insertion-order tie-break
     crate::query_as(
         "SELECT * FROM project_lease_waiters WHERE project_id = ? AND name = ? ORDER BY enqueued_at ASC, rowid ASC",
     )
@@ -39,11 +39,12 @@ pub async fn agents_by_ids(conn: &mut Conn, ids: &[String]) -> R<Vec<AgentsRow>>
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    // -- dialect: sqlite (json_each as an IN list)
-    crate::query_as("SELECT * FROM agents WHERE id IN (SELECT value FROM json_each(?))")
-        .bind(json_ids(ids))
-        .fetch_all(conn)
-        .await
+    crate::query_as(
+        "SELECT * FROM agents WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+    )
+    .bind(json_ids(ids))
+    .fetch_all(conn)
+    .await
 }
 
 /// `(task id, task key)` of the given tasks (`taskKeySql`).
@@ -51,10 +52,9 @@ pub async fn task_keys(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, Option
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    // -- dialect: sqlite (json_each as an IN list)
     crate::query_as(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number \
-         FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))",
+         FROM tasks t WHERE t.id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
     )
     .bind(json_ids(ids))
     .fetch_all(conn)
@@ -79,7 +79,6 @@ pub async fn live_task_by_key(
     project_key: &str,
     number: i64,
 ) -> R<Option<String>> {
-    // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.id FROM tasks t INNER JOIN projects p ON p.id = t.project_id \
          WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ? AND t.project_id = ? AND t.deleted_at IS NULL",
@@ -219,8 +218,7 @@ pub async fn delete_waiters(conn: &mut Conn, ids: &[String]) -> R<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    // -- dialect: sqlite (json_each as an IN list)
-    crate::query("DELETE FROM project_lease_waiters WHERE id IN (SELECT value FROM json_each(?))")
+    crate::query("DELETE FROM project_lease_waiters WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))")
         .bind(json_ids(ids))
         .execute(conn)
         .await

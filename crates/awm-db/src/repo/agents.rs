@@ -93,7 +93,7 @@ pub async fn touch_live(conn: &mut Conn, id: &str, last_seen_at: &str) -> R<Opti
     .await
 }
 
-/// [`touch_live`] in a transaction of its own that does not take the write lock: PostgreSQL only, `None` on SQLite.
+/// [`touch_live`] in a transaction of its own that does not take the write lock.
 /// Safe beside a locked writer because it is one UPDATE of one row that no check precedes: under READ COMMITTED,
 /// whichever of it and a sweep comes second waits for the row and checks its own WHERE again on the committed row.
 pub async fn touch_live_unlocked(
@@ -101,11 +101,9 @@ pub async fn touch_live_unlocked(
     id: &str,
     last_seen_at: &str,
 ) -> R<Option<AgentsRow>> {
-    let Some(pg) = pool.pg() else {
-        return Ok(None);
-    };
-    let mut conn = Conn::PgTx(
-        pg.begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+    let mut conn = Conn::Tx(
+        pool.pg()
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
             .await?,
     );
     limit_lock_wait(&mut conn).await?;

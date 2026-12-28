@@ -122,9 +122,9 @@ pub async fn open_subtask_files(
 /// `(task_id, files)` of the given live tasks and of their live subtasks (`ids` = a JSON array).
 pub async fn files_of_tasks(conn: &mut Conn, ids: &str) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT id, files::text FROM tasks WHERE id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL \
+        "SELECT id, files::text FROM tasks WHERE id IN (SELECT value FROM jsonb_array_elements_text(?1::jsonb)) AND deleted_at IS NULL \
          UNION ALL SELECT task_id, files::text FROM subtasks \
-         WHERE task_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL",
+         WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?1::jsonb)) AND deleted_at IS NULL",
     )
     .bind(ids)
     .fetch_all(conn)
@@ -153,7 +153,6 @@ pub async fn live_state(
 
 /// Payloads of the unordered pair's `task.overlap_warned` rows (each side's rows name the other task).
 pub async fn overlap_warned_payloads(conn: &mut Conn, a: &str, b: &str) -> R<Vec<String>> {
-    // -- dialect: sqlite (json_extract)
     crate::query_scalar(
         "SELECT payload::text FROM activity WHERE type = 'task.overlap_warned' AND \
          ((task_id = ? AND payload->>'otherTaskId' = ?) \

@@ -83,8 +83,6 @@ pub struct JobsConfig {
     pub clock: Clock,
     /// `AWM_MESSAGE_RETENTION_DAYS` already parsed (`<= 0` = off).
     pub message_retention_days: f64,
-    /// `AWM_MAINTENANCE_HOURS` in ms (`<= 0` = off).
-    pub maintenance_every_ms: i64,
     pub backup: BackupConfig,
     pub env: Arc<backup::EnvFn>,
 }
@@ -200,22 +198,6 @@ impl Jobs {
                 sweepers::device_code_tick(&svc).await;
             }
         );
-
-        let every = self.cfg.maintenance_every_ms;
-        if every > 0 {
-            let (db, holder) = (self.deps.db.clone(), self.cfg.holder.clone());
-            let check = (every as u64).min(sweepers::MAINTENANCE_CHECK_MS);
-            let seed = {
-                let (db, holder, clock) = (db.clone(), holder.clone(), clock.clone());
-                tokio::spawn(async move {
-                    sweepers::maintenance_seed(&db, &holder, every, clock()).await;
-                })
-            };
-            jobs.push(seed.abort_handle());
-            job!(jobs, "maintenance", check, false, [db, holder, clock], {
-                sweepers::maintenance_tick(&db, &holder, every, clock()).await;
-            });
-        }
 
         if self.cfg.backup.enabled {
             let copy_cfg = self.cfg.backup.clone();

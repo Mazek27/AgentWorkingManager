@@ -580,7 +580,7 @@ impl MailService {
     /// Dispatcher: leases up to `limit` mails of due rows. Notification rows of one user and address merge into one
     /// mail (at most `MAX_ITEMS_PER_MAIL`, oldest first); digest, test and message rows are always a mail of their
     /// own. Due rows of a deactivated user fail ("user deactivated"; rows without a user never do). Atomic
-    /// (`BEGIN IMMEDIATE`), so concurrent claimers (blue/green) never get the same row.
+    /// (the write lock), so concurrent claimers (blue/green) never get the same row.
     pub async fn claim_due(
         &self,
         now_ms: i64,

@@ -1,6 +1,6 @@
 //! `backup-scheduler.ts`: scheduled database backups on the leader. The next run lives in the `backup` row of `leases`
-//! (shared with a Node process during the cutover: same name, ISO text, `claim_due_at`), checked every minute; a run
-//! writes `awm-<stamp>.db.gz`, applies retention, optionally copies off-host, writes the state file and one
+//! (`claim_due_at`), checked every minute; a run writes `awm-<stamp>.dump`, applies retention, optionally copies
+//! off-host, writes the state file and one
 //! `backup.completed` / `backup.failed` row in every project.
 
 use awm_core::leader::{claim_due_at, iso, seed_due_at};
@@ -8,9 +8,9 @@ use awm_core::log::logger;
 use awm_core::services::Services;
 use awm_core::services::activity::ActivityService;
 use awm_db::Db;
-use awm_db::backup::{backup_db, default_backup_path, unique_path};
+use awm_db::backup::{BackupError, default_backup_path, unique_path};
 use awm_db::backup_copy::BackupCopy;
-use awm_db::pg_backup::{PgBackup, default_pg_backup_path};
+use awm_db::pg_backup::PgBackup;
 use awm_shared::helpers::cron::{cron_problem, is_valid_time_zone, next_cron_run};
 use awm_shared::model_a::{
     ActivityType, BackupCopyResult, BackupLastRun, BackupStage, BackupStatus,
@@ -153,24 +153,9 @@ pub fn parse_backup_env(env: &EnvFn, warn: &mut dyn FnMut(&str)) -> BackupConfig
     }
 }
 
-/// `:memory:` databases never back up (the path does not matter when `AWM_DATABASE_URL` selects PostgreSQL).
-pub fn resolve_backup_config(
-    db_path: &Path,
-    env: &EnvFn,
-    warn: &mut dyn FnMut(&str),
-) -> BackupConfig {
-    let mut cfg = parse_backup_env(env, warn);
-    let memory = db_path.as_os_str().is_empty() || db_path == Path::new(":memory:");
-    if memory && PgBackup::from_env(env).is_none() {
-        cfg.enabled = false;
-    }
-    cfg
-}
-
 // --- retention
 
-// `.db` (older backups, `AWM_BACKUP_COMPRESS=off`), `.db.gz` and `.dump` (PostgreSQL) share a group, so all age out
-// together.
+// `.db` and `.db.gz` (backups of releases before PostgreSQL) share a group with `.dump`, so all age out together.
 static SCHEDULED_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^awm-(\d{8}-\d{6})(?:-\d+)?\.(?:db(?:\.gz)?|dump)$").expect("regex")
 });
@@ -397,13 +382,11 @@ fn local(ms: i64) -> DateTime<Local> {
         .unwrap_or_else(Local::now)
 }
 
-/// One backup: `backup_db` to a fresh `awm-<stamp>.db.gz` (`.db` with `AWM_BACKUP_COMPRESS=off`), or `pg_dump`
-/// to `awm-<stamp>.dump` when `AWM_DATABASE_URL` selects PostgreSQL, in the backup directory, retention, then the
+/// One backup: `pg_dump` to a fresh `awm-<stamp>.dump` in the backup directory, retention, then the
 /// optional off-host `copy`. Never fails; writes the state file (a failing write is
 /// logged, not fatal) and returns the state. A retention failure keeps `ok: true` with `stage: retention` + `error`; a
 /// failed copy is `ok: false`, `stage: copy` (the local file stays).
 pub async fn run_backup(
-    db: &Db<ServerEvent>,
     db_path: &Path,
     cfg: &BackupConfig,
     copy: Option<&BackupCopy>,
@@ -426,13 +409,12 @@ pub async fn run_backup(
     let mut file = PathBuf::new();
     let written = match PgBackup::from_env(env) {
         Some(pg) => {
-            let out = unique_path(&default_pg_backup_path(db_path, local(started), env));
+            let out = unique_path(&default_backup_path(db_path, local(started), env));
             pg.backup(&out, false).await
         }
-        None => {
-            let out = unique_path(&default_backup_path(db_path, local(started), env));
-            backup_db(db.sqlite_pool(), &out, false).await
-        }
+        None => Err(BackupError(
+            "AWM_DATABASE_URL does not name the PostgreSQL database".into(),
+        )),
     };
     match written {
         Ok(res) => {
@@ -526,7 +508,7 @@ impl BackupScheduler {
         }
     }
 
-    /// One due check: claims a due run in one IMMEDIATE transaction (moving the due time to the next run after
+    /// One due check: claims a due run in one transaction (moving the due time to the next run after
     /// `now_ms`, so a long downtime runs once), runs it and records the activity. Never overlaps itself.
     pub async fn tick(&self, now: &(dyn Fn() -> i64 + Send + Sync)) -> Option<BackupLastRun> {
         if !self.cfg.enabled || self.running.load(Ordering::SeqCst) {
@@ -552,7 +534,6 @@ impl BackupScheduler {
         }
         self.running.store(true, Ordering::SeqCst);
         let result = run_backup(
-            &self.db,
             &self.db_path,
             &self.cfg,
             self.copy.as_deref(),

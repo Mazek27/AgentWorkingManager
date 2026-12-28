@@ -37,7 +37,7 @@ pub type AgentRec = (String, String, String);
 
 /// Every activity row of the project, oldest first (insertion order within one millisecond).
 pub async fn activity_rows(conn: &mut Conn, project_id: &str) -> R<Vec<ActivityRec>> {
-    // -- dialect: sqlite (rowid as the tie-break of one millisecond)
+    // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT type, task_id, subtask_id, agent_id, agent_name, payload::text, created_at FROM activity \
          WHERE project_id = ? ORDER BY created_at ASC, rowid ASC",

@@ -9,7 +9,6 @@
 use awm_shared::model_b::AGENT_AUTH_OUTCOMES;
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Instant;
@@ -79,13 +78,12 @@ pub struct AppMetrics {
     http: Mutex<Vec<([String; 3], Series)>>,
     ws_clients: Mutex<Box<dyn Fn() -> i64 + Send + Sync>>,
     leader: Mutex<Option<Box<dyn Fn() -> bool + Send + Sync>>>,
-    db_path: Mutex<Option<PathBuf>>,
     /// `[mail pending, mail failed, webhook pending, webhook failed]`, refreshed by the scrape handler.
     outbox: [AtomicI64; 4],
     sweeps: Mutex<[u64; 5]>,
     last_sweep: Mutex<f64>,
     last_backup_ok: Mutex<f64>,
-    /// `[in use, idle, max]`, refreshed by the scrape handler; `None` on SQLite (no pool metrics).
+    /// `[in use, idle, max]`, refreshed by the scrape handler; `None` before the first scrape.
     db_pool: Mutex<Option<[u64; 3]>>,
     agent_auth: Mutex<BTreeMap<String, u64>>,
     unhandled: Mutex<BTreeMap<String, u64>>,
@@ -104,7 +102,6 @@ impl AppMetrics {
             http: Mutex::new(Vec::new()),
             ws_clients: Mutex::new(Box::new(|| 0)),
             leader: Mutex::new(None),
-            db_path: Mutex::new(None),
             outbox: Default::default(),
             sweeps: Mutex::new([0; 5]),
             last_sweep: Mutex::new(0.0),
@@ -144,13 +141,9 @@ impl AppMetrics {
         s.count += 1;
     }
 
-    /// Late binding of the sources the app owns (the WebSocket hub size, the database file, the leader lease).
+    /// Late binding of the sources the app owns (the WebSocket hub size, the leader lease).
     pub fn set_ws_clients(&self, f: impl Fn() -> i64 + Send + Sync + 'static) {
         *lock(&self.ws_clients) = Box::new(f);
-    }
-
-    pub fn set_db_path(&self, path: Option<PathBuf>) {
-        *lock(&self.db_path) = path;
     }
 
     pub fn set_leader(&self, f: impl Fn() -> bool + Send + Sync + 'static) {
@@ -237,27 +230,18 @@ impl AppMetrics {
             "Open WebSocket clients.",
             ws,
         );
-        let db = lock(&self.db_path).clone();
-        let size = |p: Option<PathBuf>| {
-            p.and_then(|p| std::fs::metadata(p).ok())
-                .map_or(0, |m| m.len())
-        };
-        let wal = db.clone().map(|p| {
-            let mut s = p.into_os_string();
-            s.push("-wal");
-            PathBuf::from(s)
-        });
+        // The names are part of the scrape contract; there is no database file any more.
         gauge(
             &mut o,
             "awm_sqlite_db_bytes",
-            "Size of the SQLite database file in bytes.",
-            size(db),
+            "Always 0: the database is PostgreSQL.",
+            0,
         );
         gauge(
             &mut o,
             "awm_sqlite_wal_bytes",
-            "Size of the SQLite WAL file in bytes.",
-            size(wal),
+            "Always 0: the database is PostgreSQL.",
+            0,
         );
         gauge(
             &mut o,

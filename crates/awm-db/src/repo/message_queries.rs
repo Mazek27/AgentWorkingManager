@@ -66,7 +66,6 @@ pub async fn seed_read_cursor(
     let Some((Some(seq),)) = row else {
         return Ok(());
     };
-    // -- dialect: sqlite (INSERT OR IGNORE = onConflictDoNothing)
     crate::query("INSERT INTO message_cursors (agent_id, last_read_seq) VALUES (?, ?) ON CONFLICT DO NOTHING")
         .bind(agent_id)
         .bind(seq)

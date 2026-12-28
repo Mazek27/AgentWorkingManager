@@ -12,7 +12,7 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<ViewsRow>> {
         .await
 }
 
-/// `name` is COLLATE NOCASE in the DDL; trimmed like Node.
+/// Case-insensitive; `name` is trimmed like Node.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<ViewsRow>> {
     crate::query_as(
         "SELECT * FROM views WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",

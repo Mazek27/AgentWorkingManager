@@ -41,7 +41,6 @@ pub async fn project_id_of(conn: &mut Conn, sql: &'static str, id: &str) -> R<Op
 
 /// The project of the task `<key>-<number>` (key case-insensitive).
 pub async fn project_id_by_task_key(conn: &mut Conn, key: &str, number: i64) -> R<Option<String>> {
-    // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_scalar(
         "SELECT t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id \
          WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ?",

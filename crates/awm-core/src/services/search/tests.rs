@@ -93,29 +93,6 @@ impl Fx {
 }
 
 // Ported from search.test.ts "ftsQuery turns words into quoted prefixes and neutralises FTS5 syntax"
-#[test]
-fn fts_query_quotes_words_and_neutralises_syntax() {
-    assert_eq!(
-        fts_query("deploy proxy", false).as_deref(),
-        Some("\"deploy\"* \"proxy\"*")
-    );
-    assert_eq!(
-        fts_query("a OR \"b\" -c NEAR(x)", false).as_deref(),
-        Some("\"a\"* \"OR\"* \"b\"* \"-c\"* \"NEAR(x)\"*")
-    );
-    assert_eq!(fts_query("  - * \" ", false), None);
-    // a combining mark alone is neither a letter nor a digit (JS /[\p{L}\p{N}]/u)
-    assert_eq!(fts_query("\u{93e} \u{301}", false), None);
-    assert_eq!(
-        fts_query("x\u{301}", false).as_deref(),
-        Some("\"x\u{301}\"*")
-    );
-    assert_eq!(
-        fts_query("deploy proxy", true).as_deref(),
-        Some("\"deploy\"* OR \"proxy\"*")
-    );
-}
-
 // Ported from search.test.ts "hits carry the alert data of their task ...; taskless hits carry none"
 #[tokio::test]
 async fn hits_carry_the_alert_data_of_their_task() {
@@ -371,7 +348,7 @@ async fn pg_search_finds_marks_and_alerts() {
             .fetch_one(&pool)
             .await
             .unwrap();
-        let db = Db::<ServerEvent>::open(format!("{server}/{name}"))
+        let db = Db::<ServerEvent>::open(&format!("{server}/{name}"))
             .await
             .unwrap();
         db.migrate().await.unwrap();

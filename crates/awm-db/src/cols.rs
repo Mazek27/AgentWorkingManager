@@ -1,14 +1,11 @@
-//! One row-to-struct mapping for both databases: the `*Row` types of [`crate::rows`] read their fields through
-//! [`Cols::col`]. On PostgreSQL a `String` field also takes `json` / `jsonb` and returns the text.
+//! The row-to-struct mapping: the `*Row` types of [`crate::rows`] read their fields through [`Cols::col`]. A `String`
+//! field also takes `json` / `jsonb` and returns the text.
 
 use sqlx::postgres::{PgRow, PgValueFormat};
-use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, TypeInfo, ValueRef};
 
 /// A field type of a row struct.
 pub trait Column: Sized {
-    #[doc(hidden)]
-    fn sqlite(row: &SqliteRow, name: &str) -> Result<Self, sqlx::Error>;
     #[doc(hidden)]
     fn pg(row: &PgRow, name: &str) -> Result<Self, sqlx::Error>;
 }
@@ -16,12 +13,6 @@ pub trait Column: Sized {
 /// A database row the row types can be read from.
 pub trait Cols: Row {
     fn col<T: Column>(&self, name: &str) -> Result<T, sqlx::Error>;
-}
-
-impl Cols for SqliteRow {
-    fn col<T: Column>(&self, name: &str) -> Result<T, sqlx::Error> {
-        T::sqlite(self, name)
-    }
 }
 
 impl Cols for PgRow {
@@ -33,9 +24,6 @@ impl Cols for PgRow {
 macro_rules! same_decode {
     ($($t:ty),*) => {$(
         impl Column for $t {
-            fn sqlite(row: &SqliteRow, name: &str) -> Result<Self, sqlx::Error> {
-                row.try_get(name)
-            }
             fn pg(row: &PgRow, name: &str) -> Result<Self, sqlx::Error> {
                 row.try_get(name)
             }
@@ -45,9 +33,6 @@ macro_rules! same_decode {
 same_decode!(bool, i64, f64, Option<bool>, Option<i64>, Option<f64>);
 
 impl Column for String {
-    fn sqlite(row: &SqliteRow, name: &str) -> Result<Self, sqlx::Error> {
-        row.try_get(name)
-    }
     fn pg(row: &PgRow, name: &str) -> Result<Self, sqlx::Error> {
         match json_text(row, name)? {
             Some(text) => Ok(text),
@@ -57,9 +42,6 @@ impl Column for String {
 }
 
 impl Column for Option<String> {
-    fn sqlite(row: &SqliteRow, name: &str) -> Result<Self, sqlx::Error> {
-        row.try_get(name)
-    }
     fn pg(row: &PgRow, name: &str) -> Result<Self, sqlx::Error> {
         match json_text(row, name)? {
             Some(text) => Ok(Some(text)),

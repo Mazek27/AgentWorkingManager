@@ -703,7 +703,7 @@ impl AgentsService {
     /// Bumps `last_seen_at` (the agent's heartbeat; every agent call, the heartbeat route included). Emits
     /// `agent.changed` at most once per `AGENT_EVENT_THROTTLE_MS` per agent. A stale agent is resumed, and a removed
     /// one is restored only while it holds open work (not throttled). `None` (no error) for unknown ids so a stale
-    /// actor never fails a mutation. On PostgreSQL the heartbeat of a live agent does not wait for the write lock
+    /// actor never fails a mutation. The heartbeat of a live agent does not wait for the write lock
     /// (CONTRACT "Database selection and writers"); every other case runs [`Self::touch_in`] under it.
     pub async fn touch(&self, agent_id: &str) -> Result<Option<Agent>, AwmError> {
         if let Some(row) = repo::touch_live_unlocked(self.ctx.db.pool(), agent_id, &now()).await? {

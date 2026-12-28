@@ -1167,7 +1167,7 @@ async fn two_processes(poll_ms: u64) -> (Fx, Fx) {
     (fx_on(one, poll_ms).await, fx_on(two, poll_ms).await)
 }
 
-// Ported from leases.test.ts "two server processes on one DB file hand the lease out strictly one after the other"
+// Ported from leases.test.ts "two server processes on one database hand the lease out strictly one after the other"
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_processes_hand_the_lease_out_one_after_the_other() {
     let (s1, s2) = two_processes(POLL_MS).await;

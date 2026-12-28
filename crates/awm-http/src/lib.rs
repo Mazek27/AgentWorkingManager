@@ -135,7 +135,6 @@ pub struct AppState {
 impl AppState {
     pub fn new(services: Arc<Services>, cfg: &Config, o: AppOptions) -> Self {
         let metrics = Arc::new(AppMetrics::new());
-        metrics.set_db_path(Some(cfg.db_path.clone()));
         // `awm_agent_auth_total`: every agent-auth outcome (app.ts `services.agentAuth.onOutcome`). The unsubscribe
         // function is dropped on purpose: the listener lives as long as the services.
         let m = metrics.clone();

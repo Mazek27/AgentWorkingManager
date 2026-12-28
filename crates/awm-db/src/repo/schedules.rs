@@ -40,7 +40,6 @@ pub async fn view_by_id(conn: &mut Conn, id: &str) -> R<Option<ScheduleView>> {
 
 /// The project's schedules ordered by name (case-insensitively), then id.
 pub async fn views_of_project(conn: &mut Conn, project_id: &str) -> R<Vec<ScheduleView>> {
-    // -- dialect: sqlite (COLLATE NOCASE ordering)
     let sql = format!("{VIEW_SELECT} WHERE s.project_id = ? ORDER BY lower(s.name), s.id");
     crate::query_as(sqlx::AssertSqlSafe(sql))
         .bind(project_id)
@@ -55,9 +54,8 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<SchedulesRow>> {
         .await
 }
 
-/// Case-insensitive (the `name` column is COLLATE NOCASE); the caller trims.
+/// Case-insensitive; the caller trims.
 pub async fn get_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<SchedulesRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE column)
     crate::query_as(
         "SELECT * FROM schedules WHERE project_id = ? AND lower(name) = lower(? COLLATE \"C\")",
     )

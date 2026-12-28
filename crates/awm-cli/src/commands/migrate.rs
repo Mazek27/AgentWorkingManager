@@ -1,7 +1,7 @@
 //! `awm migrate`: open the database, apply pending migrations, print a summary (output as the Node CLI).
 
 use crate::client::{CliContext, CliError, database_label, local_database, open_local_db};
-use awm_db::migrations::{MIGRATIONS, pg::PG_MIGRATIONS};
+use awm_db::migrations::MIGRATIONS;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -29,17 +29,12 @@ pub fn summary(db_path: &str, known: usize, applied: &[String]) -> String {
 async fn migrate(ctx: &CliContext, args: Args) -> Result<(), CliError> {
     let path = local_database(ctx, args.db);
     let db = open_local_db(Some(&path)).await?;
-    let known = if db.is_pg() {
-        PG_MIGRATIONS.len()
-    } else {
-        MIGRATIONS.len()
-    };
     let applied = db
         .migrate()
         .await
         .map_err(|e| CliError::new(e.to_string()))?;
     db.pool().close().await;
-    ctx.out(&summary(&database_label(&path), known, &applied));
+    ctx.out(&summary(&database_label(&path), MIGRATIONS.len(), &applied));
     Ok(())
 }
 
@@ -61,7 +56,7 @@ mod tests {
                 .extend(env.into_iter().map(|(k, v)| (k.to_string(), v)));
             let sink = out.clone();
             ctx.stdout = std::sync::Arc::new(move |t| sink.lock().unwrap().push_str(t));
-            let n = PG_MIGRATIONS.len();
+            let n = MIGRATIONS.len();
             for (applied, already) in [("0001_baseline", 0), ("(none)", n)] {
                 out.lock().unwrap().clear();
                 migrate(&ctx, Args { db: None }).await.unwrap();

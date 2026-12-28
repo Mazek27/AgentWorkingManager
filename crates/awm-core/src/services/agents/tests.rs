@@ -1343,7 +1343,7 @@ async fn pg_sweeps_skip_an_agent_whose_heartbeat_commits_first() {
     f.enable(&a.project_id, json!({"idleMinutes": 30})).await;
     for removal in [false, true] {
         f.last_seen(&a.id, 60.0).await;
-        let mut beat = awm_db::Conn::PgTx(f.ctx.db.pool().pg().unwrap().begin().await.unwrap());
+        let mut beat = awm_db::Conn::Tx(f.ctx.db.pool().pg().begin().await.unwrap());
         repo::touch_live(&mut beat, &a.id, &now())
             .await
             .unwrap()

@@ -156,7 +156,7 @@ pub async fn touch_tasks(conn: &mut Conn, ids: &[String], ts: &str) -> R<()> {
 
 /// Both directions of a task's relations whose other end is live (unsorted: the service orders by side).
 pub async fn relation_rows(conn: &mut Conn, task_id: &str) -> R<Vec<RefRow>> {
-    // -- dialect: sqlite (rowid is the insertion order within one created_at)
+    // rowid is the insertion order within one created_at
     let outgoing = crate::query_as::<_, RefTuple>(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.status, \
                 r.kind, r.created_at, r.rowid \
@@ -166,7 +166,7 @@ pub async fn relation_rows(conn: &mut Conn, task_id: &str) -> R<Vec<RefRow>> {
     .bind(task_id)
     .fetch_all(&mut *conn)
     .await?;
-    // -- dialect: sqlite (rowid is the insertion order within one created_at)
+    // rowid is the insertion order within one created_at
     let incoming = crate::query_as::<_, RefTuple>(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.status, \
                 r.kind, r.created_at, r.rowid \
@@ -185,7 +185,7 @@ pub async fn relation_rows(conn: &mut Conn, task_id: &str) -> R<Vec<RefRow>> {
 
 /// Every relation between two live tasks of the project, oldest first.
 pub async fn project_edges(conn: &mut Conn, project_id: &str) -> R<Vec<TaskRelationsRow>> {
-    // -- dialect: sqlite (rowid breaks ties of one created_at)
+    // rowid breaks ties of one created_at
     let rows = crate::query_as::<_, (String, String, String, String)>(
         "SELECT r.task_id, r.related_task_id, r.kind, r.created_at FROM task_relations r \
          JOIN tasks t ON t.id = r.task_id JOIN tasks o ON o.id = r.related_task_id \

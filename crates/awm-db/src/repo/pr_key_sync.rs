@@ -39,7 +39,7 @@ pub async fn set_etag(conn: &mut Conn, project_id: &str, etag: Option<&str>) -> 
 pub async fn key_match_projects(
     conn: &mut Conn,
 ) -> R<Vec<(String, Option<String>, Option<String>)>> {
-    // -- dialect: sqlite (rowid: the table order Node's unordered select returns)
+    // rowid: insertion order
     crate::query_as(
         "SELECT id, github_repo, repo_url FROM projects WHERE pr_key_match = TRUE ORDER BY rowid",
     )

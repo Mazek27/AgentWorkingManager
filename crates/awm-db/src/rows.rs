@@ -2,7 +2,7 @@
 //! by hand since AWM-771: add the field with its migration). Field = column, in table order; TEXT -> `String`, INTEGER ->
 //! `i64` (`bool` for drizzle `mode: boolean` columns), REAL -> `f64`, BLOB -> `Vec<u8>`; a nullable column is an
 //! `Option`. JSON columns stay `String` (the services parse them with the types of `awm-shared`). No embedding
-//! tables (ADR-8). The same structs read SQLite and PostgreSQL rows ([`crate::cols`]). `COLS` lists the columns for building `SELECT` lists.
+//! tables (ADR-8). `COLS` lists the columns for building `SELECT` lists.
 #![allow(missing_docs)]
 
 use crate::cols::Cols;

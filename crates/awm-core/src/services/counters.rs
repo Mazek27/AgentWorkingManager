@@ -1,6 +1,6 @@
 //! Number reservations (`services/counters.ts`, CONTRACT "Number reservations"): per-project named counters (migration
-//! numbers, plugin versions) from which a task reserves the next free value. `reserve` runs in one IMMEDIATE
-//! transaction (`ctx.mutate`): reading the highest active value and inserting the next one happen under SQLite's write
+//! numbers, plugin versions) from which a task reserves the next free value. `reserve` runs in one write
+//! transaction (`ctx.mutate`): reading the highest active value and inserting the next one happen under the write
 //! lock, so two callers never read the same base; the partial unique index (project_id, counter, value) WHERE status =
 //! 'active' is the last guard. The server never reads the repo: the caller's `floor` (highest value on the freshly
 //! pulled main branch) seeds and raises the counter. SQL lives in `awm_db::repo::counters`.

@@ -23,6 +23,9 @@ fn ts_terms_quote_every_part() {
         ["('a' <-> 'b' <-> 'c':*)", "('x':*)", "('y':*)"]
     );
     assert!(ts_terms(" - \" ' ").is_empty());
+    // a combining mark alone is neither a letter nor a digit
+    assert!(ts_terms("\u{301}").is_empty());
+    assert_eq!(ts_terms("x\u{301}"), ["('x\u{301}':*)"]);
 }
 
 const WORDS: &[&str] = &[
@@ -190,7 +193,7 @@ async fn pg_search_quality() {
         .collect();
     let db = test_db::<()>().await;
     sqlx::raw_sql(sqlx::AssertSqlSafe(corpus()))
-        .execute(db.pool().pg().unwrap())
+        .execute(db.pool().pg())
         .await
         .unwrap();
     let mut pg = db.pool().acquire().await.unwrap();

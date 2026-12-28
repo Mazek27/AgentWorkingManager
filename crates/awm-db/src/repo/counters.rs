@@ -106,7 +106,7 @@ pub async fn released(
     counter: &str,
     limit: i64,
 ) -> R<Vec<NumberReservationsRow>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     crate::query_as(
         "SELECT * FROM number_reservations WHERE project_id = ? AND counter = ? AND status = 'released' \
          ORDER BY released_at DESC, rowid DESC LIMIT ?",
@@ -207,7 +207,6 @@ pub async fn live_task_by_key(
     project_key: &str,
     number: i64,
 ) -> R<Option<TaskRef>> {
-    // -- dialect: sqlite (COLLATE NOCASE)
     crate::query_as(
         "SELECT t.id, t.project_id FROM tasks t JOIN projects p ON p.id = t.project_id \
          WHERE lower(p.key) = lower(? COLLATE \"C\") AND t.number = ? AND t.deleted_at IS NULL",

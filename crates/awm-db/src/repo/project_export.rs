@@ -174,7 +174,7 @@ pub async fn labels_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String
 
 /// `(task id, depends-on task id)` in creation order.
 pub async fn dependencies_of(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String)>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     let sql = format!(
         "SELECT task_id, depends_on_task_id FROM task_dependencies WHERE task_id IN ({}) ORDER BY created_at, rowid",
         marks(ids.len())
@@ -234,7 +234,7 @@ pub async fn subtasks_of(conn: &mut Conn, ids: &[String]) -> R<Vec<SubtaskRow>> 
 pub type CommentRow = (String, String, Option<String>, Option<String>, String);
 
 pub async fn comments_of(conn: &mut Conn, ids: &[String]) -> R<Vec<CommentRow>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     let sql = format!(
         "SELECT task_id, body, agent_name, user_name, created_at FROM task_comments \
          WHERE task_id IN ({}) AND deleted_at IS NULL ORDER BY created_at, rowid",
@@ -271,7 +271,7 @@ pub type NoteEntryRow = (
 );
 
 pub async fn note_entries_of(conn: &mut Conn, ids: &[String]) -> R<Vec<NoteEntryRow>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     let sql = format!(
         "SELECT task_id, subtask_id, body, agent_name, user_name, created_at FROM note_entries \
          WHERE task_id IN ({}) ORDER BY created_at, rowid",
@@ -317,7 +317,7 @@ pub async fn field_values_of(conn: &mut Conn, ids: &[String]) -> R<Vec<FieldValu
 pub type ReplayRow = (String, String, String, String);
 
 pub async fn replay_activity_of(conn: &mut Conn, ids: &[String]) -> R<Vec<ReplayRow>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     let sql = format!(
         "SELECT type, task_id, payload::text, created_at FROM activity WHERE task_id IN ({}) AND subtask_id IS NULL \
          AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted') \
@@ -386,7 +386,7 @@ pub async fn project_relations(
     conn: &mut Conn,
     project_id: &str,
 ) -> R<Vec<(String, String, String)>> {
-    // -- dialect: sqlite (rowid breaks ties of one millisecond)
+    // rowid breaks ties of one millisecond
     crate::query_as(
         "SELECT r.task_id, r.related_task_id, r.kind FROM task_relations r \
          JOIN tasks t ON t.id = r.task_id JOIN tasks o ON o.id = r.related_task_id \

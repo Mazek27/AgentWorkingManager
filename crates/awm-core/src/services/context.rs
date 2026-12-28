@@ -54,7 +54,7 @@ impl ServiceContext {
         Self { db, bus }
     }
 
-    /// Runs `f` in an IMMEDIATE transaction (`Db::mutate`). Inside it, queue events with `tx.emit` and side effects with
+    /// Runs `f` in a write transaction (`Db::mutate`). Inside it, queue events with `tx.emit` and side effects with
     /// `tx.after_commit`; a nested unit that may fail on its own runs in `tx.nested` (a savepoint). Write
     /// `ctx.mutate(|tx| Box::pin(async move { ... })).await`.
     pub async fn mutate<T, F>(&self, f: F) -> Result<T, AwmError>

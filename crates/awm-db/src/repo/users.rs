@@ -14,7 +14,6 @@ pub async fn by_id(conn: &mut Conn, id: &str) -> R<Option<UsersRow>> {
 
 /// The user named `name` (already trimmed), case-insensitively.
 pub async fn by_name(conn: &mut Conn, name: &str) -> R<Option<UsersRow>> {
-    // -- dialect: sqlite (COLLATE NOCASE; PostgreSQL: lower() = lower() or citext)
     crate::query_as("SELECT * FROM users WHERE lower(name) = lower(? COLLATE \"C\")")
         .bind(name)
         .fetch_optional(conn)

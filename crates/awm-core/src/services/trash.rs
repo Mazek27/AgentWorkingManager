@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// Ids per `IN (...)` list of the purge (well below SQLite's bound-parameter limit).
+/// Ids per `IN (...)` list of the purge (well below the bound-parameter limit).
 pub const PURGE_CHUNK: usize = 500;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -123,7 +123,7 @@ impl TrashService {
     /// cascade) and deleted subtasks of live tasks, whose `deletedAt` is at least `older_than_days` old (all with no
     /// age). Activity rows are kept but detached (`task_id` / `subtask_id` set to NULL). Records one `trash.purged
     /// {tasks, subtasks, olderThanDays}` per affected project (no task, no agent) and emits `task.changed
-    /// {projectId}` for it. One IMMEDIATE transaction; `dry_run` only counts.
+    /// {projectId}` for it. One write transaction; `dry_run` only counts.
     pub async fn purge(&self, opts: PurgeOptions) -> Result<PurgeResult, AwmError> {
         if let Some(p) = &opts.project_id {
             self.projects.must_get(p).await?;

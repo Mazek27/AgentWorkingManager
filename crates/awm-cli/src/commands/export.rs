@@ -1,8 +1,8 @@
 //! `awm export` (AWM-765; `cli/export.ts`): the changelog of a project (Markdown or JSON), or with `--all` the full task
-//! export (JSON envelope or CSV), read straight from the database file (no server needed). Never creates a database.
+//! export (JSON envelope or CSV), read straight from the database (no server needed). Never creates a database.
 //!
-//! Also holds [`open_services`], the "services on a database file" helper of the direct-database commands (`purge`,
-//! `user`), which Node spreads over `openDb` + `createServices(db, cliBus(sqlite))`.
+//! Also holds [`open_services`], the "services on a database" helper of the direct-database commands (`purge`,
+//! `user`).
 
 use crate::client::{CliContext, CliError, database_label, local_database, run_cli_command};
 use awm_core::errors::AwmError;
@@ -100,7 +100,7 @@ pub async fn open_services(ctx: &CliContext, db: Option<PathBuf>) -> Result<CliS
         .map_err(|e| CliError::new(e.to_string()))?;
     let bus = EventBus::new();
     let outbox = event_relay_enabled(ctx.var("AWM_EVENT_RELAY"))
-        .then(|| attach_outbox(&bus, &db, &format!("cli:{}", std::process::id())));
+        .then(|| attach_outbox(&bus, db.pool().pg(), &format!("cli:{}", std::process::id())));
     let svc = Services::new(ServiceContext::new(db.clone(), bus)).start();
     Ok(CliServices { svc, db, outbox })
 }

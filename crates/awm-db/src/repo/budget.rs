@@ -36,7 +36,6 @@ pub async fn live_subtask_efforts(conn: &mut Conn, task_id: &str) -> R<Vec<Optio
 
 /// Whether the task has a `task.budget_warned` row for `threshold` (the durable once-per-task marker).
 pub async fn already_warned(conn: &mut Conn, task_id: &str, threshold: i64) -> R<bool> {
-    // -- dialect: sqlite (json_extract)
     let found: Option<String> = crate::query_scalar(
         "SELECT id FROM activity WHERE task_id = ? AND type = 'task.budget_warned' \
          AND (payload->>'threshold')::bigint = ? LIMIT 1",

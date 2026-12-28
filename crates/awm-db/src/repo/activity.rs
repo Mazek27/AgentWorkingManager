@@ -38,7 +38,6 @@ pub async fn insert(conn: &mut Conn, row: &ActivityRow) -> R<()> {
 
 /// Cursor of activity `id` when it lies within `scope` (the `before` parameter of a listing).
 pub async fn cursor_of(conn: &mut Conn, scope: Scope<'_>, id: &str) -> R<Option<Cursor>> {
-    // -- dialect: sqlite (rowid; PostgreSQL gets a sequence column)
     let (sql, scope_id) = match scope {
         Scope::Task(s) => (
             "SELECT created_at, rowid FROM activity WHERE task_id = ? AND id = ?",
@@ -63,7 +62,6 @@ pub async fn list(
     limit: i64,
     before: Option<&Cursor>,
 ) -> R<Vec<ActivityRow>> {
-    // -- dialect: sqlite (rowid)
     let (sql, scope_id) = match (scope, before.is_some()) {
         (Scope::Task(s), false) => (
             "SELECT * FROM activity WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",

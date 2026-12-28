@@ -326,7 +326,7 @@ pub struct HealthDetailsMigrations {
     pub unknown: Vec<String>,
 }
 
-/// Connection pool of one server instance; only reported on PostgreSQL.
+/// Connection pool of one server instance.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DbPool {

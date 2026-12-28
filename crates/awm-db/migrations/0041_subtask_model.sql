@@ -1,2 +1,0 @@
-
-ALTER TABLE subtasks ADD COLUMN model TEXT;

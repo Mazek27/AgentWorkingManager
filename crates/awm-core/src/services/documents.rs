@@ -135,7 +135,7 @@ impl DocumentsService {
     }
 
     /// Attaches `input.content` as document `input.name` of the task, or of its live subtask `subtask_id`. One
-    /// IMMEDIATE transaction, so concurrent uploads of one name become consecutive versions. New name: version 1.
+    /// write transaction, so concurrent uploads of one name become consecutive versions. New name: version 1.
     /// Existing name with other content: the current content moves to `document_versions` (the newest
     /// DOCUMENT_VERSIONS_KEPT are kept), version + 1. Identical content: nothing is written, `unchanged: true`. Done /
     /// archived tasks are fine; a missing or deleted task / subtask is NotFound. The size cap is enforced at the

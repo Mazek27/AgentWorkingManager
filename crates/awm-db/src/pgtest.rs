@@ -2,7 +2,7 @@
 //! `scripts/pg-test.mjs`) when the variable is unset. [`test_db`] / [`test_url`] give a test its own migrated database,
 //! [`with_pg`] an empty one. Other crates enable the feature `pgtest` in their dev-dependencies.
 
-use crate::migrations::pg::{PG_MIGRATIONS, run_migrations};
+use crate::migrations::{MIGRATIONS, run_migrations};
 use crate::{Db, Pool};
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgConnection, PgPool, PgPoolOptions};
@@ -55,7 +55,7 @@ async fn template() -> &'static str {
     static NAME: OnceCell<String> = OnceCell::const_new();
     NAME.get_or_init(|| async {
         let mut hash = Sha256::new();
-        for m in PG_MIGRATIONS {
+        for m in MIGRATIONS {
             hash.update(m.id);
             hash.update(m.sql);
         }
@@ -122,11 +122,11 @@ pub async fn test_url() -> String {
 /// A new migrated database; see [`test_url`].
 pub async fn test_db<E: Send + 'static>() -> Db<E> {
     let options: PgConnectOptions = test_url().await.parse().unwrap();
-    Db::from_pool(Pool::Pg(
+    Db::from_pool(
         PgPoolOptions::new()
             .max_connections(8)
             .connect_lazy_with(options),
-    ))
+    )
 }
 
 /// Trigger `name`: an INSERT into `table` fails with `message` when `when` (a condition on `NEW`) holds.
@@ -137,7 +137,7 @@ pub async fn fail_inserts(pool: &Pool, name: &str, table: &str, when: &str, mess
          CREATE TRIGGER {name} BEFORE INSERT ON {table} FOR EACH ROW WHEN ({when}) EXECUTE FUNCTION {name}()"
     );
     sqlx::raw_sql(AssertSqlSafe(sql))
-        .execute(pool.pg().unwrap())
+        .execute(pool.pg())
         .await
         .unwrap();
 }
@@ -277,7 +277,7 @@ mod tests {
                 .unwrap();
             rt.block_on(async {
                 let db = test_db::<()>().await;
-                let name = database_name(db.pool().pg().unwrap()).await;
+                let name = database_name(db.pool().pg()).await;
                 assert!(exists(&name).await);
                 name
             })

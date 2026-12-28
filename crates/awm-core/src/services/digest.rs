@@ -1,7 +1,7 @@
 //! Port of `services/digest.ts`: the periodic project digest (CONTRACT "Project digest"). `build` reads the report (no
 //! writes), `get_settings` / `set_settings` / `clear_settings` keep the project's schedule, `send_now` and `run_due`
 //! queue it as a `project.digest` delivery in the webhook outbox (and as mails to the users who opted in). `run_due`
-//! follows the recurring-tasks pattern: claim the due row, advance `next_run_at` in the same IMMEDIATE transaction,
+//! follows the recurring-tasks pattern: claim the due row, advance `next_run_at` in the same write transaction,
 //! one catch-up digest after downtime, events published after commit. SQL lives in `awm_db::repo::digest`; the
 //! Markdown is `digest_markdown`.
 //!

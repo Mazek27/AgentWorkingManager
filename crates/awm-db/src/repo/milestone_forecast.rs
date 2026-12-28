@@ -17,7 +17,6 @@ pub async fn left_task_ids(
     project_id: &str,
     milestone_id: &str,
 ) -> R<Vec<String>> {
-    // -- dialect: sqlite (json_extract)
     crate::query_scalar(
         "SELECT DISTINCT task_id FROM activity WHERE project_id = ? AND type = 'task.updated' \
          AND task_id IS NOT NULL AND payload->'milestoneId'->>'from' = ?",
@@ -56,11 +55,10 @@ pub async fn tasks(
 /// The created / status / milestone-move rows of the tasks, oldest first (`task.updated` rows are the bulk of the
 /// log; only those that changed `milestoneId` are read).
 pub async fn history(conn: &mut Conn, task_ids: &[String]) -> R<Vec<ForecastHistoryRow>> {
-    // -- dialect: sqlite (json_each, rowid)
     let sql = format!(
         "SELECT type, task_id, payload::text, created_at FROM activity \
          WHERE type IN ('task.created', 'task.status_changed', 'task.updated') \
-         AND (type <> 'task.updated' OR EXISTS (SELECT 1 FROM json_each(payload->'changed') WHERE value = 'milestoneId')) \
+         AND (type <> 'task.updated' OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(payload->'changed') WHERE value = 'milestoneId')) \
          AND task_id IN ({}) ORDER BY created_at ASC, rowid ASC",
         marks(task_ids.len())
     );
@@ -82,7 +80,6 @@ pub async fn ids_with_open_tasks(conn: &mut Conn) -> R<Vec<String>> {
 
 /// Milestones of every project that have a due date, in insertion order.
 pub async fn with_due_date(conn: &mut Conn) -> R<Vec<MilestonesRow>> {
-    // -- dialect: sqlite (rowid)
     crate::query_as("SELECT * FROM milestones WHERE due_date IS NOT NULL ORDER BY rowid")
         .fetch_all(conn)
         .await

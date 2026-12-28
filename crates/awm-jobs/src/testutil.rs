@@ -43,7 +43,7 @@ pub struct Fx {
     pub metrics: Arc<AppMetrics>,
 }
 
-/// `url`: a test database, or the file of a SQLite one.
+/// `url`: a test database.
 pub async fn fx_at(url: &str, build: impl FnOnce(Services) -> Services) -> Fx {
     let db = Db::<ServerEvent>::open(url).await.unwrap();
     db.migrate().await.unwrap();

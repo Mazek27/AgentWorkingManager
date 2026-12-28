@@ -1123,7 +1123,7 @@ impl TasksService {
     }
 
     /// Partial update (CONTRACT "Tasks"): `status`, `title`, `notes`, labels (replace), custom fields (merge),
-    /// summary, links (replace), DoD confirmations, archiving, parent, dependencies, ... in one IMMEDIATE
+    /// summary, links (replace), DoD confirmations, archiving, parent, dependencies, ... in one write
     /// transaction; nothing changed -> no writes. Records `task.status_changed`, `links.changed`, `task.handoff`,
     /// `task.updated`, `task.archived` / `task.unarchived` (in that order) and emits `task.changed`.
     pub async fn update(
@@ -1201,7 +1201,7 @@ impl TasksService {
     }
 
     /// MCP `update_task` with `taskIds` (CONTRACT "Bulk edits over MCP"): `update_with_handoff_overflow` on every
-    /// id, in input order (duplicates dropped), in ONE IMMEDIATE transaction: all or nothing. An error names the
+    /// id, in input order (duplicates dropped), in ONE write transaction: all or nothing. An error names the
     /// failing task (`<id>: <message>`, same class).
     pub async fn update_many_with_handoff_overflow(
         &self,
@@ -1249,7 +1249,7 @@ impl TasksService {
     }
 
     /// Moves the task in the project-wide order and optionally into another status (CONTRACT "Reordering"), in one
-    /// IMMEDIATE transaction (`move`). The task goes in front of `before_id`; with `status`, `before_id` must have that
+    /// write transaction (`move`). The task goes in front of `before_id`; with `status`, `before_id` must have that
     /// status. A null / stale `before_id` appends: after the last task of the target status when `status` is given
     /// (end of the list when there is none), else at the end. Every task of the project is renumbered 1..N (only
     /// changed rows are written). A status change goes through `update` and logs one `task.status_changed` with
@@ -1468,7 +1468,7 @@ impl TasksService {
             .await
     }
 
-    /// Sends a task in review back (CONTRACT "Review gate"), human only (an agent -> Conflict), in one IMMEDIATE
+    /// Sends a task in review back (CONTRACT "Review gate"), human only (an agent -> Conflict), in one write
     /// transaction: `in_review` -> `in_progress` through `update`, the comment as a note entry (`note.added`) and as a
     /// task comment (`comment.added`), a direct message from the human to the assignee (`message.posted`; none when
     /// unassigned) and `task.returned {comment, toAgentId, entryId, commentId, messageId}`. The assignee is kept.

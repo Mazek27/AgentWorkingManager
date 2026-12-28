@@ -16,7 +16,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -42,13 +41,6 @@ async fn meta(State(app): State<Arc<AppState>>) -> Json<Value> {
         }
     }
     Json(body)
-}
-
-fn file_bytes(p: &Path) -> i64 {
-    if p.as_os_str() == ":memory:" {
-        return 0;
-    }
-    std::fs::metadata(p).map_or(0, |m| m.len() as i64)
 }
 
 async fn details(State(app): State<Arc<AppState>>) -> Response {
@@ -88,25 +80,15 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         .await
         .map_or(counts(0, 0), |c| counts(c.pending, c.failed));
     let e = app.errors.snapshot();
-    let wal = {
-        let mut s = rt.db_path.clone().into_os_string();
-        s.push("-wal");
-        std::path::PathBuf::from(s)
-    };
     let uptime = (chrono::Utc::now() - rt.started_at)
         .num_milliseconds()
         .max(0) as f64
         / 1000.0;
     let db = &app.services.ctx().db;
-    // PostgreSQL has no file to measure: the size comes from the server, and there is no WAL of our own.
-    let size_bytes = if db.is_pg() {
-        awm_db::query_scalar::<_, i64>("SELECT pg_database_size(current_database())")
-            .fetch_one(db.pool())
-            .await
-            .unwrap_or(0)
-    } else {
-        file_bytes(&rt.db_path)
-    };
+    let size_bytes = awm_db::query_scalar::<_, i64>("SELECT pg_database_size(current_database())")
+        .fetch_one(db.pool())
+        .await
+        .unwrap_or(0);
     let mut body = json!({
         "status": if app.draining.load(Ordering::Relaxed) { "draining" } else { "ok" },
         "serverVersion": SERVER_VERSION,
@@ -116,8 +98,9 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
         "leader": app.metrics.leader(),
         "db": {
             "sizeBytes": size_bytes,
-            "walBytes": if db.is_pg() { 0 } else { file_bytes(&wal) },
+            "walBytes": 0,
             "migrations": { "applied": ids.len(), "latest": ids.last(), "unknown": unknown },
+            "pool": pool_stats(db),
         },
         "outbox": { "mail": mail, "webhooks": hooks },
         "embeddings": embeddings(),
@@ -132,9 +115,6 @@ async fn details(State(app): State<Arc<AppState>>) -> Response {
             "recent": e.recent,
         },
     });
-    if let Some(pool) = pool_stats(db) {
-        body["db"]["pool"] = json!(pool);
-    }
     if let (Some(b), Some(o)) = (rt.backup_status(), body.as_object_mut()) {
         o.insert("backup".into(), json!(b));
     }
