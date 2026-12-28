@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Zero-downtime update of the AWM board container (blue/green behind the Caddy proxy).
 //
-//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy]
-//                           [--no-prune] [--skip-disk-check]
+//   node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--proxy] [--no-prune]
+//                           [--skip-disk-check]
 //
 // --proxy rebuilds and recreates the Caddy proxy (the only way to apply Caddyfile changes; ~1 s gap).
 // Run from the repo root. Honours AWM_PORT and AWM_VOLUME (see docker-compose.yml); --project maps to
@@ -17,15 +17,15 @@
 // Host env: compose reads `.env` from the repo root. Run from a linked git worktree (`.git` is a file) that has none,
 // the main checkout's `.env` is passed with `--env-file` instead, so a worktree deploy keeps AWM_AUTH, AWM_RATE_LIMIT,
 // AWM_ALLOWED_HOSTS and the rest; with no `.env` anywhere it logs that compose defaults apply.
-// PostgreSQL: AWM_DATABASE_URL (shell, else the env file) = postgres://... When its host is the compose service `postgres`,
-// that service is started if needed (AWM_PG_PASSWORD required) and must be healthy before the backup and the new colour;
-// it is never stopped, removed or recreated here. An external database is only used, not managed. The backup follows the
-// database the OLD colour runs on: pg_dump `.dump` or SQLite `.db.gz`. Both colours share the database for a moment, so
-// migrations must be expand/contract as on SQLite; the server serialises them with an advisory lock. The two databases
-// are not synced: a deploy that changes from one to the other serves whatever the new one holds, so copy the data first.
-// The disk thresholds stay 3 / 10 GB with PostgreSQL: the postgres image is a one-time ~0.45 GB, the pg client is part of
-// the server image, and the volume lies on the Docker data root that is checked anyway (its WAL stays around
-// max_wal_size, 1 GB, under the 3 GB floor). The prunes take only images and build cache, never a volume.
+// PostgreSQL: AWM_DATABASE_URL (shell, else the env file) = postgres://...; unset or empty = the compose service `postgres`
+// with AWM_PG_PASSWORD (the default in docker-compose.yml). For that service the password is required; it is started if
+// needed and must be healthy before the backup and the new colour, and is never stopped, removed or recreated here. An
+// external database is only used, not managed. The backup is a pg_dump `.dump`. Both colours share the database for a
+// moment, so migrations must be expand/contract; the server serialises them with an advisory lock. An old colour that
+// runs without a PostgreSQL URL is a SQLite board and is refused.
+// The disk thresholds are 3 / 10 GB: the postgres image is a one-time ~0.45 GB, the pg client is part of the server
+// image, and the volume lies on the Docker data root that is checked anyway (its WAL stays around max_wal_size, 1 GB,
+// under the 3 GB floor). The prunes take only images and build cache, never a volume.
 // Dependency-free; works on Windows, Linux and macOS.
 
 import { spawnSync } from 'node:child_process';
@@ -48,14 +48,8 @@ const opts = parseArgs(process.argv.slice(2));
 const IMAGE = 'awm:local';
 const PREVIOUS_TAG = 'awm:previous';
 const PG_SERVICE = 'postgres';
-// Backup and prune run in the OLD colour. After a manual rollback to the last Node image (awm:node-before-cutover) that
-// container has no `awm` binary: fall back to its CLI.
-const CLI = [
-  'sh',
-  '-c',
-  'if command -v awm >/dev/null 2>&1; then exec awm "$@"; else exec node packages/server/dist/cli.js "$@"; fi',
-  'awm-cli',
-];
+// The last release that reads a SQLite board and can copy it (`awm migrate-db`).
+const LAST_SQLITE = 'main 302c74ee (image awm:last-sqlite on the board host)';
 const envFile = resolveEnvFile(repoRoot);
 const envFileVars = readEnvFile(envFile.path);
 // the shell wins; otherwise the value compose reads from the same env file (so `.env` alone is enough)
@@ -77,7 +71,6 @@ function parseArgs(argv) {
     build: true,
     backup: true,
     dryRun: false,
-    migrateLegacy: false,
     proxy: false,
     prune: true,
     diskCheck: true,
@@ -88,7 +81,6 @@ function parseArgs(argv) {
     else if (a === '--no-build') o.build = false;
     else if (a === '--no-backup') o.backup = false;
     else if (a === '--dry-run') o.dryRun = true;
-    else if (a === '--migrate-legacy') o.migrateLegacy = true;
     else if (a === '--proxy') o.proxy = true;
     else if (a === '--no-prune') o.prune = false;
     else if (a === '--skip-disk-check') o.diskCheck = false;
@@ -163,7 +155,7 @@ function logEnvFile() {
 function usage(msg) {
   console.error(`[deploy] ${msg}`);
   console.error(
-    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--migrate-legacy] [--proxy] [--no-prune] [--skip-disk-check]',
+    'usage: node scripts/deploy.mjs [--project <name>] [--no-build] [--no-backup] [--dry-run] [--proxy] [--no-prune] [--skip-disk-check]',
   );
   process.exit(2);
 }
@@ -293,60 +285,59 @@ async function waitHealthy(service, { timeoutMs = HEALTHY_TIMEOUT_MS, remove = t
 // same test as the server and `awm backup` (crates/awm-db/src/pg_backup.rs)
 const isPostgresUrl = (url) => /^postgres(ql)?:\/\//.test(url ?? '');
 
-/** True when the configured database is the compose service `postgres`. Fails on bad settings; never prints the URL. */
-function usesComposePostgres() {
-  const url = setting('AWM_DATABASE_URL');
-  if (!isPostgresUrl(url)) return false;
-  let host;
+function hostOf(url) {
   try {
-    host = new URL(url).hostname;
+    return new URL(url).hostname;
   } catch {
     fail('AWM_DATABASE_URL is not a valid URL (percent-encode special characters in the password)');
   }
-  if (host !== PG_SERVICE) {
+}
+
+/** True when the configured database is the compose service `postgres`. Fails on bad settings; never prints the URL. */
+function usesComposePostgres() {
+  const url = setting('AWM_DATABASE_URL');
+  const password = setting('AWM_PG_PASSWORD');
+  if (url && !isPostgresUrl(url)) fail('AWM_DATABASE_URL must be a postgres:// URL');
+  if (url && hostOf(url) !== PG_SERVICE) {
     log('database: external PostgreSQL (AWM_DATABASE_URL), not managed by this script');
     return false;
   }
-  if (!setting('AWM_PG_PASSWORD'))
-    fail(
-      `AWM_DATABASE_URL points at the compose service ${PG_SERVICE}, but AWM_PG_PASSWORD is not set (host .env or shell)`,
-    );
+  if (!password)
+    fail(`the database is the compose service ${PG_SERVICE}, but AWM_PG_PASSWORD is not set (host .env or shell)`);
+  // docker-compose.yml puts the password into the default URL as it is
+  if (!url && /[\s/?#@%]/.test(password))
+    fail('AWM_PG_PASSWORD needs percent-encoding: set AWM_DATABASE_URL with the encoded password');
   log(`database: PostgreSQL, compose service ${PG_SERVICE}`);
   return true;
 }
 
-/** True when a running colour was started on PostgreSQL. Its own env decides: the env file may already name another database. */
-function runsOnPostgres(target) {
-  const id = target === LEGACY_CONTAINER ? target : containerId(target);
+/**
+ * Refuses a deploy over a running colour that would lose its data: a colour without a PostgreSQL URL (a SQLite board),
+ * or one on an external server when AWM_DATABASE_URL is gone (the default would serve the compose database instead).
+ * The colour's own env decides: the env file may already name another database.
+ */
+function checkOldDatabase(old) {
+  const id = containerId(old);
   const env = docker(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', id], { mutating: false }).stdout;
-  return env.split('\n').some((l) => isPostgresUrl(l.match(/^AWM_DATABASE_URL=(.*)/)?.[1]));
-}
-
-/** The new colour on another kind of database than the old one: refuse when it looks like a missing `.env`, else warn. */
-function checkDatabaseSwitch(old, oldOnPg) {
-  const url = setting('AWM_DATABASE_URL');
-  if (oldOnPg === isPostgresUrl(url)) return;
-  if (oldOnPg && url === undefined)
+  const url = env.match(/^AWM_DATABASE_URL=(.*)$/m)?.[1]?.trim();
+  if (!isPostgresUrl(url))
     fail(
-      `${old} runs on PostgreSQL but AWM_DATABASE_URL is not set, so the new colour would serve the old SQLite file. ` +
-        'Set it in the host .env (set it to empty to go back to SQLite on purpose)',
+      `${old} runs without a PostgreSQL URL, so it is a SQLite board and this release cannot read it. ` +
+        `The last release with SQLite and \`awm migrate-db\` is ${LAST_SQLITE}; move the board to PostgreSQL with it first`,
     );
-  const [from, to] = oldOnPg ? ['PostgreSQL', 'SQLite'] : ['SQLite', 'PostgreSQL'];
-  log(`WARNING: database switch ${from} -> ${to}: only data already copied to ${to} is served after this deploy`);
+  if (!setting('AWM_DATABASE_URL') && hostOf(url) !== PG_SERVICE)
+    fail(
+      `${old} runs on an external PostgreSQL but AWM_DATABASE_URL is not set, so the new colour would serve the ` +
+        'compose database instead. Set it in the host .env',
+    );
 }
 
-function backup(execTarget, onPg) {
+function backup(execTarget) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-  // `.db.gz`: `awm backup` gzips an output ending in `.gz` (AWM-525); retention prunes it with the older raw `.db` files.
-  // `.dump`: on PostgreSQL it is a pg_dump file, and it refuses a SQLite name.
-  const path = `/data/backups/awm-deploy-${stamp}.${onPg ? 'dump' : 'db.gz'}`;
-  const cmd = [...CLI, 'backup', '--out', path, '--force'];
+  const path = `/data/backups/awm-deploy-${stamp}.dump`;
   // Piped, not inherited: `docker compose exec -T` exits 1 without output when its stdout is a regular file
   // (`node scripts/deploy.mjs > deploy.log`), although the backup itself is written.
-  const r =
-    execTarget === LEGACY_CONTAINER
-      ? docker(['exec', LEGACY_CONTAINER, ...cmd])
-      : compose(['exec', '-T', execTarget, ...cmd]);
+  const r = compose(['exec', '-T', execTarget, 'awm', 'backup', '--out', path, '--force']);
   if (r.stdout) process.stdout.write(r.stdout);
   if (!opts.dryRun) log(`backup written inside the container volume: ${path}`);
   pruneBackups(execTarget);
@@ -354,19 +345,14 @@ function backup(execTarget, onPg) {
 
 /**
  * Applies the server's own backup retention (`awm backup-prune`: AWM_BACKUP_KEEP / AWM_BACKUP_MAX_AGE_DAYS of the
- * container, `applyRetention`) to /data/backups right after the deploy backup, so raw and compressed
- * awm-deploy-* files do not wait for the 03:00 run. This is the OLD image's CLI: an image from before the
- * command rejects it ("unknown command"), so it is a separate best-effort exec (allowFail) and never fails the deploy.
+ * container, `applyRetention`) to /data/backups right after the deploy backup, so awm-deploy-* files do not wait for
+ * the 03:00 run. A best-effort exec (allowFail): it never fails the deploy.
  */
 function pruneBackups(execTarget) {
-  const cmd = [...CLI, 'backup-prune', '--dir', '/data/backups'];
-  const r =
-    execTarget === LEGACY_CONTAINER
-      ? docker(['exec', LEGACY_CONTAINER, ...cmd], { allowFail: true })
-      : compose(['exec', '-T', execTarget, ...cmd], { allowFail: true });
+  const cmd = ['awm', 'backup-prune', '--dir', '/data/backups'];
+  const r = compose(['exec', '-T', execTarget, ...cmd], { allowFail: true });
   if (r.stdout) process.stdout.write(r.stdout);
-  if (r.status !== 0)
-    log('warning: pruning old backups failed (the running image may predate `awm backup-prune`); continuing');
+  if (r.status !== 0) log('warning: pruning old backups failed; continuing');
 }
 
 async function verify(expectColour) {
@@ -563,13 +549,11 @@ function guardLocalPeers() {
 async function main() {
   logEnvFile();
   log(`project ${opts.project || '(from docker-compose.yml)'}, port ${port}${opts.dryRun ? ', DRY RUN' : ''}`);
-  const legacy = legacyExists();
-  if (legacy && !opts.migrateLegacy) {
+  if (legacyExists())
     fail(
-      `a container named "${LEGACY_CONTAINER}" exists: the old single-container layout still holds port ${port}. ` +
-        'Switching over costs a ~1-2 s gap once (stop the old container, start the proxy). Re-run with --migrate-legacy to do it.',
+      `a container named "${LEGACY_CONTAINER}" exists: the old single-container layout, a SQLite board that holds port ` +
+        `${port}. The last release with SQLite, \`awm migrate-db\` and --migrate-legacy is ${LAST_SQLITE}`,
     );
-  }
 
   const composePg = usesComposePostgres();
   guardLocalPeers();
@@ -582,9 +566,7 @@ async function main() {
   const old = running[0] ?? null;
   const next = old === 'awm-blue' ? 'awm-green' : 'awm-blue';
   log(old ? `active colour: ${old}, deploying to ${next}` : `no colour running, starting ${next}`);
-  const active = legacy ? LEGACY_CONTAINER : old;
-  const oldOnPg = active !== null && runsOnPostgres(active);
-  if (active) checkDatabaseSwitch(active, oldOnPg);
+  if (old) checkOldDatabase(old);
 
   if (opts.build || opts.proxy) checkDiskSpace();
   if (opts.build) tagPrevious(old);
@@ -592,7 +574,7 @@ async function main() {
   if (opts.build) compose(['build', 'awm-blue'], { inherit: true });
   else log('skipping build (--no-build)');
   // the proxy image bakes in deploy/Caddyfile; build it when asked (--proxy) or when it does not exist yet
-  // (first deploy, --migrate-legacy), before anything is stopped
+  // (first deploy), before anything is stopped
   if (opts.proxy || !proxyImageExists()) compose(['build', 'proxy'], { inherit: true });
 
   if (composePg) {
@@ -601,31 +583,24 @@ async function main() {
   }
 
   if (!opts.backup) log('skipping backup (--no-backup)');
-  else if (active) backup(active, oldOnPg);
+  else if (old) backup(old);
   else log('no running colour: nothing to back up');
 
   compose(['up', '-d', '--no-deps', '--force-recreate', next], { inherit: true });
   await waitHealthy(next);
 
-  if (legacy) {
-    log('one-time switch from the legacy container: ~1-2 s gap while the port changes hands');
-    docker(['stop', LEGACY_CONTAINER], { inherit: true });
-    compose(['up', '-d', 'proxy'], { inherit: true });
-    docker(['rm', LEGACY_CONTAINER], { inherit: true });
+  if (opts.proxy) {
+    log('--proxy: recreating the proxy with the new Caddyfile; ~1 s gap while the port changes hands');
+    compose(['up', '-d', '--no-deps', '--force-recreate', 'proxy'], { inherit: true });
   } else {
-    if (opts.proxy) {
-      log('--proxy: recreating the proxy with the new Caddyfile; ~1 s gap while the port changes hands');
-      compose(['up', '-d', '--no-deps', '--force-recreate', 'proxy'], { inherit: true });
-    } else {
-      compose(['up', '-d', '--no-recreate', 'proxy'], { inherit: true });
-    }
-    if (old) compose(['stop', '-t', String(STOP_TIMEOUT_S), old], { inherit: true });
+    compose(['up', '-d', '--no-recreate', 'proxy'], { inherit: true });
   }
+  if (old) compose(['stop', '-t', String(STOP_TIMEOUT_S), old], { inherit: true });
 
   await verify(next);
   afterDeploy();
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  log(`done: ${legacy ? LEGACY_CONTAINER : (old ?? 'none')} -> ${next}, image ${imageId()}, ${secs} s`);
+  log(`done: ${old ?? 'none'} -> ${next}, image ${imageId()}, ${secs} s`);
 }
 
 main().catch((e) => fail(e?.stack ?? String(e)));

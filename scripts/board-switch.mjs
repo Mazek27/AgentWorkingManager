@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 // Moves the AWM board between two systems (e.g. a Windows/Linux dual boot) through a shared directory.
 //
-//   node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native [--db <file>]] [--dry-run]
-//   node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native [--db <file>]] [--yes] [--dry-run]
+//   node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native] [--dry-run]
+//   node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native] [--yes] [--dry-run]
 //
-// leave:  a consistent `awm backup` of the board, copied to <dir>/awm.db (the previous one is kept as awm.prev.db)
+// leave:  a consistent `awm backup` of the board, a pg_dump copied to <dir>/awm.dump (the previous one: awm.prev.dump)
 //         plus a sidecar <dir>/awm-switch.json {host, os, at, mode, projects, tasks, bytes, sha256}. Read-only for the
 //         board: it keeps running. Run it right before you shut down, writes after it are not in the file.
 // arrive: shows the sidecar, checks the checksum, asks [y/N] (--yes in scripts; refused without it when stdin is not a
-//         terminal), then replaces the board with the file (`awm import`, which keeps an awm-pre-import-*.db safety
-//         copy next to the database) and starts it again.
+//         terminal), then replaces the board with the file (`awm import`, which keeps an awm-pre-import-* safety
+//         copy in the backup directory) and starts it again.
 //
 // Docker mode (default; the blue/green stack of docker-compose.yml, run from the repo root): the backup is written
 // inside the volume and streamed out through `docker compose exec -T ... cat` (snap Docker can neither bind-mount
 // /mnt or /media nor write its stdout to a file), the import runs in a one-off container on the same volume while both
 // colours are stopped (a planned stop/start of a few seconds), then the colour that ran before starts again.
 // --native: the board runs as a plain `awm serve` on this system (e.g. Windows); runs the release build of `awm`
-// (target/release) backup / import directly (--db or AWM_DB_PATH, default ~/.awm/awm.db). Stop `awm serve` before arrive.
+// (target/release) backup / import directly on the database of AWM_DATABASE_URL (set in the shell). Stop `awm serve`
+// before arrive.
 // Honours AWM_PORT and AWM_VOLUME like scripts/deploy.mjs; --project maps to `docker compose -p` (a throwaway test
 // stack). Dependency-free; works on Windows, Linux and macOS.
 
@@ -42,11 +43,12 @@ const COLOURS = ['awm-blue', 'awm-green'];
 const LEGACY_CONTAINER = 'awm';
 const DEFAULT_PROJECT = 'agentworkingmanager'; // pinned `name:` in docker-compose.yml
 const NATIVE_BIN = join('target', 'release', process.platform === 'win32' ? 'awm.exe' : 'awm');
-const SWITCH_FILE = 'awm.db';
-const PREV_FILE = 'awm.prev.db';
+const SWITCH_FILE = 'awm.dump';
+const PREV_FILE = 'awm.prev.dump';
+const TMP_FILE = 'awm.tmp.dump'; // `awm backup` wants the `.dump` suffix
 const SIDECAR = 'awm-switch.json';
-const OUT_IN_VOLUME = '/data/backups/switch-out.db';
-const IN_IN_VOLUME = '/data/backups/switch-in.db';
+const OUT_IN_VOLUME = '/data/backups/switch-out.dump';
+const IN_IN_VOLUME = '/data/backups/switch-in.dump';
 const HEALTHY_TIMEOUT_MS = 120_000;
 const STOP_TIMEOUT_S = 40;
 
@@ -59,7 +61,7 @@ const log = (msg) => console.log(`[board-switch] ${msg}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { cmd: argv[0], dir: '', project: '', native: false, db: '', yes: false, dryRun: false };
+  const o = { cmd: argv[0], dir: '', project: '', native: false, yes: false, dryRun: false };
   if (o.cmd !== 'leave' && o.cmd !== 'arrive') usage(o.cmd ? `unknown command ${o.cmd}` : 'missing command');
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
@@ -67,13 +69,11 @@ function parseArgs(argv) {
     if (a === '--to' || a === '--from' || a === '--dir') o.dir = value();
     else if (a === '--project' || a === '-p') o.project = value();
     else if (a === '--native') o.native = true;
-    else if (a === '--db') o.db = value();
     else if (a === '--yes' || a === '-y') o.yes = true;
     else if (a === '--dry-run') o.dryRun = true;
     else usage(`unknown argument ${a}`);
   }
   if (!o.dir) usage(o.cmd === 'leave' ? 'leave needs --to <dir>' : 'arrive needs --from <dir>');
-  if (o.db && !o.native) usage('--db only applies to --native (in Docker the database is /data/awm.db in the volume)');
   if (o.native && o.project) usage('--project only applies to Docker mode');
   o.dir = resolve(o.dir);
   return o;
@@ -81,11 +81,9 @@ function parseArgs(argv) {
 
 function usage(msg) {
   console.error(`[board-switch] ${msg}`);
+  console.error('usage: node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native] [--dry-run]');
   console.error(
-    'usage: node scripts/board-switch.mjs leave  --to   <dir> [--project <name>] [--native [--db <file>]] [--dry-run]',
-  );
-  console.error(
-    '       node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native [--db <file>]] [--yes] [--dry-run]',
+    '       node scripts/board-switch.mjs arrive --from <dir> [--project <name>] [--native] [--yes] [--dry-run]',
   );
   process.exit(2);
 }
@@ -145,8 +143,13 @@ function checkNoLegacy() {
   }).stdout;
   if (out.trim())
     fail(
-      `a container named "${LEGACY_CONTAINER}" exists (the old single-container layout); run \`node scripts/deploy.mjs --migrate-legacy\` once first`,
+      `a container named "${LEGACY_CONTAINER}" exists (the old single-container SQLite layout); this release cannot move it, use main 302c74ee`,
     );
+}
+
+/** `awm backup` / `import` need the database server; a running colour implies it. Harmless with an external one. */
+function ensurePostgres() {
+  compose(['up', '-d', '--no-deps', '--no-recreate', '--wait', 'postgres'], { allowFail: true });
 }
 
 /**
@@ -218,7 +221,7 @@ function parseCounts(text) {
   return m ? { projects: Number(m[1]), tasks: Number(m[2]) } : {};
 }
 
-/** Puts the new switch file in place: the previous one becomes awm.prev.db, then the sidecar is written. */
+/** Puts the new switch file in place: the previous one becomes awm.prev.dump, then the sidecar is written. */
 async function publish(tmp, counts, mode) {
   const target = join(opts.dir, SWITCH_FILE);
   const sha256 = await sha256File(tmp);
@@ -254,13 +257,14 @@ async function leaveDocker() {
   const running = runningColours();
   const colour = running[0] ?? '';
   log(colour ? `active colour: ${colour}` : 'no colour running: using a one-off awm-blue container on the volume');
+  if (!colour) ensurePostgres();
   prepareOutDir();
   const r = compose(inVolume(colour, ['awm', 'backup', '--out', OUT_IN_VOLUME, '--force']));
   if (opts.dryRun) {
     log(`(dry-run) stream ${OUT_IN_VOLUME} to ${join(opts.dir, SWITCH_FILE)} and write ${SIDECAR}`);
     return;
   }
-  const tmp = join(opts.dir, `${SWITCH_FILE}.tmp`);
+  const tmp = join(opts.dir, TMP_FILE);
   try {
     await streamDocker([...composeBase, ...inVolume(colour, ['cat', OUT_IN_VOLUME])], tmp, 'out');
     const want = sha256InVolume(colour, OUT_IN_VOLUME);
@@ -295,14 +299,12 @@ function runCli(args) {
   return r;
 }
 
-const dbArgs = () => (opts.db ? ['--db', resolve(opts.db)] : []);
-
 async function leaveNative() {
   const cli = nativeCli();
   prepareOutDir();
-  const tmp = join(opts.dir, `${SWITCH_FILE}.tmp`);
+  const tmp = join(opts.dir, TMP_FILE);
   try {
-    const r = runCli([cli, 'backup', '--out', tmp, '--force', ...dbArgs()]);
+    const r = runCli([cli, 'backup', '--out', tmp, '--force']);
     if (opts.dryRun) return log(`(dry-run) rename to ${join(opts.dir, SWITCH_FILE)} and write ${SIDECAR}`);
     await publish(tmp, parseCounts(r.stdout), 'native');
   } finally {
@@ -313,7 +315,11 @@ async function leaveNative() {
 /** Reads and checks the switch file + sidecar; returns { file, sha256 }. */
 async function inspectSwitchFile() {
   const file = join(opts.dir, SWITCH_FILE);
-  if (!existsSync(file)) fail(`${file} not found: run \`leave --to ${opts.dir}\` on the other system first`);
+  if (!existsSync(file))
+    fail(
+      `${file} not found: run \`leave --to ${opts.dir}\` on the other system first` +
+        ' (an awm.db there is from a SQLite release: it needs main 302c74ee)',
+    );
   const sidecarPath = join(opts.dir, SIDECAR);
   const sha256 = await sha256File(file);
   if (!existsSync(sidecarPath)) {
@@ -397,7 +403,7 @@ async function arriveDocker() {
   const running = runningColours();
   const target = running[0] ?? 'awm-blue';
   await confirm(
-    `This replaces the board of compose project ${opts.project || DEFAULT_PROJECT} with ${file}; its current data is kept as an awm-pre-import-*.db safety copy in the volume, and the board stops for a few seconds.`,
+    `This replaces the board of compose project ${opts.project || DEFAULT_PROJECT} with ${file}; its current data is kept as an awm-pre-import-* safety copy in the volume, and the board stops for a few seconds.`,
   );
 
   // 1. copy the file into the volume while the board still runs (nothing is stopped if this fails)
@@ -413,6 +419,7 @@ async function arriveDocker() {
     if (got !== sha256) fail(`copy in the volume is corrupt (sha256 ${got} != ${sha256}); the board was not touched`);
   }
 
+  if (!running.length) ensurePostgres();
   // 2. planned stop, import in a one-off container on the same volume, start again (also when the import fails)
   for (const c of running) compose(['stop', '-t', String(STOP_TIMEOUT_S), c]);
   let importError = null;
@@ -436,10 +443,10 @@ async function arriveNative() {
   const cli = nativeCli();
   const { file } = await inspectSwitchFile();
   await confirm(
-    `This replaces the database ${opts.db ? resolve(opts.db) : '(AWM_DB_PATH or ~/.awm/awm.db)'} with ${file}; the current data is kept as an awm-pre-import-*.db safety copy.`,
+    `This replaces the database of AWM_DATABASE_URL with ${file}; the current data is kept as an awm-pre-import-* safety copy.`,
   );
   // awm import itself refuses while an `awm serve` answers on AWM_PORT (default 4000)
-  runCli([cli, 'import', file, '--yes', ...dbArgs()]);
+  runCli([cli, 'import', file, '--yes']);
   if (!opts.dryRun) log('done: start `awm serve` again (agents call register_agent again on their next start)');
 }
 

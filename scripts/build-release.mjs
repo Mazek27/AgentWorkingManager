@@ -4,7 +4,7 @@
 //
 //   node scripts/build-release.mjs [--linux] [--windows]     (default: both)
 //
-// The binaries carry only what the crates compile in (SQLite is bundled by sqlx, no sqlite-vec: ADR-8). The script
+// The binaries carry only what the crates compile in (no database: `awm serve` needs AWM_DATABASE_URL). The script
 // refuses to leave a file behind that embeds this checkout's path or a `.env`-looking string.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

@@ -4,8 +4,19 @@ metadata:
   name: awm-data
   namespace: awm
 spec:
-  accessModes: ["ReadWriteOnce"]   # SQLite: exactly one writer
+  accessModes: ["ReadWriteOnce"]   # token and backups of the one server pod
   resources:
     requests:
       storage: 1Gi
   # Docker Desktop: default StorageClass "hostpath" is used when omitted.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: awm-pg-data                # the database
+  namespace: awm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi

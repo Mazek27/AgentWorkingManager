@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import { dumpDb } from './dbdump.js';
 import { type ApiResult, startTarget, type Target, type WsClient } from './harness.js';
 import { type NormaliseOptions, Normaliser } from './normalise.js';
-import { comparable, onPg } from './pg.js';
+import { comparable } from './pg.js';
 
 /** One server per test file; call at the top of a `*.parity.ts` file. */
 export function useTarget(extraEnv: Record<string, string> = {}): () => Target {
@@ -92,8 +93,8 @@ export function parity(
       ws: () => target.ws(),
       record: (label, value) => step({ record: label, value }, value),
       db(tables) {
-        const d = dumpDb(target.dbPath, tables);
-        if (d) step({ db: d }, d);
+        const d = dumpDb(target.database, tables);
+        step({ db: d }, d);
       },
     };
     await fn(s);
@@ -105,10 +106,13 @@ export function parity(
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
-    if (onPg) {
-      const golden = readFileSync(new URL(`./golden/${file}/${slug}.json`, import.meta.url), 'utf8');
-      expect(comparable(JSON.parse(JSON.stringify(out)))).toEqual(comparable(JSON.parse(golden)));
-      return;
+    const path = new URL(`./golden/${file}/${slug}.json`, import.meta.url);
+    // Compared without object key order (pg.ts `comparable`), so recording rewrites only a file that really differs.
+    if (existsSync(path)) {
+      const actual = comparable(JSON.parse(JSON.stringify(out)));
+      const golden = comparable(JSON.parse(readFileSync(path, 'utf8')));
+      if (isDeepStrictEqual(actual, golden)) return;
+      if (!process.env.AWM_PARITY_RECORD) expect(actual).toEqual(golden);
     }
     await expect(`${JSON.stringify(out, null, 2)}\n`).toMatchFileSnapshot(`./golden/${file}/${slug}.json`);
   });

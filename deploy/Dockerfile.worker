@@ -13,7 +13,7 @@ FROM node:${NODE_VERSION}-bookworm-slim
 ARG CLAUDE_CODE_VERSION=latest
 
 # git + ca-certificates: worktree git over HTTPS; curl: GitHub CLI key; python3 make g++: native
-# modules built by --setup (better-sqlite3 falls back to a source build).
+# modules built by --setup (they fall back to a source build).
 # gh comes from the official GitHub CLI apt repository.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl git python3 make g++ \

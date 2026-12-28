@@ -3,8 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPgDatabase, dropPgDatabase, pgUrl } from '../../parity/pg.js';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 // The server under test: the release build of `awm` (AWM_E2E_BIN overrides it).
@@ -15,8 +16,10 @@ export interface TestServer {
   baseURL: string;
   port: number;
   token: string;
-  /** Temp AWM_HOME (holds awm.db); survives stop() / restart(), removed by dispose(). */
+  /** Temp AWM_HOME; survives stop() / restart(), removed by dispose(). */
   home: string;
+  /** The server's own database on the throwaway PostgreSQL (AWM_TEST_DATABASE_URL); dropped by dispose(). */
+  database: string;
   /** Kill the process and wait for it to exit. */
   stop(): Promise<void>;
   /** stop() then start again on the same port and the same home; resolves when /api/health answers. */
@@ -59,28 +62,23 @@ export async function startServer(): Promise<TestServer> {
   const port = await freePort();
   const token = randomBytes(16).toString('hex');
   const baseURL = `http://127.0.0.1:${port}`;
+  const database = basename(home);
+  createPgDatabase(database);
   let proc: ChildProcess | undefined;
 
   const start = async (): Promise<void> => {
-    proc = spawn(
-      BIN,
-      [
-        'serve',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        String(port),
-        '--token',
-        token,
-        '--db',
-        join(home, 'awm.db'),
-        '--no-push',
-      ],
-      {
-        env: { ...process.env, HOME: home, AWM_HOME: home, AWM_AUTH: '', AWM_TOKEN: '', AWM_TOKEN_LOOPBACK: '1' },
-        stdio: 'ignore',
+    proc = spawn(BIN, ['serve', '--host', '127.0.0.1', '--port', String(port), '--token', token, '--no-push'], {
+      env: {
+        ...process.env,
+        HOME: home,
+        AWM_HOME: home,
+        AWM_AUTH: '',
+        AWM_TOKEN: '',
+        AWM_TOKEN_LOOPBACK: '1',
+        AWM_DATABASE_URL: pgUrl(database),
       },
-    );
+      stdio: 'ignore',
+    });
     await waitHealthy(baseURL, proc);
   };
   const stop = async (): Promise<void> => {
@@ -100,6 +98,7 @@ export async function startServer(): Promise<TestServer> {
     port,
     token,
     home,
+    database,
     stop,
     restart: async () => {
       await stop();
@@ -107,6 +106,7 @@ export async function startServer(): Promise<TestServer> {
     },
     dispose: async () => {
       await stop();
+      dropPgDatabase(database);
       rmSync(home, { recursive: true, force: true });
     },
     api: async <T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
