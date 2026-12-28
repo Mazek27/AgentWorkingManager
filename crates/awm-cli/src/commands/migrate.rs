@@ -52,43 +52,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn fresh_database_applies_everything_then_nothing() {
-        let dir = std::env::temp_dir().join(format!("awm-migrate-{}", std::process::id()));
-        let db = dir.join("a.db");
-        let out = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-        let mut ctx = CliContext::from_process();
-        let sink = out.clone();
-        ctx.stdout = std::sync::Arc::new(move |t| sink.lock().unwrap().push_str(t));
-        let n = MIGRATIONS.len();
-        for round in 0..2 {
-            out.lock().unwrap().clear();
-            migrate(
-                &ctx,
-                Args {
-                    db: Some(db.clone()),
-                },
-            )
-            .await
-            .unwrap();
-            let text = out.lock().unwrap().clone();
-            assert!(
-                text.starts_with(&format!("Database: {}\n", db.display())),
-                "{text}"
-            );
-            if round == 0 {
-                assert!(text.contains("Applied now: 0000_init"), "{text}");
-                assert!(text.contains("Already applied: 0\n"), "{text}");
-            } else {
-                assert!(text.contains("Applied now: (none)\n"), "{text}");
-                assert!(text.contains(&format!("Already applied: {n}\n")), "{text}");
-            }
-            assert!(text.ends_with("Pending: 0\n"));
-        }
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[tokio::test]
-    async fn database_url_selects_postgres_and_is_not_printed() {
+    async fn database_url_applies_everything_then_nothing_and_is_not_printed() {
         awm_db::pgtest::with_pg(|pool| async move {
             let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
             let out = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
@@ -97,12 +61,21 @@ mod tests {
                 .extend(env.into_iter().map(|(k, v)| (k.to_string(), v)));
             let sink = out.clone();
             ctx.stdout = std::sync::Arc::new(move |t| sink.lock().unwrap().push_str(t));
-            migrate(&ctx, Args { db: None }).await.unwrap();
-            let text = out.lock().unwrap().clone();
-            assert!(
-                text.starts_with("Database: PostgreSQL\nApplied now: 0001_baseline"),
-                "{text}"
-            );
+            let n = PG_MIGRATIONS.len();
+            for (applied, already) in [("0001_baseline", 0), ("(none)", n)] {
+                out.lock().unwrap().clear();
+                migrate(&ctx, Args { db: None }).await.unwrap();
+                let text = out.lock().unwrap().clone();
+                assert!(
+                    text.starts_with(&format!("Database: PostgreSQL\nApplied now: {applied}")),
+                    "{text}"
+                );
+                assert!(
+                    text.contains(&format!("Already applied: {already}\n")),
+                    "{text}"
+                );
+                assert!(text.ends_with("Pending: 0\n"), "{text}");
+            }
         })
         .await;
     }

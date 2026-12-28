@@ -23,8 +23,7 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     for sql in [
         "INSERT INTO projects (id, name, key, created_at, updated_at) VALUES ('p1', 'demo', 'DEM', 't', 't'), ('p2', 'other', 'OTH', 't', 't')",
@@ -436,7 +435,7 @@ async fn overlap_refs_mark_open_tasks_that_share_files_and_drop_done_ones() {
     )
     .await
     .unwrap();
-    drop(c); // a :memory: database has one connection
+    drop(c);
     assert_eq!(
         map["a"],
         [TaskOverlapRef {
@@ -474,7 +473,7 @@ async fn current_overlap_warnings_are_read_only() {
     f.mk("me", 2, "in_progress", &["a.ts"], &[]).await;
     let mut c = f.ctx.db.pool().acquire().await.unwrap();
     let w = current_overlap_warnings(&mut c, "me", "p1").await.unwrap();
-    drop(c); // a :memory: database has one connection
+    drop(c);
     assert_eq!(w.len(), 1);
     assert_eq!(w[0].message, "a.ts also linked by DEM-1 (in_review)");
     assert_eq!(f.count("SELECT count(*) FROM activity").await, 0);

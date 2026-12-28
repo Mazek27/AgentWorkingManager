@@ -17,8 +17,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = crate::services::context::ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone())
         .with_config(MailServiceConfig {

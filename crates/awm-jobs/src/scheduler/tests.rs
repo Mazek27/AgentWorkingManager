@@ -56,14 +56,11 @@ async fn a_tick_creates_the_task_of_a_due_schedule_and_catches_up_once() {
 
 #[tokio::test]
 async fn a_failing_schedule_is_reported_and_counted_without_stopping_the_tick() {
-    if std::env::var("AWM_TEST_ON_PG").as_deref() == Ok("1") {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     let (_, project) = f.register("alice", "demo").await;
     schedule(&f, &project).await;
-    f.sql("CREATE TRIGGER boom BEFORE INSERT ON tasks WHEN NEW.title LIKE 'Nightly%' BEGIN SELECT RAISE(ABORT, 'boom'); END")
-        .await;
+    let when = "NEW.title LIKE 'Nightly%'";
+    awm_db::pgtest::fail_inserts(f.db.pool(), "boom", "tasks", when, "boom").await;
     make_due(&f).await;
     let r = recurring_tasks_tick(&f.services, now_ms()).await.unwrap();
     assert_eq!(r.created.len(), 0);

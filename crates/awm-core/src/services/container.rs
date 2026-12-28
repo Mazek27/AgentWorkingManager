@@ -86,7 +86,6 @@ impl Services {
 mod tests {
     use super::*;
     use crate::events::EventBus;
-    use awm_db::Db;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     static BUILT: AtomicUsize = AtomicUsize::new(0);
@@ -117,7 +116,7 @@ mod tests {
 
     async fn services() -> Services {
         Services::new(ServiceContext::new(
-            Db::open(":memory:").await.unwrap(),
+            awm_db::pgtest::test_db().await,
             EventBus::new(),
         ))
     }

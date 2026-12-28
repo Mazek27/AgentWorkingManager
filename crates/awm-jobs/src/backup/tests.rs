@@ -345,14 +345,16 @@ fn summary_lines() {
 
 struct Bk {
     dir: TempDir,
+    url: String,
     fx: crate::testutil::Fx,
 }
 
 async fn bk() -> Bk {
     let dir = TempDir::new("run");
-    let fx = fx_at(dir.path().join("awm.db").to_str().unwrap(), |s| s).await;
+    let url = awm_db::pgtest::test_url().await;
+    let fx = fx_at(&url, |s| s).await;
     fx.register("alice", "demo").await;
-    Bk { dir, fx }
+    Bk { dir, url, fx }
 }
 
 impl Bk {
@@ -360,9 +362,11 @@ impl Bk {
         self.dir.path().join("bk")
     }
     fn env(&self) -> impl Fn(&str) -> Option<String> + use<> {
-        let d = self.dir().display().to_string();
-        move |k| (k == "AWM_BACKUP_DIR").then(|| d.clone())
+        let mut vars = awm_db::pgtest::backup_env(self.url.rsplit('/').next().unwrap());
+        vars.push(("AWM_BACKUP_DIR", self.dir().display().to_string()));
+        move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
     }
+    /// Only names the default backup directory.
     fn db_path(&self) -> PathBuf {
         self.dir.path().join("awm.db")
     }
@@ -383,8 +387,8 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
     let b = bk().await;
     let (dir, now) = (b.dir(), ms("2026-06-30T12:00:00Z"));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("awm-20200101-000000.db"), "old").unwrap();
-    std::fs::write(dir.join("awm-20200102-000000.db"), "old2").unwrap();
+    std::fs::write(dir.join("awm-20200101-000000.dump"), "old").unwrap();
+    std::fs::write(dir.join("awm-20200102-000000.dump"), "old2").unwrap();
     let r = run_backup(
         &b.fx.db,
         &b.db_path(),
@@ -396,14 +400,14 @@ async fn a_run_writes_the_backup_and_the_state_file_and_prunes() {
     .await;
     assert!(r.ok, "{r:?}");
     assert!(
-        Regex::new(r"^awm-\d{8}-\d{6}\.db\.gz$")
+        Regex::new(r"^awm-\d{8}-\d{6}\.dump$")
             .unwrap()
             .is_match(&r.file),
         "{}",
         r.file
     );
     assert!(r.bytes > 0);
-    assert_eq!(r.pruned, ["awm-20200101-000000.db"]);
+    assert_eq!(r.pruned, ["awm-20200101-000000.dump"]);
     assert!(dir.join(&r.file).exists());
     assert_eq!(read_backup_state(&dir).unwrap(), r);
     let names: Vec<_> = std::fs::read_dir(&dir)
@@ -437,7 +441,7 @@ async fn a_second_run_in_the_same_second_gets_a_numbered_name() {
     .await;
     assert!(a.ok && c.ok);
     assert_ne!(a.file, c.file);
-    assert!(c.file.contains("-2.db.gz"), "{}", c.file);
+    assert!(c.file.contains("-2.dump"), "{}", c.file);
 }
 
 #[tokio::test]
@@ -555,7 +559,7 @@ async fn seeds_the_next_run_then_runs_once_when_due_and_moves_the_due_time() {
 #[tokio::test]
 async fn only_one_of_two_processes_runs_a_due_backup() {
     let b = bk().await;
-    let other_db = awm_db::Db::<ServerEvent>::open(b.db_path()).await.unwrap();
+    let other_db = awm_db::Db::<ServerEvent>::open(&b.url).await.unwrap();
     let (s1, mut s2) = (scheduler(&b, "a:1:x"), scheduler(&b, "b:2:y"));
     s2.db = other_db;
     let clock = || ms("2026-07-03T09:00:00Z");
@@ -610,38 +614,25 @@ fn postgres_backs_up_whatever_the_sqlite_path_is() {
 }
 
 #[tokio::test]
-async fn a_postgres_run_writes_a_dump_and_copies_it() {
-    awm_db::pgtest::with_pg(|pool| async move {
-        awm_db::migrations::pg::run_migrations(&pool).await.unwrap();
-        let b = bk().await;
-        let copies = b.dir.path().join("copies");
-        let mut vars = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
-        vars.push(("AWM_BACKUP_DIR", b.dir().display().to_string()));
-        vars.push(("AWM_BACKUP_COPY", copies.display().to_string()));
-        let env = move |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
-        let copy = create_backup_copy(&env, BackupCopyOptions::default()).unwrap();
-        let now = ms("2026-06-30T12:00:00Z");
-        for suffix in [".dump", "-2.dump"] {
-            let r = run_backup(
-                &b.fx.db,
-                &b.db_path(),
-                &cfg(0, 0),
-                Some(&copy),
-                &env,
-                &move || now,
-            )
-            .await;
-            assert!(r.ok, "{r:?}");
-            assert!(r.file.ends_with(suffix), "{}", r.file);
-            assert!(
-                std::fs::read(copies.join(&r.file))
-                    .unwrap()
-                    .starts_with(b"PGDMP")
-            );
-        }
-        let status = read_backup_status(&b.fx.db, &b.db_path(), &cfg(0, 0), &env).await;
-        assert_eq!(status.dir, b.dir().display().to_string());
-        assert!(status.last.unwrap().file.ends_with("-2.dump"));
-    })
+async fn a_run_writes_a_dump_and_copies_it() {
+    let b = bk().await;
+    let copies = b.dir.path().join("copies");
+    let target = [("AWM_BACKUP_COPY", copies.to_str().unwrap())];
+    let copy = create_backup_copy(&env_of(&target), BackupCopyOptions::default()).unwrap();
+    let now = ms("2026-06-30T12:00:00Z");
+    let r = run_backup(
+        &b.fx.db,
+        &b.db_path(),
+        &cfg(0, 0),
+        Some(&copy),
+        &b.env(),
+        &move || now,
+    )
     .await;
+    assert!(r.ok, "{r:?}");
+    let copied = std::fs::read(copies.join(&r.file)).unwrap();
+    assert!(copied.starts_with(b"PGDMP"));
+    let status = read_backup_status(&b.fx.db, &b.db_path(), &cfg(0, 0), &b.env()).await;
+    assert_eq!(status.dir, b.dir().display().to_string());
+    assert_eq!(status.last.unwrap().file, r.file);
 }

@@ -1,5 +1,5 @@
 //! Ported from `server.test.ts` and `http/{csrf,auth,limits,errors,project-access,request-id}.test.ts` (the guards, in the
-//! order `lib.rs` documents) over an in-memory database and `tower::ServiceExt::oneshot`.
+//! order `lib.rs` documents) over a test database and `tower::ServiceExt::oneshot`.
 
 use super::*;
 use awm_core::auth::config::{AuthSource, generate_token};
@@ -45,8 +45,7 @@ async fn fx_with(env: &[(&str, &str)], tweak: impl FnOnce(&mut AppOptions)) -> F
         .collect();
     let get = move |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let cfg = Config::from_env(get, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     tweak(&mut o);

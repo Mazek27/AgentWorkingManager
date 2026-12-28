@@ -22,8 +22,7 @@ fn t(s: &str) -> DateTime<Utc> {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -552,17 +551,13 @@ async fn run_due_runs_a_due_review_once_advances_next_run_and_skips_disabled_one
 // Ported from review.test.ts "backs off after a failure and switches the schedule off after SCHEDULE_AUTO_DISABLE_AFTER in a row"
 #[tokio::test]
 async fn run_due_backs_off_after_a_failure_and_switches_off_after_ten_in_a_row() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     f.task("thin", "Thin", "todo", "2026-10-05T07:00:00.000Z", "")
         .await;
     f.settings(serde_json::json!({"enabled": true, "cron": "* * * * *"}))
         .await;
     // Node mocks `messages.post` to throw 'boom'; here the message insert fails.
-    f.sql("CREATE TRIGGER boom BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'boom'); END")
-        .await;
+    awm_db::pgtest::fail_inserts(f.ctx.db.pool(), "boom", "messages", "true", "boom").await;
     f.at("2026-10-05T08:01:00Z");
     let first = f.svc.run_due(None).await.unwrap();
     assert_eq!(first.failed.len(), 1);
@@ -598,7 +593,7 @@ async fn run_due_backs_off_after_a_failure_and_switches_off_after_ten_in_a_row()
     let p: serde_json::Value = serde_json::from_str(&payload).unwrap();
     assert_eq!(p["failures"], SCHEDULE_AUTO_DISABLE_AFTER);
     assert!(p["error"].as_str().unwrap().contains("boom"));
-    f.sql("DROP TRIGGER boom").await;
+    f.sql("DROP TRIGGER boom ON messages").await;
     // Saving again re-enables and clears the streak.
     let again = f
         .settings(serde_json::json!({"enabled": true, "cron": "* * * * *"}))

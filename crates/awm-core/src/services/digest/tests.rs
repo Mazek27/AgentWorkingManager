@@ -8,6 +8,7 @@ use super::*;
 use crate::events::EventBus;
 use crate::services::digest_markdown::render_digest_markdown;
 use awm_db::Db;
+use awm_db::pgtest::fail_inserts;
 use awm_shared::helpers::notify::{
     NotificationKindSetting, NotificationSettings, ProjectNotificationOverride,
 };
@@ -34,8 +35,7 @@ async fn fx() -> Fx {
 
 /// `mail_on`: SMTP "configured" (the digest mails on).
 async fn fx_with(mail_on: bool) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1658,18 +1658,14 @@ async fn run_due_skips_a_disabled_webhook_but_still_advances_the_schedule() {
     );
 }
 
-fn boom(webhook: &str) -> String {
-    format!(
-        "CREATE TRIGGER boom BEFORE INSERT ON webhook_deliveries WHEN NEW.webhook_id = '{webhook}' BEGIN SELECT RAISE(ABORT, 'boom'); END"
-    )
+async fn boom(f: &Fx, webhook: &str) {
+    let when = format!("NEW.webhook_id = '{webhook}'");
+    fail_inserts(f.ctx.db.pool(), "boom", "webhook_deliveries", &when, "boom").await;
 }
 
 // Ported from digest.test.ts "a failing project is reported, rolled back (retried next tick) and does not stop the others"
 #[tokio::test]
 async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     f.sql(
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p2', 'second', 't', 't')",
@@ -1690,7 +1686,7 @@ async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others(
         )
         .await
         .unwrap();
-    f.sql(boom(&wa)).await;
+    boom(&f, &wa).await;
     let r = f.run("2026-10-05T09:30:00Z").await;
     assert_eq!(
         r.sent
@@ -1710,7 +1706,7 @@ async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others(
         f.settings().await.next_run_at.as_deref(),
         Some("2026-10-05T09:00:00.000Z")
     ); // unchanged
-    f.sql("DROP TRIGGER boom").await;
+    f.sql("DROP TRIGGER boom ON webhook_deliveries").await;
     let again = f.run("2026-10-05T09:31:00Z").await;
     assert_eq!(
         again
@@ -1725,13 +1721,10 @@ async fn a_failing_project_is_reported_rolled_back_and_does_not_stop_the_others(
 // Ported from digest.test.ts "records the failure, waits 1 min, doubles, and a success resets the streak"
 #[tokio::test]
 async fn a_failure_waits_one_minute_then_doubles_and_a_success_resets_the_streak() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
-    f.sql(boom(&w)).await;
+    boom(&f, &w).await;
     let r1 = f.run("2026-10-05T09:00:30Z").await;
     assert_eq!(
         (
@@ -1760,7 +1753,7 @@ async fn a_failure_waits_one_minute_then_doubles_and_a_success_resets_the_streak
     // after it: attempted again, 2nd failure waits 2 min
     assert_eq!(f.run("2026-10-05T09:01:30Z").await.failed[0].failures, 2);
     assert!(f.run("2026-10-05T09:03:00Z").await.failed.is_empty());
-    f.sql("DROP TRIGGER boom").await;
+    f.sql("DROP TRIGGER boom ON webhook_deliveries").await;
     assert_eq!(f.run("2026-10-05T09:03:30Z").await.sent.len(), 1);
     let s = f.settings().await;
     assert_eq!(
@@ -1772,13 +1765,10 @@ async fn a_failure_waits_one_minute_then_doubles_and_a_success_resets_the_streak
 // Ported from digest.test.ts "switches the digest off at the 10th failure in a row (activity digest.disabled) and saving re-enables it"
 #[tokio::test]
 async fn the_tenth_failure_in_a_row_switches_the_digest_off_and_saving_re_enables_it() {
-    if crate::on_pg() {
-        return; // SQLite-only: sets up an SQLite trigger.
-    }
     let f = fx().await;
     let w = f.hook("digest-hook").await;
     f.set("0 9 * * *", None, &w).await.unwrap();
-    f.sql(boom(&w)).await;
+    boom(&f, &w).await;
     let mut at = t("2026-10-05T09:00:30Z");
     let mut last = DigestRunResult::default();
     for _ in 0..10 {
@@ -1802,7 +1792,7 @@ async fn the_tenth_failure_in_a_row_switches_the_digest_off_and_saving_re_enable
         f.svc.run_due(Some(at)).await.unwrap(),
         DigestRunResult::default()
     );
-    f.sql("DROP TRIGGER boom").await;
+    f.sql("DROP TRIGGER boom ON webhook_deliveries").await;
     // an identical PUT re-enables
     let re = f.set("0 9 * * *", None, &w).await.unwrap();
     assert_eq!((re.consecutive_failures, re.last_error), (0, None));

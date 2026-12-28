@@ -24,8 +24,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -507,15 +506,12 @@ fn task_actual_rounds_halves_up() {
 // Ported from services.test.ts "corrupt stored JSON reads as null and is skipped by recentHandoffs" (the detail part)
 #[tokio::test]
 async fn corrupt_summary_reads_as_null() {
-    if crate::on_pg() {
-        return; // SQLite-only: stores invalid JSON, which jsonb refuses.
-    }
     let f = fx().await;
     let (_, p) = f.register().await;
     let t = f.task(&p.id, "T", &[]).await;
     f.sql(
         "UPDATE tasks SET summary = ?::jsonb WHERE id = ?",
-        &["{not json", &t.task.id],
+        &["\"not an object\"", &t.task.id],
     )
     .await;
     assert_eq!(f.get(&t.task.id).await.summary, None);

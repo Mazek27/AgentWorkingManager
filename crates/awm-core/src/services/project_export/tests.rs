@@ -38,16 +38,11 @@ async fn exec(ctx: &ServiceContext, sql: &str) {
 
 /// An empty migrated database and the export service on it.
 async fn open() -> (ServiceContext, ProjectExportService) {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     // The seed is not in foreign key order.
-    let off = if crate::on_pg() {
-        "DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' \
-         LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER ALL', t); END LOOP; END $$"
-    } else {
-        "PRAGMA foreign_keys = OFF"
-    };
+    let off = "DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' \
+         LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER ALL', t); END LOOP; END $$";
     exec(&ctx, off).await;
     let mut svc = ProjectExportService::build(&Services::new(ctx.clone()));
     svc.generator_version = golden_json("meta.json")["serverVersion"]
@@ -66,11 +61,10 @@ async fn seeded() -> Fx {
         for row in table["rows"].as_array().unwrap() {
             let row = row.as_object().unwrap();
             let cols: Vec<&str> = row.keys().map(String::as_str).collect();
-            // PostgreSQL gets quoted literals, which take the type of their column; bound text does not.
+            // Quoted literals, which take the type of their column; bound text does not.
             let values: Vec<String> = row
                 .values()
                 .map(|v| match v {
-                    _ if !crate::on_pg() => "?".to_string(),
                     Value::Null => "NULL".to_string(),
                     Value::String(s) => format!("'{}'", s.replace('\'', "''")),
                     other => format!("'{}'", other.to_string().replace('\'', "''")),
@@ -81,20 +75,8 @@ async fn seeded() -> Fx {
                 cols.join(", "),
                 values.join(", ")
             );
-            let mut q = awm_db::query(awm_db::sqlx::AssertSqlSafe(sql));
-            for v in row.values().filter(|_| !crate::on_pg()) {
-                q = match v {
-                    Value::Null => q.bind(None::<String>),
-                    Value::String(s) => q.bind(s.clone()),
-                    Value::Bool(b) => q.bind(i64::from(*b)),
-                    Value::Number(n) => match n.as_i64() {
-                        Some(i) => q.bind(i),
-                        None => q.bind(n.as_f64().unwrap()),
-                    },
-                    other => q.bind(other.to_string()),
-                };
-            }
-            q.execute(ctx.db.pool())
+            awm_db::query(awm_db::sqlx::AssertSqlSafe(sql))
+                .execute(ctx.db.pool())
                 .await
                 .unwrap_or_else(|e| panic!("insert into {name}: {e}"));
         }

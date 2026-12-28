@@ -16,8 +16,7 @@ fn text(v: &CallToolResult) -> String {
 }
 
 async fn services() -> Arc<Services> {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start()
 }
 

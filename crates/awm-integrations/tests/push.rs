@@ -444,10 +444,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<awm_shared::model_d::ServerEvent>::open(":memory:")
-        .await
-        .unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<awm_shared::model_d::ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let s = Services::new(ctx.clone()).start();
     for sql in [

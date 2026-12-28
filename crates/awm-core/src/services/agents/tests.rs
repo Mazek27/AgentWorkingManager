@@ -23,8 +23,7 @@ async fn fx() -> Fx {
 }
 
 async fn fx_with(cfg: AgentsConfig) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -1260,9 +1259,6 @@ async fn wait_for_blocked(f: &Fx) {
 
 #[tokio::test]
 async fn pg_heartbeat_of_a_live_agent_does_not_wait_for_the_write_lock() {
-    if !crate::on_pg() {
-        return;
-    }
     let f = fx().await;
     let live = f.register("live").await.agent;
     let stale = f.register("stale").await.agent;
@@ -1307,9 +1303,6 @@ async fn pg_heartbeat_of_a_live_agent_does_not_wait_for_the_write_lock() {
 
 #[tokio::test]
 async fn pg_heartbeat_during_a_stale_sweep_resumes_the_agent() {
-    if !crate::on_pg() {
-        return;
-    }
     let f = fx().await;
     let a = f.register("a").await.agent;
     f.last_seen(&a.id, 60.0).await;
@@ -1345,9 +1338,6 @@ async fn pg_heartbeat_during_a_stale_sweep_resumes_the_agent() {
 
 #[tokio::test]
 async fn pg_sweeps_skip_an_agent_whose_heartbeat_commits_first() {
-    if !crate::on_pg() {
-        return;
-    }
     let f = fx().await;
     let a = f.register("a").await.agent;
     f.enable(&a.project_id, json!({"idleMinutes": 30})).await;

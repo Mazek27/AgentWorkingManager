@@ -1,5 +1,5 @@
 //! Route-level checks of the AWM-743 groups (projects, agents, workers, leases, paths, counters, messages, questions,
-//! decisions) through the real router over an in-memory database: status codes and the Node JSON shapes.
+//! decisions) through the real router over a test database: status codes and the Node JSON shapes.
 
 use crate::{AppOptions, AppState, router};
 use awm_core::auth::config::{AuthConfig, AuthSource};
@@ -28,17 +28,12 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    fx_at(":memory:").await
+    fx_with(AppOptions::default()).await
 }
 
-async fn fx_at(path: &str) -> Fx {
-    fx_with(path, AppOptions::default()).await
-}
-
-async fn fx_with(path: &str, options: AppOptions) -> Fx {
+async fn fx_with(options: AppOptions) -> Fx {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(path).await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services, &cfg, options));
     Fx {
@@ -384,10 +379,7 @@ async fn project_agent_lease_counter_message_decision_worker_flow() {
 /// Owner away: an agent header, even with an unknown id, settles no provisional decision and cannot set `ownerAway`.
 #[tokio::test]
 async fn owner_away_and_its_decisions_are_for_humans() {
-    // A file: the project access guard holds a connection while it reads the agent, and `:memory:` has only one.
-    let dir = std::env::temp_dir().join(format!("awm-owner-away-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let f = fx_at(dir.join("awm.db").to_str().unwrap()).await;
+    let f = fx().await;
     let mut agents = Vec::new();
     let mut project = String::new();
     for name in ["asker", "other"] {
@@ -448,7 +440,6 @@ async fn owner_away_and_its_decisions_are_for_humans() {
         .ui(Method::POST, &answer, Some(json!({"answer": "B"})))
         .await;
     assert_eq!((s, &r["provisional"]), (200, &json!("overturned")), "{r}");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Standing grants over REST: a human creates, lists and revokes; any agent header, even an unknown id, gets 403.
@@ -519,9 +510,6 @@ async fn human_only_actions_need_a_browser_in_every_auth_mode() {
         ("token", Some(TOKEN), false),
         ("token-loopback", Some(TOKEN), true),
     ] {
-        let dir =
-            std::env::temp_dir().join(format!("awm-human-only-{mode}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
         let options = AppOptions {
             auth: AuthConfig {
                 token: token.map(Into::into),
@@ -531,7 +519,7 @@ async fn human_only_actions_need_a_browser_in_every_auth_mode() {
             },
             ..Default::default()
         };
-        let f = fx_with(dir.join("awm.db").to_str().unwrap(), options).await;
+        let f = fx_with(options).await;
         let user = f
             .state
             .services
@@ -645,7 +633,6 @@ async fn human_only_actions_need_a_browser_in_every_auth_mode() {
         }
         let (s, r) = f.send(Method::POST, &revoke, &browser, None).await;
         assert_eq!((s, &r["grant"]["live"]), (200, &json!(false)), "{mode} {r}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
@@ -714,8 +701,7 @@ async fn delete_project_is_admin_ui_only_and_only_for_empty_projects() {
 #[tokio::test]
 async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let o = AppOptions {
         auth: AuthConfig {
@@ -773,10 +759,7 @@ async fn delete_project_is_refused_for_a_user_who_cannot_manage_users() {
 
 #[tokio::test]
 async fn park_routes_are_the_agents_own_and_a_wake_is_claimed_once() {
-    // A file: the project access guard holds a connection while it reads the agent, and `:memory:` has only one.
-    let dir = std::env::temp_dir().join(format!("awm-park-routes-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let f = fx_at(dir.join("awm.db").to_str().unwrap()).await;
+    let f = fx().await;
     let register = async |name: &str| {
         let (s, reg) = f
             .call(
@@ -889,19 +872,12 @@ async fn park_routes_are_the_agents_own_and_a_wake_is_claimed_once() {
     for _ in 0..2 {
         assert_eq!(f.call(Method::DELETE, &park, Some(&a), None).await.0, 204);
     }
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A restricted user cannot park against, probe or wake anything of a project hidden from them.
 #[tokio::test]
 async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
-    let dir = std::env::temp_dir().join(format!("awm-park-hidden-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("awm.db");
-    let db = Db::<ServerEvent>::open(path.to_str().unwrap())
-        .await
-        .unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let cfg = Config::from_env(|_: &str| None, None).unwrap();
     let admin = "0123456789abcdef0123456789abcdef";
@@ -1017,5 +993,4 @@ async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
         let (s, v) = call(&member, m, uri, Some(&hidden.0), b).await;
         assert_eq!(s, 404, "{uri} {v}");
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }

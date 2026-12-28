@@ -92,7 +92,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     async fn ctx() -> (ServiceContext, Arc<Mutex<Vec<String>>>) {
-        let ctx = ServiceContext::new(Db::open(":memory:").await.unwrap(), EventBus::new());
+        let ctx = ServiceContext::new(awm_db::pgtest::test_db().await, EventBus::new());
         let seen = Arc::new(Mutex::new(Vec::new()));
         let s = seen.clone();
         ctx.subscribe(move |e| {

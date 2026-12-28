@@ -1,5 +1,4 @@
-//! Fixtures of the tests: services over an in-memory or a temp-file database (temp directories only, never the live
-//! database), a temp directory removed on drop, and a few raw-SQL helpers.
+//! Fixtures of the tests: services over a test database, a temp directory removed on drop, and a few raw-SQL helpers.
 
 use awm_core::events::EventBus;
 use awm_core::metrics::AppMetrics;
@@ -44,8 +43,9 @@ pub struct Fx {
     pub metrics: Arc<AppMetrics>,
 }
 
-pub async fn fx_at(path: &str, build: impl FnOnce(Services) -> Services) -> Fx {
-    let db = Db::<ServerEvent>::open(path).await.unwrap();
+/// `url`: a test database, or the file of a SQLite one.
+pub async fn fx_at(url: &str, build: impl FnOnce(Services) -> Services) -> Fx {
+    let db = Db::<ServerEvent>::open(url).await.unwrap();
     db.migrate().await.unwrap();
     let services = build(Services::new(ServiceContext::new(
         db.clone(),
@@ -60,7 +60,7 @@ pub async fn fx_at(path: &str, build: impl FnOnce(Services) -> Services) -> Fx {
 }
 
 pub async fn fx() -> Fx {
-    fx_at(":memory:", |s| s).await
+    fx_at(&awm_db::pgtest::test_url().await, |s| s).await
 }
 
 impl Fx {

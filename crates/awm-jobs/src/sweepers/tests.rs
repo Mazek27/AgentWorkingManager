@@ -286,8 +286,7 @@ async fn maintenance_runs_when_the_stored_due_time_passed_and_moves_it_on() {
 
 #[tokio::test]
 async fn seeding_keeps_an_earlier_due_time_and_pulls_a_later_one_in() {
-    let dir = TempDir::new("seed");
-    let f = fx_at(dir.path().join("awm.db").to_str().unwrap(), |s| s).await;
+    let f = fx().await;
     let (every, t0) = (3_600_000, 1_800_000_000_000_i64);
     maintenance_seed(&f.db, "a:1:x", every, t0).await;
     maintenance_seed(&f.db, "b:2:y", every, t0 + 600_000).await; // a restart: the stored one is earlier, it stays

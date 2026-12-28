@@ -120,8 +120,7 @@ impl Fx {
 /// Project `demo` (auto-resume as given), marker label `agent-ready` (l1), two worker slots (w1, w2) and a task
 /// alice holds.
 async fn setup(auto_resume: Value) -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();

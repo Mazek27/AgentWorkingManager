@@ -1,8 +1,6 @@
-//! Query plans of the heavy task lists (AWM-728): `EXPLAIN QUERY PLAN` of the page / count / index / `queryTasks`
-//! rollup statements on a migrated DB. Node's plans (same migrations, recorded with better-sqlite3) never scan a real
-//! table: the list keys and counts go through a `tasks_project_*` index, the rollups through `task_id` / `parent_id` /
-//! primary-key indexes; only `json_each`, the recursive `anc` CTE and constant rows are scanned. These tests hold the
-//! Rust statements to the same.
+//! Query plans of the heavy task lists (AWM-728): `EXPLAIN` of the page / count / index / `queryTasks` rollup statements
+//! on a database with the rows of a busy board. The list keys and counts go through a `tasks_project_*` index, the
+//! rollups through `task_id` / `parent_id` / primary-key indexes; no table that grows with the tasks is read whole.
 
 use awm_db::Db;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode, field_values_sql, sort_key};
@@ -11,37 +9,86 @@ use awm_db::repo::tasks::{INDEX_LABEL_IDS_SQL, INDEX_ROWS_SQL};
 use awm_db::sqlx;
 use awm_shared::model_d::ServerEvent;
 
+/// The tables with rows: many per project (`p` is one of 20). `pr_statuses` has rows too, but may be read whole: the
+/// planner expects 100 links per task, for which a scan of that small table is cheaper.
+const GROWING: [&str; 8] = [
+    "tasks",
+    "subtasks",
+    "task_dependencies",
+    "task_labels",
+    "task_criteria",
+    "questions",
+    "activity",
+    "task_field_values",
+];
+
 async fn db() -> Db<ServerEvent> {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
+    let mut conn = db.pool().pg().unwrap().acquire().await.unwrap();
+    // `replica`: no foreign keys and no search triggers, only rows for the planner's statistics.
+    sqlx::raw_sql(
+        "SET session_replication_role = replica;
+         CREATE TEMP TABLE n AS SELECT i, 't' || i AS t, CASE i % 20 WHEN 0 THEN 'p' ELSE 'p' || i % 20 END AS p, \
+           to_char(i, 'FM\"2026-01-01T\"00000') AS at FROM generate_series(1, 8000) i;
+         INSERT INTO tasks (id, project_id, number, title, description, status, position, parent_id, app_type_id, deleted_at, created_at, updated_at) \
+           SELECT t, p, i, t, repeat('x', 1500), (ARRAY['todo', 'in_progress', 'done', 'done'])[1 + i % 4], i, \
+           CASE WHEN i % 5 = 0 THEN 't' || i / 5 END, CASE WHEN i % 2 = 0 THEN 'a' || i % 5 END, CASE WHEN i % 50 = 0 THEN at END, at, at FROM n;
+         INSERT INTO subtasks (id, task_id, title, position, created_at, updated_at) \
+           SELECT t || '-' || k, t, t, k, at, at FROM n, generate_series(1, 3) k;
+         INSERT INTO task_dependencies (task_id, depends_on_task_id, created_at) SELECT t, 't' || i / 2, at FROM n;
+         INSERT INTO task_labels (task_id, label_id, created_at) SELECT t, 'l' || i % 10, at FROM n;
+         INSERT INTO task_criteria (id, task_id, text, created_at, updated_at) SELECT t, t, t, at, at FROM n;
+         INSERT INTO questions (id, project_id, task_id, question, status, created_at, updated_at) SELECT t, p, t, repeat('x', 500), \
+           CASE WHEN i % 100 = 0 THEN 'open' ELSE 'answered' END, at, at FROM n;
+         INSERT INTO activity (id, project_id, task_id, type, created_at) \
+           SELECT t || '-' || k, p, t, 'task.updated', at FROM n, generate_series(1, 5) k;
+         INSERT INTO pr_statuses (url, repo, number, state, checked_at, fetched_at) \
+           SELECT t, 'r', i, 'merged', at, at FROM n;
+         INSERT INTO task_field_values (task_id, field_id, updated_at) SELECT t, 'f' || i % 5, at FROM n;
+         RESET session_replication_role;
+         ANALYZE",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    drop(conn);
     db
 }
 
-/// The `detail` lines of the statement's plan.
-async fn plan(db: &Db<ServerEvent>, sql: &str, binds: &[Bind]) -> Vec<String> {
-    let mut q = awm_db::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+/// Read whole tables and hash them only when nothing else fits: with ids for a page of 100 tasks a scan of these
+/// tables looks as cheap to the planner as the lookups, which is right for a small board and hides a missing index.
+const LOOKUPS: &[&str] = &["seqscan", "hashjoin", "mergejoin"];
+
+/// The lines of the statement's plan, made without the methods in `off`.
+async fn plan(db: &Db<ServerEvent>, off: &[&str], sql: &str, binds: &[Bind]) -> Vec<String> {
+    let mut conn = db.pool().acquire().await.unwrap();
+    for method in off {
+        awm_db::query(sqlx::AssertSqlSafe(format!("SET enable_{method} = off")))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    let mut q = awm_db::query_scalar(sqlx::AssertSqlSafe(format!("EXPLAIN (COSTS OFF) {sql}")));
     for b in binds {
         q = match b {
             Bind::Text(s) => q.bind(s.clone()),
             Bind::Num(n) => q.bind(*n),
         };
     }
-    q.fetch_all(db.pool())
+    q.fetch_all(&mut conn)
         .await
         .unwrap_or_else(|e| panic!("{e}: {sql}"))
-        .iter()
-        .map(|r| r.get::<String, _>("detail"))
-        .collect()
 }
 
-/// No full scan of a table or index; `json_each`, the `anc` CTE and constant rows may be scanned (as in Node).
+/// No growing table is read whole, neither directly nor through an index without a condition.
 fn assert_no_scan(name: &str, plan: &[String]) {
-    for line in plan {
-        let allowed = !line.starts_with("SCAN ")
-            || line.contains("VIRTUAL TABLE")
-            || line == "SCAN anc"
-            || line == "SCAN CONSTANT ROW";
-        assert!(allowed, "{name}: full scan `{line}` in {plan:#?}");
+    for (i, line) in plan.iter().enumerate() {
+        let table = line.split_once(" on ").map_or("", |(_, t)| t);
+        if !GROWING.contains(&table.split(' ').next().unwrap()) || line.contains("Bitmap Heap") {
+            continue;
+        }
+        let condition = plan.get(i + 1).is_some_and(|l| l.contains("Index Cond:"));
+        assert!(condition, "{name}: full scan `{line}` in {plan:#?}");
     }
 }
 
@@ -61,9 +108,6 @@ fn filter(f: ListFilter) -> SqlFrag {
 
 #[tokio::test]
 async fn list_pages_and_counts_use_the_project_indexes() {
-    if crate::on_pg() {
-        return; // SQLite-only: EXPLAIN QUERY PLAN.
-    }
     let db = db().await;
     let board = Cursor::Board {
         p: 1,
@@ -129,7 +173,7 @@ async fn list_pages_and_counts_use_the_project_indexes() {
             }),
             Order::Board,
             None,
-            "tasks_project_",
+            "tasks_parent_idx",
         ),
         (
             "needsInput + orphaned",
@@ -140,7 +184,7 @@ async fn list_pages_and_counts_use_the_project_indexes() {
             }),
             Order::Board,
             None,
-            "tasks_project_",
+            "tasks_pkey",
         ),
         (
             "trash",
@@ -155,27 +199,30 @@ async fn list_pages_and_counts_use_the_project_indexes() {
     ];
     for (name, where_, order, cursor, index) in cases {
         let keys = qrepo::page_keys_sql(&where_, &order, cursor.as_ref(), Some(51));
-        let p = plan(&db, &keys.sql, &keys.binds).await;
+        let p = plan(&db, &[], &keys.sql, &keys.binds).await;
         assert_no_scan(name, &p);
         assert_uses(name, &p, index);
-        let p = plan(&db, &qrepo::count_sql(&where_), &where_.binds).await;
+        let p = plan(&db, &[], &qrepo::count_sql(&where_), &where_.binds).await;
         assert_no_scan(&format!("{name} (total)"), &p);
-        assert_uses(&format!("{name} (total)"), &p, "tasks_project_");
+        // The total of the other lists has no order or cursor to serve.
+        let own = ["tasks_parent_idx", "tasks_pkey"].contains(&index);
+        let index = if own { index } else { "tasks_project_" };
+        assert_uses(&format!("{name} (total)"), &p, index);
     }
 }
 
 #[tokio::test]
 async fn index_rows_use_the_project_indexes() {
-    if crate::on_pg() {
-        return; // SQLite-only: EXPLAIN QUERY PLAN.
-    }
     let db = db().await;
-    let binds = [Bind::Text("p".into()), Bind::Num(0.0)];
+    let binds = [Bind::Text("p".into())];
     for (name, sql) in [
-        ("index rows", INDEX_ROWS_SQL),
-        ("index labels", INDEX_LABEL_IDS_SQL),
+        ("index rows", INDEX_ROWS_SQL.replace("(? OR", "(FALSE OR")),
+        (
+            "index labels",
+            INDEX_LABEL_IDS_SQL.replace("(? OR", "(FALSE OR"),
+        ),
     ] {
-        let p = plan(&db, sql, &binds).await;
+        let p = plan(&db, &[], &sql, &binds).await;
         assert_no_scan(name, &p);
         assert_uses(name, &p, "tasks_project_");
     }
@@ -183,9 +230,6 @@ async fn index_rows_use_the_project_indexes() {
 
 #[tokio::test]
 async fn query_tasks_rollups_search_by_task() {
-    if crate::on_pg() {
-        return; // SQLite-only: EXPLAIN QUERY PLAN.
-    }
     let db = db().await;
     let ids = rollups::ids_json(&["a".into(), "b".into()]);
     let scope = SqlFrag {
@@ -193,16 +237,8 @@ async fn query_tasks_rollups_search_by_task() {
         binds: vec![Bind::Text(ids.clone())],
     };
     let cases: Vec<(&str, String, &str)> = vec![
-        (
-            "task rows",
-            rollups::TASK_ROWS_SQL.into(),
-            "sqlite_autoindex_tasks_1",
-        ),
-        (
-            "row rollups",
-            rollups::row_rollups_sql(),
-            "sqlite_autoindex_tasks_1",
-        ),
+        ("task rows", rollups::TASK_ROWS_SQL.into(), "tasks_pkey"),
+        ("row rollups", rollups::row_rollups_sql(), "tasks_pkey"),
         (
             "subtask counts",
             rollups::SUBTASK_COUNTS_SQL.into(),
@@ -235,11 +271,11 @@ async fn query_tasks_rollups_search_by_task() {
         (
             "field values",
             field_values_sql(&scope, ValuesMode::List),
-            "sqlite_autoindex_tasks_1",
+            "tasks_pkey",
         ),
     ];
     for (name, sql, index) in cases {
-        let p = plan(&db, &sql, &[Bind::Text(ids.clone())]).await;
+        let p = plan(&db, LOOKUPS, &sql, &[Bind::Text(ids.clone())]).await;
         assert_no_scan(name, &p);
         assert_uses(name, &p, index);
     }

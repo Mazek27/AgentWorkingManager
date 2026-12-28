@@ -55,8 +55,7 @@ fn boss() -> RequestUser {
 /// Project p1 with the agents `a1` (claude-code-3f2a/sub-1, the actor) and `a2` (reviewer), the users Karol Kowalski,
 /// Ola and Boss (admin) and the task t1 "Fix login".
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -450,10 +449,8 @@ async fn sends_each_mentioned_agent_one_direct_message_from_the_author() {
         "SELECT payload::text FROM activity WHERE type = 'message.posted' ORDER BY rowid LIMIT 1",
     )
     .await;
-    // `jsonb` does not keep the order of object keys.
-    if !crate::on_pg() {
-        assert!(posted[0].0.starts_with(r#"{"messageId":""#));
-    }
+    let posted: serde_json::Value = serde_json::from_str(&posted[0].0).unwrap();
+    assert!(posted["messageId"].is_string());
 }
 
 // Ported from comments.test.ts "adds one-level replies to a top-level comment of the same task; the DM names the thread root"

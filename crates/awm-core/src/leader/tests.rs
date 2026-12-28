@@ -130,9 +130,13 @@ fn holder_id_is_unique_and_carries_the_pid() {
 
 #[tokio::test]
 async fn claim_due_seeds_one_interval_out_and_one_caller_wins_each_run() {
-    let dir = TempDir::new();
-    let db = open(&dir).await;
-    let due = || async { row(db.sqlite_pool(), "job").await.unwrap() };
+    let db = awm_db::pgtest::test_db::<ServerEvent>().await;
+    let due = async || -> (String, String) {
+        awm_db::query_as("SELECT holder, expires_at FROM leases WHERE name = 'job'")
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+    };
     assert!(!claim_due(&db, "job", "a", 1_000, 0).await.unwrap()); // seeded: due at 1 s
     assert_eq!(due().await.1, iso(1_000));
     assert!(!claim_due(&db, "job", "b", 1_000, 500).await.unwrap());

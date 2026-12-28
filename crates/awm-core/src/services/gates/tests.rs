@@ -26,8 +26,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let events = Arc::new(Mutex::new(Vec::new()));
     let e = events.clone();
@@ -447,15 +446,13 @@ async fn record_review_creates_a_stub_check_with_the_project_mode() {
     let review = gc.review.clone().unwrap();
     assert_eq!(review.agent_id.as_deref(), Some(agent.id.as_str()));
     assert_eq!(gc.checked_at, review.reviewed_at);
-    // Stored text: the stub's key order of the Node object.
-    let raw = f.stored().await.unwrap();
-    // `jsonb` does not keep the order of object keys.
-    if !crate::on_pg() {
-        assert!(raw.starts_with(&format!(
-        r#"{{"checkedAt":"{}","step":"manual","sha":"{SHA}","base":"","dirty":false,"mode":"block","ok":true,"results":[],"review":{{"reviewedAt":"#,
-        review.reviewed_at
-    )));
+    let stored: Value = serde_json::from_str(&f.stored().await.unwrap()).unwrap();
+    let stub = json!({"checkedAt": review.reviewed_at, "step": "manual", "sha": SHA, "base": "", "dirty": false,
+        "mode": "block", "ok": true, "results": []});
+    for (key, want) in stub.as_object().unwrap() {
+        assert_eq!(&stored[key], want, "{key}");
     }
+    assert_eq!(stored["review"]["reviewedAt"], json!(review.reviewed_at));
     assert_eq!(f.updated_at().await, before);
     let notes = f.notes(None).await;
     assert_eq!(notes[0].0, res.note_entry_id.clone().unwrap());

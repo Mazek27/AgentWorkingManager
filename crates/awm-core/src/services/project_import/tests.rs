@@ -41,10 +41,7 @@ fn req(source: &str, content: String, dry_run: bool) -> ImportRequest {
 }
 
 async fn open() -> (ServiceContext, Services) {
-    let db = Db::<awm_shared::model_d::ServerEvent>::open(":memory:")
-        .await
-        .unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<awm_shared::model_d::ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone());
     (ctx, svc)

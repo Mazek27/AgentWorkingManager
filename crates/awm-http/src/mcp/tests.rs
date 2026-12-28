@@ -1,4 +1,4 @@
-//! `/mcp` over an in-memory database and `tower::ServiceExt::oneshot`: transport, initialize, tools/list against the Node
+//! `/mcp` over a test database and `tower::ServiceExt::oneshot`: transport, initialize, tools/list against the Node
 //! fixture, the call wrapper end to end with `register_agent` / `list_projects`, resources. Ported from
 //! `mcp-protocol.parity.ts` and `mcp.test.ts` ("initialize", "tools/list", transport).
 
@@ -24,8 +24,7 @@ struct Fx {
 
 async fn fx() -> Fx {
     let cfg = Config::from_env(|_| None, None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let state = Arc::new(AppState::new(services.clone(), &cfg, AppOptions::default()));
     Fx {

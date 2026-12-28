@@ -32,8 +32,7 @@ async fn fx_on(db: Db<ServerEvent>) -> Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     fx_on(db).await
 }
 
@@ -820,12 +819,10 @@ async fn list_sorted_by_name_active_unless_include_released() {
 // Ported from counters.test.ts "counters: atomicity" "two server instances on one DB file never hand out the same
 // value"
 #[tokio::test]
-async fn two_instances_on_one_file_never_share_a_value() {
-    let path = std::env::temp_dir().join(format!("awm-counters-{}.db", crate::util::new_id()));
-    let file = path.to_str().unwrap().to_string();
-    let one = Db::<ServerEvent>::open(&file).await.unwrap();
-    one.migrate().await.unwrap();
-    let two = Db::<ServerEvent>::open(&file).await.unwrap();
+async fn two_instances_on_one_database_never_share_a_value() {
+    let url = awm_db::pgtest::test_url().await;
+    let one = Db::<ServerEvent>::open(&url).await.unwrap();
+    let two = Db::<ServerEvent>::open(&url).await.unwrap();
     let (f1, f2) = (fx_on(one).await, fx_on(two).await);
     let a = f1.agent("alice", "demo").await;
     let b = f2.agent("bob", "demo").await;
@@ -833,7 +830,7 @@ async fn two_instances_on_one_file_never_share_a_value() {
     for _ in 0..10 {
         let t1 = f1.task(&a.project_id).await;
         let t2 = f2.task(&a.project_id).await;
-        // each instance reads the base inside its own IMMEDIATE transaction, so the stale floor of both is the same
+        // each instance reads the base inside its own write transaction, so the stale floor of both is the same
         seen.push(
             f1.reserve(
                 &a,
@@ -864,11 +861,8 @@ async fn two_instances_on_one_file_never_share_a_value() {
     .bind(&a.project_id)
     .execute(f2.ctx.db.pool())
     .await;
-    assert!(dup.unwrap_err().to_string().contains("UNIQUE"));
-    drop((f1, f2));
-    for ext in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{file}{ext}"));
-    }
+    let dup = dup.unwrap_err();
+    assert!(dup.as_database_error().unwrap().is_unique_violation());
 }
 
 #[tokio::test]

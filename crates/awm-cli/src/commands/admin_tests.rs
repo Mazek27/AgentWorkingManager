@@ -1,6 +1,6 @@
 //! Tests of the direct-database admin commands (`backup`, `backup-prune`, `import`, `export`, `purge`, `user`), ported
-//! from `backup.test.ts`, `export.test.ts`, `purge.test.ts` and `user-cmd.test.ts`. Every database is a temp file;
-//! no server, no mail. Expected texts are copied from the Node CLI tests and output (no recorded golden file).
+//! from `backup.test.ts`, `export.test.ts`, `purge.test.ts` and `user-cmd.test.ts`. Every database is a test database
+//! (`backup` of SQLite and `import`: a temp file); no server, no mail. Expected texts are copied from the Node CLI tests and output (no recorded golden file).
 
 use crate::cli::{Command, parse_from};
 use crate::client::CliContext;
@@ -129,15 +129,24 @@ async fn count(db: &Path, q: &str) -> i64 {
     n
 }
 
-/// A migrated database with project `demo` (p1: one done task, a trashed old task with two subtasks, a fresh trashed
-/// one) and project `second` (p2: one trashed old task).
-async fn seeded(dir: &Dir, name: &str) -> PathBuf {
+/// The rows of [`seeded`] in a SQLite file, for the commands that only know SQLite.
+async fn seeded_file(dir: &Dir, name: &str) -> PathBuf {
     let path = dir.path(name);
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&path)
         .await
         .unwrap();
     db.migrate().await.unwrap();
     db.pool().close().await;
+    seed(path).await
+}
+
+/// The URL of a database with project `demo` (p1: one done task, a trashed old task with two subtasks, a fresh trashed
+/// one) and project `second` (p2: one trashed old task).
+async fn seeded() -> PathBuf {
+    seed(awm_db::pgtest::test_url().await.into()).await
+}
+
+async fn seed(path: PathBuf) -> PathBuf {
     let fresh = awm_core::util::now();
     for q in [
         "INSERT INTO projects (id, name, created_at, updated_at) VALUES ('p1', 'demo', 't', 't'), ('p2', 'second', 't', 't')".to_string(),
@@ -160,7 +169,7 @@ fn db_arg(p: &Path) -> String {
 #[tokio::test]
 async fn backup_writes_a_gzip_snapshot_and_refuses_to_overwrite() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded_file(&dir, "a.db").await;
     let cap = Cap::new(&dir, &[]);
     let out = dir.path("snap.db.gz");
     assert_eq!(
@@ -213,7 +222,7 @@ async fn backup_writes_a_gzip_snapshot_and_refuses_to_overwrite() {
 #[tokio::test]
 async fn backup_defaults_to_the_backup_directory_and_reports_errors() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded_file(&dir, "a.db").await;
     let cap = Cap::new(&dir, &[]);
     assert_eq!(awm(&cap, &["backup", "--db", &db_arg(&db)]).await, 0);
     let files: Vec<String> = std::fs::read_dir(dir.path("backups"))
@@ -245,7 +254,7 @@ async fn backup_defaults_to_the_backup_directory_and_reports_errors() {
 #[tokio::test]
 async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded_file(&dir, "a.db").await;
     let cap = Cap::new(
         &dir,
         &[("AWM_DATABASE_URL", "postgres://u:hunter2@127.0.0.1:1/x")],
@@ -266,37 +275,53 @@ async fn backup_of_postgres_refuses_a_sqlite_name_unless_db_is_given() {
 
 #[tokio::test]
 async fn backup_of_postgres_writes_a_dump_and_prune_removes_old_ones() {
-    awm_db::pgtest::with_pg(|pool| async move {
-        awm_db::migrations::pg::run_migrations(&pool).await.unwrap();
-        let dir = Dir::new();
-        let env = awm_db::pgtest::backup_env(&awm_db::pgtest::database_name(&pool).await);
-        let backups = db_arg(&dir.path("backups"));
-        let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        env.extend([
-            ("AWM_BACKUP_DIR", backups.as_str()),
-            ("AWM_BACKUP_KEEP", "1"),
-        ]);
-        let cap = Cap::new(&dir, &env);
-        assert_eq!(awm(&cap, &["backup"]).await, 0, "{}", cap.err());
-        let line = cap.out();
-        assert!(
-            line.starts_with(&format!("Backup written: {backups}/awm-"))
-                && line.contains(".dump (")
-                && line.ends_with("; 0 projects, 0 tasks)\n"),
-            "{line}"
-        );
-        std::fs::write(dir.path("backups/awm-20200101-000000.dump"), "x").unwrap();
-        assert_eq!(awm(&cap, &["backup-prune"]).await, 0);
-        assert!(cap.out().contains("Pruned 1 backup in"));
-        assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 1);
-    })
-    .await;
+    let dir = Dir::new();
+    let db = db_arg(&seeded().await);
+    let env = awm_db::pgtest::backup_env(db.rsplit('/').next().unwrap());
+    let backups = db_arg(&dir.path("backups"));
+    let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    env.extend([
+        ("AWM_BACKUP_DIR", backups.as_str()),
+        ("AWM_BACKUP_KEEP", "1"),
+    ]);
+    let cap = Cap::new(&dir, &env);
+    assert_eq!(awm(&cap, &["backup"]).await, 0, "{}", cap.err());
+    let line = cap.out();
+    assert!(
+        line.starts_with(&format!("Backup written: {backups}/awm-"))
+            && line.contains(".dump (")
+            && line.ends_with("; 2 projects, 4 tasks)\n"),
+        "{line}"
+    );
+    std::fs::write(dir.path("backups/awm-20200101-000000.dump"), "x").unwrap();
+    assert_eq!(awm(&cap, &["backup-prune"]).await, 0);
+    assert!(cap.out().contains("Pruned 1 backup in"));
+    assert_eq!(std::fs::read_dir(&backups).unwrap().count(), 1);
+
+    // a given name: the second run refuses, --force overwrites
+    let out = dir.path("x.dump");
+    std::fs::write(&out, "x").unwrap();
+    assert_eq!(awm(&cap, &["backup", "-o", "x.dump"]).await, 1);
+    assert_eq!(
+        cap.err(),
+        format!(
+            "Backup file already exists: {} (use --force to overwrite)\n",
+            out.display()
+        )
+    );
+    assert_eq!(
+        awm(&cap, &["backup", "-o", "x.dump", "--force"]).await,
+        0,
+        "{}",
+        cap.err()
+    );
+    assert!(std::fs::read(&out).unwrap().starts_with(b"PGDMP"));
 }
 
 #[tokio::test]
 async fn backup_compress_off_writes_a_plain_file() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded_file(&dir, "a.db").await;
     let cap = Cap::new(&dir, &[("AWM_BACKUP_COMPRESS", "off")]);
     assert_eq!(awm(&cap, &["backup", "--db", &db_arg(&db)]).await, 0);
     let name = std::fs::read_dir(dir.path("backups"))
@@ -396,7 +421,7 @@ async fn free_port() -> u16 {
 #[tokio::test]
 async fn import_replaces_the_database_after_a_safety_copy() {
     let dir = Dir::new();
-    let source = seeded(&dir, "source.db").await;
+    let source = seeded_file(&dir, "source.db").await;
     let target = dir.path("live.db");
     // the live database has its own, different project
     let db = awm_db::Db::<awm_shared::model_d::ServerEvent>::open(&target)
@@ -479,7 +504,7 @@ async fn import_replaces_the_database_after_a_safety_copy() {
 #[tokio::test]
 async fn import_creates_the_database_when_there_is_none() {
     let dir = Dir::new();
-    let source = seeded(&dir, "source.db").await;
+    let source = seeded_file(&dir, "source.db").await;
     let cap = Cap::new(&dir, &[]);
     let target = dir.path("fresh/live.db");
     let port = free_port().await.to_string();
@@ -503,7 +528,7 @@ async fn import_creates_the_database_when_there_is_none() {
 #[tokio::test]
 async fn import_asks_unless_yes_and_refuses_non_terminals() {
     let dir = Dir::new();
-    let source = seeded(&dir, "source.db").await;
+    let source = seeded_file(&dir, "source.db").await;
     let target = dir.path("live.db");
     let cap = Cap::new(&dir, &[]);
     let port = free_port().await.to_string();
@@ -530,7 +555,7 @@ async fn import_asks_unless_yes_and_refuses_non_terminals() {
 #[tokio::test]
 async fn import_refuses_while_a_server_answers_and_bad_backups() {
     let dir = Dir::new();
-    let source = seeded(&dir, "source.db").await;
+    let source = seeded_file(&dir, "source.db").await;
     let target = dir.path("live.db");
     let cap = Cap::new(&dir, &[]);
     // something that answers HTTP on the probed port
@@ -676,7 +701,7 @@ async fn import_refuses_while_a_server_answers_and_bad_backups() {
 #[tokio::test]
 async fn import_migrates_an_older_backup() {
     let dir = Dir::new();
-    let source = seeded(&dir, "source.db").await;
+    let source = seeded_file(&dir, "source.db").await;
     let last = awm_db::migrations::MIGRATIONS.last().unwrap().id;
     exec(
         &source,
@@ -722,7 +747,7 @@ async fn import_migrates_an_older_backup() {
 #[tokio::test]
 async fn export_prints_the_changelog_as_markdown_and_json() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded().await;
     let cap = Cap::new(&dir, &[]);
     assert_eq!(
         awm(&cap, &["export", "Demo", "--db", &db_arg(&db)]).await,
@@ -791,7 +816,7 @@ async fn export_prints_the_changelog_as_markdown_and_json() {
 #[tokio::test]
 async fn export_resolves_the_project_and_validates_the_flags() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded().await;
     let cap = Cap::new(&dir, &[]);
     let d = db_arg(&db);
     assert_eq!(awm(&cap, &["export", "--db", &d]).await, 1);
@@ -869,7 +894,7 @@ async fn export_resolves_the_project_and_validates_the_flags() {
 #[tokio::test]
 async fn export_all_writes_the_task_export() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded().await;
     let cap = Cap::new(&dir, &[]);
     let d = db_arg(&db);
     assert_eq!(
@@ -966,7 +991,7 @@ async fn purge_validates_its_flags_before_touching_the_database() {
 #[tokio::test]
 async fn purge_dry_run_counts_and_a_purge_removes_the_old_trash() {
     let dir = Dir::new();
-    let db = seeded(&dir, "a.db").await;
+    let db = seeded().await;
     exec(&db, "INSERT INTO activity (id, project_id, task_id, type, payload, created_at) VALUES ('x1', 'p1', 't', 'task.deleted', '{}', 't')").await;
     let cap = Cap::new(&dir, &[]);
     let d = db_arg(&db);
@@ -1063,15 +1088,14 @@ async fn purge_dry_run_counts_and_a_purge_removes_the_old_trash() {
 
 // ---- user ------------------------------------------------------------------------------------------------------
 
-async fn user_db(dir: &Dir) -> String {
-    let db = seeded(dir, "u.db").await;
-    db_arg(&db)
+async fn user_db() -> String {
+    db_arg(&seeded().await)
 }
 
 #[tokio::test]
 async fn user_add_list_email_link_and_activation() {
     let dir = Dir::new();
-    let d = user_db(&dir).await;
+    let d = user_db().await;
     let cap = Cap::new(&dir, &[("AWM_PUBLIC_URL", "https://board.test/")]);
     assert_eq!(awm(&cap, &["user", "list", "--db", &d]).await, 0);
     assert_eq!(cap.out(), "no users yet (`awm user add <name>`)\n");
@@ -1188,7 +1212,7 @@ async fn user_add_list_email_link_and_activation() {
 #[tokio::test]
 async fn user_access_grant_revoke_and_invite() {
     let dir = Dir::new();
-    let d = user_db(&dir).await;
+    let d = user_db().await;
     let cap = Cap::new(&dir, &[("AWM_PORT", "4321")]);
     assert_eq!(
         awm(
@@ -1361,10 +1385,13 @@ fn user_flag_parsers_match_node() {
 /// A PostgreSQL URL holds the password: no command may print it, from the environment or from `--db`.
 #[tokio::test]
 async fn the_password_of_a_database_url_is_never_printed() {
-    const URL: &str = "postgres://u:made-up-pw@127.0.0.1:1/x";
+    // The test server refuses this user at once; an unreachable server would be retried for 30 s per command.
+    let test_url = awm_db::pgtest::test_url().await;
+    let host = test_url.rsplit('@').next().unwrap();
+    let url = format!("postgres://u:made-up-pw@{host}");
     let dir = Dir::new();
     std::fs::write(dir.path("b.db"), "x").unwrap();
-    let env = Cap::new(&dir, &[("AWM_DATABASE_URL", URL)]);
+    let env = Cap::new(&dir, &[("AWM_DATABASE_URL", url.as_str())]);
     let plain = Cap::new(&dir, &[]);
     for (cap, args) in [
         (&env, &["backfill-links"][..]),
@@ -1372,11 +1399,11 @@ async fn the_password_of_a_database_url_is_never_printed() {
         (&env, &["migrate"]),
         (&env, &["purge", "--all"]),
         (&env, &["import", "b.db", "--yes"]),
-        (&plain, &["backfill-links", "--db", URL]),
-        (&plain, &["export", "--all", "--db", URL]),
-        (&plain, &["migrate", "--db", URL]),
-        (&plain, &["backup", "--db", URL]),
-        (&plain, &["import", "b.db", "--yes", "--db", URL]),
+        (&plain, &["backfill-links", "--db", &url]),
+        (&plain, &["export", "--all", "--db", &url]),
+        (&plain, &["migrate", "--db", &url]),
+        (&plain, &["backup", "--db", &url]),
+        (&plain, &["import", "b.db", "--yes", "--db", &url]),
     ] {
         let code = awm(cap, args).await;
         let text = cap.out() + &cap.err();

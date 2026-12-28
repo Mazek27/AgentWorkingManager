@@ -22,6 +22,7 @@ url.workspace = true
 web-push-native.workspace = true
 
 [dev-dependencies]
+awm-db = { workspace = true, features = ["pgtest"] }
 axum.workspace = true
 
 [lints]

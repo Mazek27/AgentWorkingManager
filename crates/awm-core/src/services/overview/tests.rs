@@ -13,8 +13,7 @@ fn ms(iso: &str) -> i64 {
 }
 
 async fn fx() -> (ServiceContext, Arc<OverviewService>) {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let ctx = ServiceContext::new(db, EventBus::new());
     let svc = Services::new(ctx.clone()).start().get::<OverviewService>();
     (ctx, svc)

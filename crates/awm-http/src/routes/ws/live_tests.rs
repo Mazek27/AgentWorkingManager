@@ -1,4 +1,4 @@
-//! The socket end to end: a real listener and a tungstenite client over an in-memory database.
+//! The socket end to end: a real listener and a tungstenite client over a test database.
 
 use crate::{AppOptions, AppState, router};
 use awm_core::auth::config::{AuthConfig, AuthSource};
@@ -33,8 +33,7 @@ async fn live(token: bool) -> Live {
     let addr = listener.local_addr().unwrap();
     let port = addr.port().to_string();
     let cfg = Config::from_env(|k| (k == "AWM_PORT").then(|| port.clone()), None).unwrap();
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let services = Services::new(ServiceContext::new(db, EventBus::new())).start();
     let mut o = AppOptions::default();
     if token {

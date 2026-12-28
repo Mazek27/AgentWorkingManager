@@ -28,8 +28,7 @@ struct Fx {
 }
 
 async fn fx() -> Fx {
-    let db = Db::<ServerEvent>::open(":memory:").await.unwrap();
-    db.migrate().await.unwrap();
+    let db: Db<ServerEvent> = awm_db::pgtest::test_db().await;
     let s = Services::new(ServiceContext::new(db, awm_core::events::EventBus::new())).start();
     let input: RegisterAgentInput =
         serde_json::from_value(json!({"name": "a", "project": "p"})).unwrap();
