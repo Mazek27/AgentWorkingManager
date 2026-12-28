@@ -404,14 +404,14 @@ function resultOf(report) {
  * Whether the board holds a park record of `agentId` on the task. False when the board cannot be read: the report's
  * result line then decides alone.
  */
-async function hasParkRecord(taskId, agentId) {
-  if (!agentId) return false;
+async function parkRecord(taskId, agentId) {
+  if (!agentId) return null;
   try {
     const found = await api(`/api/tasks/${encodeURIComponent(taskId)}`, { headers: agentHeaders(agentId) });
-    return Boolean(found?.parked?.some((p) => p.agentId === plainAgentId(agentId)));
+    return found?.parked?.find((p) => p.agentId === plainAgentId(agentId)) ?? null;
   } catch (err) {
     debug(`park record not read: ${errText(err)}`);
-    return false;
+    return null;
   }
 }
 
@@ -471,7 +471,7 @@ async function subagentStart(input) {
   // Its effort must not count the parked time.
   const parked = loadSubagent(sessionId, subagentId);
   if (parked?.parkedAt) {
-    const { parkedAt, ...rest } = parked;
+    const { parkedAt, parkDeadline, ...rest } = parked;
     const startedAt = new Date(Date.parse(rest.startedAt) + Date.now() - Date.parse(parkedAt)).toISOString();
     saveSubagent(sessionId, subagentId, { ...rest, startedAt });
     return;
@@ -718,11 +718,14 @@ async function subagentStop(input) {
   const result = resultOf(report);
   // Parked (AWM-679): an interim stop, so the step stays in_progress and the mapping stays for the next one. Only the
   // subagent's own record counts, never that of the session's agent.
-  if (result === 'parked' || (await hasParkRecord(sub.taskId, sub.agentId))) {
+  const record = await parkRecord(sub.taskId, sub.agentId);
+  if (result === 'parked' || record) {
     const { handback: _read, ...rest } = sub;
     const seen = fromTranscript || (await transcriptReport(input.agent_transcript_path));
     const parkedHandback = clip(seen.handback || saved, REPORT_MAX);
-    saveSubagent(sessionId, subagentId, { ...rest, parkedAt: new Date().toISOString(), parkedHandback });
+    const parkedAt = new Date().toISOString();
+    // parkDeadline keeps the mapping past the 24 h prune (pruneSubagentFiles).
+    saveSubagent(sessionId, subagentId, { ...rest, parkedAt, parkDeadline: record?.deadline, parkedHandback });
     return;
   }
   // A delegated subagent with its own task reports through that task's handoff: only forget the mapping. Its task is not
