@@ -1,0 +1,51 @@
+# PostgreSQL for the board (PVC in persistent/pvc.yaml). Create the password once, before the first deploy, after the
+# namespace exists (`pnpm k8s:init`). Use URL-safe characters: the server's URL is built from it.
+#   kubectl -n awm create secret generic awm-postgres --from-literal=password="$(openssl rand -hex 24)"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                 # never two servers on one data directory
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: postgres
+          image: postgres:17-alpine  # same major as the pg client in the Dockerfile
+          env:
+            - { name: POSTGRES_USER, value: awm }
+            - { name: POSTGRES_DB, value: awm }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: awm-postgres, key: password } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }   # below the mount point (lost+found)
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-q", "-h", "127.0.0.1", "-U", "awm", "-d", "awm"] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: awm-pg-data }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  type: ClusterIP
+  selector: { app: postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }

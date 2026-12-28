@@ -2,7 +2,8 @@
 #   skaffold dev        # build image, deploy k8s/, watch files, rebuild + redeploy on change, stream logs
 #   skaffold run        # one-shot build + deploy
 #   skaffold delete     # remove Deployment + Service only
-# The namespace and the PVC with the SQLite database (k8s/persistent/) are applied by the before-deploy hook
+# First create the database password (k8s/postgres.yaml).
+# The namespace and the PVCs (server data, PostgreSQL; k8s/persistent/) are applied by the before-deploy hook
 # below and are NOT part of the deployed manifests, so neither `skaffold delete` nor Ctrl+C in `skaffold dev`
 # touches the database. Remove them by hand: kubectl delete -f k8s/persistent (destroys the DB).
 # Install: https://skaffold.dev/docs/install/  (or: choco install skaffold / scoop install skaffold)
@@ -30,7 +31,7 @@ deploy:
     hooks:
       before:
         - host:
-            command: ["kubectl", "apply", "-f", "k8s/persistent"]   # namespace + PVC, kept across deploys/cleanup
+            command: ["kubectl", "apply", "-f", "k8s/persistent"]   # namespace + PVCs, kept across deploys/cleanup
   statusCheck: true
 portForward:
   - resourceType: service

@@ -4,9 +4,9 @@ metadata:
   name: awm
   labels: { app: awm }
 spec:
-  replicas: 1                      # never scale: single SQLite file
+  replicas: 1                      # one server: /data (token, backups) is a ReadWriteOnce volume
   strategy:
-    type: Recreate                 # old pod must release the DB before the new one starts
+    type: Recreate                 # the old pod must release the volume before the new one starts
   selector:
     matchLabels: { app: awm }
   template:
@@ -23,7 +23,10 @@ spec:
           env:
             - { name: AWM_HOST, value: "0.0.0.0" }
             - { name: AWM_PORT, value: "4000" }
-            - { name: AWM_DB_PATH, value: /data/awm.db }
+            # The Secret `awm-postgres` is created by hand (k8s/postgres.yaml); $(…) expands the variable above it.
+            - name: AWM_PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: awm-postgres, key: password } }
+            - { name: AWM_DATABASE_URL, value: "postgres://awm:$(AWM_PG_PASSWORD)@postgres:5432/awm" }
             - { name: AWM_HOME, value: /data }       # token file /data/token on the PVC: the generated API token survives restarts (auth stays on: the pod binds 0.0.0.0)
             # optional: set AWM_PUBLIC_URL (links in webhooks/mails), AWM_GITHUB_TOKEN (from a Secret), AWM_GITHUB_REMOTE=1, AWM_WEBHOOK_ALLOW_PRIVATE=1
           ports:

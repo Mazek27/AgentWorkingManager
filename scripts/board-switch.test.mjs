@@ -27,8 +27,8 @@ if (a[0] === 'inspect') { process.stdout.write('healthy'); process.exit(0); }
 if (a[0] !== 'compose') process.exit(0);
 if (a.includes('ps') && a.includes('-q')) { process.stdout.write('abc123\\n'); process.exit(0); }
 if (a.includes('ps')) { process.stdout.write(process.env.FAKE_PS ?? ''); process.exit(0); }
-if (a.includes('backup')) { process.stdout.write('Backup written: /data/backups/switch-out.db (1 KB; 2 projects, 5 tasks)\\n'); process.exit(0); }
-if (a.includes('import')) { process.stdout.write('Restored /data/awm.db\\n'); process.exit(Number(process.env.FAKE_IMPORT_EXIT ?? 0)); }
+if (a.includes('backup')) { process.stdout.write('Backup written: /data/backups/switch-out.dump (1 KB; 2 projects, 5 tasks)\\n'); process.exit(0); }
+if (a.includes('import')) { process.stdout.write('Restored the database\\n'); process.exit(Number(process.env.FAKE_IMPORT_EXIT ?? 0)); }
 if (a.includes('sha256sum')) {
   const p = a[a.length - 1];
   process.stdout.write((process.env.FAKE_SHA || sha(p.includes('switch-in') ? process.env.FAKE_IN : process.env.FAKE_OUT)) + '  ' + p + '\\n');
@@ -63,9 +63,9 @@ before(async () => {
   writeFileSync(p, FAKE_DOCKER);
   chmodSync(p, 0o755);
   logFile = join(tmp, 'docker.log');
-  fakeOut = join(tmp, 'volume-out.db');
-  fakeIn = join(tmp, 'volume-in.db');
-  writeFileSync(fakeOut, Buffer.from('SQLite format 3\0 fake board bytes ÿ\u0000\u0001'));
+  fakeOut = join(tmp, 'volume-out.dump');
+  fakeIn = join(tmp, 'volume-in.dump');
+  writeFileSync(fakeOut, Buffer.from('PGDMP fake board bytes ÿ\u0000\u0001'));
   server = createServer((_req, res) => res.end('{"status":"ok"}'));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   healthPort = String(server.address().port);
@@ -124,7 +124,7 @@ test('usage errors exit 2', { skip }, async () => {
   assert.equal((await run([])).status, 2);
   assert.equal((await run(['leave'])).status, 2);
   assert.equal((await run(['arrive', '--to'])).status, 2);
-  assert.equal((await run(['leave', '--to', tmp, '--db', 'x.db'])).status, 2);
+  assert.equal((await run(['leave', '--to', tmp, '--db', 'x'])).status, 2);
   assert.equal((await run(['leave', '--to', tmp, '--native', '-p', 'x'])).status, 2);
 });
 
@@ -134,7 +134,7 @@ test('leave --dry-run runs no mutating docker command and writes nothing', { ski
   assert.equal(r.status, 0, r.stderr);
   assert.match(
     r.stdout,
-    /\(dry-run\) docker compose exec -T awm-blue awm backup --out \/data\/backups\/switch-out\.db --force/,
+    /\(dry-run\) docker compose exec -T awm-blue awm backup --out \/data\/backups\/switch-out\.dump --force/,
   );
   assert.ok(!has(r.calls, 'backup'), JSON.stringify(r.calls));
   assert.ok(!existsSync(dir));
@@ -148,7 +148,7 @@ test('leave copies the backup out byte for byte, writes the sidecar and keeps th
   assert.equal(r1.status, 0, r1.stderr);
   assert.ok(has(r1.calls, '-p', 'awmtest', 'exec', 'awm-blue', 'backup'));
   const bytes = readFileSync(fakeOut);
-  assert.deepEqual(readFileSync(join(dir, 'awm.db')), bytes);
+  assert.deepEqual(readFileSync(join(dir, 'awm.dump')), bytes);
   const s = JSON.parse(readFileSync(join(dir, 'awm-switch.json'), 'utf8'));
   assert.equal(s.sha256, sha(bytes));
   assert.equal(s.bytes, bytes.length);
@@ -156,11 +156,11 @@ test('leave copies the backup out byte for byte, writes the sidecar and keeps th
   assert.equal(s.tasks, 5);
   assert.equal(s.mode, 'docker');
   assert.equal(s.project, 'awmtest');
-  assert.ok(!existsSync(join(dir, 'awm.db.tmp')));
+  assert.ok(!existsSync(join(dir, 'awm.tmp.dump')));
 
   const r2 = await run(['leave', '--to', dir], { FAKE_PS: RUNNING_BLUE });
   assert.equal(r2.status, 0, r2.stderr);
-  assert.deepEqual(readFileSync(join(dir, 'awm.prev.db')), bytes);
+  assert.deepEqual(readFileSync(join(dir, 'awm.prev.dump')), bytes);
 });
 
 test('leave with no colour running uses a one-off container', { skip }, async () => {
@@ -169,26 +169,27 @@ test('leave with no colour running uses a one-off container', { skip }, async ()
   assert.equal(r.status, 0, r.stderr);
   assert.ok(has(r.calls, 'run', '--rm', '--entrypoint', 'awm', 'awm-blue', 'backup'));
   assert.ok(has(r.calls, 'run', '--rm', '--entrypoint', 'cat', 'awm-blue'));
-  assert.ok(existsSync(join(dir, 'awm.db')));
+  assert.ok(has(r.calls, 'up', '-d', '--wait', 'postgres'));
+  assert.ok(existsSync(join(dir, 'awm.dump')));
 });
 
 test('leave refuses a copy whose checksum differs and leaves the old file alone', { skip }, async () => {
   const dir = freshDir('badcopy');
   mkdirSync(dir);
-  writeFileSync(join(dir, 'awm.db'), 'old');
+  writeFileSync(join(dir, 'awm.dump'), 'old');
   const r = await run(['leave', '--to', dir], { FAKE_PS: RUNNING_BLUE, FAKE_SHA: 'f'.repeat(64) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /corrupt/);
-  assert.equal(readFileSync(join(dir, 'awm.db'), 'utf8'), 'old');
-  assert.ok(!existsSync(join(dir, 'awm.db.tmp')));
+  assert.equal(readFileSync(join(dir, 'awm.dump'), 'utf8'), 'old');
+  assert.ok(!existsSync(join(dir, 'awm.tmp.dump')));
 });
 
 /** A switch dir as `leave` writes it, from another system. */
 function switchDir(name, { badSha = false } = {}) {
   const dir = freshDir(name);
   mkdirSync(dir);
-  const bytes = Buffer.from('SQLite format 3\0 board from the other system');
-  writeFileSync(join(dir, 'awm.db'), bytes);
+  const bytes = Buffer.from('PGDMP board from the other system');
+  writeFileSync(join(dir, 'awm.dump'), bytes);
   const sidecar = {
     host: 'other-host',
     os: 'win32',
@@ -243,7 +244,7 @@ test('arrive --yes copies in, stops, imports in a one-off container and starts t
       'awm',
       'awm-blue',
       'import',
-      '/data/backups/switch-in.db',
+      '/data/backups/switch-in.dump',
       '--yes',
     ),
   );

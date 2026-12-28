@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
-    "e2e": "playwright test"
+    "e2e": "node ../../scripts/pg-test.mjs -- playwright test"
   },
   "dependencies": {
     "@awm/shared": "workspace:*",
