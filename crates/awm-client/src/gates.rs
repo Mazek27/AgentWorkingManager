@@ -1,6 +1,19 @@
-//! The part of `plugin/hooks/scripts/gates.mjs` that the skill commands use: running git, HEAD and worktree state,
-//! glob matching and the state of the review gate.
+//! Port of `plugin/hooks/scripts/gates.mjs`: running git, the gate base and the diff against it, glob matching and the
+//! state of the review gate; `findings` has the rules of the gates, `command` runs a build or test command.
+//!
+//! The push gate skips the gates on an `Err` from here, so a function may only fail where the original throws.
 
+mod command;
+mod findings;
+
+pub use command::{output_tail, run_command_gate};
+pub use findings::{
+    COMMAND_CHANGED, COMMAND_GATES, FileStat, command_gate_findings, gate_command, gate_commands,
+    gate_finding_lines, ran_with_other_command, review_gate_findings, static_gate_results,
+};
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::{ErrorKind, Read};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -116,8 +129,13 @@ pub fn is_full_sha(sha: &str) -> bool {
 
 /// The full sha of HEAD; an error also without commits.
 pub fn head_sha(cwd: &str) -> Result<String, GitError> {
+    head_sha_within(cwd, GATE_GIT_TIMEOUT_MS)
+}
+
+/// `head_sha()` with another timeout.
+pub fn head_sha_within(cwd: &str, timeout_ms: u64) -> Result<String, GitError> {
     let args = ["rev-parse", "--verify", "HEAD^{commit}"];
-    let out = git_within(&args, cwd, GATE_GIT_TIMEOUT_MS)?;
+    let out = git_within(&args, cwd, timeout_ms)?;
     let sha = js::trim(&out);
     if !is_full_sha(sha) {
         return Err(GitError(format!("unexpected HEAD sha: {sha}")));
@@ -127,8 +145,101 @@ pub fn head_sha(cwd: &str) -> Result<String, GitError> {
 
 /// True when tracked files have uncommitted changes; untracked files do not count.
 pub fn is_dirty(cwd: &str) -> Result<bool, GitError> {
+    is_dirty_within(cwd, GATE_GIT_TIMEOUT_MS)
+}
+
+/// `is_dirty()` with another timeout.
+pub fn is_dirty_within(cwd: &str, timeout_ms: u64) -> Result<bool, GitError> {
     let args = ["status", "--porcelain", "--untracked-files=no"];
-    Ok(!js::trim(&git_within(&args, cwd, GATE_GIT_TIMEOUT_MS)?).is_empty())
+    Ok(!js::trim(&git_within(&args, cwd, timeout_ms)?).is_empty())
+}
+
+/// A ref from settings or a caller must not be read as an option by git.
+fn checked_ref(name: &str) -> Result<&str, GitError> {
+    let trimmed = js::trim(name);
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return Err(GitError(format!("invalid ref: {name}")));
+    }
+    Ok(trimmed)
+}
+
+/// The commit sha `name` names; `None` on any failure.
+fn commit_of(cwd: &str, name: &str, timeout_ms: u64) -> Option<String> {
+    let commit = format!("{}^{{commit}}", checked_ref(name).ok()?);
+    let args = ["rev-parse", "--verify", "--quiet", &commit];
+    let out = git_within(&args, cwd, timeout_ms).ok()?;
+    let sha = js::trim(&out);
+    is_full_sha(sha).then(|| sha.to_owned())
+}
+
+/// The branch the gates measure the work against.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GateBase {
+    pub name: String,
+    pub sha: String,
+}
+
+/// `base_branch` (`gates.baseBranch`) when it is a non-empty string, else `origin/<base_branch>`; without one the
+/// remote's default branch, then main / master. `timeout_ms` is per git call (up to 7). `None` when none resolves.
+pub fn resolve_gate_base(cwd: &str, base_branch: &Value, timeout_ms: u64) -> Option<GateBase> {
+    let configured = js::trim(base_branch.as_str().unwrap_or_default());
+    let mut candidates = Vec::new();
+    if configured.is_empty() {
+        let args = ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"];
+        let head = git_within(&args, cwd, timeout_ms).unwrap_or_default();
+        candidates.extend(
+            js::trim(&head)
+                .strip_prefix("refs/remotes/")
+                .map(str::to_owned),
+        );
+        candidates.extend(["origin/main", "origin/master", "main", "master"].map(str::to_owned));
+    } else {
+        candidates.push(configured.to_owned());
+        if !configured.contains('/') {
+            candidates.push(format!("origin/{configured}"));
+        }
+    }
+    candidates.into_iter().find_map(|name| {
+        let sha = commit_of(cwd, &name, timeout_ms)?;
+        Some(GateBase { name, sha })
+    })
+}
+
+/// The changes of HEAD since its merge base with `base`, paths relative to the repository.
+pub fn diff_stats(cwd: &str, base: &str, timeout_ms: u64) -> Result<Vec<FileStat>, GitError> {
+    let range = format!("{}...HEAD", checked_ref(base)?);
+    let args = [
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--numstat",
+        "-z",
+        "--no-renames",
+        &range,
+        "--",
+    ];
+    let out = git_within(&args, cwd, timeout_ms)?;
+    Ok(crate::git::parse_numstat_z(&out)
+        .iter()
+        .map(|f| FileStat {
+            path: js::string(&f["path"]),
+            added: f["insertions"].as_u64().unwrap_or_default(),
+            deleted: f["deletions"].as_u64().unwrap_or_default(),
+            binary: f["binary"] == true,
+        })
+        .collect())
+}
+
+/// Commits on HEAD that `base` does not have.
+pub fn ahead_count(cwd: &str, base: &str, timeout_ms: u64) -> Result<u64, GitError> {
+    let range = format!("{}..HEAD", checked_ref(base)?);
+    js::trim(&git_within(
+        &["rev-list", "--count", &range],
+        cwd,
+        timeout_ms,
+    )?)
+    .parse()
+    .map_err(|_| GitError("unexpected rev-list --count output".to_owned()))
 }
 
 const MAX_BRACE_EXPANSIONS: usize = 64;
@@ -252,15 +363,17 @@ fn glob_source(glob: &[char]) -> String {
                 body = rest;
                 // No lookahead in regex-lite; `/` in the class says the same.
                 src.push_str("^/");
-                if body.first() == Some(&'-') {
-                    src.push('\\'); // else a range from `/`
-                }
             }
-            for &c in body {
-                if r"\[]&~".contains(c) {
-                    src.push('\\');
+            // Every character as its number: regex-lite refuses `--`, `&&` and `~~`, JavaScript does not.
+            let hex = |c: char| format!("\\x{{{:x}}}", c as u32);
+            while let [from, rest @ ..] = body {
+                src.push_str(&hex(*from));
+                body = rest;
+                if let ['-', to, rest @ ..] = body {
+                    src.push('-');
+                    src.push_str(&hex(*to));
+                    body = rest;
                 }
-                src.push(c);
             }
             src.push(']');
             i = end + 1;
@@ -292,10 +405,16 @@ fn from_root(mut p: &str) -> &str {
     p.trim_start_matches('/')
 }
 
+/// One `char` per UTF-16 unit, as JavaScript's `[^/]` counts; a surrogate becomes a character of a private plane.
+fn units(s: &str) -> String {
+    let char_of = |u: u16| char::from_u32(u.into()).or(char::from_u32(0x10_0000 + u32::from(u)));
+    s.encode_utf16().filter_map(char_of).collect()
+}
+
 /// The regex of a gate glob, matched against repo-relative `/` paths: `**`, `*`, `?`, `{a,b}`, `[...]`, `\` escapes. A
-/// pattern without `/` matches the basename at any depth, a trailing `/` means everything below.
-pub fn glob_to_regex(glob: &str) -> Result<Regex, String> {
-    let glob: Vec<char> = js::trim(glob).chars().collect();
+/// pattern without `/` matches the basename at any depth, a trailing `/` means everything below. For `units()` of a path.
+fn glob_to_regex(glob: &str) -> Result<Regex, String> {
+    let glob: Vec<char> = units(js::trim(glob)).chars().collect();
     let alternatives: Vec<String> = expand_braces(&glob)
         .into_iter()
         .map(|g| {
@@ -315,12 +434,26 @@ pub fn glob_to_regex(glob: &str) -> Result<Regex, String> {
     Regex::new(&format!("^(?:{})$", alternatives.join("|"))).map_err(|e| e.to_string())
 }
 
+thread_local! {
+    /// The gates match every changed file against the same few globs.
+    static GLOBS: RefCell<HashMap<String, Regex>> = RefCell::default();
+}
+
+fn glob_matches(glob: &str, path: &str) -> Result<bool, String> {
+    GLOBS.with_borrow_mut(|globs| {
+        if !globs.contains_key(glob) {
+            globs.insert(glob.to_owned(), glob_to_regex(glob)?);
+        }
+        Ok(globs[glob].is_match(path))
+    })
+}
+
 /// True when the repo-relative `path` matches one of `globs` (non-strings and empty globs are skipped).
 pub fn matches_any(path: &str, globs: &[Value]) -> Result<bool, String> {
-    let path = path.replace('\\', "/");
+    let path = units(&path.replace('\\', "/"));
     let path = from_root(&path);
     for glob in globs.iter().filter_map(Value::as_str) {
-        if !js::trim(glob).is_empty() && glob_to_regex(glob)?.is_match(path) {
+        if !js::trim(glob).is_empty() && glob_matches(glob, path)? {
             return Ok(true);
         }
     }
@@ -362,6 +495,15 @@ pub fn review_state(record: &Value, open: usize, sha: Option<&str>, dirty: bool)
     }
 }
 
+/// `a === b` for values from JSON: two arrays or objects are never the same one.
+fn strict_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(_) | Value::Object(_), _) => false,
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        _ => a == b,
+    }
+}
+
 /// `review_state` plus the gate's forced model: `{state, model?, problem?}`. `problem` names a forced model this plugin
 /// does not know, which no review it starts can satisfy.
 pub fn review_gate_state(
@@ -376,7 +518,7 @@ pub fn review_gate_state(
     if model.is_null() {
         return json!({ "state": state });
     }
-    if state == "ok" && record["model"] != *model {
+    if state == "ok" && !strict_eq(&record["model"], model) {
         state = "wrong-model";
     }
     if state == "ok" || REVIEW_MODELS.iter().any(|m| model == m) {
