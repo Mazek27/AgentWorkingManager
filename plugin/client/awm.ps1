@@ -6,6 +6,11 @@ $file = 'awm-client-windows-x86_64.exe'
 
 function Off($why) {
   if ($cmd -in 'session-start', 'install') { [Console]::Out.WriteLine('{"systemMessage":"AWM hooks are off: ' + $why + '"}') }
+  elseif ($cmd -eq 'push-gate') {
+    if ([Console]::In.ReadToEnd() -match '(?s)git.*push|gh.*pr.*(create|merge)') {
+      [Console]::Out.WriteLine('{"systemMessage":"The AWM push gate did not check this command: ' + $why + '"}')
+    }
+  }
   elseif ($cmd -eq 'awm-status') { }
   elseif ($cmd -like 'awm-*') { [Console]::Error.WriteLine("awm: $cmd did not run: $why"); exit 2 }
   else { [Console]::Error.WriteLine("awm: hooks are off: $why") }

@@ -7,9 +7,17 @@
 here=${0%/*}
 
 off() {
-  # session-start: the user sees systemMessage. $1 must need no JSON escaping.
+  # The user sees systemMessage. $1 must need no JSON escaping.
   case $cmd in
     session-start | install) printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1" ;;
+    push-gate)
+      # It runs before every shell command; only a push or PR that goes unchecked is worth a message.
+      case $(cat) in
+        *git*push* | *gh*pr*create* | *gh*pr*merge*)
+          printf '{"systemMessage":"The AWM push gate did not check this command: %s"}\n' "$1"
+          ;;
+      esac
+      ;;
     awm-status) ;; # the statusline: always exit 0, no noise
     awm-*)
       printf 'awm: %s did not run: %s\n' "$cmd" "$1" >&2
