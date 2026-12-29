@@ -4,6 +4,7 @@
 
 pub mod agents;
 pub mod api;
+pub mod commands;
 pub mod env;
 pub mod git_command;
 pub mod hook;
