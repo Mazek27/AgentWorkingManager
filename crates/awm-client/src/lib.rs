@@ -22,6 +22,7 @@ pub mod state;
 pub mod steps;
 pub mod subagent;
 pub mod task_key;
+pub mod test_parsers;
 pub mod text;
 pub mod toast;
 pub mod tool_trace;
