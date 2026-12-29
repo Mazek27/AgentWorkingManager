@@ -13,6 +13,7 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
             let (title, body) = toast::toast_text(s(0), s(1));
             json!({ "title": title, "body": body })
         }
+        "showToast" => toast::show_toast(s(0), s(1)).into(),
         "toastCommand" => toast::toast_command(s(0), s(1), s(2)).map_or(Value::Null, |c| {
             let env: Map<String, Value> = c
                 .env

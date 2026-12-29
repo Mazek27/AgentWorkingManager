@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
+import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 import {
   computeVerdict,
   findingTitle,
@@ -19,9 +21,7 @@ import {
   REVIEW_MODELS,
   scenarioNote,
   validateFindings,
-} from '../scripts/lib/review.mjs';
-import { argv } from './helpers/command.mjs';
-import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-review.mjs');

@@ -42,6 +42,17 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
         "fileList" => transcript_digest::file_list(&strings(0), s(1)).into(),
         "findTaskKeys" => task_key::find_task_keys(s(0)).into(),
         "summarize" => tool_trace::summarize(s(0), args.get(1).unwrap_or(&Value::Null)).into(),
+        "commandVerb" => tool_trace::command_verb(s(0)).into(),
+        "traceRecord" => {
+            tool_trace::trace_record(args.first().unwrap_or(&Value::Null)).unwrap_or_default()
+        }
+        "startRecord" => {
+            tool_trace::start_record(args.first().unwrap_or(&Value::Null)).unwrap_or_default()
+        }
+        "isDue" => {
+            let records = args.first().and_then(Value::as_array);
+            tool_trace::is_due(records.map_or(&[][..], Vec::as_slice)).into()
+        }
         _ => return None,
     };
     Some(Ok(Some(value)))

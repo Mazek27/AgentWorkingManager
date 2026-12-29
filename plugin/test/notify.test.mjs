@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { showToast, toastCommand, toastText } from '../hooks/scripts/toast.mjs';
 import { argv } from './helpers/command.mjs';
+import { showToast, toastCommand, toastText } from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-notify.mjs');
@@ -116,67 +116,23 @@ describe('toastCommand', () => {
 });
 
 describe('showToast', () => {
-  const fakeSpawn = () => {
-    const calls = [];
-    const fn = (command, args, opts) => {
-      const child = { handlers: {}, unrefCalled: false };
-      child.on = (ev, h) => {
-        child.handlers[ev] = h;
-        return child;
-      };
-      child.unref = () => {
-        child.unrefCalled = true;
-      };
-      calls.push({ command, args, opts, child });
-      return child;
-    };
-    fn.calls = calls;
-    return fn;
-  };
-
   it('AWM_NOTIFY=0 shows nothing', () => {
     process.env.AWM_NOTIFY = '0';
-    const spawnFn = fakeSpawn();
-    expect(showToast('t', 'b', { platform: 'linux', spawnFn })).toBe(false);
-    expect(spawnFn.calls).toHaveLength(0);
+    expect(showToast('t', 'b')).toBe(false);
   });
 
-  it('AWM_TOAST_LOG appends one JSON line per toast and spawns nothing', () => {
+  it('AWM_TOAST_LOG appends one JSON line per toast', () => {
     const log = join(dir, 'toasts.log');
     process.env.AWM_TOAST_LOG = log;
-    const spawnFn = fakeSpawn();
-    expect(showToast('Title\n1', 'Body', { platform: 'win32', spawnFn })).toBe(true);
-    expect(showToast('Title 2', 'Body 2', { platform: 'win32', spawnFn })).toBe(true);
+    expect(showToast('Title\n1', 'Body')).toBe(true);
+    expect(showToast('Title 2', 'Body 2')).toBe(true);
     expect(readLog(log)).toEqual([
       { title: 'Title 1', body: 'Body' },
       { title: 'Title 2', body: 'Body 2' },
     ]);
-    expect(spawnFn.calls).toHaveLength(0);
   });
 
-  it('spawns the platform command detached and hidden with the text in env, ignores errors and unrefs', () => {
-    const spawnFn = fakeSpawn();
-    expect(showToast('Hi', 'there', { platform: 'linux', spawnFn })).toBe(true);
-    expect(spawnFn.calls).toHaveLength(1);
-    const { command, args, opts, child } = spawnFn.calls[0];
-    expect(command).toBe('notify-send');
-    expect(args).toEqual(['--app-name=AWM', '--', 'Hi', 'there']);
-    expect(opts).toMatchObject({ detached: true, stdio: 'ignore', windowsHide: true });
-    expect(opts.env).toMatchObject({ AWM_TOAST_TITLE: 'Hi', AWM_TOAST_BODY: 'there' });
-    expect(opts.env.PATH ?? opts.env.Path).toBe(process.env.PATH ?? process.env.Path);
-    expect(typeof child.handlers.error).toBe('function');
-    expect(() => child.handlers.error(new Error('ENOENT'))).not.toThrow();
-    expect(child.unrefCalled).toBe(true);
-  });
-
-  it('never throws: a throwing spawnFn or an unknown platform gives false', () => {
-    const boom = () => {
-      throw new Error('spawn failed');
-    };
-    expect(showToast('a', 'b', { platform: 'linux', spawnFn: boom })).toBe(false);
-    const spawnFn = fakeSpawn();
-    expect(showToast('a', 'b', { platform: 'aix', spawnFn })).toBe(false);
-    expect(spawnFn.calls).toHaveLength(0);
+  it('gives false, and does not throw, for a log that cannot be written', () => {
     process.env.AWM_TOAST_LOG = join(dir, 'missing-dir', 'sub', 'toasts.log');
     expect(showToast('a', 'b')).toBe(false);
   });

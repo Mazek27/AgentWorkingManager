@@ -71,7 +71,7 @@ describe('session-end', () => {
 
 describe('session start helpers', () => {
   it('failedWritesLine reports only entries newer than the last shown one', async () => {
-    const { failedWritesLine } = await import('../hooks/scripts/outbox.mjs');
+    const { failedWritesLine } = await import('./helpers/lib.mjs');
     expect(failedWritesLine()).toBe('');
     const f = join(awmHome, 'outbox.failed.jsonl');
     writeFileSync(f, `${JSON.stringify({ failedAt: '2026-01-01T00:00:00.000Z' })}\n`);
@@ -85,7 +85,7 @@ describe('session start helpers', () => {
   });
 
   it('pruneSessionState deletes state files older than 30 days only', async () => {
-    const { pruneSessionState } = await import('../hooks/scripts/lib.mjs');
+    const { pruneSessionState } = await import('./helpers/lib.mjs');
     const dir = join(awmHome, 'sessions');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'old.json'), '{}');

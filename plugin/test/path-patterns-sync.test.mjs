@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import * as shared from '../../packages/shared/dist/pathPatterns.js';
 import cases from '../../packages/shared/src/helpers.cases.json' with { type: 'json' };
-import * as plugin from '../hooks/scripts/lib/path-patterns.mjs';
+import * as plugin from './helpers/lib.mjs';
 
 const { normalize, glob, matches, overlap } = cases.pathPatterns;
 

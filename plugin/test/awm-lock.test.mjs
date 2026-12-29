@@ -7,9 +7,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import {
   clampLeaseTtl,
   cleanOwner,
+  DEFAULT_LOCK,
   DEFAULT_PARK_SEC,
   DEFAULT_TTL_SEC,
   DEFAULT_WAIT_SEC,
@@ -35,9 +37,7 @@ import {
   TICKET_RE,
   ticketName,
   ticketState,
-} from '../scripts/lib/lock.mjs';
-import { DEFAULT_LOCK } from '../scripts/lib/orchestrate.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-lock.mjs');
 const hasFlock = spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;

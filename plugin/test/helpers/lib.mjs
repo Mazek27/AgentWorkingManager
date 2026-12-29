@@ -137,10 +137,28 @@ export const outboxFailedPath = (...args) => probe('outboxFailedPath', ...args);
 export const enqueue = (...args) => probe('enqueue', ...args);
 
 export const agentLiveness = (...args) => probeAsync('agentLiveness', ...args);
-export const heartbeatAncestors = (...args) => probeAsync('heartbeatAncestors', ...args);
+// The one piece of module state the tests set: the session whose saved credentials are looked up. Each probe is a new
+// process, so the call goes through `sequence` with it set first.
+let session = '';
+export const setCurrentSession = (sid) => (session = sid);
+export async function heartbeatAncestors(...args) {
+  if (!session) return probeAsync('heartbeatAncestors', ...args);
+  const calls = [
+    ['setCurrentSession', [session]],
+    ['heartbeatAncestors', args],
+  ];
+  return (await probeAsync('sequence', calls))[1].value;
+}
 export const registerSession = (...args) => probeAsync('registerSession', ...args);
 export const ensureRegistered = (...args) => probeAsync('ensureRegistered', ...args);
-export const sendOrQueue = (...args) => probeAsync('sendOrQueue', ...args);
+export async function sendOrQueue(path, init) {
+  try {
+    return await probeAsync('sendOrQueue', path, init);
+  } catch (e) {
+    const status = Number(/-> HTTP (\d+)/.exec(e.message)?.[1]) || undefined;
+    throw status ? new ApiError(e.message, status) : e;
+  }
+}
 
 export class GitError extends Error {}
 const gitCall =
@@ -166,3 +184,18 @@ export const controlDenyReason = (...args) => probe('controlDenyReason', ...args
 export const controlLine = (...args) => probe('controlLine', ...args);
 export const isAwmTool = (...args) => probe('isAwmTool', ...args);
 export const readTurn = (...args) => probe('readTurn', ...args);
+
+export const failedWritesLine = () => probe('failedWritesLine');
+export const pruneSessionState = (now = Date.now()) => probe('pruneSessionState', now);
+export const acquireOnce = (input, argv) => probe('acquireOnce', input, argv);
+export const showToast = (title, body) => probe('showToast', title, body);
+/** `clock` is read as one reading of it: the probe cannot take a function. */
+export const replayOutbox = ({ clock, ...opts } = {}) =>
+  probeAsync('replayOutbox', clock ? { ...opts, clock: [clock()] } : opts).then((out) => out[1]);
+/** `[held, the lock file is there]` as seen while the lock is held. */
+export const withOutboxLock = (waitMs) => probe('withOutboxLock', waitMs);
+
+export const commandVerb = (...args) => probe('commandVerb', ...args);
+export const traceRecord = (...args) => probe('traceRecord', ...args);
+export const startRecord = (...args) => probe('startRecord', ...args);
+export const isDue = (...args) => probe('isDue', ...args);

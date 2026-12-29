@@ -373,7 +373,7 @@ fn read_records(file: &str) -> Vec<Value> {
         .collect()
 }
 
-fn is_due(records: &[Value]) -> bool {
+pub fn is_due(records: &[Value]) -> bool {
     let Some(first) = records.first() else {
         return false;
     };

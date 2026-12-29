@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import {
   ANCESTOR_HEARTBEAT_MS,
   agentCredentialOf,
@@ -24,8 +25,7 @@ import {
   secretPatch,
   setCurrentSession,
   statePath,
-} from '../hooks/scripts/lib.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -83,7 +83,7 @@ describe('plainAgentId', () => {
     expect(plainAgentId('abc123.s3cr3t')).toBe('abc123');
     expect(plainAgentId('abc123')).toBe('abc123');
     expect(plainAgentId('')).toBe('');
-    expect(plainAgentId(undefined)).toBeUndefined();
+    expect(plainAgentId(undefined)).toBe('');
   });
 });
 

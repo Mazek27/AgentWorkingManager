@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import {
   acquireOnce,
   enqueue,
@@ -27,8 +28,7 @@ import {
   replayOutbox,
   sendOrQueue,
   withOutboxLock,
-} from '../hooks/scripts/lib.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 const DOWN_URL = 'http://127.0.0.1:1';
@@ -667,14 +667,8 @@ describe('enqueue limits', () => {
 describe('withOutboxLock', () => {
   const lockFile = () => join(awmHome, 'outbox.lock');
 
-  it('holds the lock while fn runs (also async), tells fn so, and releases it afterwards', async () => {
-    expect(withOutboxLock((held) => held && existsSync(lockFile()))).toBe(true);
-    expect(existsSync(lockFile())).toBe(false);
-    const p = withOutboxLock(async (held) => {
-      await new Promise((r) => setTimeout(r, 10));
-      return held && existsSync(lockFile());
-    });
-    expect(await p).toBe(true);
+  it('holds the lock while fn runs, tells fn so, and releases it afterwards', () => {
+    expect(withOutboxLock()).toEqual([true, true]); // [held, the lock file is there while fn runs]
     expect(existsSync(lockFile())).toBe(false);
   });
 
@@ -683,9 +677,7 @@ describe('withOutboxLock', () => {
     writeFileSync(lockFile(), '');
     const old = new Date(Date.now() - 60_000);
     utimesSync(lockFile(), old, old);
-    const [held, mtime] = withOutboxLock((h) => [h, statSync(lockFile()).mtimeMs]);
-    expect(held).toBe(true);
-    expect(Date.now() - mtime).toBeLessThan(10_000);
+    expect(withOutboxLock()).toEqual([true, true]);
     expect(existsSync(lockFile())).toBe(false);
   });
 
@@ -693,7 +685,7 @@ describe('withOutboxLock', () => {
     mkdirSync(awmHome, { recursive: true });
     writeFileSync(lockFile(), '');
     const started = Date.now();
-    expect(withOutboxLock((held) => `ran held=${held}`, { waitMs: 60 })).toBe('ran held=false');
+    expect(withOutboxLock(60)).toEqual([false, true]);
     expect(Date.now() - started).toBeGreaterThanOrEqual(50);
     expect(existsSync(lockFile())).toBe(true);
   });

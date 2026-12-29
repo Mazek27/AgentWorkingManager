@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { parseDelegateMarker } from '../scripts/lib/delegate.mjs';
+import { argv } from './helpers/command.mjs';
 import {
   agentKindOf,
   applyOpusGuard,
@@ -25,6 +25,7 @@ import {
   NESTED_MIN_MINUTES,
   NESTED_MIN_SUBTASKS,
   OPUS_WARN_LIMIT,
+  parseDelegateMarker,
   parseState,
   parseTaskIds,
   planWave,
@@ -33,8 +34,7 @@ import {
   renderResume,
   renderStatus,
   scopeQuestions,
-} from '../scripts/lib/orchestrate.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-orchestrate.mjs');

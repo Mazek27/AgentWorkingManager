@@ -7,19 +7,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
+import { argv } from './helpers/command.mjs';
 import {
   AGENT_ROLES,
   AGENT_RULES,
   buildBrief,
   delegateMarker,
+  isDelegateMarkerLine,
   normalizeRole,
   parseDelegateMarker,
   pickSubtask,
+  REPO_BRIEF_MAX_CHARS,
   SUBTASK_MODELS,
-} from '../scripts/lib/delegate.mjs';
-import { REPO_BRIEF_MAX_CHARS } from '../scripts/lib/repo-brief.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
