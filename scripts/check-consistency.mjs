@@ -5,8 +5,8 @@
 // The check* functions are pure (file contents in, {errors, notices} out) so tests can use fixtures.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const res = () => ({ errors: [], notices: [] });
@@ -57,7 +57,11 @@ export function checkMigrations(src, baseSrc, files) {
 
 // --- 2. Protocol: shared version == plugin version, fingerprints entry exists, vs base +0/+1 with the matching bumps.
 export const sharedProtocolVersion = (src) => Number(/AWM_PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
-export const pluginProtocolVersion = (src) => Number(/export const PROTOCOL_VERSION\s*=\s*(\d+)/.exec(src)?.[1]);
+export const pluginProtocolVersion = (src) => Number(/pub const PROTOCOL_VERSION: i64 = (\d+);/.exec(src)?.[1]);
+// The source text of `protocol_lines` (signature to closing brace; rustfmt puts that one in column 0), hashed without
+// compiling the client.
+export const protocolLinesSource = (src) =>
+  /^pub fn protocol_lines\b[\s\S]*?^\}/m.exec(src.replace(/\r\n/g, '\n'))?.[0] ?? '';
 // FINGERPRINTS entries `N: { key: 'hex', ... }` -> { N: { key: hex } }
 export function parseFingerprints(src) {
   const out = {};
@@ -67,11 +71,11 @@ export function parseFingerprints(src) {
 }
 export const hashLines = (lines) => createHash('sha256').update(lines.join('\n').replace(/\r\n/g, '\n')).digest('hex');
 
-// cur: { sharedSrc, libSrc, fingerprintsSrc, pluginHash?, pluginVersion }; base: { sharedSrc, fingerprintsSrc, pluginVersion } | null
+// cur: { sharedSrc, clientSrc, fingerprintsSrc, pluginHash?, pluginVersion }; base: { sharedSrc, fingerprintsSrc, pluginVersion } | null
 export function checkProtocol(cur, base) {
   const r = res();
   const n = sharedProtocolVersion(cur.sharedSrc);
-  const pn = pluginProtocolVersion(cur.libSrc);
+  const pn = pluginProtocolVersion(cur.clientSrc);
   const fps = parseFingerprints(cur.fingerprintsSrc);
   if (!Number.isInteger(n)) return { ...r, errors: ['AWM_PROTOCOL_VERSION not found in packages/shared/src/index.ts'] };
   if (n !== pn) r.errors.push(`AWM_PROTOCOL_VERSION (${n}) != plugin PROTOCOL_VERSION (${pn})`);
@@ -155,12 +159,12 @@ export function checkPluginVersions({ plugin, marketplace, pkg }, baseVersion) {
   return r;
 }
 
-// --- 4. hooks.json: every command is `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` and the script exists, or
-// starts the native client in the form that sh and PowerShell both read, with a command the client has.
+// --- 4. hooks.json: every command starts the native client in the form that sh and PowerShell both read, with a command
+// the client has. No file the plugin ships names a node command: the machine needs no Node.js.
 export const clientHook = (name) =>
   `set a \\'; exec sh "\${CLAUDE_PLUGIN_ROOT}/client/awm.sh" ${name}; #'; ` +
   `powershell -NoProfile -ExecutionPolicy Bypass -File "\${CLAUDE_PLUGIN_ROOT}/client/awm.ps1" ${name}; exit $LASTEXITCODE`;
-export function checkHooks(hooksJson, scriptExists, clientCommands = []) {
+export function checkHooks(hooksJson, clientCommands = []) {
   const r = res();
   const handlers = Object.values(hooksJson?.hooks ?? {})
     .flat()
@@ -168,19 +172,35 @@ export function checkHooks(hooksJson, scriptExists, clientCommands = []) {
     .filter((h) => h.command !== undefined);
   for (const { command: c, onFailure } of handlers) {
     const name = /client\/awm\.sh" ([a-z0-9-]+);/.exec(c)?.[1];
-    if (name && c === clientHook(name)) {
+    if (!name || c !== clientHook(name)) r.errors.push(`hooks.json command has the wrong form: ${c}`);
+    else {
       if (!clientCommands.includes(name)) r.errors.push(`hooks.json: awm-client has no command ${name}`);
       // Without Git Bash any PreToolUse exit code other than 0 or 2 would block the tool.
       if (onFailure !== 'continue') r.errors.push(`hooks.json: ${name} needs "onFailure": "continue"`);
-      continue;
     }
-    const m = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([a-z0-9-]+)\.mjs"$/.exec(c);
-    if (!m) r.errors.push(`hooks.json command has the wrong form: ${c}`);
-    else if (!scriptExists(`${m[1]}.mjs`))
-      r.errors.push(`hooks.json references missing script plugin/hooks/scripts/${m[1]}.mjs`);
   }
   return r;
 }
+
+const NODE_COMMAND = /\bnode +["']|\bnode +[$<]?[\w$<>{}./\\-]*\.mjs\b/;
+// files: { path: text }
+export function checkNoNodeCommand(files) {
+  const r = res();
+  for (const [file, text] of Object.entries(files))
+    for (const [i, line] of text.split('\n').entries())
+      if (NODE_COMMAND.test(line))
+        r.errors.push(`${file}:${i + 1}: names a node command: ${line.trim().slice(0, 120)}`);
+  return r;
+}
+// Every file of plugin/ that is installed: not the tests, not what a package manager or `claude plugin` puts there.
+const shipped = (root) =>
+  Object.fromEntries(
+    readdirSync(join(root, 'plugin'), { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => relative(root, join(e.parentPath, e.name)).replaceAll('\\', '/'))
+      .filter((p) => !/^plugin\/(test\/|\.claude-plugin\/types\/)|\/node_modules\//.test(p))
+      .map((p) => [p, readFileSync(join(root, p), 'utf8')]),
+  );
 
 // --- 5. plugin/client/manifest.txt: `tag client-v<crate version>`, then `<sha256>  <file>` lines (what awm.sh reads). A
 // published tag never gets other files: launchers of installed plugins pin its sums.
@@ -231,7 +251,7 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
     mig: 'crates/awm-db/src/migrations.rs',
     shared: 'packages/shared/src/index.ts',
     fp: 'scripts/protocol-fingerprints.mjs',
-    lib: 'plugin/hooks/scripts/lib.mjs',
+    client: 'crates/awm-client/src/text.rs',
     plugin: 'plugin/.claude-plugin/plugin.json',
   };
   add(checkMigrations(read(P.mig), show(P.mig), readdirSync(join(root, 'crates/awm-db/migrations-pg'))));
@@ -249,7 +269,8 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
     ),
   );
 
-  const lib = await import(pathToFileURL(join(root, P.lib)).href);
+  const protocolSrc = protocolLinesSource(read(P.client));
+  if (!protocolSrc) out.errors.push(`${P.client}: pub fn protocol_lines not found`);
   // a base from before AWM-771 keeps the table in the Node server's protocol test
   const baseShared = show(P.shared),
     baseFp = show(P.fp) ?? show('packages/server/src/protocol.test.ts');
@@ -257,9 +278,9 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
     checkProtocol(
       {
         sharedSrc: read(P.shared),
-        libSrc: read(P.lib),
+        clientSrc: read(P.client),
         fingerprintsSrc: read(P.fp),
-        pluginHash: hashLines(lib.protocolLines('claude-code')),
+        pluginHash: hashLines([protocolSrc]),
         pluginVersion: plugin.version,
       },
       baseShared && baseFp && basePlugin
@@ -276,18 +297,15 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
       parseFingerprints(read(P.fp))[n],
       { claudeMdBlock: txt('claude-md-block'), mcpInstructions: txt('mcp-instructions'), mcpGuide: txt('mcp-guide') },
       {
-        pluginProtocolLines: lib.protocolLines('claude-code').join('\n'),
         awmStartSkill: read('plugin/skills/awm-start/SKILL.md'),
         awmPlanSkill: read('plugin/skills/awm-plan/SKILL.md'),
       },
     ),
   );
-  // The Rust server declares the version twice (awm-shared for the wire, awm-core for the server); the plugin's client
-  // has its own copy of lib.mjs's.
+  // The Rust server declares the version twice (awm-shared for the wire, awm-core for the server).
   for (const [file, re] of [
     ['crates/awm-shared/src/model_a.rs', /pub const AWM_PROTOCOL_VERSION: i64 = (\d+);/],
     ['crates/awm-core/src/lib.rs', /pub const PROTOCOL_VERSION: u32 = (\d+);/],
-    ['crates/awm-client/src/text.rs', /pub const PROTOCOL_VERSION: i64 = (\d+);/],
   ])
     if (Number(re.exec(read(file))?.[1]) !== n)
       out.errors.push(`${file}: protocol version != AWM_PROTOCOL_VERSION (${n})`);
@@ -303,10 +321,10 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   add(
     checkHooks(
       JSON.parse(read('plugin/hooks/hooks.json')),
-      (f) => existsSync(join(root, 'plugin/hooks/scripts', f)),
       Array.from(read('crates/awm-client/src/commands/mod.rs').matchAll(/\("([a-z0-9-]+)", /g), (m) => m[1]),
     ),
   );
+  add(checkNoNodeCommand(shipped(root)));
   const manifest = 'plugin/client/manifest.txt';
   // show() trims, so compare without the last newline
   add(checkClientManifest(read(manifest).trimEnd(), read('crates/awm-client/Cargo.toml'), show(manifest)));

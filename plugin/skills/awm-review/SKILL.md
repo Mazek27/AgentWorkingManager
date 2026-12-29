@@ -28,16 +28,16 @@ Changed lines = insertions + deletions of tracked files since the base (untracke
 2. **Scope**, from the task's repository (or `--cwd <dir>`):
 
    ```
-   node "<dir>/awm-review.mjs" scope --task <taskId> [--base <ref>] [--level <level>] [--focus <focus>]
+   <awm> awm-review scope --task <taskId> [--base <ref>] [--level <level>] [--focus <focus>]
    ```
 
-   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session and stop). It only reads and prints one JSON object; exit 1 = bad input, exit 2 = AWM or git failed (tell the user).
+   `<awm>` = the AWM command line in the session context, else `sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh"`. It only reads and prints one JSON object; exit 1 = bad input, exit 2 = AWM or git failed (tell the user).
 
    Fields: `base` (`ref`, `sha`, `source`: `arg`, `claim`, `linked`, `root`), `diffCommand` (`git diff <sha>`), `files` (`path`, `insertions`, `deletions`), `untracked`, `stat`, `level`, `model` (the gate's model when set, else the level's), `focus`, `reviewGate` (`enabled`, `focus`, `model`, `maxFindingsSeverity`, or null) and `existingReview` (titles of earlier `review:` subtasks).
 
    `stat.files` 0 and no `untracked`: nothing to review, stop. `base.source` `root` or a far too large file list (e.g. main merged in after the claim): say so and offer `--base <ref>` first.
 
-3. **Reviewer subagent.** Spawn ONE with the Agent (Task) tool: `subagent_type: "awm:reviewer"`, `model` = the `model` from `scope` (the `model` you put in its prompt, and in `apply --model`, is the one actually launched; a gate that forces a model rejects any other). Its system prompt (`agents/reviewer.md`) holds the rules (candidate -> verify -> `confirmed`/`uncertain`/`rejected`, the findings JSON, running `apply`, never editing files). It has none of your context and works as you (the SubagentStart hook hands it your agentId: never put your agentId or credential in its prompt), so the prompt carries only: `taskId` and title, `level` and its focus, `focus`, `model`, the scripts directory `<dir>`, and from `scope`: `base.sha`, `diffCommand`, `files`, `untracked`, `existingReview`.
+3. **Reviewer subagent.** Spawn ONE with the Agent (Task) tool: `subagent_type: "awm:reviewer"`, `model` = the `model` from `scope` (the `model` you put in its prompt, and in `apply --model`, is the one actually launched; a gate that forces a model rejects any other). Its system prompt (`agents/reviewer.md`) holds the rules (candidate -> verify -> `confirmed`/`uncertain`/`rejected`, the findings JSON, running `apply`, never editing files). It has none of your context and works as you (the SubagentStart hook hands it your agentId: never put your agentId or credential in its prompt), so the prompt carries only: `taskId` and title, `level` and its focus, `focus`, `model`, the command line `<awm>`, and from `scope`: `base.sha`, `diffCommand`, `files`, `untracked`, `existingReview`.
 
    No `awm:reviewer` type (older plugin): use `general-purpose` and put the rules of `agents/reviewer.md` into the prompt.
 

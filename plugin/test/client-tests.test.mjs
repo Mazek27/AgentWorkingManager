@@ -1,15 +1,16 @@
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // The Rust client's test parsers (test_parsers.rs) and the pure functions of its awm-test answer like
-// hooks/scripts/test-parsers.mjs and scripts/awm-test.mjs. See helpers/client-probe.mjs.
+// the Node originals did (helpers/golden.mjs).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as parsers from '../hooks/scripts/test-parsers.mjs';
-import * as awmTest from '../scripts/awm-test.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { makeRepo } from './helpers/git-repo.mjs';
+import { golden } from './helpers/golden.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ?? '';
 
@@ -18,14 +19,12 @@ const env = { CLAUDE_PLUGIN_ROOT: PLUGIN, AWM_URL: 'http://127.0.0.1:9' };
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'test-output');
 const fixtures = readdirSync(FIXTURES).map((f) => readFileSync(join(FIXTURES, f), 'utf8'));
 
-/** As the value arrives from the probe: JSON, undefined as null, half an emoji as U+FFFD. */
-const wire = (v) => JSON.parse(JSON.stringify(v ?? null), (_k, x) => (typeof x === 'string' ? x.toWellFormed() : x));
-
-async function same(name, rows, node) {
+async function same(name, rows) {
   const rust = await viaRust('batch', [name, rows], { env });
   expect(rust.value).toHaveLength(rows.length);
+  const recorded = await golden({});
   for (const [i, row] of rows.entries()) {
-    expect(rust.value[i], `${name}(${JSON.stringify(row).slice(0, 300)})`).toEqual(wire(node(...row)));
+    expect(rust.value[i], `${name}(${JSON.stringify(row).slice(0, 300)})`).toEqual(recorded[i]);
   }
 }
 const one = (values) => values.map((v) => [v]);
@@ -183,18 +182,17 @@ describe.skipIf(!PROBE)('test parsers: client and Node agree', () => {
   it('detectRunner', async () => {
     const commands = BEFORE.flatMap((b) => COMMANDS.map((c) => b + c));
     for (let i = 0; i < commands.length; i += 200) {
-      await same('detectRunner', one(commands.slice(i, i + 200)), parsers.detectRunner);
+      await same('detectRunner', one(commands.slice(i, i + 200)));
     }
   });
 
   it('parsers and note format', async () => {
-    await same('stripAnsi', one(OUTPUTS.slice(0, 8)), parsers.stripAnsi);
-    for (const output of OUTPUTS) await same('parseTestOutput', [[output]], parsers.parseTestOutput);
+    await same('stripAnsi', one(OUTPUTS.slice(0, 8)));
+    for (const output of OUTPUTS) await same('parseTestOutput', [[output]]);
     const compile = COMPILE.flatMap((t) => ['cargo', 'go', 'vitest'].map((r) => [t, r]));
-    await same('parseCompileFailure', compile, parsers.parseCompileFailure);
+    await same('parseCompileFailure', compile);
     for (const name of ['formatSummary', 'formatNote', 'isGreen']) {
-      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: a test, the function is named by a string
-      await same(name, one(RUNS), parsers[name]);
+      await same(name, one(RUNS));
     }
   });
 });
@@ -202,21 +200,19 @@ describe.skipIf(!PROBE)('test parsers: client and Node agree', () => {
 describe.skipIf(!PROBE)('awm-test functions: client and Node agree', () => {
   it('text parsers', async () => {
     for (const name of ['parseVitestText', 'parseCheckOutput', 'parseBiomeOutput', 'parseTscOutput']) {
-      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: a test, the function is named by a string
-      await same(name, one(TEXTS), awmTest[name]);
+      await same(name, one(TEXTS));
     }
     const rows = KINDS.flatMap((k) => TEXTS.map((t) => [k, t, '/repo']));
-    await same('parseTextFailures', rows, awmTest.parseTextFailures);
+    await same('parseTextFailures', rows);
   });
 
   it('relFile and parseVitestJson', async () => {
     const files = ['/repo/a/b.ts', '/repo/../x', '/repo2/a', '/repo', 'src\\a.ts', '../a', '/repo/..a', ''];
     const rows = files.flatMap((f) => ['/repo', '/repo/', '/', ''].map((c) => [f, c]));
-    await same('relFile', rows, awmTest.relFile);
+    await same('relFile', rows);
     await same(
       'parseVitestJson',
       JSONS.map((j) => [j, '/repo']),
-      awmTest.parseVitestJson,
     );
   });
 
@@ -232,7 +228,7 @@ describe.skipIf(!PROBE)('awm-test functions: client and Node agree', () => {
       ),
     );
     // One argument of a process is at most 128 KiB.
-    for (let i = 0; i < rows.length; i += 4) await same('buildCheck', rows.slice(i, i + 4), awmTest.buildCheck);
+    for (let i = 0; i < rows.length; i += 4) await same('buildCheck', rows.slice(i, i + 4));
   });
 
   it('parseCli and withReporter', async () => {
@@ -250,13 +246,7 @@ describe.skipIf(!PROBE)('awm-test functions: client and Node agree', () => {
       ['lint', '--task'],
       ['lint', '--no-report=1'],
     ];
-    await same('parseCli', one(argvs), (argv) => {
-      try {
-        return awmTest.parseCli(argv);
-      } catch (err) {
-        return { error: err.message };
-      }
-    });
+    await same('parseCli', one(argvs));
     const commands = [
       'pnpm test',
       'vitest run --reporter=json',
@@ -264,17 +254,14 @@ describe.skipIf(!PROBE)('awm-test functions: client and Node agree', () => {
       'xvitest',
       'vitest --reporters',
     ];
-    await same('withReporter', one(commands), awmTest.withReporter);
+    await same('withReporter', one(commands));
   });
 });
 
 /** Runs the script and the binary's command against a fake board, each in its own temp AWM_HOME. */
-async function both(script, args, { stdin = '', state, routes = {} } = {}) {
-  const results = [];
-  for (const [exe, prefix] of [
-    [process.execPath, [join(PLUGIN, script)]],
-    [BIN, [script.replace(/^.*\/|\.mjs$/g, '')]],
-  ]) {
+async function both(script, args, { stdin = '', state, routes = {}, vars = {} } = {}) {
+  let board = '';
+  const side = async ([exe, prefix]) => {
     const home = mkdtempSync(join(tmpdir(), 'awm-client-tests-'));
     const requests = [];
     const server = createServer((req, res) => {
@@ -296,7 +283,7 @@ async function both(script, args, { stdin = '', state, routes = {} } = {}) {
       writeFileSync(stateFile, JSON.stringify(state));
     }
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
-    const board = `http://127.0.0.1:${server.address().port}`;
+    board = `http://127.0.0.1:${server.address().port}`;
     const child = spawn(exe, [...prefix, ...args.map((a) => a.replace(/^BOARD/, board))], {
       cwd: home,
       env: {
@@ -322,12 +309,19 @@ async function both(script, args, { stdin = '', state, routes = {} } = {}) {
           .replace(/"durationMs":\d+/g, '"durationMs":0'),
       );
     const stored = existsSync(stateFile) ? readFileSync(stateFile, 'utf8') : '';
-    results.push(
-      steady({ code, stdout: `${Buffer.concat(out[0])}`, stderr: `${Buffer.concat(out[1])}`, stored, requests }),
-    );
+    const text = JSON.stringify({
+      code,
+      stdout: `${Buffer.concat(out[0])}`,
+      stderr: `${Buffer.concat(out[1])}`,
+      stored,
+      requests,
+    })
+      .replaceAll(home, '<home>')
+      .replaceAll(board, 'BOARD');
     rmSync(home, { recursive: true, force: true });
-  }
-  return results;
+    return steady(JSON.parse(text));
+  };
+  return [await golden(vars), await side([BIN, [script]])];
 }
 
 describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', () => {
@@ -371,7 +365,7 @@ describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', (
     ['subagent', payload({ agent_id: 'x', tool_response: { stdout: ok } })],
     ['test-runner', payload({ agent_id: 'x', agent_type: 'awm:test-runner', tool_response: { stdout: ok } })],
   ])('test-result: %s', async (_name, stdin) => {
-    const [node, rust] = await both('hooks/scripts/test-result.mjs', [], { stdin, state, routes });
+    const [node, rust] = await both('test-result', [], { stdin, state, routes });
     expect(rust).toEqual(node);
   });
 
@@ -386,16 +380,16 @@ describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', (
     ['bad usage', ['bogus'], []],
   ])('awm-test: %s', async (_name, args, command) => {
     const reply = { '/api/tasks/t1/checks': { check: { id: 'c1' }, flaky: ['x'] } };
-    const [node, rust] = await both('scripts/awm-test.mjs', [...args, '--', ...command], { routes: reply });
+    const [node, rust] = await both('awm-test', [...args, '--', ...command], { routes: reply });
     expect(rust).toEqual(node);
   });
 
   it('awm-test: an --awm-url of the tested command does not move the report', async () => {
     const args = ['check', '--task', 't1', '--', 'true', '--awm-url=http://127.0.0.1:1'];
-    for (const r of await both('scripts/awm-test.mjs', args)) expect(r.requests).toHaveLength(1);
+    for (const r of await both('awm-test', args)) expect(r.requests).toHaveLength(1);
     // Two of our own: the last one, as for every option. Node takes the first here.
     const own = ['check', '--task', 't1', '--awm-url=http://127.0.0.1:1', '--awm-url', 'BOARD', '--', 'true'];
-    const [, rust] = await both('scripts/awm-test.mjs', own);
+    const [, rust] = await both('awm-test', own);
     expect(rust.requests).toHaveLength(1);
   });
 
@@ -403,9 +397,10 @@ describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', (
     const vitest = join(PLUGIN, 'node_modules', '.bin', 'vitest');
     const file = join(PLUGIN, 'test', 'task-key.test.mjs');
     const args = ['test', '--task', 't1', '--cwd', PLUGIN, '--', vitest, 'run', file];
-    const [node, rust] = await both('scripts/awm-test.mjs', args);
-    for (const r of [node, rust]) expect(r.requests[0].body).toMatchObject({ status: 'passed', failures: [] });
-    expect(rust.requests[0].body.total).toBe(node.requests[0].body.total);
+    const [node, rust] = await both('awm-test', args);
+    // The count is that of the file as it is now, not of the recording.
+    expect(node.requests[0].body.status).toBe('passed');
+    expect(rust.requests[0].body).toMatchObject({ status: 'passed', failures: [] });
     expect(rust.requests[0].body.total).toBeGreaterThan(0);
   }, 30_000);
 });
@@ -450,8 +445,9 @@ describe.skipIf(!BIN)('awm-gate: client and Node do the same', () => {
         '/api/tasks/t1': { id: 't1', projectId: 'p1' },
         '/api/projects/p1': { id: 'p1', name: 'P', gates: { ...GATES, ...gates } },
       };
-      const [node, rust] = await both('scripts/awm-gate.mjs', ['--task', 't1', '--cwd', repo.repo, ...args], {
+      const [node, rust] = await both('awm-gate', ['--task', 't1', '--cwd', repo.repo, ...args], {
         routes,
+        vars: { '<repo>': repo.base },
       });
       expect(node.code).toBe(code);
       expect(steadyGate(rust)).toEqual(steadyGate(node));
@@ -473,7 +469,10 @@ describe.skipIf(!BIN)('awm-gate: client and Node do the same', () => {
       '/api/tasks/t1/gate-check': [500, { error: 'boom' }],
     };
     const cwd = args.includes('--cwd') ? [] : ['--cwd', repo.repo];
-    const [node, rust] = await both('scripts/awm-gate.mjs', [...cwd, ...args], { routes });
+    const [node, rust] = await both('awm-gate', [...cwd, ...args], {
+      routes,
+      vars: { '<repo>': repo.base },
+    });
     expect(node.code).toBe(code);
     expect(steadyGate(rust)).toEqual(steadyGate(node));
   });

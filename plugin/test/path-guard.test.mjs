@@ -7,9 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { normalizePathPattern, pathMatchesPattern } from '../hooks/scripts/lib/path-patterns.mjs';
-import { findConflict, reservationsLine } from '../hooks/scripts/lib/path-reservations.mjs';
 import { argv } from './helpers/command.mjs';
+import { findConflict, normalizePathPattern, pathMatchesPattern, reservationsLine } from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 

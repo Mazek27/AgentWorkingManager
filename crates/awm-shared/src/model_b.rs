@@ -2006,7 +2006,7 @@ pub fn validate_attach_document_mcp_input(v: &AttachDocumentInput) -> Check {
             with_message(
                 chk(&v.content, 0, DOCUMENT_MCP_MAX_CHARS, false),
                 &format!(
-                    "content over {DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin script awm-doc.mjs instead"
+                    "content over {DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin command awm-doc instead"
                 ),
             ),
         ]),

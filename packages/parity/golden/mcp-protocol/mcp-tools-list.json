@@ -1713,7 +1713,7 @@
             "name": "add_note"
           },
           {
-            "description": "Records a test/lint/typecheck/check run on a task; retried passes go to the flaky-test registry. plugin/scripts/awm-test.mjs calls it for you.",
+            "description": "Records a test/lint/typecheck/check run on a task; retried passes go to the flaky-test registry. The plugin command awm-test calls it for you.",
             "inputSchema": {
               "properties": {
                 "agentId": {
@@ -1938,7 +1938,7 @@
             "name": "delete_comment"
           },
           {
-            "description": "Attaches long Markdown (spec, plan, report) to a task or subtask as a named document (inline up to 20000 chars; larger or existing files: plugin script awm-doc.mjs). The same name stores a new version. Mention it in a short add_note.",
+            "description": "Attaches long Markdown (spec, plan, report) to a task or subtask as a named document (inline up to 20000 chars; larger or existing files: plugin command awm-doc). The same name stores a new version. Mention it in a short add_note.",
             "inputSchema": {
               "properties": {
                 "agentId": {

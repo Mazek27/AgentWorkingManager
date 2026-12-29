@@ -8,15 +8,15 @@ use crate::gates::git_within;
 use crate::review::copy;
 use crate::{env, js};
 
-const FILES: usize = 15;
-const FILES_LISTED: usize = 50;
+pub const FILES: usize = 15;
+pub const FILES_LISTED: usize = 50;
 /// Commits shown in the digest.
 pub const COMMITS: usize = 10;
-const COMMIT_LINES: usize = 40;
-const TASK_NOTES: usize = 2000;
-const NOTE_ENTRIES: usize = 10;
-const NOTE_ENTRY: usize = 600;
-const SUBTASK_NOTE: usize = 400;
+pub const COMMIT_LINES: usize = 40;
+pub const TASK_NOTES: usize = 2000;
+pub const NOTE_ENTRIES: usize = 10;
+pub const NOTE_ENTRY: usize = 600;
+pub const SUBTASK_NOTE: usize = 400;
 
 /// Files bigger than this are not opened.
 const MAX_FILE_BYTES: u64 = 256 * 1024;

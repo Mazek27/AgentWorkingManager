@@ -8,16 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { clientHook } from '../../scripts/check-consistency.mjs';
-import {
-  commandVerb,
-  durationOf,
-  isDue,
-  startRecord,
-  statusOf,
-  summarize,
-  traceRecord,
-} from '../hooks/scripts/lib/tool-trace.mjs';
-import { argv } from './helpers/command.mjs';
+import { argv, commands } from './helpers/command.mjs';
+import { commandVerb, isDue, startRecord, summarize, traceRecord } from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -45,36 +37,23 @@ describe('trace records', () => {
   });
 
   it('takes ok / error, duration and never the input or response', () => {
-    expect(statusOf({ hook_event_name: 'PostToolUseFailure' })).toBe('error');
-    expect(statusOf({ hook_event_name: 'PostToolUse', tool_response: { is_error: true } })).toBe('error');
-    expect(statusOf({ hook_event_name: 'PostToolUse', tool_response: 'fine' })).toBe('ok');
-    expect(durationOf({ duration_ms: 12.4 })).toBe(12);
-    expect(durationOf({ tool_response: { durationMs: 7 } })).toBe(7);
-    expect(durationOf({})).toBeNull();
-    const rec = traceRecord(
-      {
-        hook_event_name: 'PostToolUse',
-        tool_name: 'Bash',
-        tool_input: { command: 'echo hunter2' },
-        tool_response: { stdout: 'hunter2' },
-      },
-      Date.UTC(2026, 10, 3),
-    );
-    expect(rec).toEqual({ tool: 'Bash', summary: 'echo', ms: null, status: 'ok', at: '2026-11-03T00:00:00.000Z' });
-    expect(JSON.stringify(rec)).not.toContain('hunter2');
+    const rec = (more) => traceRecord({ tool_name: 'Bash', hook_event_name: 'PostToolUse', ...more });
+    expect(rec({ hook_event_name: 'PostToolUseFailure' }).status).toBe('error');
+    expect(rec({ tool_response: { is_error: true } }).status).toBe('error');
+    expect(rec({ tool_response: 'fine' }).status).toBe('ok');
+    expect(rec({ duration_ms: 12.4 }).ms).toBe(12);
+    expect(rec({ tool_response: { durationMs: 7 } }).ms).toBe(7);
+    const full = rec({ tool_input: { command: 'echo hunter2' }, tool_response: { stdout: 'hunter2' } });
+    expect(full).toEqual({ tool: 'Bash', summary: 'echo', ms: null, status: 'ok', at: expect.any(String) });
+    expect(JSON.stringify(full)).not.toContain('hunter2');
   });
 
   it('isDue: 20 calls or the oldest 5 s old', () => {
-    const at = (ms) => ({ tool: 'x', at: new Date(ms).toISOString() });
-    expect(isDue([], 0)).toBe(false);
-    expect(isDue([at(1000)], 5999)).toBe(false);
-    expect(isDue([at(1000)], 6000)).toBe(true);
-    expect(
-      isDue(
-        Array.from({ length: 20 }, () => at(1000)),
-        1000,
-      ),
-    ).toBe(true);
+    const at = (ago) => ({ tool: 'x', at: new Date(Date.now() - ago).toISOString() });
+    expect(isDue([])).toBe(false);
+    expect(isDue([at(0)])).toBe(false);
+    expect(isDue([at(6000)])).toBe(true);
+    expect(isDue(Array.from({ length: 20 }, () => at(0)))).toBe(true);
   });
 });
 
@@ -88,7 +67,7 @@ describe('hooks.json', () => {
         { type: 'command', command: clientHook('tool-trace'), onFailure: 'continue', timeout: 5 },
       ]);
     }
-    expect(existsSync(join(SCRIPTS, 'tool-trace.mjs'))).toBe(true);
+    expect(commands()).toContain('tool-trace');
   });
 });
 
@@ -168,8 +147,8 @@ describe('running calls', () => {
   });
 
   it('builds the start from the safe summary only, and nothing without a call id', () => {
-    const record = startRecord({ ...pre, tool_input: { command: 'FOO=secret pnpm test --all' } }, 0);
-    expect(record).toEqual({ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at: new Date(0).toISOString() });
+    const record = startRecord({ ...pre, tool_input: { command: 'FOO=secret pnpm test --all' } });
+    expect(record).toEqual({ toolUseId: 'u1', tool: 'Bash', summary: 'pnpm test', at: expect.any(String) });
     expect(startRecord({ ...pre, tool_use_id: undefined })).toBeNull();
   });
 

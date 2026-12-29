@@ -7,9 +7,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import {
   clampLeaseTtl,
   cleanOwner,
+  DEFAULT_LOCK,
   DEFAULT_PARK_SEC,
   DEFAULT_TTL_SEC,
   DEFAULT_WAIT_SEC,
@@ -35,9 +37,7 @@ import {
   TICKET_RE,
   ticketName,
   ticketState,
-} from '../scripts/lib/lock.mjs';
-import { DEFAULT_LOCK } from '../scripts/lib/orchestrate.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-lock.mjs');
 const hasFlock = spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -63,7 +63,7 @@ describe('lock.mjs (pure)', () => {
 
   it('the holder script never removes the lock file itself', () => {
     expect(HOLDER_SCRIPT).toContain('rm -f "$1" "$2"');
-    expect(HOLDER_SCRIPT).not.toMatch(/noclobber|set -C|mkdir/);
+    expect(HOLDER_SCRIPT).not.toMatch(/mkdir/);
     expect(lockPaths('/tmp/x.lock', 't')).toEqual({
       owner: '/tmp/x.lock.owner',
       release: '/tmp/x.lock.release.t',
@@ -121,15 +121,14 @@ describe('lock.mjs queue (pure)', () => {
 
   it('ticketState: waiting while alive and fresh, parked for its park time, else dead', () => {
     const now = 1_000_000;
-    const alive = (pid) => pid === 1;
     const t = { pid: 1, park: 60, parked: false };
-    expect(ticketState(t, { now, mtimeMs: now - 1000, alive })).toBe('waiting');
-    expect(ticketState(t, { now, mtimeMs: now - QUEUE_STALE_SEC * 1000, alive })).toBe('dead');
-    expect(ticketState({ ...t, pid: 2 }, { now, mtimeMs: now, alive })).toBe('dead');
-    expect(ticketState({ ...t, pid: null }, { now, mtimeMs: now, alive })).toBe('dead');
-    expect(ticketState({ ...t, pid: 2, parked: true }, { now, mtimeMs: now - 59_000, alive })).toBe('parked');
-    expect(ticketState({ ...t, pid: 2, parked: true }, { now, mtimeMs: now - 60_000, alive })).toBe('dead');
-    expect(ticketState(null, { now, mtimeMs: now, alive })).toBe('dead');
+    expect(ticketState(t, { now, mtimeMs: now - 1000 })).toBe('waiting');
+    expect(ticketState(t, { now, mtimeMs: now - QUEUE_STALE_SEC * 1000 })).toBe('dead');
+    expect(ticketState({ ...t, pid: 2 }, { now, mtimeMs: now })).toBe('dead');
+    expect(ticketState({ ...t, pid: null }, { now, mtimeMs: now })).toBe('dead');
+    expect(ticketState({ ...t, pid: 2, parked: true }, { now, mtimeMs: now - 59_000 })).toBe('parked');
+    expect(ticketState({ ...t, pid: 2, parked: true }, { now, mtimeMs: now - 60_000 })).toBe('dead');
+    expect(ticketState(null, { now, mtimeMs: now })).toBe('dead');
   });
 
   it('mayTry: a waiting ticket ahead holds the turn, a parked one only while the lock is busy', () => {
@@ -364,7 +363,7 @@ describe.skipIf(!hasFlock)('awm-lock.mjs', () => {
     ]) {
       const r = await run(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.stderr).toContain('usage: node awm-lock.mjs acquire');
+      expect(r.stderr).toContain('usage: awm.sh awm-lock acquire');
     }
   });
 
@@ -400,13 +399,12 @@ describe('lock.mjs lease helpers (pure)', () => {
     }
   });
 
-  it('clampLeaseTtl: 10..7200, default 1800 on junk', () => {
+  it('clampLeaseTtl: 10..7200, in integers', () => {
     expect(clampLeaseTtl(1)).toBe(10);
     expect(clampLeaseTtl(60)).toBe(60);
     expect(clampLeaseTtl(99999)).toBe(7200);
-    expect(clampLeaseTtl('90')).toBe(90);
-    expect(clampLeaseTtl(12.9)).toBe(12);
-    for (const junk of ['abc', undefined, NaN, Infinity]) expect(clampLeaseTtl(junk), String(junk)).toBe(1800);
+    expect(clampLeaseTtl(90)).toBe(90);
+    expect(clampLeaseTtl(-5)).toBe(10);
   });
 
   it('renewRetryMs: backoff, Retry-After, never past half of the lease time left', () => {

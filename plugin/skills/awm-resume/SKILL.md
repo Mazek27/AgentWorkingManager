@@ -13,7 +13,7 @@ The digest is capped: at most 15 files to open (up to 50 more only listed), the 
 
 ## Steps
 
-0. **Recovery first.** `node "<dir>/awm-resume.mjs" --recover` lists orphaned tasks and worktrees with uncommitted work: commit that work (WIP) and `claim_task` or `release_task` (with a note) before the rest. The digest prints it first too.
+0. **Recovery first.** `<awm> awm-resume --recover` (`<awm>`: step 3) lists orphaned tasks and worktrees with uncommitted work: commit that work (WIP) and `claim_task` or `release_task` (with a note) before the rest. The digest prints it first too.
 
 1. **Task.** The `taskId` argument, else the current task (`Current task #T` in the "AWM: you are agent ..." line or `You were working on task #T` in the session-start context). Neither: use `--latest` in step 3 (newest task of this project in the AWM session state) and confirm it with the user before claiming.
 
@@ -22,10 +22,10 @@ The digest is capped: at most 15 files to open (up to 50 more only listed), the 
 3. **Digest**, from the task's repository (or `--cwd <dir>`):
 
    ```
-   node "<dir>/awm-resume.mjs" --task <taskId>      # or --latest
+   <awm> awm-resume --task <taskId>      # or --latest
    ```
 
-   `<dir>` is the directory of the `awm-doc.mjs` path in the session-start context (none: tell the user to start a new session and stop). It only reads and prints Markdown: `Handoff`, `Subtasks` with the `Next step`, `Notes`, `Questions`, `Files to open`, `Other linked files`, `Commits` ("(not in this clone)" when absent). Exit 1 = bad input ("no recent task for this project in the AWM session state" with `--latest`: ask the user which task), exit 2 = AWM or git failed (tell the user). With `--latest` the output says "Picked from session state ...: confirm with the user."; do so before claiming.
+   `<awm>` = the AWM command line in the session context, else `sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh"`. It only reads and prints Markdown: `Handoff`, `Subtasks` with the `Next step`, `Notes`, `Questions`, `Files to open`, `Other linked files`, `Commits` ("(not in this clone)" when absent). Exit 1 = bad input ("no recent task for this project in the AWM session state" with `--latest`: ask the user which task), exit 2 = AWM or git failed (tell the user). With `--latest` the output says "Picked from session state ...: confirm with the user."; do so before claiming.
 
 4. **Read** the handoff, notes and questions. An `answered:` line is a human decision: follow it, do not ask again. An `open:` question is still waiting: do not repeat it; `wait_for_answer` only if you cannot go on without it.
 

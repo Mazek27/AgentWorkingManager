@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { api } from '../hooks/scripts/lib.mjs';
 import { argv } from './helpers/command.mjs';
+import { api } from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-doc.mjs');
@@ -164,7 +164,7 @@ describe('awm-doc.mjs', () => {
       const r = await runDoc(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stderr).toMatch(message);
-      expect(r.stderr).toContain('usage: node awm-doc.mjs');
+      expect(r.stderr).toContain('usage: awm.sh awm-doc');
       expect(r.stdout).toBe('');
     }
     expect(requests).toEqual([]);

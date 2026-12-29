@@ -6,16 +6,15 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { toastCommand, toastText } from '../hooks/scripts/toast.mjs';
-import { formatSegment } from '../statusline/format.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
+import { golden } from './helpers/golden.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
-const SCRIPT = join(import.meta.dirname, '..', 'statusline', 'awm-status.mjs');
 
-async function same(name, fn, ...args) {
+async function same(name, ...args) {
   const rust = await viaRust(name, args);
-  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual({ value: JSON.parse(JSON.stringify(fn(...args))) });
+  const node = await golden({});
+  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual({ value: node });
 }
 
 describe.skipIf(!PROBE)('toast', () => {
@@ -35,9 +34,9 @@ describe.skipIf(!PROBE)('toast', () => {
 
   it('toastText and toastCommand on every platform', async () => {
     for (const text of texts) {
-      await same('toastText', toastText, text, text);
+      await same('toastText', text, text);
       for (const platform of ['linux', 'darwin', 'win32', 'aix'])
-        await same('toastCommand', toastCommand, platform, text, `${text} end`);
+        await same('toastCommand', platform, text, `${text} end`);
     }
   }, 60_000);
 });
@@ -68,14 +67,11 @@ describe.skipIf(!PROBE)('formatSegment', () => {
       { ...base, assignedAgent: { ...holder, lastSeenAt: new Date(now - 15 * 60_000).toISOString() } },
     ];
     for (const task of tasks)
-      for (const ascii of [false, true])
-        await same('formatSegment', formatSegment, { task, agentId: 'ag1', now, ascii });
+      for (const ascii of [false, true]) await same('formatSegment', { task, agentId: 'ag1', now, ascii });
   }, 60_000);
 });
 
 describe.skipIf(!BIN)('awm-doc', () => {
-  const script = join(import.meta.dirname, '..', 'scripts', 'awm-doc.mjs');
-
   it('sends the same bytes and prints the same output and errors', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'awm-doc-cross-'));
     let bodies = [];
@@ -119,7 +115,7 @@ describe.skipIf(!BIN)('awm-doc', () => {
         [...base, '--file'],
         [...base, 'x.md'],
       ]) {
-        const node = await run(process.execPath, [script], args);
+        const node = await golden({ '<url>': url, '<tmp>': dir });
         expect(await run(BIN, ['awm-doc'], args), args.join(' ')).toEqual(node);
       }
     } finally {
@@ -130,18 +126,15 @@ describe.skipIf(!BIN)('awm-doc', () => {
 });
 
 describe.skipIf(!BIN)('statusline cache', () => {
-  const node = [process.execPath, [SCRIPT]];
-  const rust = [BIN, ['awm-status']];
-
-  it('is served across Node and Rust in both directions', () => {
+  it('writes and serves the cache the Node statusline shared', () => {
     const home = mkdtempSync(join(tmpdir(), 'awm-statusline-cross-'));
     try {
       mkdirSync(join(home, 'sessions'), { recursive: true });
       // A port nothing listens on: a run that misses the cache finds the board down and prints nothing.
       const env = { ...process.env, AWM_HOME: home, AWM_URL: 'http://127.0.0.1:1', AWM_TOKEN: '' };
-      const run = ([exe, args], sid) => {
+      const run = (sid) => {
         const input = JSON.stringify({ session_id: sid });
-        const r = spawnSync(exe, args, { env, input, encoding: 'utf8', timeout: 20_000 });
+        const r = spawnSync(BIN, ['awm-status'], { env, input, encoding: 'utf8', timeout: 20_000 });
         expect([r.status, r.stderr]).toEqual([0, '']);
         return r.stdout;
       };
@@ -151,26 +144,19 @@ describe.skipIf(!BIN)('statusline cache', () => {
           join(home, 'sessions', `${sid.replace(/[^A-Za-z0-9_.-]/g, '_')}.json`),
           JSON.stringify({ agentId: 'ag1', ...(taskId ? { taskId } : {}) }),
         );
-      for (const [writer, reader, sid] of [
-        [node, rust, 'n ó'],
-        [rust, node, 'r ó'],
-      ]) {
-        session(sid);
-        expect(run(writer, sid)).toBe('AWM ▸ no task\n');
-        const file = cacheFile(sid.replace(/[^A-Za-z0-9_.-]/g, '_'));
-        const written = readFileSync(file, 'utf8');
-        expect(written).toMatch(/^\{"fetchedAt":\d+,"taskId":null,"task":null,"down":false\}$/);
-        const task = { id: 't1', title: 'Cached', assignedAgent: null };
-        writeFileSync(file, JSON.stringify({ fetchedAt: Date.now(), taskId: null, task, down: false }));
-        expect(run(reader, sid)).toBe('AWM ▸ Cached\n');
-      }
-      // The same bytes for an unreachable board.
-      const down = [node, rust].map((cmd, i) => {
-        session(`d${i}`, 't1');
-        expect(run(cmd, `d${i}`)).toBe('');
-        return readFileSync(cacheFile(`d${i}`), 'utf8').replace(/\d{13}/, 'N');
-      });
-      expect(down[1]).toBe(down[0]);
+      session('n ó');
+      expect(run('n ó')).toBe('AWM ▸ no task\n');
+      const file = cacheFile('n__');
+      const written = readFileSync(file, 'utf8');
+      expect(written).toMatch(/^\{"fetchedAt":\d+,"taskId":null,"task":null,"down":false\}$/);
+      const task = { id: 't1', title: 'Cached', assignedAgent: null };
+      writeFileSync(file, JSON.stringify({ fetchedAt: Date.now(), taskId: null, task, down: false }));
+      expect(run('n ó')).toBe('AWM ▸ Cached\n');
+      // The bytes Node wrote for an unreachable board.
+      session('d', 't1');
+      expect(run('d')).toBe('');
+      const down = readFileSync(cacheFile('d'), 'utf8').replace(/\d{13}/, 'N');
+      expect(down).toBe('{"fetchedAt":N,"taskId":"t1","task":null,"down":true}');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

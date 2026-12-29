@@ -1,5 +1,6 @@
 // sha256 of every protocol text, recorded per protocol version; `scripts/check-consistency.mjs` (`pnpm check`) hashes
-// crates/awm-core/protocol/*.txt and the plugin's protocolLines against the entry of AWM_PROTOCOL_VERSION.
+// crates/awm-core/protocol/*.txt and the source text of protocol_lines in crates/awm-client/src/text.rs (stored as
+// pluginProtocolLines) against the entry of AWM_PROTOCOL_VERSION.
 // When a text changes, decide first: does agent behaviour change? Then bump AWM_PROTOCOL_VERSION (and the plugin's
 // PROTOCOL_VERSION + minor version) and add a new entry; otherwise just update the hashes of the current entry.
 // Old entries are frozen. Keep the `N: { key: 'hex', }` form: the check reads this file as text.
@@ -308,5 +309,11 @@ export const FINGERPRINTS = {
     mcpInstructions: 'b025d976620b154b4216c0b2d46585d359afecb9116939972fccc62e8751a98f',
     mcpGuide: '9271c7174afd7b01550c39abd9a3b99864ee4a15fa27ee80bccae3d026eac743',
     pluginProtocolLines: 'd211e15b8bbab0c1fcc2f3ce358e9574c05c3127ac656b2cfcef0e02918392ad',
+  },
+  61: {
+    claudeMdBlock: 'df8cde0875aa8a79091b4d4c3b884ca3ad93496c134c3b70b78a41d7d1223bd6',
+    mcpInstructions: 'fdde448736a81ac5872ce4df8481c5c509a85c162822a076ab2bbf3b678efb02',
+    mcpGuide: '5bff4d6eb6c46ca1f11548849223d47513bac31a30fd94360edf352b8163b987',
+    pluginProtocolLines: 'fe2e8a601d4c2d7a4849a4b8d7f1db3e7256578b7f52e58d8cce849769c1e635',
   },
 };

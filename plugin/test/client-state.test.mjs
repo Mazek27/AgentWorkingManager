@@ -1,3 +1,5 @@
+// The `node` side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // The Rust client (crates/awm-client: state.rs, secrets.rs, subagent.rs) against the Node library: same answers and the
 // same files, byte for byte. See helpers/client-probe.mjs for the build; skipped without AWM_CLIENT_PROBE.
 import { spawnSync } from 'node:child_process';
@@ -5,7 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, wr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PROBE, viaNode, viaRust } from './helpers/client-probe.mjs';
+import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { both, tree } from './helpers/client-state.mjs';
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
@@ -142,17 +144,16 @@ describe.skipIf(!PROBE)('session state', () => {
     },
   );
 
-  it('parallel writers of both kinds leave one whole file and no temporary ones', async () => {
+  it('parallel writers leave one whole file and no temporary ones', async () => {
     const home = mkdtempSync(join(tmpdir(), 'awm-client-race-'));
     const env = { AWM_HOME: home, HOME: home, AWM_URL: 'http://127.0.0.1:9' };
     try {
       const calls = (who) =>
         Array.from({ length: 40 }, (_, i) => ['saveState', ['s1', { [who]: i, pad: who.repeat(1000) }]]);
       const start = (who) => [['startTimer', ['s1', 'st', { startedAt: iso(NOW + who) }]]];
-      const module = '../../test/helpers/client-state.mjs';
       const done = await Promise.all(
         [0, 1, 2, 3].flatMap((i) => [
-          viaNode(module, 'sequence', [[...start(i), ...calls(`n${i}`)]], { env }),
+          viaRust('sequence', [[...start(i), ...calls(`n${i}`)]], { env }),
           viaRust('sequence', [[...start(10 + i), ...calls(`r${i}`)]], { env }),
         ]),
       );

@@ -18,7 +18,7 @@ export * from './trace.js';
  * mention, result fields agents must act on), never for wording fixes or optional new tools.
  * Unversioned (legacy) clients count as protocol 0.
  */
-export const AWM_PROTOCOL_VERSION = 60 as const;
+export const AWM_PROTOCOL_VERSION = 61 as const;
 
 export const PROTOCOL_STATUSES = ['current', 'outdated', 'newer'] as const;
 export const ProtocolStatusSchema = z.enum(PROTOCOL_STATUSES);
@@ -543,7 +543,7 @@ export type GateMode = (typeof GATE_MODES)[number];
 export const GATE_STEPS = ['push', 'pr-create', 'pr-merge'] as const;
 export type GateStep = (typeof GATE_STEPS)[number];
 
-/** The step a recorded gate check ran for: a gated step, or `manual` (the `awm-gate.mjs` CLI run by hand). */
+/** The step a recorded gate check ran for: a gated step, or `manual` (the `awm-gate` CLI run by hand). */
 export const GATE_CHECK_STEPS = [...GATE_STEPS, 'manual'] as const;
 export type GateCheckStep = (typeof GATE_CHECK_STEPS)[number];
 
@@ -578,7 +578,7 @@ export const GATE_LIMITS = {
 export const GateGlob = z.string().trim().min(1).max(GATE_LIMITS.globMax);
 const GateGlobList = z.array(GateGlob).max(GATE_LIMITS.globsPerList);
 const GateCount = z.number().int().min(1).max(GATE_LIMITS.countMax).nullable();
-/** A shell command run by `awm-gate.mjs` on the agent's machine; '' is stored as null (off). */
+/** A shell command run by `awm-gate` on the agent's machine; '' is stored as null (off). */
 const GateCommand = z
   .string()
   .trim()
@@ -604,7 +604,7 @@ export type ReviewSeverityLevel = (typeof REVIEW_SEVERITY_LEVELS)[number];
 export const REVIEW_VERDICTS = ['pass', 'fail'] as const;
 export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
 
-/** The reviewer's verdict on one candidate finding (`awm-review.mjs apply`). */
+/** The reviewer's verdict on one candidate finding (`awm-review apply`). */
 export const REVIEW_FINDING_STATUSES = ['confirmed', 'uncertain', 'rejected'] as const;
 export type ReviewFindingStatus = (typeof REVIEW_FINDING_STATUSES)[number];
 
@@ -643,7 +643,7 @@ export const DEFAULT_REVIEW_GATE: ReviewGate = Object.freeze({
 
 const ReviewCount = z.number().int().min(0).max(REVIEW_COUNT_MAX);
 
-/** The latest second-model review of a task (`GateCheck.review`), recorded by `awm-review.mjs apply`. */
+/** The latest second-model review of a task (`GateCheck.review`), recorded by `awm-review apply`. */
 export const ReviewRecordSchema = z.object({
   reviewedAt: Timestamp,
   /** HEAD at review time (full lowercase hex commit id, `FULL_SHA_RE`). */
@@ -695,9 +695,9 @@ export const ProjectGatesSchema = z.object({
   /** A source change needs a changed file matching `testPathPatterns`. */
   requireTestChange: z.boolean(),
   testPathPatterns: GateGlobList,
-  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  /** Admin-only: run by `awm-gate` on the agent's machine; null = off. */
   buildCommand: GateCommand,
-  /** Admin-only: run by `awm-gate.mjs` on the agent's machine; null = off. */
+  /** Admin-only: run by `awm-gate` on the agent's machine; null = off. */
   testCommand: GateCommand,
   commandTimeoutSec: z.number().int().min(GATE_LIMITS.timeoutMinSec).max(GATE_LIMITS.timeoutMaxSec),
   /** The second-model review gate; absent = off (DEFAULT_REVIEW_GATE). Replaced as a whole by a PATCH. */
@@ -3671,7 +3671,7 @@ export function shortenNotesAndDecisions(
 // Note entries and task documents (CONTRACT "Note entries", "Documents")
 // ---------------------------------------------------------------------------
 
-/** Max UTF-8 bytes of one document's content (REST / the plugin script `awm-doc.mjs`). */
+/** Max UTF-8 bytes of one document's content (REST / the plugin script `awm-doc`). */
 export const DOCUMENT_MAX_BYTES = 262_144;
 /** Max chars of `attach_document` content over MCP; longer files go through the plugin script. */
 export const DOCUMENT_MCP_MAX_CHARS = 20_000;
@@ -3979,7 +3979,7 @@ export const AttachDocumentMcpInput = AttachDocumentInput.extend({
     .min(1)
     .max(
       DOCUMENT_MCP_MAX_CHARS,
-      `content over ${DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin script awm-doc.mjs instead`,
+      `content over ${DOCUMENT_MCP_MAX_CHARS} chars: upload the file with the plugin command awm-doc instead`,
     ),
 });
 

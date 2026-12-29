@@ -4,18 +4,19 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 import {
   aheadCount,
   commandGateFindings,
   diffStats,
   FULL_SHA_RE,
-  GATES,
   GitError,
   gateCommands,
   gateFindingLines,
-  globToRegExp,
   headSha,
+  initHookTimeoutLine,
   isDirty,
+  lowInitHookTimeouts,
   matchesAny,
   openReviewSubtasks,
   ranWithOtherCommand,
@@ -24,9 +25,7 @@ import {
   reviewState,
   runCommandGate,
   staticGateResults,
-} from '../hooks/scripts/gates.mjs';
-import { initHookTimeoutLine, lowInitHookTimeouts } from '../hooks/scripts/lib.mjs';
-import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+} from './helpers/lib.mjs';
 
 // The defaults of @awm/shared DEFAULT_PROJECT_GATES (gates off).
 const DEFAULTS = Object.freeze({
@@ -49,7 +48,7 @@ const file = (path, added = 1, deleted = 0, binary = false) => ({ path, added, d
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 
-describe('globToRegExp / matchesAny', () => {
+describe('matchesAny', () => {
   const cases = [
     ['**/*.test.*', 'src/a.test.ts', true],
     ['**/*.test.*', 'a.test.mjs', true],
@@ -93,7 +92,6 @@ describe('globToRegExp / matchesAny', () => {
     ['\\*.md', 'a.md', false],
   ];
   it.each(cases)('%s vs %s → %s', (glob, path, expected) => {
-    expect(globToRegExp(glob).test(path)).toBe(expected);
     expect(matchesAny(path, [glob])).toBe(expected);
   });
 
@@ -231,18 +229,14 @@ describe('staticGateResults', () => {
   });
 });
 
-describe('GATES', () => {
-  it('lists the static then the command gates', () => {
-    expect(GATES.map((g) => [g.name, g.kind])).toEqual([
-      ['size', 'static'],
-      ['protectedPaths', 'static'],
-      ['testChange', 'static'],
-      ['build', 'command'],
-      ['test', 'command'],
-      ['review', 'record'],
-    ]);
-    expect(GATES.find((g) => g.name === 'build').command(gates({ buildCommand: ' pnpm build ' }))).toBe('pnpm build');
-    expect(GATES.find((g) => g.name === 'test').command(gates({ testCommand: '' }))).toBe(null);
+describe('gate names and commands', () => {
+  it('lists the static gates and takes the command gates from the project', () => {
+    const all = gates({ maxLines: 1, protectedPaths: ['a'], requireTestChange: true });
+    expect(staticGateResults(all, []).map((r) => r.gate)).toEqual(['size', 'protectedPaths', 'testChange']);
+    expect(gateCommands(gates({ buildCommand: ' pnpm build ', testCommand: '' }))).toEqual({
+      build: 'pnpm build',
+      test: null,
+    });
   });
 });
 

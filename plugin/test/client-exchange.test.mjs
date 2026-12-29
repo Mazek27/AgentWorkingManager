@@ -1,5 +1,6 @@
-// One AWM_HOME handed back and forth between the Node hooks and the Rust client: what one side wrote, the other reads,
-// changes and hands back (state files, locks, timers, the outbox), and the wired hook main of both sides.
+// One AWM_HOME handed from one client process to the next (state files, locks, timers, the outbox) and the wired hook
+// main. The Node answers were recorded from the originals into test/golden (helpers/golden.mjs) and are not re-recorded
+// to make the client pass.
 import { spawn } from 'node:child_process';
 import {
   existsSync,
@@ -15,19 +16,17 @@ import {
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PROBE, viaNode, viaRust } from './helpers/client-probe.mjs';
+import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { tree } from './helpers/client-state.mjs';
 import { argv } from './helpers/command.mjs';
+import { golden } from './helpers/golden.mjs';
 
-const SCRIPTS = join(import.meta.dirname, '../hooks/scripts');
-const LIB = pathToFileURL(join(SCRIPTS, 'lib.mjs')).href;
 const NOTES = '/api/tasks/t1/notes';
 const HOUR = 60 * 60 * 1000;
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
 
-describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
+describe.skipIf(!PROBE)('one AWM_HOME, several processes', () => {
   let server;
   let url;
   let requests = [];
@@ -89,45 +88,23 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
       return r.value;
     });
   };
-  const node = {
-    name: 'Node',
-    run: async (home, calls) =>
-      values(await viaNode('../../test/helpers/client-state.mjs', 'sequence', [calls], { env: envOf(home) })),
-    enqueue: async (home, entry) => (await viaNode('outbox.mjs', 'enqueue', [entry], { env: envOf(home) })).value,
-    replay: async (home, opts = {}) =>
-      (await viaNode('outbox.mjs', 'replayOutbox', [opts], { env: envOf(home) })).value,
-    failedLine: async (home) => (await viaNode('outbox.mjs', 'failedWritesLine', [], { env: envOf(home) })).value,
-    /** The command that runs one function, for a process to be killed. */
-    command: (module, name, args) => [
-      process.execPath,
-      [join(import.meta.dirname, 'helpers/node-probe.mjs'), module, name, JSON.stringify(args)],
-    ],
-  };
   const rust = {
-    name: 'Rust',
+    name: 'client',
     run: async (home, calls) => values(await viaRust('sequence', [calls], { env: envOf(home) })),
     enqueue: async (home, entry) => (await viaRust('enqueue', [entry], { env: envOf(home) })).value,
     replay: async (home, opts = {}) => (await viaRust('replayOutbox', [opts], { env: envOf(home) })).value[1],
     failedLine: async (home) => (await viaRust('failedWritesLine', [], { env: envOf(home) })).value,
-    command: (_module, name, args) => [PROBE, [name, JSON.stringify(args)]],
+    command: (name, args) => [PROBE, [name, JSON.stringify(args)]],
   };
-  const DIRECTIONS = [
-    [node, rust],
-    [rust, node],
-  ];
-  const both = (title, fn, timeout) =>
-    it.each(DIRECTIONS.map(([a, b]) => [a.name, b.name, a, b]))(
-      `${title}: %s first, then %s`,
-      (_a, _b, a, b) => fn(a, b),
-      timeout,
-    );
+  // Two processes on one home, one after the other (`a` and `b` were Node and Rust in both orders).
+  const both = (title, fn, timeout) => it(title, () => fn(rust, rust), timeout);
 
   /** Starts `name` on `side` and kills the process once its request is here: it dies holding its lock. */
-  async function crash(side, home, module, name, args) {
+  async function crash(side, home, name, args) {
     const reply = answer;
     answer = () => null;
     const here = new Promise((r) => (arrived = r));
-    const [exe, argList] = side.command(module, name, args);
+    const [exe, argList] = side.command(name, args);
     const child = spawn(exe, argList, { env: { ...clean, ...envOf(home) }, stdio: 'ignore' });
     const closed = new Promise((r) => child.on('close', r));
     await Promise.race([here, closed.then((code) => Promise.reject(new Error(`${name} ended early: ${code}`)))]);
@@ -231,7 +208,7 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
         });
         const lock = join(home, 'sessions/s1.subagents/sub1.step.lock');
         answer = () => [201, [{ id: 'st1' }]];
-        await crash(a, home, 'lib.mjs', 'restoreStepSubtask', [input, sub]);
+        await crash(a, home, 'restoreStepSubtask', [input, sub]);
         expect(existsSync(lock)).toBe(true);
         requests = [];
         const [held] = await b.run(home, [['restoreStepSubtask', [input, sub]]]);
@@ -325,7 +302,7 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
       const home = newHome();
       const hook = (tool, tool_input, result) =>
         new Promise((resolve) => {
-          const [exe, ...args] = argv(join(SCRIPTS, 'capture-state.mjs'));
+          const [exe, ...args] = argv('capture-state');
           const child = spawn(exe, args, { env: { ...clean, ...envOf(home) }, stdio: ['pipe', 'ignore', 'inherit'] });
           child.on('close', resolve);
           child.stdin.end(
@@ -373,7 +350,7 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
         await a.enqueue(home, note('one'));
         await b.enqueue(home, note('two'));
         const queued = lines(home);
-        await crash(a, home, 'outbox.mjs', 'replayOutbox', [{}]);
+        await crash(a, home, 'replayOutbox', [{}]);
         requests = [];
         // The lock of the killed side is fresh: nothing is sent, a new write goes to its own file.
         expect(await b.enqueue(home, note('three'))).toBe(true);
@@ -435,50 +412,68 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
     });
   });
 
+  describe('a home the Node hooks left behind', () => {
+    it('its session, subagent files and queued write are read and sent', async () => {
+      const files = await golden({ '<url>': url });
+      const now = new Date().toISOString();
+      const home = newHome(
+        Object.fromEntries(
+          Object.entries(files).map(([name, content]) => [name, content.replace(/"ts":"[^"]+"/, `"ts":"${now}"`)]),
+        ),
+      );
+      const [state, ids, headers] = await rust.run(home, [
+        ['loadState', ['s1']],
+        ['subagentSubtaskIds', ['s1']],
+        ['agentHeaders', ['mapped', 's1']],
+      ]);
+      expect(state).toMatchObject({ agentId: 'main', taskId: 't1', agentControls: { main: {} } });
+      expect(ids).toEqual(['st1']);
+      expect(headers).toEqual({ 'x-awm-agent-id': 'mapped', 'x-awm-agent-secret': 'in-subagent' });
+      expect(await rust.replay(home)).toBe('drained');
+      expect(requests.map((r) => [r.call, r.headers['x-awm-agent-secret'], JSON.parse(r.body).text])).toEqual([
+        [`POST ${NOTES}`, 'ms', 'queued by Node'],
+      ]);
+    });
+  });
+
   describe('the wired hook main', () => {
-    // lib.mjs main() with the body of the probe's `api` mode. The first argument names the dedupe lock.
-    const MAIN = `
-      const lib = await import(${JSON.stringify(LIB)});
-      await lib.main(async (input) => {
-        if (input.ping) await lib.api(input.ping).catch(() => {});
-      });
-    `;
-    const hookMain = (side, home, input) => {
-      const [exe, args] =
-        side === node
-          ? [process.execPath, ['--input-type=module', '-e', MAIN, '--', '/x/session-start.mjs']]
-          : [PROBE, ['run', JSON.stringify(['session-start', 'api'])]];
-      return new Promise((resolve, reject) => {
-        const child = spawn(exe, args, { env: { ...clean, ...envOf(home) }, stdio: ['pipe', 'ignore', 'inherit'] });
+    // main() of hook.rs with the body of the probe's `api` mode. The first argument names the dedupe lock.
+    const hookMain = (home, input) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(PROBE, ['run', JSON.stringify(['session-start', 'api'])], {
+          env: { ...clean, ...envOf(home) },
+          stdio: ['pipe', 'ignore', 'inherit'],
+        });
         child.on('error', reject);
-        child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${side.name}: exit ${code}`))));
+        child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`exit ${code}`))));
         child.stdin.end(JSON.stringify(input));
       });
-    };
 
     const started = Date.now();
     /** Times of this run, generated ids and the modes of the outbox files (0600 in Rust, the umask in Node). */
     const mask = (v) =>
       JSON.parse(
         JSON.stringify(v)
-          .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) => (Date.parse(at) >= started ? '<now>' : at))
+          .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) =>
+            Math.abs(Date.parse(at) - started) < 3 * 86_400_000 ? '<now>' : at,
+          )
           .replace(/(\\"id\\":\\")[0-9a-f]{16}/g, '$1<id>')
           .replace(/("outbox[^"]*":")\d{3} /g, '$1'),
       );
 
     /** The same payload on equal homes; expects the same requests and files and returns them. */
     async function same(input, files = {}) {
-      const sides = [];
-      for (const side of [node, rust]) {
+      const side = async () => {
         const home = newHome(files);
         requests = [];
-        await hookMain(side, home, input);
-        const left = tree(home, started);
+        await hookMain(home, input);
         // The dedupe locks are named after the payload, which holds no path of the home here.
-        sides.push(mask({ requests, files: left }));
-      }
-      expect(sides[1]).toEqual(sides[0]);
-      return { ...sides[1], calls: sides[1].requests.map((r) => r.call) };
+        return mask({ requests, files: tree(home, started) });
+      };
+      const recorded = await golden({});
+      const got = await side();
+      expect(got).toEqual(recorded);
+      return { ...got, calls: got.requests.map((r) => r.call) };
     }
 
     const SUB = 'sessions/s1.subagents/sub1.json';
@@ -523,23 +518,22 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
       expect(quiet.files['outbox.jsonl']).toContain('queued');
     });
 
-    both('a second copy of the invocation does nothing', async (a, b) => {
+    it('a second copy of the invocation does nothing', async () => {
       const home = newHome(withOutbox);
       const input = { session_id: 's1', hook_event_name: 'Stop', ping: '/api/health' };
-      await hookMain(a, home, input);
+      await hookMain(home, input);
       writeFileSync(join(home, 'outbox.jsonl'), queued);
       requests = [];
-      await hookMain(b, home, input);
+      await hookMain(home, input);
       expect(requests).toEqual([]);
       expect(text(home, 'outbox.jsonl')).toBe(queued);
     });
   });
 
-  // AWM_CLIENT_BIN: the built `awm-client`; without it `argv` gives the Node script for both sides.
   describe.skipIf(!process.env.AWM_CLIENT_BIN)('subagent-lifecycle', () => {
-    const LIFECYCLE = join(SCRIPTS, 'subagent-lifecycle.mjs');
-    const lifecycle = (side, home, input) => {
-      const [exe, args] = side === node ? [process.execPath, [LIFECYCLE]] : argv(LIFECYCLE);
+    const LIFECYCLE = 'subagent-lifecycle';
+    const lifecycle = (_side, home, input) => {
+      const [exe, args] = argv(LIFECYCLE);
       return new Promise((resolve, reject) => {
         // The wake of a subagent repeats its start: within 5 s the dedupe would take it for a second copy.
         const env = { ...clean, ...envOf(home, { AWM_DEDUPE_MS: '0' }) };
@@ -547,7 +541,7 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
         let out = '';
         child.stdout.on('data', (d) => (out += d));
         child.on('error', reject);
-        child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${side.name}: exit ${code}`))));
+        child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`exit ${code}`))));
         child.stdin.end(JSON.stringify({ session_id: 's1', cwd: home, ...input }));
       });
     };
@@ -658,10 +652,9 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
       ['test-runner', [], start('one', 'awm:test-runner')],
       ['a type without tools', [], start('one', 'claude-code-guide')],
       ['a refused registration', [], start('one'), () => [403, {}]],
-    ])('both sides say, send and save the same: %s', async (_name, calls, input, register) => {
+    ])('says, sends and saves what Node did: %s', async (_name, calls, input, register) => {
       answer = (seen) => (register && seen.call.endsWith('/register') ? register() : board(seen));
-      const sides = [];
-      for (const side of [node, rust]) {
+      const run = async (side) => {
         const home = newHome(session);
         requests = [];
         for (const c of calls) await lifecycle(side, home, c);
@@ -670,9 +663,10 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
         const masked = JSON.stringify({ out, requests, files })
           .replaceAll(home, '<home>')
           .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<at>');
-        sides.push(JSON.parse(masked));
-      }
-      expect(sides[1]).toEqual(sides[0]);
+        return JSON.parse(masked);
+      };
+      const recorded = await golden({});
+      expect(await run(rust)).toEqual(recorded);
     });
   });
 });

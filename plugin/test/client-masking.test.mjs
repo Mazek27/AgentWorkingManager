@@ -109,6 +109,37 @@ describe.skipIf(!BIN)('masked for the board', () => {
     expect(body.retriedPass).toEqual([{ file: 'a.test.ts', name: body.failures[0].name }]);
   });
 
+  it('awm-test: names keep plain words after `auth: `, nothing that can be a secret', async () => {
+    const token = `ghp_${'a1B2c3'.repeat(6)}`;
+    const cases = {
+      'auth: rejects x': 'auth: rejects x',
+      'auth: accepts y': 'auth: accepts y',
+      [`sends ${token} with ${env.AWM_TOKEN}`]: 'sends *** with ***',
+      'password=hunterHunter2 as weak': 'password=*** as weak',
+      'password: hunter2': 'password: ***',
+      'Authorization: Basic dTpw': 'Authorization: ***',
+    };
+    const loose = ["'password=hunterHunter2' as weak", '{"password":"hunterHunter2","user":"x"} is refused'];
+    const names = [...Object.keys(cases), ...loose];
+    const assertionResults = names.map((fullName) => ({ fullName, status: 'failed', failureMessages: [] }));
+    const report = { testResults: [{ name: join(dir, 'a.test.ts'), status: 'failed', assertionResults }] };
+    const file = script(
+      'vitest-names.mjs',
+      `import { writeFileSync } from 'node:fs';
+      writeFileSync(process.env.AWM_TEST_REPORT_FILE, ${JSON.stringify(JSON.stringify(report))});process.exitCode = 1;`,
+    );
+    const args = ['awm-test', 'test', '--task', 't1', '--', 'node', file, 'vitest'];
+    const { body } = await sent(args, { absent: [token, env.AWM_TOKEN, 'hunterHunter2', 'dTpw'] });
+    const sentNames = body.failures.map((f) => f.name);
+    expect(sentNames.slice(0, 6)).toEqual(Object.values(cases));
+    for (const name of sentNames.slice(6)) expect(name).toContain('password');
+
+    requests = [];
+    const line = script('line.mjs', says('error: auth: rejects x\n'));
+    const check = await sent(['awm-test', 'check', '--task', 't1', '--', 'node', line]);
+    expect(check.body.failures[0].name).toBe('auth: *** x');
+  });
+
   it('awm-test: the lines of a check and the end of any other output', async () => {
     const lines = script('lines.mjs', says(`error: ${'e '.repeat(96)}${env.AWM_AGENT_SECRET}\nerror: ${leaky}\n`));
     const check = await sent(['awm-test', 'check', '--task', 't1', '--', 'node', lines]);

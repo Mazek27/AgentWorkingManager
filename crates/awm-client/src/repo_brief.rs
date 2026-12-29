@@ -8,7 +8,7 @@ use crate::settings::read_repo_settings;
 use crate::{cli, gates, git, js, paths};
 
 const REPO_BRIEF_FILE: &str = ".claude/awm-brief.md";
-const REPO_BRIEF_MAX_CHARS: usize = 3000;
+pub const REPO_BRIEF_MAX_CHARS: usize = 3000;
 
 /// `err.message` of a failed Node `fs` call, for the errors a repository can produce.
 fn fs_error(err: &std::io::Error, call: &str, path: &Path) -> String {

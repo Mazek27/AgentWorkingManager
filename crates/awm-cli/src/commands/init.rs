@@ -31,7 +31,7 @@ use std::sync::LazyLock;
 
 pub const DEFAULT_MCP_URL: &str = "http://127.0.0.1:4000/mcp";
 pub const DEFAULT_TOKEN_ENV: &str = "AWM_TOKEN";
-pub const CUSTOM_STATUSLINE_WARNING: &str = "statusLine already set to a custom command; left unchanged (call awm-status.mjs from your own statusline script, see the plugin README)";
+pub const CUSTOM_STATUSLINE_WARNING: &str = "statusLine already set to a custom command; left unchanged (call `sh <plugin>/client/awm.sh awm-status` from your own statusline script, see the plugin README)";
 
 static ENV_NAME_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap());
@@ -482,6 +482,17 @@ fn plan_statusline(
             warnings: vec![CUSTOM_STATUSLINE_WARNING.into()],
         });
     }
+    // Only a session start (or `install`) downloads the client the statusline runs.
+    let warnings = if action != StatusLineUpsert::Unchanged
+        && settings::installed_awm_scripts(current).is_empty()
+    {
+        vec![format!(
+            "the statusline is empty until the AWM client is downloaded: start a session with the AWM plugin or run sh \"{}/client/awm.sh\" install",
+            settings::to_posix(&plugin_dir.display().to_string())
+        )]
+    } else {
+        vec![]
+    };
     Ok(StatusLinePlan {
         next: Some(next),
         action: match action {
@@ -489,7 +500,7 @@ fn plan_statusline(
             StatusLineUpsert::Updated => StatusLineAction::Updated,
             _ => StatusLineAction::Unchanged,
         },
-        warnings: vec![],
+        warnings,
     })
 }
 

@@ -1,0 +1,2306 @@
+{
+  "settings > defaults #0": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "todoSync": true,
+            "stopReminder": true,
+            "commitReminder": true,
+            "commitLinks": true,
+            "notify": true,
+            "subagents": true,
+            "pauseGate": true,
+            "keyLinks": true,
+            "wake": false
+          }
+        }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "settings > validates with the same warnings #0": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": "Name",
+              "autoClaim": true,
+              "staleReminderMin": 0,
+              "extra": { "z": 1, "a": [2] },
+              "inboxDigestMin": 0,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "gateCommands": "no",
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": [
+              "project must be a string of 1..100 chars (got \"\")",
+              "autoClaim must be a boolean (got \"yes\")",
+              "staleReminderMin must be an integer 0..1440 (got 1441)",
+              "gateCommands must be a boolean (got \"no\")",
+              "hooks must be an object (got [])",
+              "defaults must be an object (got \"x\")"
+            ]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null },
+              "gateCommands": false,
+              "autoClaim": false
+            },
+            "warnings": [
+              "staleReminderMin must be an integer 0..1440 (got 5.5)",
+              "hooks must be an object (got null)",
+              "defaults must be an object (got null)"
+            ]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": "@@x*100@@",
+              "staleReminderMin": 10,
+              "inboxDigestMin": 10001,
+              "autoClaim": false,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": ["staleReminderMin must be an integer 0..1440 (got -1)"]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "staleReminderMin": 10,
+              "inboxDigestMin": 1.5,
+              "autoClaim": false,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": [
+              "project must be a string of 1..100 chars (got \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)",
+              "staleReminderMin must be an integer 0..1440 (got \"5\")"
+            ]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+              "staleReminderMin": 1440,
+              "inboxDigestMin": 10000,
+              "autoClaim": false,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "hooks": {
+                "wake": true,
+                "notify": false,
+                "todoSync": true,
+                "custom": "kept",
+                "keyLinks": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "subagents": true,
+                "pauseGate": true
+              },
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": [
+              "hooks.todoSync must be a boolean (got 0)",
+              "hooks.keyLinks must be a boolean (got {\"deep\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)"
+            ]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "defaults": { "milestone": "M", "template": null, "other": 1 },
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              }
+            },
+            "warnings": ["defaults.template must be a string of 1..80 chars or null (got \"\")"]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "defaults": { "milestone": null, "template": null },
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              }
+            },
+            "warnings": [
+              "defaults.milestone must be a string of 1..80 chars or null (got \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)"
+            ]
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "zeta": 1,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "alpha": 2,
+              "project": "p",
+              "defaults": { "z": 1, "template": null, "milestone": null },
+              "autoClaim": false,
+              "staleReminderMin": 10
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "gate": "warn",
+              "dodAutoConfirm": [
+                " a ",
+                "",
+                5,
+                "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b",
+                "b"
+              ],
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "gate": "off",
+              "dodAutoConfirm": "a",
+              "rest": true,
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "gate": null,
+              "dodAutoConfirm": null,
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        },
+        {
+          "value": {
+            "settings": {
+              "project": null,
+              "autoClaim": false,
+              "staleReminderMin": 10,
+              "hooks": {
+                "todoSync": true,
+                "stopReminder": true,
+                "commitReminder": true,
+                "commitLinks": true,
+                "notify": true,
+                "subagents": true,
+                "pauseGate": true,
+                "keyLinks": true,
+                "wake": false
+              },
+              "defaults": { "template": null, "milestone": null }
+            },
+            "warnings": []
+          }
+        }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #1": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "project": " Name ",
+            "autoClaim": true,
+            "staleReminderMin": 0,
+            "extra": { "z": 1, "a": [2] },
+            "inboxDigestMin": 0
+          }
+        },
+        {
+          "value": {
+            "project": "Name",
+            "autoClaim": true,
+            "staleReminderMin": 0,
+            "extra": { "z": 1, "a": [2] },
+            "inboxDigestMin": 0,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 0 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": \" Name \",\n  \"autoClaim\": true,\n  \"staleReminderMin\": 0,\n  \"extra\": {\n    \"z\": 1,\n    \"a\": [\n      2\n    ]\n  },\n  \"inboxDigestMin\": 0\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #2": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "project": "",
+            "autoClaim": "yes",
+            "staleReminderMin": 1441,
+            "gateCommands": "no",
+            "hooks": [],
+            "defaults": "x"
+          }
+        },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "gateCommands": "no",
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        {
+          "value": [
+            "project must be a string of 1..100 chars (got \"\")",
+            "autoClaim must be a boolean (got \"yes\")",
+            "staleReminderMin must be an integer 0..1440 (got 1441)",
+            "gateCommands must be a boolean (got \"no\")",
+            "hooks must be an object (got [])",
+            "defaults must be an object (got \"x\")"
+          ]
+        },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": \"\",\n  \"autoClaim\": \"yes\",\n  \"staleReminderMin\": 1441,\n  \"gateCommands\": \"no\",\n  \"hooks\": [],\n  \"defaults\": \"x\"\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #3": {
+    "value": {
+      "results": [
+        {
+          "value": { "project": null, "staleReminderMin": 5.5, "hooks": null, "defaults": null, "gateCommands": false }
+        },
+        {
+          "value": {
+            "project": null,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null },
+            "gateCommands": false,
+            "autoClaim": false
+          }
+        },
+        {
+          "value": [
+            "staleReminderMin must be an integer 0..1440 (got 5.5)",
+            "hooks must be an object (got null)",
+            "defaults must be an object (got null)"
+          ]
+        },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": null,\n  \"staleReminderMin\": 5.5,\n  \"hooks\": null,\n  \"defaults\": null,\n  \"gateCommands\": false\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #4": {
+    "value": {
+      "results": [
+        { "value": { "project": "@@x*100@@", "staleReminderMin": -1, "inboxDigestMin": 10001 } },
+        {
+          "value": {
+            "project": "@@x*100@@",
+            "staleReminderMin": 10,
+            "inboxDigestMin": 10001,
+            "autoClaim": false,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": ["staleReminderMin must be an integer 0..1440 (got -1)"] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": \"@@x*100@@\",\n  \"staleReminderMin\": -1,\n  \"inboxDigestMin\": 10001\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #5": {
+    "value": {
+      "results": [
+        { "value": { "project": "@@x*101@@", "staleReminderMin": "5", "inboxDigestMin": 1.5 } },
+        {
+          "value": {
+            "project": null,
+            "staleReminderMin": 10,
+            "inboxDigestMin": 1.5,
+            "autoClaim": false,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        {
+          "value": [
+            "project must be a string of 1..100 chars (got \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)",
+            "staleReminderMin must be an integer 0..1440 (got \"5\")"
+          ]
+        },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": \"@@x*101@@\",\n  \"staleReminderMin\": \"5\",\n  \"inboxDigestMin\": 1.5\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #6": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "project": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+            "staleReminderMin": 1440,
+            "inboxDigestMin": 10000
+          }
+        },
+        {
+          "value": {
+            "project": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+            "staleReminderMin": 1440,
+            "inboxDigestMin": 10000,
+            "autoClaim": false,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10000 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"project\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n  \"staleReminderMin\": 1440,\n  \"inboxDigestMin\": 10000\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #7": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "hooks": {
+              "wake": true,
+              "notify": false,
+              "todoSync": 0,
+              "custom": "kept",
+              "keyLinks": { "deep": "@@x*100@@" }
+            }
+          }
+        },
+        {
+          "value": {
+            "hooks": {
+              "wake": true,
+              "notify": false,
+              "todoSync": true,
+              "custom": "kept",
+              "keyLinks": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "subagents": true,
+              "pauseGate": true
+            },
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        {
+          "value": [
+            "hooks.todoSync must be a boolean (got 0)",
+            "hooks.keyLinks must be a boolean (got {\"deep\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)"
+          ]
+        },
+        { "value": 10 },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"hooks\": {\n    \"wake\": true,\n    \"notify\": false,\n    \"todoSync\": 0,\n    \"custom\": \"kept\",\n    \"keyLinks\": {\n      \"deep\": \"@@x*100@@\"\n    }\n  }\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #8": {
+    "value": {
+      "results": [
+        { "value": { "defaults": { "milestone": " M ", "template": "", "other": 1 } } },
+        {
+          "value": {
+            "defaults": { "milestone": "M", "template": null, "other": 1 },
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            }
+          }
+        },
+        { "value": ["defaults.template must be a string of 1..80 chars or null (got \"\")"] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"defaults\": {\n    \"milestone\": \" M \",\n    \"template\": \"\",\n    \"other\": 1\n  }\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #9": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "defaults": {
+              "milestone": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "template": null
+            }
+          }
+        },
+        {
+          "value": {
+            "defaults": { "milestone": null, "template": null },
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            }
+          }
+        },
+        {
+          "value": [
+            "defaults.milestone must be a string of 1..80 chars or null (got \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…)"
+          ]
+        },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"defaults\": {\n    \"milestone\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"template\": null\n  }\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #10": {
+    "value": {
+      "results": [
+        { "value": { "zeta": 1, "hooks": {}, "alpha": 2, "project": "p", "defaults": { "z": 1 } } },
+        {
+          "value": {
+            "zeta": 1,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "alpha": 2,
+            "project": "p",
+            "defaults": { "z": 1, "template": null, "milestone": null },
+            "autoClaim": false,
+            "staleReminderMin": 10
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"zeta\": 1,\n  \"hooks\": {},\n  \"alpha\": 2,\n  \"project\": \"p\",\n  \"defaults\": {\n    \"z\": 1\n  }\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #11": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "gate": "warn",
+            "dodAutoConfirm": [
+              "a",
+              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b"
+            ]
+          }
+        },
+        {
+          "value": {
+            "gate": "warn",
+            "dodAutoConfirm": [
+              "a",
+              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b",
+              "b"
+            ],
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"gate\": \"warn\",\n  \"dodAutoConfirm\": [\n    \" a \",\n    \"\",\n    5,\n    \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\",\n    \"b\"\n  ]\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #12": {
+    "value": {
+      "results": [
+        { "value": { "rest": true } },
+        {
+          "value": {
+            "rest": true,
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"gate\": \"off\",\n  \"dodAutoConfirm\": \"a\",\n  \"rest\": true\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #13": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\n  \"gate\": null,\n  \"dodAutoConfirm\": null\n}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #14": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "project": " Name ",
+            "autoClaim": true,
+            "staleReminderMin": 0,
+            "extra": { "z": 1, "a": [2] },
+            "inboxDigestMin": 0
+          }
+        },
+        {
+          "value": {
+            "project": "Name",
+            "autoClaim": true,
+            "staleReminderMin": 0,
+            "extra": { "z": 1, "a": [2] },
+            "inboxDigestMin": 0,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 0 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 ﻿{\"project\":\" Name \",\"autoClaim\":true,\"staleReminderMin\":0,\"extra\":{\"z\":1,\"a\":[2]},\"inboxDigestMin\":0}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #15": {
+    "value": {
+      "results": [
+        { "value": { "staleReminderMin": 5, "inboxDigestMin": 3 } },
+        {
+          "value": {
+            "staleReminderMin": 5,
+            "inboxDigestMin": 3,
+            "project": null,
+            "autoClaim": false,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 3 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {\"staleReminderMin\":5.0,\"inboxDigestMin\":3.0}"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #16": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": { "awm": "775 <dir>", "repo": "775 <dir>", "repo/.claude": "775 <dir>", "repo/.claude/awm.json": "664 " }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #17": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 {"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #18": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 []"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #19": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 null"
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #20": {
+    "value": {
+      "results": [
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": [] },
+        { "value": 10 },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "repo": "775 <dir>",
+        "repo/.claude": "775 <dir>",
+        "repo/.claude/awm.json": "664 \"x\""
+      }
+    }
+  },
+  "settings > reads, validates and caches the file of a repository #21": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": {} },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        {
+          "value": {
+            "project": null,
+            "autoClaim": false,
+            "staleReminderMin": 10,
+            "hooks": {
+              "todoSync": true,
+              "stopReminder": true,
+              "commitReminder": true,
+              "commitLinks": true,
+              "notify": true,
+              "subagents": true,
+              "pauseGate": true,
+              "keyLinks": true,
+              "wake": false
+            },
+            "defaults": { "template": null, "milestone": null }
+          }
+        },
+        { "value": 10 },
+        { "value": 10 }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "settings > the task to auto-claim #0": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": { "id": "2", "title": "T 2", "status": "todo", "isReady": true, "assignedAgentId": "me" } },
+        { "value": { "id": "1", "title": "T 1", "status": "todo", "isReady": true, "assignedAgentId": null } },
+        {
+          "value": {
+            "id": "1",
+            "title": "T 1",
+            "status": "todo",
+            "isReady": true,
+            "assignedAgentId": "x",
+            "orphaned": true
+          }
+        },
+        {
+          "value": {
+            "id": "1",
+            "title": "T 1",
+            "status": "todo",
+            "isReady": true,
+            "assignedAgentId": "x",
+            "orphaned": true
+          }
+        },
+        { "value": { "id": "bare", "title": "no fields", "status": "todo" } },
+        { "value": { "id": "bare", "title": "no fields", "status": "todo" } },
+        {
+          "value": "AWM auto-claimed task #1 'T 1' for you (autoClaim in .claude/awm.json): read its handoff and notes with get_task, set its first open subtask in_progress and continue; release_task if the user wants other work."
+        }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > names and paths #0": {
+    "value": {
+      "results": [
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "b" },
+        { "value": "My Repo" },
+        { "value": "X" },
+        { "value": "C:" },
+        { "value": "dir" },
+        { "value": "Żółw" },
+        { "value": "Share" },
+        { "value": "X" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "/a/b" },
+        { "value": "c:/work/my repo" },
+        { "value": "c:/x" },
+        { "value": "c:" },
+        { "value": "rel/dir" },
+        { "value": "/ä/Żółw" },
+        { "value": "//srv/Share" },
+        { "value": "é:/X" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "a" },
+        { "value": "@@x*100@@" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > identityFromGit #0": {
+    "value": {
+      "results": [
+        { "value": { "name": "Repo", "rootPath": "C:/src/Repo" } },
+        { "value": { "name": "Repo", "rootPath": "C:\\src\\Repo" } },
+        { "value": { "name": "repo", "rootPath": "/home/u/repo" } },
+        { "value": { "name": "tool", "rootPath": "/srv/git/tool.git" } },
+        { "value": { "name": "Tool", "rootPath": "/srv/git/Tool.GIT" } },
+        { "value": { "name": "dir", "rootPath": "/top/dir" } },
+        { "value": { "name": "sub", "rootPath": "/home/u/super/sub" } },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": { "name": "żółw", "rootPath": "/ä/żółw.git" } },
+        { "value": { "name": "top", "rootPath": "/top" } },
+        { "value": null },
+        { "value": { "name": "a", "rootPath": "/r/a" } },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #0": {
+    "value": {
+      "results": [
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": null },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": "https://github.com/22/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": null },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": null },
+        { "value": "https://host.example/o/r" },
+        { "value": "https://host.example/O/R" },
+        { "value": "https://host.example/o/r" },
+        { "value": "https://host.example/o/r" },
+        { "value": "https://host.example/o/r" },
+        { "value": null },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.git" },
+        { "value": null },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #1": {
+    "value": {
+      "results": [
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/OWNER/REPO" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": "https://github.com/Owner/Repo.GIT" },
+        { "value": null },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": null },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": null },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/443/o/r?x=1#frag" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/MAZEK27/AGENTWORKINGMANAGER" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": null },
+        { "value": null },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://gitlab.com/group/sub/repo" },
+        { "value": "https://gitlab.com/GROUP/SUB/REPO" },
+        { "value": "https://gitlab.com/group/sub/repo" },
+        { "value": "https://gitlab.com/group/sub/repo" },
+        { "value": "https://gitlab.com/group/sub/repo.git" },
+        { "value": "https://gitlab.com/group/sub/repo" },
+        { "value": "https://gitlab.example.org/a/b/c" },
+        { "value": "https://gitlab.example.org/A/B/C" },
+        { "value": "https://gitlab.example.org/a/b/c" },
+        { "value": "https://gitlab.example.org/a/b/c" },
+        { "value": "https://gitlab.example.org/a/b/c.git" },
+        { "value": null },
+        { "value": "https://git.internal.corp/team/project" },
+        { "value": "https://git.internal.corp/TEAM/PROJECT" },
+        { "value": "https://git.internal.corp/team/project" },
+        { "value": "https://git.internal.corp/team/project" },
+        { "value": "https://git.internal.corp/team/project.git" },
+        { "value": "https://git.internal.corp/2222/team/project" },
+        { "value": "https://localhost/o/r" },
+        { "value": "https://localhost/O/R" },
+        { "value": "https://localhost/o/r" },
+        { "value": "https://localhost/o/r" },
+        { "value": "https://localhost/o/r.git" },
+        { "value": "https://localhost/o/r" },
+        { "value": "https://host.example/srv/repo" },
+        { "value": "https://host.example/SRV/REPO" },
+        { "value": "https://host.example/srv/repo" },
+        { "value": "https://host.example/srv/repo" },
+        { "value": "https://host.example/srv/repo.git" },
+        { "value": "https://host.example/srv/repo" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #2": {
+    "value": {
+      "results": [
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r.git" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #3": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://github.com/.git" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://github.com/Owner/Repo" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #4": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/MAZEK27/AGENTWORKINGMANAGER" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager.git" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/MAZEK27/AGENTWORKINGMANAGER" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": null },
+        { "value": "https://github.com/mazek27/agentworkingmanager" },
+        { "value": "https://github.com/MAZEK27/AGENTWORKINGMANAGER" },
+        { "value": "https://github.com/mazek27/agentworkingmanager" },
+        { "value": "https://github.com/mazek27/agentworkingmanager" },
+        { "value": "https://github.com/mazek27/agentworkingmanager" },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #5": {
+    "value": {
+      "results": [
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/MAZEK27/AGENTWORKINGMANAGER" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager.git" },
+        { "value": "https://github.com/Mazek27/AgentWorkingManager" },
+        { "value": "https://github.com/o/a" },
+        { "value": "https://github.com/O/A" },
+        { "value": "https://github.com/o/a" },
+        { "value": "https://github.com/o/a" },
+        { "value": "https://github.com/o/a" },
+        { "value": null },
+        { "value": "https://github.com/o/b" },
+        { "value": "https://github.com/O/B" },
+        { "value": "https://github.com/o/b" },
+        { "value": "https://github.com/o/b" },
+        { "value": "https://github.com/o/b" },
+        { "value": null },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": null },
+        { "value": "https://gitlab.com/o/r" },
+        { "value": "https://gitlab.com/O/R" },
+        { "value": "https://gitlab.com/o/r" },
+        { "value": "https://gitlab.com/o/r" },
+        { "value": "https://gitlab.com/o/r" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/O/R" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": "https://github.com/o/r" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #6": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/A" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a/.git" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://h.example/.git" },
+        { "value": null },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/A" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://h.example/9x/a" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/A" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": "https://h.example/a" },
+        { "value": null },
+        { "value": "https://h.example/p/q" },
+        { "value": "https://h.example/P/Q" },
+        { "value": "https://h.example/p/q" },
+        { "value": "https://h.example/p/q" },
+        { "value": "https://h.example/p/q" },
+        { "value": "https://h.example/p/q" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/P" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/P" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" },
+        { "value": "https://h.example/p" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #7": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "https://k.example/a" },
+        { "value": "https://k.example/A" },
+        { "value": "https://k.example/a" },
+        { "value": "https://k.example/a" },
+        { "value": "https://k.example/a" },
+        { "value": null },
+        { "value": "https://h.example/ä/b" },
+        { "value": "https://h.example/Ä/B" },
+        { "value": "https://h.example/ä/b" },
+        { "value": "https://h.example/ä/b" },
+        { "value": "https://h.example/ä/b.git" },
+        { "value": null },
+        { "value": "https://h.example/a/€git" },
+        { "value": "https://h.example/A/€GIT" },
+        { "value": "https://h.example/a/€git" },
+        { "value": "https://h.example/a/€git" },
+        { "value": "https://h.example/a/€git" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > canonicalRepoUrl and sameRepoUrl on the shared case table and variants of it #8": {
+    "value": {
+      "results": [
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > findProject #0": {
+    "value": {
+      "results": [
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        { "value": { "id": "path", "name": "other", "rootPath": "C:/src/Repo" } },
+        {},
+        { "value": { "id": "path", "name": "other", "rootPath": "C:/src/Repo" } },
+        {},
+        { "value": { "id": "path", "name": "other", "rootPath": "C:/src/Repo" } },
+        {},
+        { "value": { "id": "paths", "name": "third", "rootPath": "", "rootPaths": [null, "", "/w/Second/"] } },
+        {},
+        { "value": { "id": "path", "name": "other", "rootPath": "C:/src/Repo" } },
+        {},
+        { "value": { "id": "paths", "name": "third", "rootPath": "", "rootPaths": [null, "", "/w/Second/"] } },
+        {},
+        {},
+        {},
+        { "value": { "id": "path", "name": "other", "rootPath": "C:/src/Repo" } },
+        {},
+        {},
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {},
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        { "value": { "id": "name", "name": "RePo", "rootPath": null } },
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {},
+        { "value": { "id": "url", "name": "AWM", "rootPath": null, "repoUrl": "https://github.com/o/r" } },
+        {}
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > with real git > worktree, subfolder with settings, bare and no repository #0": {
+    "value": {
+      "results": [
+        { "value": { "name": "Main Repo", "rootPath": "@@<git>@@/Main Repo", "repoUrl": "https://github.com/o/r" } },
+        { "value": { "name": "Main Repo", "rootPath": "@@<git>@@/Main Repo", "repoUrl": "https://github.com/o/r" } },
+        {
+          "value": {
+            "name": "Board name",
+            "rootPath": "@@<git>@@/Main Repo",
+            "repoUrl": "https://github.com/o/r",
+            "fromSettings": true
+          }
+        },
+        { "value": { "name": "bare.git", "rootPath": "@@<git>@@/bare.git" } },
+        { "value": { "name": "plain", "rootPath": "@@<git>@@/plain" } },
+        { "value": { "name": "missing", "rootPath": "@@<git>@@/missing" } },
+        { "value": { "name": "", "rootPath": "" } },
+        { "value": "@@<git>@@/Main Repo/.git\n@@<git>@@/Main Repo\n" },
+        { "value": "@@<git>@@/Main Repo/.git\n@@<git>@@/wt\n" },
+        { "value": "@@<git>@@/Main Repo/.git\n@@<git>@@/Main Repo\n" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "git@github.com:o/r.git" },
+        { "value": "git@github.com:o/r.git" },
+        { "value": "git@github.com:o/r.git" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "" },
+        { "value": { "name": "Main Repo", "rootPath": "@@<git>@@/Main Repo", "repoUrl": "https://github.com/o/r" } },
+        { "value": { "name": "Main Repo", "rootPath": "@@<git>@@/Main Repo", "repoUrl": "https://github.com/o/r" } },
+        {
+          "value": {
+            "name": "Board name",
+            "rootPath": "@@<git>@@/Main Repo",
+            "repoUrl": "https://github.com/o/r",
+            "fromSettings": true
+          }
+        },
+        { "value": { "name": "bare.git", "rootPath": "@@<git>@@/bare.git" } },
+        { "value": { "name": "plain", "rootPath": "@@<git>@@/plain" } },
+        { "value": { "name": "missing", "rootPath": "@@<git>@@/missing" } },
+        { "value": { "name": "", "rootPath": "" } }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "identity > calls git with the same arguments and environment, in the same order #0": {
+    "value": {
+      "results": [
+        { "value": { "name": "x", "rootPath": "/r/x" } },
+        { "value": { "name": "x", "rootPath": "/r/x" } },
+        { "value": "/r/x/.git" }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "bin": "775 <dir>",
+        "bin/git": "755 #!/bin/sh\nprintf \"%s|\" \"$@\" >> \"$HOME/log\"; env | grep ^GIT_ >> \"$HOME/log\"; echo >> \"$HOME/log\"; echo /r/x/.git\n",
+        "log": "664 -C|/r/x|rev-parse|--path-format=absolute|--git-common-dir|--show-toplevel|GIT_EDITOR=true\nGIT_ASKPASS=/usr/share/rscode/resources/app/extensions/git/out/askpass.sh\n\n-C|/r/x|remote|get-url|origin|GIT_EDITOR=true\nGIT_ASKPASS=/usr/share/rscode/resources/app/extensions/git/out/askpass.sh\n\n-C|/r/ä b|remote|get-url|origin|GIT_EDITOR=true\nGIT_ASKPASS=/usr/share/rscode/resources/app/extensions/git/out/askpass.sh\n\n"
+      }
+    }
+  },
+  "identity > a git that fails #0": {
+    "value": {
+      "results": [{ "value": "" }],
+      "files": { "awm": "775 <dir>", "bin": "775 <dir>", "bin/git": "755 #!/bin/sh\necho /r/x/.git; exit 1\n" }
+    }
+  },
+  "identity > a git that hangs #0": {
+    "value": {
+      "results": [{ "value": "" }],
+      "files": { "awm": "775 <dir>", "bin": "775 <dir>", "bin/git": "755 #!/bin/sh\necho /r/x/.git; exec sleep 20\n" }
+    }
+  },
+  "identity > a git that hangs with a closed stdout #0": {
+    "value": {
+      "results": [{ "value": "" }],
+      "files": {
+        "awm": "775 <dir>",
+        "bin": "775 <dir>",
+        "bin/git": "755 #!/bin/sh\necho /r/x/.git; exec >&-; exec sleep 20\n"
+      }
+    }
+  },
+  "identity > a git that leaves a grandchild on the pipe #0": {
+    "value": {
+      "results": [{ "value": "" }],
+      "files": {
+        "awm": "775 <dir>",
+        "bin": "775 <dir>",
+        "bin/git": "755 #!/bin/sh\necho /r/x/.git; sleep 20 & exit 0\n"
+      }
+    }
+  },
+  "identity > a git that prints too much #0": {
+    "value": {
+      "results": [{ "value": "" }],
+      "files": { "awm": "775 <dir>", "bin": "775 <dir>", "bin/git": "755 #!/bin/sh\nhead -c 2000000 /dev/zero\n" }
+    }
+  },
+  "identity > a git that prints invalid UTF-8 #0": {
+    "value": {
+      "results": [{ "value": "/r/�/.git\n" }],
+      "files": { "awm": "775 <dir>", "bin": "775 <dir>", "bin/git": "755 #!/bin/sh\nprintf '/r/\\377/.git\\n'\n" }
+    }
+  }
+}

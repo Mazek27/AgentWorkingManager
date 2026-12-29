@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { buildHandoffDraft } from '../scripts/lib/handoff.mjs';
 import { argv } from './helpers/command.mjs';
 import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
+import { buildHandoffDraft } from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-handoff.mjs');
@@ -501,14 +501,14 @@ describe('awm-handoff.mjs', () => {
     expect(bad.code).toBe(1);
     expect(bad.stdout).toBe('');
     expect(bad.stderr).toContain('awm-handoff:');
-    expect(bad.stderr).toContain('usage: node awm-handoff.mjs');
+    expect(bad.stderr).toContain('usage: awm.sh awm-handoff');
   });
 
   it('exit 1 without --task (nothing requested)', async () => {
     const r = await runHandoff([]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('awm-handoff: --task is required');
-    expect(r.stderr).toContain('usage: node awm-handoff.mjs --task <taskId>');
+    expect(r.stderr).toContain('usage: awm.sh awm-handoff --task <taskId>');
     expect(requests).toHaveLength(0);
   });
 
@@ -569,8 +569,8 @@ describe('awm-handoff skill', () => {
 
   it('documents the arguments, the script location rule and the finish paths; no protocol number', () => {
     expect(text).toContain('[taskId] [--yes] [--base <ref>]');
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-handoff.mjs');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-handoff');
     expect(text).toContain('dodConfirmed');
     expect(text).toContain('release_task');
     expect(text).toContain('--yes');

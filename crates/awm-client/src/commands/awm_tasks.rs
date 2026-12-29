@@ -12,7 +12,7 @@ use crate::orchestrate::{find_milestone, find_project_by_ref, number};
 use crate::secrets::agent_headers;
 use crate::{env, js, tasks};
 
-const USAGE: &str = "usage: node awm-tasks.mjs [--project <name|id>] [--list] [--status <s,s>] [--priority <p,p>] [--milestone <name|id|none>] [--assignee <name|id|none>] [--q <text>] [--limit <n>] [--archived] [--agent <agentId>]";
+const USAGE: &str = "usage: awm.sh awm-tasks [--project <name|id>] [--list] [--status <s,s>] [--priority <p,p>] [--milestone <name|id|none>] [--assignee <name|id|none>] [--q <text>] [--limit <n>] [--archived] [--agent <agentId>]";
 const FILTERS: [&str; 6] = ["status", "priority", "milestone", "assignee", "q", "limit"];
 
 /// `URLSearchParams.toString()` of one name or value.

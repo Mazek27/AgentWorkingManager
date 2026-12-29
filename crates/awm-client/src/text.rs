@@ -10,9 +10,9 @@ use crate::{env, js};
 
 pub const OPEN_STATUSES: [&str; 3] = ["todo", "in_progress", "blocked"];
 pub const FINISHED_STATUSES: [&str; 2] = ["done", "in_review"];
-pub const PROTOCOL_VERSION: i64 = 60;
-pub const DOC_SCRIPT_TEMPLATE: &str = "${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs";
-pub const GATE_SCRIPT_TEMPLATE: &str = "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs";
+pub const PROTOCOL_VERSION: i64 = 61;
+/// [`cli_line`] without an installation (machine-independent).
+pub const CLI_TEMPLATE: &str = "sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\"";
 pub const AGENT_STALE_AFTER_MS: i64 = 15 * 60 * 1000;
 pub const NOTES_SHORT_MAX: usize = 1500;
 pub const TEMPLATE_NAMES_MAX: usize = 10;
@@ -25,16 +25,27 @@ const GATES_LINE_PATHS: usize = 5;
 const GATES_LINE_COMMAND_MAX: usize = 120;
 const ANSWERS_KEEP: usize = 50;
 
-fn script_path(name: &str) -> String {
-    js::join(&[&env::plugin_root(), "scripts", name]).replace('\\', "/")
+/// The ready command line of this installation, `<awm>` in skills and agents: `<cli_line()> awm-lock ...`.
+pub fn cli_line() -> String {
+    cli_for(&env::plugin_root(), &env::var("AWM_LAUNCHER"))
 }
 
-pub fn doc_script_path() -> String {
-    script_path("awm-doc.mjs")
+/// `awm.ps1` sets `AWM_LAUNCHER=ps1`: a machine without Git Bash has no `sh`.
+fn cli_for(root: &str, launcher: &str) -> String {
+    let (shell, file) = match launcher {
+        "ps1" => (
+            "powershell -NoProfile -ExecutionPolicy Bypass -File",
+            "awm.ps1",
+        ),
+        _ => ("sh", "awm.sh"),
+    };
+    let path = js::join(&[root, "client", file]).replace('\\', "/");
+    format!("{shell} \"{path}\"")
 }
 
-pub fn gate_script_path() -> String {
-    script_path("awm-gate.mjs")
+/// The definition of `<awm>` for the model.
+pub fn cli_definition(cli: &str) -> String {
+    format!("AWM command line (`<awm>` in skills and agents): {cli}")
 }
 
 /// `${v}` of a template literal for a property that may be missing (`None` = undefined).
@@ -175,8 +186,8 @@ pub fn review_gate_line(project: &Value) -> String {
     "Review gate: this project requires human review. Finish tasks with update_task status \"in_review\" (never \"done\"); a human approves them or sends them back to in_progress with a note and a direct message to you.".to_owned()
 }
 
-/// `script` is the awm-gate.mjs path to show ([`GATE_SCRIPT_TEMPLATE`] by default).
-pub fn gates_line(gates: &Value, task_id: &str, agent_id: &str, script: &str) -> String {
+/// `cli` is [`cli_line`] ([`CLI_TEMPLATE`] by default).
+pub fn gates_line(gates: &Value, task_id: &str, agent_id: &str, cli: &str) -> String {
     if gates["enabled"] != Value::Bool(true) {
         return String::new();
     }
@@ -249,7 +260,7 @@ pub fn gates_line(gates: &Value, task_id: &str, agent_id: &str, script: &str) ->
         agent_id
     };
     format!(
-        "Gates ({mode}) before {}: {checks}. Run node \"{script}\" --task {task} --agent {agent}{bash} before pushing.",
+        "Gates ({mode}) before {}: {checks}. Run {cli} awm-gate --task {task} --agent {agent}{bash} before pushing.",
         steps.join(", ")
     )
 }
@@ -288,8 +299,8 @@ pub fn dod_lines(items: &Value) -> Vec<String> {
     std::iter::once(head).chain(list).collect()
 }
 
-/// `doc_script` is the awm-doc.mjs path to show ([`DOC_SCRIPT_TEMPLATE`] by default).
-pub fn protocol_lines(name: &str, doc_script: &str) -> Vec<String> {
+/// `cli` is [`cli_line`] ([`CLI_TEMPLATE`] in the fingerprint).
+pub fn protocol_lines(name: &str, cli: &str) -> Vec<String> {
     let v = PROTOCOL_VERSION;
     vec![
         format!("Protocol v{v} (AWM MCP tools):"),
@@ -301,7 +312,7 @@ pub fn protocol_lines(name: &str, doc_script: &str) -> Vec<String> {
         "6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its commits and gh PRs.".to_owned(),
         "7. Finished: update_task status \"done\" (review gate: \"in_review\" instead) + summary {changed, files, remaining} (+ followUps, ownerActions, notVerified) + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.".to_owned(),
         "8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind \"direct\" (page while nextCursor is set); agent broadcasts are informational. post_message changes or finishes that affect others.".to_owned(),
-        format!("More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node \"{doc_script}\" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."),
+        format!("More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document. {}; a file via <awm> awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>.", cli_definition(cli)),
     ]
 }
 
@@ -314,7 +325,7 @@ pub fn protocol_mismatch_line(server: i64, plugin: i64) -> String {
         )
     } else {
         format!(
-            "AWM server is older than the plugin (protocol {server} < {plugin}): redeploy the board with `node scripts/deploy.mjs` on its host."
+            "AWM server is older than the plugin (protocol {server} < {plugin}): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`."
         )
     }
 }
@@ -506,5 +517,19 @@ pub fn output_text(resp: &Value) -> String {
         js::stringify(resp)
     } else {
         parts.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_line_per_launcher() {
+        assert_eq!(cli_for("C:\\p", ""), "sh \"C:/p/client/awm.sh\"");
+        assert_eq!(
+            cli_for("C:\\p", "ps1"),
+            "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/p/client/awm.ps1\""
+        );
     }
 }

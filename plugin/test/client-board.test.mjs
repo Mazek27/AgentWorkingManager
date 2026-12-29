@@ -1,3 +1,5 @@
+// The `node` side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // agents.rs, steps.rs and the reservations of paths.rs against lib.mjs and path-reservations.mjs: the same answers, the
 // same requests in the same order, and the same files, both at every request and at the end.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -6,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PROBE } from './helpers/client-probe.mjs';
 import { both, tree } from './helpers/client-state.mjs';
+import { golden } from './helpers/golden.mjs';
 
 const NOW = Date.parse('2026-03-01T12:00:00.000Z');
 const iso = (offset = 0) => new Date(NOW + offset).toISOString();
@@ -67,7 +70,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
   /** Runs `calls` on both sides and compares everything; returns `{results, files, seen}` of Rust. */
   async function same(calls, { files = {}, env = {}, unordered = false } = {}) {
     sides = [];
-    const { node, rust } = await both(typeof calls === 'function' ? calls : () => calls, {
+    const { rust } = await both(typeof calls === 'function' ? calls : () => calls, {
       env: { AWM_URL: url, ...env },
       setup: (home) => {
         sides.push({ home, seen: [] });
@@ -79,14 +82,12 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
         }
       },
     });
-    const [nodeSeen, rustSeen] = await Promise.all(
-      sides.map(async ({ seen }) => {
-        await expect.poll(() => seen.every((r) => 'answered' in r)).toBe(true);
-        return unordered ? seen.toSorted((a, b) => a.call.localeCompare(b.call)) : seen;
-      }),
-    );
-    expect(maskNow(rustSeen)).toEqual(maskNow(nodeSeen));
-    expect(maskNow(rust)).toEqual(maskNow(node));
+    const { seen } = sides[0];
+    await expect.poll(() => seen.every((r) => 'answered' in r)).toBe(true);
+    const rustSeen = unordered ? seen.toSorted((a, b) => a.call.localeCompare(b.call)) : seen;
+    const nodeSeen = await golden({ '<url>': url });
+    expect(maskNow(rustSeen)).toEqual(nodeSeen);
+    expect(maskNow(rust)).toEqual(await golden({ '<url>': url }));
     return { ...rust, seen: rustSeen, calls: rustSeen.map((r) => r.call) };
   }
   const value = (r, i = 0) => r.results[i].value;
@@ -394,7 +395,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
         files: state({ agentSecret: 'old' }),
       });
       expect(r.seen[0].headers['x-awm-agent-secret']).toBe('old');
-      expect(JSON.parse(r.seen[0].body)).toEqual({ name: 'claude-code-s1', project: 'P', protocolVersion: 60 });
+      expect(JSON.parse(r.seen[0].body)).toEqual({ name: 'claude-code-s1', project: 'P', protocolVersion: 61 });
       expect(saved(r)).toMatchObject({ agentSecret: 'new', credentialChanged: true, toolTrace: false });
       await same([['registerSession', ['s1', 'P', identity]]], { env: { AWM_URL: 'http://127.0.0.1:9' } });
       // A secret that cannot be a header value.

@@ -9,7 +9,7 @@ use crate::cli::{self, CliError, usage};
 use crate::toast::show_toast;
 use crate::{env, js};
 
-const USAGE: &str = "usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]";
+const USAGE: &str = "usage: awm.sh awm-notify (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]";
 
 /// `(title, body)` for question `question_id` of the task.
 fn question_toast(task_id: &str, task: &Value, question_id: &str) -> Option<(String, String)> {

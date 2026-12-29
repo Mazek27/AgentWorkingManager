@@ -9,11 +9,13 @@ import {
   checkClientManifest,
   checkHooks,
   checkMigrations,
+  checkNoNodeCommand,
   checkPluginVersions,
   checkProtocol,
   checkProtocolTexts,
   clientHook,
   hashLines,
+  protocolLinesSource,
 } from './check-consistency.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,10 +63,10 @@ const fp = (obj) =>
     .join('') +
   '};\n';
 const shared = (n) => `export const AWM_PROTOCOL_VERSION = ${n} as const;`;
-const lib = (n) => `export const PROTOCOL_VERSION = ${n};`;
+const client = (n) => `pub const PROTOCOL_VERSION: i64 = ${n};`;
 const cur = (n, o = {}) => ({
   sharedSrc: shared(n),
-  libSrc: lib(n),
+  clientSrc: client(n),
   fingerprintsSrc: fp({ 1: 'c1', 2: 'c2', 3: 'c3' }),
   pluginVersion: '0.5.0',
   ...o,
@@ -80,7 +82,7 @@ test('protocol: consistent, unchanged passes', () => {
   assert.deepEqual(checkProtocol(cur(3, { pluginHash: 'c3' }), baseP(3)).errors, []);
 });
 test('protocol: shared/plugin mismatch and missing fingerprint entry', () => {
-  has(checkProtocol(cur(3, { libSrc: lib(2) }), null), /!= plugin PROTOCOL_VERSION/);
+  has(checkProtocol(cur(3, { clientSrc: client(2) }), null), /!= plugin PROTOCOL_VERSION/);
   has(checkProtocol(cur(4), null), /no entry for protocol 4/);
 });
 test('protocol: recomputed plugin hash must match the fingerprint', () => {
@@ -124,40 +126,37 @@ test('plugin version: mismatch, bad semver, lower than base', () => {
   has(checkPluginVersions(mk('0.63.3'), '0.63.5'), /lower than base 0\.63\.5/);
 });
 
-const hk = (...cmds) => ({
-  hooks: { Stop: cmds.map((c) => ({ matcher: '.*', hooks: [{ type: 'command', command: c }] })) },
+test('protocol: the hashed source of protocol_lines runs from its signature to its closing brace', () => {
+  const fn = 'pub fn protocol_lines(n: &str) -> Vec<String> {\n    if x {\n    }\n}';
+  assert.equal(protocolLinesSource(`fn a() {}\n${fn}\n\nfn b() {\n}\n`), fn);
+  assert.equal(protocolLinesSource(fn.replaceAll('\n', '\r\n')), fn);
+  assert.equal(protocolLinesSource('fn other() {}'), '');
 });
-const good = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"';
-test('hooks: canonical command with existing script passes', () => {
-  assert.deepEqual(checkHooks(hk(good), () => true).errors, []);
-});
-test('hooks: wrong command forms are errors', () => {
-  for (const c of [
-    'node hooks/scripts/a.mjs',
-    'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/A_b.mjs"',
-    `${good} --x`,
-    'bash "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/a.mjs"',
-  ])
-    has(
-      checkHooks(hk(c), () => true),
-      /wrong form/,
-    );
-});
-test('hooks: the native client form needs a command of the client and onFailure', () => {
-  const client = (command, onFailure) => ({ hooks: { Stop: [{ hooks: [{ type: 'command', command, onFailure }] }] } });
-  const check = (...a) => checkHooks(client(...a), () => false, ['stop-reminder']);
+
+test('hooks: only the native client form, with a command of the client and onFailure', () => {
+  const hooks = (command, onFailure) => ({ hooks: { Stop: [{ hooks: [{ type: 'command', command, onFailure }] }] } });
+  const check = (...a) => checkHooks(hooks(...a), ['stop-reminder']);
   const cmd = clientHook('stop-reminder');
   assert.deepEqual(check(cmd, 'continue').errors, []);
   has(check(cmd), /onFailure/);
   has(check(clientHook('other'), 'continue'), /no command other/);
   has(check(cmd.replace(/stop-reminder(?=; exit)/, 'other'), 'continue'), /wrong form/);
   has(check(`${cmd} x`, 'continue'), /wrong form/);
+  has(check('node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/stop-reminder.mjs"', 'continue'), /wrong form/);
 });
-test('hooks: missing script is an error', () => {
-  has(
-    checkHooks(hk(good), () => false),
-    /missing script plugin\/hooks\/scripts\/stop-reminder\.mjs/,
-  );
+
+test('plugin files name no node command', () => {
+  for (const line of [
+    'run `node "<dir>/awm-lock.mjs" need`',
+    'node "${CLAUDE_PLUGIN_ROOT}/scripts/x.mjs"',
+    'node $DIR/x.mjs',
+    '`node <dir>/awm-doc.mjs`',
+    'node ./x.mjs --a',
+    'node scripts/deploy.mjs',
+  ])
+    has(checkNoNodeCommand({ 'plugin/a.md': `first\n${line}` }), /^plugin\/a\.md:2: names a node command/);
+  const fine = 'needs no Node.js; node_modules; the node of a tree; `lib/x.mjs` runs inside vitest';
+  assert.deepEqual(checkNoNodeCommand({ 'plugin/a.md': fine }).errors, []);
 });
 
 test('CLI on the real repo: --no-base exits 0', () => {

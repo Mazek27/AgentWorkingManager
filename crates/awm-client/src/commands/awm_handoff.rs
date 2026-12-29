@@ -12,7 +12,7 @@ use crate::handoff::{self, Input};
 use crate::{env, gates, js};
 
 const USAGE: &str =
-    "usage: node awm-handoff.mjs --task <taskId> [--base <ref>] [--cwd <dir>] [--awm-url <url>]";
+    "usage: awm.sh awm-handoff --task <taskId> [--base <ref>] [--cwd <dir>] [--awm-url <url>]";
 
 /// The project (Definition of Done, gates); `Null` when it cannot be read.
 fn read_project(task: &Value) -> Value {

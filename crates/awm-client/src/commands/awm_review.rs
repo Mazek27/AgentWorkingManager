@@ -15,7 +15,7 @@ use crate::review::{self, LEVELS, copy};
 use crate::secrets::agent_headers;
 use crate::{env, gates, js};
 
-const USAGE: &str = "usage: node awm-review.mjs scope --task <taskId> [--base <ref>] [--level low|medium|high] [--focus security|correctness|any] [--cwd <dir>] [--awm-url <url>]\n       node awm-review.mjs apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--focus <f>] [--model haiku|sonnet|opus|fable] [--cwd <dir>] [--awm-url <url>]";
+const USAGE: &str = "usage: awm.sh awm-review scope --task <taskId> [--base <ref>] [--level low|medium|high] [--focus security|correctness|any] [--cwd <dir>] [--awm-url <url>]\n       awm.sh awm-review apply --task <taskId> --agent <agentId> --findings <file|-> [--level <l>] [--base-sha <sha>] [--focus <f>] [--model haiku|sonnet|opus|fable] [--cwd <dir>] [--awm-url <url>]";
 
 /// The server takes at most 100 titles per request.
 const TITLES_PER_REQUEST: usize = 100;

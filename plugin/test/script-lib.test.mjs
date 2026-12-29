@@ -1,9 +1,9 @@
-// Unit tests for plugin/scripts/lib/cli.mjs and git.mjs (pure parts, plus a temporary git repository).
+// Unit tests for the client's cli.rs and git.rs (argument parsing, git helpers on a temporary repository).
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { parseArgs, runCli, UsageError } from '../scripts/lib/cli.mjs';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 import {
   claimTime,
   commitsSince,
@@ -12,12 +12,13 @@ import {
   GitError,
   git,
   linkedCommitsOf,
+  parseArgs,
   parseNumstatZ,
   repoRoot,
   resolveBase,
+  UsageError,
   uncommittedFiles,
-} from '../scripts/lib/git.mjs';
-import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+} from './helpers/lib.mjs';
 
 describe('linkedCommitsOf', () => {
   it('task commits first, then subtask commits, de-duplicated', () => {
@@ -56,62 +57,17 @@ describe('parseArgs', () => {
     expect(parseArgs(['--task', 'a', '--task=b'], spec).task).toBe('b');
   });
 
-  it('throws UsageError for an unknown flag, a missing or empty value and a boolean with a value', () => {
-    expect(() => parseArgs(['--nope'], spec)).toThrow(UsageError);
+  it('rejects an unknown flag, a missing or empty value and a boolean with a value', () => {
     expect(() => parseArgs(['--nope'], spec)).toThrow(/unknown argument --nope/);
     expect(() => parseArgs(['--task'], spec)).toThrow(/--task needs a value/);
     expect(() => parseArgs(['--task', '--yes'], spec)).toThrow(/--task needs a value/);
-    expect(() => parseArgs(['--task='], spec)).toThrow(UsageError);
-    expect(() => parseArgs(['--yes=1'], spec)).toThrow(UsageError);
+    expect(() => parseArgs(['--task='], spec)).toThrow(/--task needs a value/);
+    expect(() => parseArgs(['--yes=1'], spec)).toThrow(/--yes takes no value/);
   });
 
   it('works without a spec (no flags accepted)', () => {
     expect(parseArgs(['a', 'b'])).toEqual({ _: ['a', 'b'] });
-    expect(() => parseArgs(['--x'])).toThrow(UsageError);
-  });
-});
-
-describe('runCli', () => {
-  /** Runs runCli with stdout/stderr captured; restores process.exitCode. */
-  async function capture(fn) {
-    const out = [];
-    const err = [];
-    const so = vi.spyOn(process.stdout, 'write').mockImplementation((s) => (out.push(String(s)), true));
-    const se = vi.spyOn(process.stderr, 'write').mockImplementation((s) => (err.push(String(s)), true));
-    const saved = process.exitCode;
-    try {
-      await runCli('awm-x', 'usage: node awm-x.mjs', fn);
-      return { stdout: out.join(''), stderr: err.join(''), code: process.exitCode };
-    } finally {
-      so.mockRestore();
-      se.mockRestore();
-      process.exitCode = saved;
-    }
-  }
-
-  it('prints a result as one JSON line (a string as is)', async () => {
-    expect(await capture(async () => ({ ok: true }))).toMatchObject({ stdout: '{"ok":true}\n', stderr: '' });
-    expect((await capture(async () => '# md')).stdout).toBe('# md\n');
-  });
-
-  it('UsageError: message and usage line, exit 1', async () => {
-    const r = await capture(async () => {
-      throw new UsageError('--task is required');
-    });
-    expect(r).toEqual({ stdout: '', stderr: 'awm-x: --task is required\nusage: node awm-x.mjs\n', code: 1 });
-  });
-
-  it('a server error names the AWM address, a git error does not; both exit 2', async () => {
-    const server = await capture(async () => {
-      throw new Error('HTTP 404');
-    });
-    expect(server.code).toBe(2);
-    expect(server.stderr).toMatch(/^awm-x: HTTP 404 \(AWM at .+\)\n$/);
-    const gitErr = await capture(async () => {
-      throw new GitError('fatal: not a git repository');
-    });
-    expect(gitErr).toEqual({ stdout: '', stderr: 'awm-x: fatal: not a git repository\n', code: 2 });
-    expect(new GitError('x').name).toBe('GitError');
+    expect(() => parseArgs(['--x'])).toThrow(/unknown argument --x/);
   });
 });
 

@@ -32,7 +32,7 @@ describe('agents/orchestrator.md', () => {
       'get_task',
       'in_progress',
       'update_subtask',
-      'awm-delegate.mjs" brief --task <taskId> --subtask <subtaskId> --role implementer',
+      '<awm> awm-delegate brief --task <taskId> --subtask <subtaskId> --role implementer',
       'awm:implementer',
       "subtask's `model`",
       'different files',

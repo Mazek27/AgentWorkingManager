@@ -1,33 +1,14 @@
-// api.rs and hook.rs against api(), acquireOnce() and main() of lib.mjs.
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
+// api.rs and hook.rs as api(), acquireOnce() and main() of the Node hooks.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROBE, viaNode, viaRust } from './helpers/client-probe.mjs';
-
-const LIB = pathToFileURL(join(import.meta.dirname, '../hooks/scripts/lib.mjs')).href;
-// The shape of the probe's `api` answer (node-probe.mjs keeps only the message).
-const NODE_API = `
-  const lib = await import(${JSON.stringify(LIB)});
-  const [path, init] = JSON.parse(process.argv[1]);
-  let out;
-  try {
-    out = { value: await lib.api(path, init) };
-  } catch (e) {
-    out = { error: e.message, status: e.status ?? null, retryAfter: e.retryAfter ?? null,
-      unknownAgent: lib.isUnknownAgent(e) };
-  }
-  process.stdout.write(JSON.stringify(out));
-`;
-
-const NODE_LOCK = `
-  const lib = await import(${JSON.stringify(LIB)});
-  const input = JSON.parse(process.argv[1]);
-  process.stdout.write(JSON.stringify(lib.acquireOnce(input, ['node', '/x/session-start.mjs'])));
-`;
+import { PROBE, viaRust } from './helpers/client-probe.mjs';
+import { golden } from './helpers/golden.mjs';
 
 const homes = [];
 const home = () => {
@@ -135,19 +116,17 @@ describe.skipIf(!PROBE)('api()', () => {
     for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  /** Same call on both sides; returns Node's answer and requests after comparing Rust's with them. */
+  /** The call of both sides; returns Node's answer and requests after comparing Rust's with them. */
   async function same(path, init = {}, env = {}) {
     const dir = home();
     const e = { AWM_HOME: dir, HOME: dir, AWM_URL: `http://127.0.0.1:${port}/mcp`, ...env };
-    const args = ['--input-type=module', '-e', NODE_API, '--', JSON.stringify([path, init])];
+    const vars = { '<server>': `127.0.0.1:${port}`, '<other>': `127.0.0.1:${otherPort}` };
     seen = [];
-    const nodeRun = await exec(process.execPath, args, { env: e });
-    const nodeSeen = seen;
+    const [expected, nodeSeen] = await golden(vars);
     seen = [];
     const rust = await viaRust('api', [path, init], { env: e });
     const rustSeen = seen;
     const { responded, ...answer } = rust.value;
-    const expected = JSON.parse(nodeRun.stdout);
     // JSON.parse keeps half an emoji, the client reads it as U+FFFD.
     const want = JSON.parse(JSON.stringify(expected).replaceAll('\\ud83d', '�'));
     if (want.status === null && want.error?.startsWith('Unexpected')) expect(answer.error).toMatch(/^Unexpected/);
@@ -274,11 +253,8 @@ describe.skipIf(!PROBE)('dedupe', () => {
     for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
   const envOf = (dir, extra = {}) => ({ AWM_HOME: dir, HOME: dir, AWM_URL: 'http://127.0.0.1:1', ...extra });
-  const node = (input, env) =>
-    viaNode('lib.mjs', 'acquireOnce', [input, ['node', '/x/session-start.mjs']], { env }).then((r) => r.value);
   const rust = (input, env) => viaRust('acquireOnce', [input, 'session-start'], { env }).then((r) => r.value);
   const locks = (dir) => readdirSync(join(dir, 'locks'));
-
   // Raw text: the numbers have to reach both parsers as written.
   const PAYLOADS = [
     '{"session_id":"s1"}',
@@ -287,43 +263,32 @@ describe.skipIf(!PROBE)('dedupe', () => {
     '{"session_id":5,"prompt":[1.0,-0,0.000001,1e-7,1e21,123456789012345678,-1.5,{"b":1,"10":2,"2":3,"01":4,"a":null}]}',
   ];
 
-  it('one lock for Node and Rust, whoever comes first', async () => {
+  it('takes the lock of the Node hooks, once per payload', async () => {
     for (const raw of PAYLOADS) {
-      for (const [first, second] of [
-        [node, rust],
-        [rust, node],
-      ]) {
-        const dir = home();
-        const send = async (side) => {
-          if (side === rust) {
-            const r = await exec(PROBE, ['acquireOnce', `[${raw},"session-start"]`], { env: envOf(dir) });
-            return JSON.parse(r.stdout).value;
-          }
-          const args = ['--input-type=module', '-e', NODE_LOCK, '--', raw];
-          return JSON.parse((await exec(process.execPath, args, { env: envOf(dir) })).stdout);
-        };
-        expect([raw, await send(first), await send(second)]).toEqual([raw, true, false]);
-        expect(locks(dir)).toHaveLength(1);
-      }
+      const dir = home();
+      const send = async () => {
+        const r = await exec(PROBE, ['acquireOnce', `[${raw},"session-start"]`], { env: envOf(dir) });
+        return JSON.parse(r.stdout).value;
+      };
+      const recorded = await golden({});
+      expect([raw, await send(), await send()]).toEqual([raw, true, false]);
+      expect(locks(dir)).toEqual(recorded);
     }
   });
 
   it('takes over an old lock, and runs without a session or with the window off', async () => {
     const dir = home();
     const input = { session_id: 's' };
-    for (const side of [node, rust]) {
-      expect(await side({ session_id: '' }, envOf(dir))).toBe(true);
-      expect(await side({}, envOf(dir))).toBe(true);
-    }
-    expect(await node(input, envOf(dir))).toBe(true);
+    expect(await rust({ session_id: '' }, envOf(dir))).toBe(true);
+    expect(await rust({}, envOf(dir))).toBe(true);
+    expect(await rust(input, envOf(dir))).toBe(true);
     const old = new Date(Date.now() - 60_000);
     utimesSync(join(dir, 'locks', locks(dir)[0]), old, old);
     expect(await rust(input, envOf(dir))).toBe(true);
-    expect(await node(input, envOf(dir))).toBe(false);
+    expect(await rust(input, envOf(dir))).toBe(false);
     expect(await rust(input, envOf(dir, { AWM_DEDUPE_MS: '0' }))).toBe(true);
     const blocked = home();
     writeFileSync(join(blocked, 'locks'), 'a file');
-    expect(await node(input, envOf(blocked))).toBe(true);
     expect(await rust(input, envOf(blocked))).toBe(true);
   });
 

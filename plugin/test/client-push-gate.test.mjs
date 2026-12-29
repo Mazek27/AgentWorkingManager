@@ -1,3 +1,5 @@
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // push-gate.mjs and the client's `push-gate` give the same answer, requests and files: each with its own copy of
 // AWM_HOME and its own fake board, on one real git repository. Skipped without AWM_CLIENT_BIN=<awm-client binary>.
 // Every row names what Node must answer (`deny`, `warn`, `silent`), so two empty outputs never pass for a denial.
@@ -9,10 +11,10 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tree } from './helpers/client-state.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+import { golden } from './helpers/golden.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
 const PLUGIN = resolve(import.meta.dirname, '..');
-const SCRIPT = join(PLUGIN, 'hooks', 'scripts', 'push-gate.mjs');
 const DATE = '2026-01-01T00:00:00Z';
 const SID = 'sess';
 const CMD = { push: 'git push', create: 'gh pr create --fill', merge: 'gh pr merge 12 --merge' };
@@ -199,17 +201,25 @@ async function side(argv, row) {
     for (let i = 0; i < times; i++) runs.push(await spawnHook(argv, input, env));
     return {
       runs,
-      answer: {
+      answer: steady({
         out: runs.map((r) => [r.code, r.stdout]),
         requests: server.requests.sort(),
         files: tree(home, since),
-      },
+      }),
     };
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });
   }
 }
+
+/** Times counted from this run (a state seeded "25 h ago") differ in a later one. */
+const steady = (answer) =>
+  JSON.parse(
+    JSON.stringify(answer).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) =>
+      Math.abs(Date.now() - Date.parse(at)) < 3 * 86_400_000 ? '<recent>' : at,
+    ),
+  );
 
 const kindOf = (stdout) => {
   if (!stdout) return 'silent';
@@ -219,17 +229,17 @@ const kindOf = (stdout) => {
 
 /** Runs both sides; `want` = [kind, a part of the text] of the first run. */
 async function compare(row, want, text) {
-  const [node, rust] = await Promise.all([side([process.execPath, [SCRIPT]], row), side([BIN, ['push-gate']], row)]);
-  const seen = `node: ${node.runs[0].stderr}\nrust: ${rust.runs[0].stderr}`;
-  for (const s of [node, rust]) {
-    expect(kindOf(s.runs[0].stdout), seen).toBe(want);
-    if (text) expect(s.runs[0].stdout).toContain(text);
-  }
-  expect(rust.answer, seen).toEqual(node.answer);
-  return { node, rust };
+  const node = await golden({ '<base>': base });
+  const rust = await side([BIN, ['push-gate']], row);
+  const seen = `rust: ${rust.runs[0].stderr}`;
+  expect(kindOf(rust.runs[0].stdout), seen).toBe(want);
+  if (text) expect(rust.runs[0].stdout).toContain(text);
+  expect(rust.answer, seen).toEqual(node);
+  return { rust };
 }
 
-const each = (rows) => it.concurrent.each(Object.entries(rows).map(([name, row]) => [name, row]));
+// Not concurrent: the recorded answers are found by the running test's name.
+const each = (rows) => it.each(Object.entries(rows).map(([name, row]) => [name, row]));
 const table = (rows) =>
   each(rows)('%s', async (_name, [row, want, text]) => {
     await compare(typeof row === 'function' ? row() : row, want, text);

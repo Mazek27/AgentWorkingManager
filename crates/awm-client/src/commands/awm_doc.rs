@@ -20,7 +20,7 @@ const DOCUMENT_MAX_BYTES: usize = 262_144;
 const NOTE_MAX_CHARS: usize = 20_000;
 const TIMEOUT_MS: u64 = 10_000;
 const FLAGS: [&str; 7] = ["agent", "task", "subtask", "file", "name", "as", "awm-url"];
-const USAGE: &str = "usage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]";
+const USAGE: &str = "usage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]";
 
 /// `--flag value` and `--flag=value`. Unlike `cli::parse_args`, the next token is the value even when it starts with
 /// `--`, and there are no positional arguments.

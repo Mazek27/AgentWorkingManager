@@ -1,13 +1,13 @@
-// The Rust client's pure helpers (text.rs, version.rs, git_command.rs, paths.rs, transcript.rs) answer like lib.mjs.
-// Tables run through one probe process per function (`batch`); functions that read the environment use viaNode.
+// The Rust client's pure helpers (text.rs, version.rs, git_command.rs, paths.rs, transcript.rs) answer like the Node originals.
+// Their answers were recorded into test/golden (helpers/golden.mjs) and are not re-recorded to make the client pass.
+// Tables run through one probe process per function (`batch`); functions that read the environment run without batch.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import * as patterns from '../hooks/scripts/lib/path-patterns.mjs';
-import * as reservations from '../hooks/scripts/lib/path-reservations.mjs';
-import * as lib from '../hooks/scripts/lib.mjs';
-import { PROBE, viaNode, viaRust } from './helpers/client-probe.mjs';
+import { PROBE, viaRust } from './helpers/client-probe.mjs';
+import { golden } from './helpers/golden.mjs';
+import * as lib from './helpers/lib.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'awm-client-pure-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -21,15 +21,13 @@ const file = (name, content) => {
   return path;
 };
 
-/** As the value arrives from the probe: JSON, undefined as null, half an emoji as U+FFFD. */
-const wire = (v) => JSON.parse(JSON.stringify(v ?? null), (_k, x) => (typeof x === 'string' ? x.toWellFormed() : x));
-
-// biome-ignore lint/performance/noDynamicNamespaceImportAccess: a test, the function is named by a string
-async function same(name, rows, node = lib[name]) {
+const dirs = { '<tmp>': tmp };
+async function same(name, rows) {
   const rust = await viaRust('batch', [name, rows], { env });
   expect(rust.value).toHaveLength(rows.length);
+  const recorded = await golden(dirs);
   for (const [i, row] of rows.entries()) {
-    expect(rust.value[i], `${name}(${JSON.stringify(row).slice(0, 300)})`).toEqual(wire(await node(...row)));
+    expect(rust.value[i], `${name}(${JSON.stringify(row).slice(0, 300)})`).toEqual(recorded[i]);
   }
 }
 
@@ -178,12 +176,11 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
   });
 
   it('path patterns and reservations', async () => {
-    await same('normalizePathPattern', one(PATHS), patterns.normalizePathPattern);
-    await same('isGlobPattern', one(PATHS), patterns.isGlobPattern);
+    await same('normalizePathPattern', one(PATHS));
+    await same('isGlobPattern', one(PATHS));
     await same(
       'pathMatchesPattern',
       PATHS.flatMap((a) => PATHS.map((b) => [a, b])),
-      patterns.pathMatchesPattern,
     );
     const list = [
       { taskId: 't1', taskKey: 'AWM-1', pattern: 'a/**' },
@@ -196,17 +193,11 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     await same(
       'otherReservations',
       owners.map((o) => [list, o]),
-      reservations.otherReservations,
     );
-    await same(
-      'reservationsLine',
-      [...owners.map((o) => [list, o]), [list, '', 2], [[], ''], [[list[3]], 'own']],
-      reservations.reservationsLine,
-    );
+    await same('reservationsLine', [...owners.map((o) => [list, o]), [list, '', 2], [[], ''], [[list[3]], 'own']]);
     await same(
       'findConflict',
       ['a', 'a/x', 'b/y', 'c/d.ts', 'c/d/e', 'z', 'no'].flatMap((p) => owners.map((o) => [p, list, o])),
-      reservations.findConflict,
     );
   });
 
@@ -218,15 +209,16 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     const rows = [dir, repo, `${dir}/`, join(tmp, 'missing')].flatMap((cwd) =>
       [...files, join(repo, 'x.mjs'), join(PLUGIN, 'README.md')].map((f) => [f, cwd]),
     );
-    await same('repoRelativePath', rows, reservations.repoRelativePath);
+    await same('repoRelativePath', rows);
   });
 
   it('constants and script paths', async () => {
     const rust = await viaRust('constants', [], { env: { ...env, CLAUDE_PLUGIN_ROOT: PLUGIN } });
-    for (const [name, value] of Object.entries(rust.value)) {
-      // NOTES_SHORT_MAX etc. are all exports of lib.mjs.
-      // biome-ignore lint/performance/noDynamicNamespaceImportAccess: as above
-      expect(value, name).toEqual(lib[name]);
+    // PROTOCOL_VERSION is left to `pnpm check`: it changes with every protocol bump.
+    const recorded = await golden(dirs);
+    expect(Object.keys(recorded).length).toBeGreaterThan(5);
+    for (const [name, value] of Object.entries(recorded)) {
+      expect(rust.value[name], name).toEqual(value);
     }
   });
 
@@ -265,8 +257,8 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
       'dodLines',
       one([[{ id: '1', text: 't' }, { id: 2, text: 'x' }, null, { id: '3', text: '' }], [], null]),
     );
-    await same('protocolLines', [['claude-code-1'], ['n', '/p/awm-doc.mjs']]);
-    await same('protocolMismatchLine', [[60], [60, 60], [0], [61], [59, 60], [3, 2]]);
+    await same('protocolLines', [['claude-code-1'], ['n', 'sh "/p/client/awm.sh"']]);
+    await same('protocolMismatchLine', [[61], [61, 61], [0], [62], [60, 61], [3, 2]]);
   });
 
   it('gatesLine', async () => {
@@ -285,7 +277,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     };
     await same('gatesLine', [
       [all],
-      [all, { taskId: 'T', agentId: 'A', script: '/g.mjs' }],
+      [all, { taskId: 'T', agentId: 'A', cli: 'sh "/g/client/awm.sh"' }],
       [{ ...all, review: { enabled: true }, mode: 'x', buildCommand: '  ', testCommand: 1 }],
       [{ enabled: true, steps: ['push'] }],
       [{ enabled: true, steps: [] }],
@@ -356,22 +348,12 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     const metas = [
       null,
       {},
-      { protocolVersion: '60' },
-      { protocolVersion: 60.5 },
-      { protocolVersion: 60 },
-      { protocolVersion: 59, serverVersion: '1.0', latestPluginVersion: '0.9', extra: 1 },
+      { protocolVersion: '61' },
+      { protocolVersion: 61.5 },
+      { protocolVersion: 61 },
+      { protocolVersion: 60, serverVersion: '1.0', latestPluginVersion: '0.9', extra: 1 },
     ];
-    const apiError = (status) => new lib.ApiError(status, 'x');
-    await same(
-      'metaFromSettled',
-      one([...metas.map((value) => ({ value })), { status: 404 }, { status: 500 }, {}]),
-      (s) =>
-        lib.metaFromSettled(
-          'value' in s
-            ? { status: 'fulfilled', value: s.value }
-            : { status: 'rejected', reason: s.status ? apiError(s.status) : new Error('net') },
-        ),
-    );
+    await same('metaFromSettled', one([...metas.map((value) => ({ value })), { status: 404 }, { status: 500 }, {}]));
   });
 
   it('versions', async () => {
@@ -388,17 +370,17 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     const metas = [
       null,
       { serverVersion: '', protocolVersion: 0 },
-      { serverVersion: '1.1', protocolVersion: 60 },
-      { serverVersion: '1.2', protocolVersion: 61 },
+      { serverVersion: '1.1', protocolVersion: 61 },
+      { serverVersion: '1.2', protocolVersion: 62 },
     ];
     await same(
       'versionsLine',
       metas.flatMap((m) => [
         ['', m],
-        ['0.5.0', m, 59],
+        ['0.5.0', m, 60],
       ]),
     );
-    const baselines = [null, {}, { serverVersion: '1.0', serverProtocol: 59 }, { serverProtocol: 'x' }];
+    const baselines = [null, {}, { serverVersion: '1.0', serverProtocol: 60 }, { serverProtocol: 'x' }];
     await same(
       'versionChanges',
       metas.flatMap((meta) => baselines.map((baseline) => [{ running: '0.1.0', installed: '0.2.0', meta, baseline }])),
@@ -430,7 +412,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
       ['pluginVersion', join(tmp, 'bad')],
       ['pluginVersion', join(tmp, 'none')],
     ]) {
-      const [node, rust] = await Promise.all([viaNode('lib.mjs', name, [arg], { env }), viaRust(name, [arg], { env })]);
+      const [node, rust] = await Promise.all([golden(dirs), viaRust(name, [arg], { env })]);
       expect(rust, `${name} ${arg}`).toEqual(node);
     }
   });

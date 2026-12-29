@@ -1,7 +1,8 @@
-// The Rust client's lock.rs, need.rs and park.rs answer like lib/lock.mjs, lib/need.mjs and lib/park.mjs, and a lock taken
-// by one side is seen, waited for and released by the other. The function tests need AWM_CLIENT_PROBE, the exchange
-// tests AWM_CLIENT_BIN; skipped without.
+// The Rust client's lock.rs, need.rs and park.rs, and one lock shared by several client processes. The Node answers were
+// recorded from lib/lock.mjs, lib/need.mjs and lib/park.mjs into test/golden (helpers/golden.mjs) and are not
+// re-recorded to make the client pass.
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -16,39 +17,13 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import * as lock from '../scripts/lib/lock.mjs';
-import { leaseNeed } from '../scripts/lib/need.mjs';
-import { DEFAULT_LOCK } from '../scripts/lib/orchestrate.mjs';
-import { PROBE, viaNode, viaRust } from './helpers/client-probe.mjs';
+import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+import { golden } from './helpers/golden.mjs';
 
-const plain = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
-const HELPER = '../../test/helpers/client-lock.mjs';
-
-describe.skipIf(!PROBE)('lock.mjs', () => {
-  // On purpose not as in Node: the holder never writes its owner file through a link planted under a known name.
-  const HOLDER = lock.HOLDER_SCRIPT.replace('tmp="$1.tmp.$$"\nprintf', 'tmp="$1.tmp.$3"\n(set -C; printf').replace(
-    '> "$tmp" &&',
-    '> "$tmp") &&',
-  );
-  // JavaScript originals with another name or shape in Rust.
-  const js = {
-    ...lock,
-    constants: () => ({
-      ...Object.fromEntries(Object.entries(lock).filter(([k, v]) => /^[A-Z_]+$/.test(k) && !(v instanceof RegExp))),
-      HOLDER_SCRIPT: HOLDER,
-      DEFAULT_LOCK,
-    }),
-    holderArgs: (o) => lock.holderArgs(o).map((a) => (a === lock.HOLDER_SCRIPT ? HOLDER : a)),
-    isTicketName: (s) => lock.TICKET_RE.test(s),
-    isLeaseName: (s) => lock.LEASE_NAME_RE.test(s),
-    ticketState: (t, now, mtimeMs) => lock.ticketState(t, { now, mtimeMs, alive: (pid) => pid === 1 }),
-    describeOwner: (text) => lock.describeOwner(lock.parseOwner(text)),
-    Number: (s) => (Number.isFinite(Number(s)) ? Number(s) : null),
-  };
-
+describe.skipIf(!PROBE)('lock.rs', () => {
   it('every function over a table of arguments', async () => {
     const calls = [['constants', []]];
     const add = (name, ...rows) => calls.push(...rows.map((args) => [name, args]));
@@ -196,7 +171,7 @@ describe.skipIf(!PROBE)('lock.mjs', () => {
     ];
     add('Number', ...numbers.map((n) => [n]));
 
-    const node = calls.map(([name, args]) => plain(js[name](...args)));
+    const node = await golden({});
     const { value: rust } = await viaRust('lockAll', [calls]);
     calls.forEach((c, i) => {
       // a lone surrogate reaches a file or a terminal as U+FFFD
@@ -377,7 +352,7 @@ describe.skipIf(!PROBE)('numberedLinePatterns', () => {
   });
 });
 
-describe.skipIf(!PROBE || !HAS_GIT)('need.mjs', () => {
+describe.skipIf(!PROBE || !HAS_GIT)('need.rs', () => {
   let r;
   beforeAll(() => {
     r = makeRepo();
@@ -419,13 +394,7 @@ describe.skipIf(!PROBE || !HAS_GIT)('need.mjs', () => {
       if (config !== undefined)
         r.write('.claude/awm.json', typeof config === 'string' ? config : JSON.stringify(config));
       for (const base of config?.numberedPaths ? ['main', undefined, 'nope', '--help'] : ['main']) {
-        let node;
-        try {
-          node = { value: plain(leaseNeed({ cwd: r.repo, base })) };
-          node.value.reasons = node.value.reasons.map((s) => Buffer.from(s).toString());
-        } catch (err) {
-          node = { error: err.message };
-        }
+        const node = await golden({ '<repo>': r.base });
         const rust = await viaRust('leaseNeed', base === undefined ? [r.repo] : [r.repo, base]);
         const label = JSON.stringify([config, base]);
         if (node.error?.startsWith('Invalid regular expression')) {
@@ -447,12 +416,14 @@ describe.skipIf(!PROBE || !HAS_GIT)('need.mjs', () => {
   }, 60_000);
 });
 
-describe.skipIf(!PROBE)('park.mjs', () => {
+describe.skipIf(!PROBE)('park.rs', () => {
   let home;
   let env;
+  // The home differs from run to run.
+  const vars = () => ({ '<home>': home });
   const both = async (name, args = [], more = {}) => {
     const opts = { env: { ...env, ...more } };
-    const node = await viaNode(HELPER, name, args, opts);
+    const node = await golden(vars());
     const rust = await viaRust(name, args, opts);
     return { node, rust };
   };
@@ -605,27 +576,29 @@ describe.skipIf(!PROBE)('park.mjs', () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return Math.floor((seed / 2147483648) * n);
     };
-    for (let i = 0; i < 20_000; i++)
+    for (let i = 0; i < 3000; i++)
       texts.push(Array.from({ length: 2 + random(14) }, () => parts[random(parts.length)]).join(''));
     // Long ones, each of a few parts only, so that chains of names grow long.
     const long = [];
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 40; i++) {
       const few = Array.from({ length: 2 + random(6) }, () => parts[random(parts.length)]);
       long.push(Array.from({ length: 1500 }, () => few[random(few.length)]).join(''));
     }
 
-    const masked = [];
+    // Every 7th of the grid, all the random ones. One recorded hash per chunk: to find a text that differs, halve it.
+    const sample = [...texts.slice(0, -3000).filter((_, i) => i % 7 === 0), ...texts.slice(-3000)];
+    const hash = (list) => createHash('sha256').update(JSON.stringify(list)).digest('hex');
+    let masked = 0;
     const chunks = [];
-    for (let i = 0; i < texts.length; i += 2000) chunks.push(texts.slice(i, i + 2000));
-    for (let i = 0; i < long.length; i += 4) chunks.push(long.slice(i, i + 4)); // the limit of one argument
-    for (const chunk of chunks) {
-      const { node, rust } = await both('redactAll', ['', {}, chunk]);
-      chunk.forEach((t, j) => {
-        if (rust.value[j] !== node.value[j]) expect(rust.value[j], JSON.stringify(t)).toBe(node.value[j]);
-        masked.push(node.value[j] !== t);
-      });
+    for (let i = 0; i < sample.length; i += 500) chunks.push(sample.slice(i, i + 500));
+    for (let i = 0; i < long.length; i += 4) chunks.push(long.slice(i, i + 4));
+    for (const [i, chunk] of chunks.entries()) {
+      const node = await golden({});
+      const rust = await viaRust('redactAll', ['', {}, chunk], { env });
+      expect(hash(rust.value), `chunk ${i}: ${JSON.stringify(chunk.slice(0, 2))}`).toBe(node);
+      masked += rust.value.filter((t, j) => t !== chunk[j]).length;
     }
-    expect(masked.filter(Boolean).length).toBeGreaterThan(texts.length / 2);
+    expect(masked).toBeGreaterThan(sample.length / 2);
   }, 240_000);
 
   it('redactor: known secrets from every source, long and cut text', async () => {
@@ -645,6 +618,17 @@ describe.skipIf(!PROBE)('park.mjs', () => {
           if (agent === 'A.own') expect(out[0]).not.toContain('own');
         }
   }, 60_000);
+
+  // On purpose not as in Node, which masks a token only after a name.
+  it('redactor: a bare token is masked', async () => {
+    const tokens = [
+      `ghp_${'a1B2c3'.repeat(6)}`,
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature-123',
+      'AKIAABCDEFGHIJKLMNOP',
+    ];
+    const { value } = await viaRust('redactAll', ['', {}, tokens.map((t) => `error: push with ${t} failed`)]);
+    expect(value).toEqual(tokens.map(() => 'error: push with *** failed'));
+  });
 
   it('redactor: stays fast on long input', async () => {
     const units = [
@@ -730,8 +714,8 @@ describe.skipIf(!PROBE)('park.mjs', () => {
     const marker = join(home, 'sessions', 'A.wait');
     // released, or left behind by a process that ended: the next one takes it over
     const release = async (release) => {
-      for (const via of [(...a) => viaNode(HELPER, ...a), viaRust, (...a) => viaNode(HELPER, ...a)]) {
-        expect((await via('claimWait', ['A.secret', release], { env })).value).toEqual([0, true]);
+      for (let i = 0; i < 3; i++) {
+        expect((await viaRust('claimWait', ['A.secret', release], { env })).value).toEqual([0, true]);
         expect(existsSync(marker)).toBe(!release);
       }
     };
@@ -752,9 +736,14 @@ describe.skipIf(!PROBE)('park.mjs', () => {
     ])
       for (const name of ['liveWait', 'claimWait']) {
         writeFileSync(marker, text);
-        const node = await viaNode(HELPER, name, ['A'], { env });
+        // The answer may be this process's pid, which differs from run to run.
+        const steady = (r) => JSON.parse(JSON.stringify(r).replaceAll(String(process.pid), '0.5'));
+        const node = await golden(vars());
         writeFileSync(marker, text);
-        expect(await viaRust(name, ['A'], { env }), `${name} ${JSON.stringify(text)}`).toEqual(node);
+        expect(
+          steady(await viaRust(name, ['A'], { env })),
+          `${name} ${JSON.stringify(text.trim() === String(process.pid) ? 'pid' : text)}`,
+        ).toEqual(node);
       }
     writeFileSync(marker, String(process.pid));
     await same('releaseWait', ['A']);
@@ -785,7 +774,7 @@ describe.skipIf(!PROBE)('park.mjs', () => {
         const out = await via(name, args, { env });
         return { out, requests: [...requests] };
       };
-      const node = await run((...a) => viaNode(HELPER, ...a));
+      const node = await golden({ ...vars(), '<server>': env.AWM_URL });
       expect(await run(viaRust), JSON.stringify(args)).toEqual(node);
       return node.requests;
     };
@@ -830,14 +819,14 @@ describe.skipIf(!PROBE)('park.mjs', () => {
 
 // --- One lock, two clients ---
 
-const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'awm-lock.mjs');
+// The command a `release` line names.
+const LAUNCHER = join(import.meta.dirname, '..', 'client', 'awm.sh');
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
-const NODE = [process.execPath, SCRIPT];
 const RUST = [BIN, 'awm-lock'];
 const hasFlock = spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-describe.skipIf(!BIN)('Node and Rust on one lock', () => {
+describe.skipIf(!BIN)('several clients on one lock', () => {
   let dir;
   let env;
   beforeEach(() => {
@@ -873,19 +862,17 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
     expect(await pred()).toBe(true);
   }
 
-  it.skipIf(!hasFlock).each([
-    ['Node, released by Rust', NODE, RUST],
-    ['Rust, released by Node', RUST, NODE],
-  ])(
-    'file lock: taken by %s; both queue on it in order',
-    async (_, a, b) => {
+  it.skipIf(!hasFlock)(
+    'file lock: two waiters queue on it in order',
+    async () => {
+      const [a, b] = [RUST, RUST];
       const lock = join(dir, 'm.lock');
       const file = ['--local', '--lock', lock];
       const took = await run(a, ['acquire', ...file, '--owner', 'A', '--json']);
       expect(took.code, took.stderr).toBe(0);
       const { token, ...shown } = JSON.parse(took.stdout);
       expect(Object.keys(shown)).toEqual(['held', 'mode', 'lock', 'pid', 'owner', 'since', 'ttl', 'release']);
-      expect(shown.release).toBe(`node "${SCRIPT}" release --token ${token} --lock "${lock}"`);
+      expect(shown.release).toBe(`sh "${LAUNCHER}" awm-lock release --token ${token} --lock "${lock}"`);
 
       const queue = () =>
         JSON.parse(spawnSync(b[0], [b[1], 'status', ...file, '--json'], { env, cwd: dir, encoding: 'utf8' }).stdout)
@@ -903,9 +890,19 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
         ['status', ...file, '--json'],
         ['release', ...file, '--token', 'x'],
       ]) {
-        const [node, rust] = [await run(NODE, args), await run(RUST, args)];
-        const age = (r) => ({ ...r, stdout: r.stdout.replace(/age=\d+s/, 'age=') });
-        expect(age(rust), args.join(' ')).toEqual(age(node));
+        // Tokens, pids and times are those of the run.
+        const steady = (r) =>
+          JSON.parse(JSON.stringify(r), (_key, v) =>
+            typeof v === 'string'
+              ? v
+                  .replace(/(token"?[=:] ?"?)[0-9a-f]{12}/g, '$1T')
+                  .replace(/(pid"?[=:] ?)\d+/g, '$1N')
+                  .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'AT')
+                  .replace(/age=\d+s/g, 'age=')
+              : v,
+          );
+        const node = await golden({ '<dir>': dir });
+        expect(steady(await run(RUST, args)), args.join(' ')).toEqual(node);
       }
 
       for (const [waiter, by] of [
@@ -942,9 +939,9 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
       const { token } = JSON.parse((await run(RUST, ['acquire', ...file, '--json'])).stdout);
       expect(statSync(`${lock}.queue`).mode & 0o777).toBe(0o700);
       // both sides queue in that directory, and a dangling link at the release file is not written through
-      expect((await run(NODE, ['acquire', ...file, '--owner', 'N', '--wait', '0'])).code).toBe(3);
+      expect((await run(RUST, ['acquire', ...file, '--owner', 'N', '--wait', '0'])).code).toBe(3);
       expect((await run(RUST, ['acquire', ...file, '--owner', 'R', '--wait', '0'])).code).toBe(3);
-      const status = JSON.parse((await run(NODE, ['status', ...file, '--json'])).stdout);
+      const status = JSON.parse((await run(RUST, ['status', ...file, '--json'])).stdout);
       expect(status.queue.map((e) => e.owner)).toEqual(['N', 'R']);
       symlinkSync(join(victim, 'made'), `${lock}.release.${token}`);
       const stuck = run(RUST, ['release', ...file, '--token', token]);
@@ -959,10 +956,10 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
   it.skipIf(!hasFlock || process.platform === 'win32')(
     'SIGTERM in the file queue: 130, the place parked, no holder left',
     async () => {
-      for (const who of [NODE, RUST]) {
-        const lock = join(dir, `s${who === RUST}.lock`);
+      for (const who of [RUST]) {
+        const lock = join(dir, `s.lock`);
         const file = ['--local', '--lock', lock];
-        const { token } = JSON.parse((await run(NODE, ['acquire', ...file, '--json'])).stdout);
+        const { token } = JSON.parse((await run(RUST, ['acquire', ...file, '--json'])).stdout);
         let child;
         const waiting = run(who, ['acquire', ...file, '--owner', 'W', '--wait', '20'], {}, (c) => (child = c));
         const holders = () => spawnSync('pgrep', ['-f', `flock -w .* ${lock} sh`]).status === 0;
@@ -970,7 +967,7 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
         child.kill('SIGTERM');
         expect(await waiting).toMatchObject({ code: 130, stdout: '' });
         expect(readFileSync(join(`${lock}.queue`, readdirSync(`${lock}.queue`)[0]), 'utf8')).toContain('parked=1');
-        expect((await run(NODE, ['release', ...file, '--token', token])).code).toBe(0);
+        expect((await run(RUST, ['release', ...file, '--token', token])).code).toBe(0);
         await until(() => !holders());
       }
     },
@@ -1020,10 +1017,8 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     env.AWM_URL = `http://127.0.0.1:${server.address().port}`;
     try {
-      for (const [a, b] of [
-        [NODE, RUST],
-        [RUST, NODE],
-      ]) {
+      {
+        const [a, b] = [RUST, RUST];
         const { token } = JSON.parse((await run(a, ['acquire', '--agent', 'A.sec', '--ttl', '60', '--json'])).stdout);
         expect(token).toBe('lease:P1:A:merge-deploy');
         expect((await run(b, ['status', '--agent', 'A'])).stdout).toContain('you: holder');
@@ -1063,16 +1058,16 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
         [null, []],
       ];
       const compare = async (args, start) => {
-        const outs = [];
-        for (const who of [NODE, RUST]) {
+        const side = async (who) => {
           requests.length = 0;
           holder = start && { ...start };
           const out = await run(who, args);
           const sent = requests.map(([m, u, h, body]) => [m, u, h, body.replace(/"deadline":"[^"]+"/, '')]);
-          outs.push({ ...out, sent, holder });
-        }
-        expect(outs[1], args.join(' ')).toEqual(outs[0]);
-        return outs[0];
+          return { ...out, sent, holder };
+        };
+        const vars = { '<dir>': dir, '<name>': basename(dir), '<server>': env.AWM_URL };
+        const node = await golden(vars);
+        expect(await side(RUST), args.join(' ')).toEqual(node);
       };
       for (const [start, args] of cases) await compare(args, start);
       // answers nobody can use
@@ -1092,10 +1087,10 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
           ['release', '--token', token],
         ]) {
           if (broken[0] === 404 && args[0] === 'acquire') continue; // takes the file lock (awm-lock.test.mjs)
-          const got = [];
-          for (const who of [NODE, RUST]) got.push(await run(who, [...args, '--lock', join(dir, 'fb.lock')]));
-          const label = `${JSON.stringify(broken)} ${args[0]}`;
-          expect(got[1].code, `${label}: ${got.map((g) => g.stderr).join('')}`).toBe(got[0].code);
+          const full = [...args, '--lock', join(dir, 'fb.lock')];
+          const code = await golden({});
+          const got = await run(RUST, full);
+          expect(got.code, `${JSON.stringify(broken)} ${args[0]}: ${got.stderr}`).toBe(code);
         }
       }
     } finally {

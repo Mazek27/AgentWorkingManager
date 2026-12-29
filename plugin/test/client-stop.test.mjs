@@ -1,14 +1,13 @@
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // The Rust client's pure logic behind notify, the Stop hook, posttool-links and the tool trace (toast.rs,
 // transcript_digest.rs, task_key.rs, tool_trace.rs) answers like its Node original. Skipped without AWM_CLIENT_PROBE.
 import { describe, expect, it } from 'vitest';
-import { summarize } from '../hooks/scripts/lib/tool-trace.mjs';
-import { digest, fileList } from '../hooks/scripts/lib/transcript-digest.mjs';
-import { toastCommand, toastText } from '../hooks/scripts/toast.mjs';
-import { findTaskKeys } from '../scripts/lib/taskKey.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
+import { golden } from './helpers/golden.mjs';
 
-async function same(name, fn, ...args) {
-  const node = JSON.parse(JSON.stringify({ value: fn(...args) }));
+async function same(name, ...args) {
+  const node = await golden({});
   expect(await viaRust(name, args), `${name}(${JSON.stringify(args)})`).toEqual(node);
 }
 
@@ -21,13 +20,13 @@ describe.skipIf(!PROBE)('toast', () => {
       [`${'x'.repeat(58)}😀😀`, `${'x'.repeat(237)} 😀 tail`],
       ['', ''],
     ]) {
-      await same('toastText', toastText, title, body);
+      await same('toastText', title, body);
     }
   });
 
   it('command per platform', async () => {
     for (const platform of ['win32', 'darwin', 'linux', 'aix']) {
-      await same('toastCommand', toastCommand, platform, 'AWM: "q" $(rm -rf /) `x`', "it's; & | <tag> zażółć");
+      await same('toastCommand', platform, 'AWM: "q" $(rm -rf /) `x`', "it's; & | <tag> zażółć");
     }
   });
 });
@@ -55,13 +54,13 @@ describe.skipIf(!PROBE)('digest, file list, task keys, trace summary', () => {
       use('Bash', { command: 'echo "git commit"' }),
       JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_use', name: 'Edit', input: {} }] } }),
     ];
-    await same('digest', digest, lines);
-    await same('digest', digest, []);
+    await same('digest', lines);
+    await same('digest', []);
   });
 
   it('fileList', async () => {
     const files = ['/r/a.ts', 'C:\\r\\b.ts', '/other/c.ts', 'd', 'e', 'f', 'g'];
-    for (const cwd of ['/r', '/r/', 'C:\\r', '']) await same('fileList', fileList, files, cwd);
+    for (const cwd of ['/r', '/r/', 'C:\\r', '']) await same('fileList', files, cwd);
   });
 
   it('findTaskKeys', async () => {
@@ -73,7 +72,7 @@ describe.skipIf(!PROBE)('digest, file list, task keys, trace summary', () => {
       'ąAB-7ą',
       '',
     ]) {
-      await same('findTaskKeys', findTaskKeys, text);
+      await same('findTaskKeys', text);
     }
   });
 
@@ -92,7 +91,7 @@ describe.skipIf(!PROBE)('digest, file list, task keys, trace summary', () => {
       ['mcp__memory__memory_read', {}],
       ['Glob', { pattern: 'x' }],
     ]) {
-      await same('summarize', summarize, tool, input);
+      await same('summarize', tool, input);
     }
   });
 });

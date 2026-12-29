@@ -18,8 +18,9 @@ pub enum Name {
 
 const SECRET_WORDS: [&str; 5] = ["token", "password", "secret", "key", "auth"];
 
-/// Replaces the value after each name of this kind with `***`.
-pub fn mask(kind: Name, text: &str) -> String {
+/// Replaces the value after each name of this kind with `***`, unless `keep(text before the value, text from the value
+/// on)`. A kept value is searched for further names.
+pub fn mask(kind: Name, text: &str, keep: impl Fn(&str, &str) -> bool) -> String {
     let lower = text.to_ascii_lowercase(); // the same offsets
     let mut m = Matcher {
         text,
@@ -50,7 +51,7 @@ pub fn mask(kind: Name, text: &str) -> String {
         let found = starts
             .into_iter()
             .find_map(|from| Some((from, m.chain_and_value(from)?)));
-        if let Some((from, end)) = found {
+        if let Some((from, end)) = found.filter(|&(from, _)| !keep(&text[..from], &text[from..])) {
             out.push_str(&text[done..from]);
             out.push_str("***");
             (done, at) = (end, end);

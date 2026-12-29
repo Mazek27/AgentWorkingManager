@@ -10,7 +10,7 @@ use crate::{delegate, env, js, repo_brief};
 
 fn usage_line() -> String {
     format!(
-        "usage: node awm-delegate.mjs brief --task <taskId> [--subtask <subtaskId>] --role <{}> [--full] [--bare] [--awm-url <url>]",
+        "usage: awm.sh awm-delegate brief --task <taskId> [--subtask <subtaskId>] --role <{}> [--full] [--bare] [--awm-url <url>]",
         AGENT_ROLES.join("|")
     )
 }

@@ -9,7 +9,7 @@ import {
   sameRepoUrl,
 } from './index.js';
 
-/** The one case table, shared with the plugin copy (plugin/test/hooks.test.mjs runs it against plugin/hooks/scripts/lib.mjs). */
+/** The one case table, shared with the plugin copy (plugin/test/hooks.test.mjs runs it against the Rust port). */
 type Cases = {
   canonical: [string, string][];
   invalid: (string | null)[];

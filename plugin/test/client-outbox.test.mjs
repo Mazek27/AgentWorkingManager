@@ -1,6 +1,3 @@
-// outbox.rs against outbox.mjs: the same calls on the same files must give the same answer, requests and files, and both
-// must be able to work on one AWM_HOME at the same time.
-import { spawn } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -16,61 +13,9 @@ import {
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
-
-const LIB = pathToFileURL(join(import.meta.dirname, '../hooks/scripts/lib.mjs')).href;
-// The functions of crates/awm-client/examples/probe/outbox.rs in Node.
-const NODE = `
-  import { existsSync } from 'node:fs';
-  const lib = await import(${JSON.stringify(LIB)});
-  const outbox = await import(${JSON.stringify(LIB.replace('lib.mjs', 'outbox.mjs'))});
-  const replay = ({ clock, ...opts } = {}) => {
-    let i = 0;
-    return lib.replayOutbox(clock ? { ...opts, clock: () => clock[Math.min(i++, clock.length - 1)] } : opts);
-  };
-  const adapted = {
-    replayOutbox: async (opts) => [outbox.outboxReplayedThisRun(), await replay(opts), outbox.outboxReplayedThisRun()],
-    withOutboxLock: (waitMs) =>
-      lib.withOutboxLock((held) => [held, existsSync(process.env.AWM_HOME + '/outbox.lock')], { waitMs }),
-    enqueueMany: (who, n) => {
-      let taken = 0;
-      for (let i = 0; i < n; i++) {
-        const body = { text: who + '-' + i };
-        if (lib.enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body })) taken++;
-      }
-      return taken;
-    },
-    replayMany: async (n, opts) => {
-      const out = [];
-      for (let i = 0; i < n; i++) out.push(await replay(opts));
-      return out;
-    },
-  };
-  const [name, args] = JSON.parse(process.argv[1]);
-  let out;
-  try {
-    out = { value: await (adapted[name] ?? outbox[name])(...args) };
-  } catch (e) {
-    out = { error: e.message };
-  }
-  process.stdout.write(JSON.stringify(out));
-`;
-const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
-
-function viaNode(name, args, { env }) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', NODE, JSON.stringify([name, args])], {
-      env: { ...clean, ...env },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let out = '';
-    child.stdout.on('data', (d) => (out += d));
-    child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve(JSON.parse(out)) : reject(new Error(`${name}: exit ${code}`))));
-  });
-}
+import { golden } from './helpers/golden.mjs';
 
 const DOWN_URL = 'http://127.0.0.1:1';
 const OTHER_URL = 'http://127.0.0.1:4555';
@@ -129,6 +74,9 @@ const newHome = () => {
 const envOf = (home, over = {}) => ({ HOME: home, AWM_HOME: home, AWM_URL: url, ...over });
 
 let seq = 0;
+beforeEach(() => {
+  seq = 0; // the recorded answers hold the ids
+});
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 /** An outbox entry. Its id is no hex, so the mask below leaves it alone. */
 const entry = (over = {}) => ({
@@ -154,7 +102,7 @@ function fill(home, files) {
   }
 }
 
-/** Exact text of every file (modes differ on purpose: Node leaves them to the umask), with generated ids, times and the path of the home masked. */
+/** Exact text of every file (modes differ on purpose: Node left them to the umask), with generated ids, times and the path of the home masked. */
 function snapshot(home) {
   const mask = (text) =>
     text
@@ -177,32 +125,36 @@ function snapshot(home) {
 }
 
 /**
- * Runs `calls` ([name, ...args], one process each) in Node and in Rust, each on its own home with `files`, and expects
- * the same answers, requests and files. Returns those of the Rust side.
+ * Runs `calls` ([name, ...args], one process each) on a home with `files`, and expects the answers, requests and files
+ * Node gave. Returns those of this run.
  */
 async function same(calls, { files = {}, env, between } = {}) {
-  const sides = [];
-  for (const via of [viaNode, viaRust]) {
+  const side = async () => {
     const home = newHome();
     fill(home, files);
     requests = [];
     const answers = [];
     for (const [name, ...args] of calls) {
-      answers.push(await via(name, args, { env: envOf(home, env) }));
+      answers.push(await viaRust(name, args, { env: envOf(home, env) }));
       between?.(home);
     }
-    sides.push({
-      answers: JSON.parse(JSON.stringify(answers).replaceAll(home, '<home>')),
-      requests,
-      files: snapshot(home),
-    });
-  }
-  expect(sides[1]).toEqual(sides[0]);
-  const { answers, files: left } = sides[1];
+    return JSON.parse(JSON.stringify({ answers, requests, files: snapshot(home) }).replaceAll(home, '<home>'));
+  };
+  // Entry times are counted from the run.
+  const steady = (v) =>
+    JSON.parse(
+      JSON.stringify(v).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) =>
+        Math.abs(Date.now() - Date.parse(at)) < 3 * 86_400_000 ? '<recent>' : at,
+      ),
+    );
+  const node = await golden({ '<url>': url });
+  const rust = await side();
+  expect(steady(rust)).toEqual(node);
+  const { answers, files: left } = rust;
   return {
     values: answers.map((a) => a.value),
     errors: answers.map((a) => a.error),
-    sent: sides[1].requests,
+    sent: rust.requests,
     files: left,
     text: (name) => left[name],
   };
@@ -355,7 +307,7 @@ describe.skipIf(!PROBE)('replay_outbox', () => {
   it('the rewrite removes what it handled by id or raw line, counted, and keeps what came meanwhile', async () => {
     const [a, b, x] = [entry(), entry(), entry({ body: { text: 'other process' } })];
     const noId = entry({ id: undefined });
-    for (const via of [viaNode, viaRust]) {
+    {
       const home = newHome();
       fill(home, queue(a, noId, 'broken', b));
       requests = [];
@@ -363,7 +315,7 @@ describe.skipIf(!PROBE)('replay_outbox', () => {
         if (requests.length === 1) fill(home, queue(x, 'broken', a, noId, noId, 'broken', b, a));
         return [200, {}];
       };
-      expect(await via('replayOutbox', [], { env: envOf(home) })).toEqual({ value: replayed('drained') });
+      expect(await viaRust('replayOutbox', [], { env: envOf(home) })).toEqual({ value: replayed('drained') });
       expect(requests).toHaveLength(3);
       expect(readFileSync(join(home, 'outbox.jsonl'), 'utf8')).toBe(lines(x, noId, 'broken', a));
       expect(existsSync(join(home, 'outbox.lock'))).toBe(false);
@@ -587,29 +539,22 @@ describe.skipIf(!PROBE || process.platform === 'win32')('file modes of the clien
     expect(modes(home)).toEqual(Object.fromEntries(all.map((n) => [n, '600'])));
   });
 
-  it('tightens an outbox of the Node scripts, leaves the home and other files alone; Node goes on with it', async () => {
+  it('tightens an outbox of the Node scripts, leaves the home and other files alone', async () => {
     const home = newHome();
     const env = envOf(home);
-    await viaNode('enqueue', [entry()], { env });
-    writeFileSync(join(home, 'other'), '');
+    fill(home, { ...queue(entry()), other: '' });
     for (const n of ['outbox.jsonl', 'other']) chmodSync(join(home, n), 0o664);
     chmodSync(home, 0o755);
     await viaRust('enqueue', [entry()], { env });
     expect([modeOf(home), modes(home)]).toEqual(['755', { 'outbox.jsonl': '600', other: '664' }]);
-    await viaNode('enqueue', [entry()], { env });
-    expect(parsed(readFileSync(join(home, 'outbox.jsonl'), 'utf8'))).toHaveLength(3);
-    answer = () => [200, {}];
-    requests = [];
-    expect((await viaNode('replayOutbox', [], { env })).value).toBeTruthy();
-    expect(requests).toHaveLength(3);
+    expect(parsed(readFileSync(join(home, 'outbox.jsonl'), 'utf8'))).toHaveLength(2);
   });
 });
 
-describe.skipIf(!PROBE)('Node and Rust on one outbox', () => {
+describe.skipIf(!PROBE)('many processes on one outbox', () => {
   it('parallel writers with replays running: every write arrives or stays queued exactly once', async () => {
     const home = newHome();
     const env = envOf(home);
-    const sides = [viaNode, viaRust];
     // Slow enough that a replay holds the lock longer than a writer waits for it.
     let pendingSeen = false;
     answer = () => {
@@ -618,8 +563,8 @@ describe.skipIf(!PROBE)('Node and Rust on one outbox', () => {
     };
     // Generous limits: a request cut off after the board took it would be sent again, by design of the outbox.
     const limits = { budgetMs: 60_000, maxEntries: 40 };
-    const writers = Array.from({ length: 12 }, (_, i) => sides[i % 2]('enqueueMany', [`w${i}`, 20], { env }));
-    const replays = Array.from({ length: 6 }, (_, i) => sides[i % 2]('replayMany', [8, limits], { env }));
+    const writers = Array.from({ length: 12 }, (_, i) => viaRust('enqueueMany', [`w${i}`, 20], { env }));
+    const replays = Array.from({ length: 6 }, (_, _i) => viaRust('replayMany', [8, limits], { env }));
     for (const w of await Promise.all(writers)) expect(w).toEqual({ value: 20 });
     await Promise.all(replays);
 
@@ -632,7 +577,7 @@ describe.skipIf(!PROBE)('Node and Rust on one outbox', () => {
     expect(pendingSeen).toBe(true);
 
     for (let i = 0; i < 20 && (await viaRust('outboxHasEntries', [], { env })).value; i++) {
-      await sides[i % 2]('replayOutbox', [limits], { env });
+      await viaRust('replayOutbox', [limits], { env });
     }
     expect(texts(requests).sort()).toEqual(wanted);
     expect(readdirSync(home)).toEqual(['outbox.jsonl']); // no lock, tmp, pending or failed file left

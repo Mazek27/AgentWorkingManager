@@ -19,7 +19,7 @@ use crate::park::{Mapping, Park, ParkRecord, Redactor, beat, claim_wait, find_ag
 use crate::proc::{kill_tree, pid_alive};
 use crate::signals::{self, Signal};
 
-const USAGE: &str = "usage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>
+const USAGE: &str = "usage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>
   <what>: -- <command> [args...]
         | --status-file <path> [--pid <pid>]
         | --until-task <id> --status <s,...>

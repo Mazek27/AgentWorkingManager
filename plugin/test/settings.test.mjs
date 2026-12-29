@@ -3,28 +3,34 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { findProject, projectIdentity, readRepoSettings, validProjectName } from '../hooks/scripts/lib.mjs';
 import {
   autoClaimLine,
-  clearSettingsCache,
-  DEFAULT_SETTINGS,
-  HOOK_DEFAULTS,
+  findProject,
   HOOK_SWITCHES,
   hookEnabled,
   inboxDigestMin,
   loadSettings,
   pickAutoClaimTask,
+  projectIdentity,
+  readRepoSettings,
   settingsWarnings,
   validateSettings,
-} from '../hooks/scripts/settings.mjs';
+  validProjectName,
+} from './helpers/lib.mjs';
 
 /** What validateSettings gives for an empty file: DEFAULT_SETTINGS, every hook switch (subagents too), project null. */
+const DEFAULT_SETTINGS = {
+  autoClaim: false,
+  staleReminderMin: 10,
+  hooks: { todoSync: true, stopReminder: true, commitReminder: true, commitLinks: true, notify: true },
+  defaults: { template: null, milestone: null },
+};
+const HOOK_DEFAULTS = { ...DEFAULT_SETTINGS.hooks, subagents: true, pauseGate: true, keyLinks: true, wake: false };
 const VALIDATED_DEFAULTS = { ...DEFAULT_SETTINGS, hooks: { ...HOOK_DEFAULTS }, project: null };
 
 let dir;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'awm-settings-test-'));
-  clearSettingsCache();
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -79,10 +85,7 @@ describe('validProjectName', () => {
 });
 
 describe('validateSettings', () => {
-  it('DEFAULT_SETTINGS keeps the order awm init writes and has no project', () => {
-    expect(JSON.stringify(DEFAULT_SETTINGS)).toBe(
-      '{"autoClaim":false,"staleReminderMin":10,"hooks":{"todoSync":true,"stopReminder":true,"commitReminder":true,"commitLinks":true,"notify":true},"defaults":{"template":null,"milestone":null}}',
-    );
+  it('knows the hook switches; subagents / pauseGate / keyLinks default to true, wake to false (opt-in)', () => {
     expect(HOOK_SWITCHES).toEqual([
       'todoSync',
       'stopReminder',
@@ -94,16 +97,7 @@ describe('validateSettings', () => {
       'keyLinks',
       'wake',
     ]);
-    expect(Object.isFrozen(DEFAULT_SETTINGS) && Object.isFrozen(DEFAULT_SETTINGS.hooks)).toBe(true);
-    // subagents / pauseGate / keyLinks default to true, wake to false (opt-in), but are not written by awm init (old default files stay "default" for --remove).
-    expect(HOOK_DEFAULTS).toEqual({
-      ...DEFAULT_SETTINGS.hooks,
-      subagents: true,
-      pauseGate: true,
-      keyLinks: true,
-      wake: false,
-    });
-    expect(Object.keys(HOOK_DEFAULTS)).toEqual(HOOK_SWITCHES);
+    expect(validateSettings({}).settings.hooks).toEqual(HOOK_DEFAULTS);
   });
 
   it('gives the defaults (project null) and no warnings for {}', () => {
@@ -210,7 +204,6 @@ describe('inboxDigestMin', () => {
       ['5', 10],
       [10001, 10],
     ]) {
-      clearSettingsCache();
       writeSettings({ inboxDigestMin: raw });
       expect(inboxDigestMin(dir)).toBe(want);
     }
@@ -218,14 +211,12 @@ describe('inboxDigestMin', () => {
 });
 
 describe('loadSettings', () => {
-  it('validates the repo file, caches per cwd until clearSettingsCache', () => {
+  it('validates the repo file, with its warnings; a changed file is read again', () => {
     writeSettings({ autoClaim: true, staleReminderMin: 'x' });
     expect(loadSettings(dir).autoClaim).toBe(true);
     expect(settingsWarnings(dir)).toEqual(['staleReminderMin must be an integer 0..1440 (got "x")']);
 
     writeSettings({ autoClaim: false });
-    expect(loadSettings(dir).autoClaim).toBe(true); // cached
-    clearSettingsCache();
     expect(loadSettings(dir).autoClaim).toBe(false);
     expect(settingsWarnings(dir)).toEqual([]);
   });
@@ -244,7 +235,6 @@ describe('hookEnabled', () => {
     expect(hookEnabled(dir, 'notify')).toBe(true);
     expect(hookEnabled(dir, 'subagents')).toBe(true);
     expect(hookEnabled(join(dir, 'nope'), 'todoSync')).toBe(true);
-    clearSettingsCache();
     writeSettings({ hooks: { subagents: false } });
     expect(hookEnabled(dir, 'subagents')).toBe(false);
   });

@@ -1,0 +1,117 @@
+{
+  "toast > text: control characters, whitespace, clipping, surrogate pairs #0": {
+    "value": { "value": { "title": "AWM: input needed", "body": "a b c [31m d e f" } }
+  },
+  "toast > text: control characters, whitespace, clipping, surrogate pairs #1": {
+    "value": {
+      "value": { "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt…", "body": "@@b*239@@…" }
+    }
+  },
+  "toast > text: control characters, whitespace, clipping, surrogate pairs #2": {
+    "value": {
+      "value": { "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "body": "@@y*240@@" }
+    }
+  },
+  "toast > text: control characters, whitespace, clipping, surrogate pairs #3": {
+    "value": {
+      "value": { "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…", "body": "@@x*237@@…" }
+    }
+  },
+  "toast > text: control characters, whitespace, clipping, surrogate pairs #4": {
+    "value": { "value": { "title": "", "body": "" } }
+  },
+  "toast > command per platform #0": {
+    "value": {
+      "value": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-EncodedCommand",
+          "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+        ],
+        "env": { "AWM_TOAST_TITLE": "AWM: \"q\" $(rm -rf /) `x`", "AWM_TOAST_BODY": "it's; & | <tag> zażółć" }
+      }
+    }
+  },
+  "toast > command per platform #1": {
+    "value": {
+      "value": {
+        "command": "osascript",
+        "args": [
+          "-e",
+          "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+        ],
+        "env": { "AWM_TOAST_TITLE": "AWM: \"q\" $(rm -rf /) `x`", "AWM_TOAST_BODY": "it's; & | <tag> zażółć" }
+      }
+    }
+  },
+  "toast > command per platform #2": {
+    "value": {
+      "value": {
+        "command": "notify-send",
+        "args": ["--app-name=AWM", "--", "AWM: \"q\" $(rm -rf /) `x`", "it's; & | <tag> zażółć"],
+        "env": { "AWM_TOAST_TITLE": "AWM: \"q\" $(rm -rf /) `x`", "AWM_TOAST_BODY": "it's; & | <tag> zażółć" }
+      }
+    }
+  },
+  "toast > command per platform #3": { "value": { "value": null } },
+  "digest, file list, task keys, trace summary > digest #0": {
+    "value": {
+      "value": {
+        "toolCalls": 9,
+        "edits": ["/r/a.ts", "/r/n.ipynb", "/r/b.ts"],
+        "bashCommits": 1,
+        "awmCalls": ["add_note", "get_task"],
+        "todoWrites": 1,
+        "uncommittedEdits": ["/r/b.ts"],
+        "since": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  },
+  "digest, file list, task keys, trace summary > digest #1": {
+    "value": {
+      "value": {
+        "toolCalls": 0,
+        "edits": [],
+        "bashCommits": 0,
+        "awmCalls": [],
+        "todoWrites": 0,
+        "uncommittedEdits": [],
+        "since": null
+      }
+    }
+  },
+  "digest, file list, task keys, trace summary > fileList #0": {
+    "value": { "value": "a.ts, C:/r/b.ts, /other/c.ts, d, e (+2 more)" }
+  },
+  "digest, file list, task keys, trace summary > fileList #1": {
+    "value": { "value": "a.ts, C:/r/b.ts, /other/c.ts, d, e (+2 more)" }
+  },
+  "digest, file list, task keys, trace summary > fileList #2": {
+    "value": { "value": "/r/a.ts, b.ts, /other/c.ts, d, e (+2 more)" }
+  },
+  "digest, file list, task keys, trace summary > fileList #3": {
+    "value": { "value": "/r/a.ts, C:/r/b.ts, /other/c.ts, d, e (+2 more)" }
+  },
+  "digest, file list, task keys, trace summary > findTaskKeys #0": { "value": { "value": ["AWM-12"] } },
+  "digest, file list, task keys, trace summary > findTaskKeys #1": { "value": { "value": ["AB-3"] } },
+  "digest, file list, task keys, trace summary > findTaskKeys #2": { "value": { "value": ["BB-12"] } },
+  "digest, file list, task keys, trace summary > findTaskKeys #3": { "value": { "value": ["UTF-8"] } },
+  "digest, file list, task keys, trace summary > findTaskKeys #4": { "value": { "value": ["AB-7"] } },
+  "digest, file list, task keys, trace summary > findTaskKeys #5": { "value": { "value": [] } },
+  "digest, file list, task keys, trace summary > summarize #0": { "value": { "value": "git commit" } },
+  "digest, file list, task keys, trace summary > summarize #1": { "value": { "value": "gh.EXE pr" } },
+  "digest, file list, task keys, trace summary > summarize #2": { "value": { "value": "" } },
+  "digest, file list, task keys, trace summary > summarize #3": { "value": { "value": "b.ts" } },
+  "digest, file list, task keys, trace summary > summarize #4": { "value": { "value": "n.ipynb" } },
+  "digest, file list, task keys, trace summary > summarize #5": { "value": { "value": "awm:reviewer" } },
+  "digest, file list, task keys, trace summary > summarize #6": { "value": { "value": "@@x*119@@…" } },
+  "digest, file list, task keys, trace summary > summarize #7": { "value": { "value": "example.com" } },
+  "digest, file list, task keys, trace summary > summarize #8": { "value": { "value": "" } },
+  "digest, file list, task keys, trace summary > summarize #9": { "value": { "value": "awm: claim_task" } },
+  "digest, file list, task keys, trace summary > summarize #10": { "value": { "value": "memory: memory_read" } },
+  "digest, file list, task keys, trace summary > summarize #11": { "value": { "value": "" } }
+}

@@ -1,0 +1,3455 @@
+{
+  "test parsers: client and Node agree > detectRunner #0": {
+    "value": [
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ]
+  },
+  "test parsers: client and Node agree > detectRunner #1": {
+    "value": [
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      ""
+    ]
+  },
+  "test parsers: client and Node agree > detectRunner #2": {
+    "value": [
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ]
+  },
+  "test parsers: client and Node agree > detectRunner #3": {
+    "value": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "vitest",
+      "",
+      "",
+      "vitest",
+      "jest",
+      "pytest",
+      "pytest",
+      "",
+      "go",
+      "go",
+      "",
+      "cargo",
+      "cargo",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "npm-script",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "npm-script",
+      "npm-script",
+      "",
+      "npm-script",
+      "",
+      "",
+      "",
+      ""
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #0": {
+    "value": [
+      "",
+      "   \n\t",
+      " ﻿",
+      "Tests passed!",
+      "Exit code 1\nsh: vitest: command not found",
+      " link ",
+      "      Tests  1 failed | 9 passed (10)\n   Duration  1.50s\n FAIL  a.test.ts > it breaks\n",
+      "      Tests  3 expected fail | 2 todo (5)\n   Duration  250ms"
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #1": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #2": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #3": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #4": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #5": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #6": { "value": [null] },
+  "test parsers: client and Node agree > parsers and note format #7": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 9,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": 1.5,
+        "failures": ["a.test.ts > it breaks"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #8": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 0,
+        "failed": 0,
+        "skipped": 2,
+        "durationSec": 0.25,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #9": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 0.125,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #10": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 2.25,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #11": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 1.005,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #12": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["breaks", "other"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #13": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["a > b", "c"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #14": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 0,
+        "failed": 7,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": [
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀1",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀2",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀3",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀4",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀5",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀6",
+          "é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀é😀7"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #15": {
+    "value": [
+      {
+        "runner": "jest",
+        "passed": 40,
+        "failed": 1,
+        "skipped": 4,
+        "durationSec": 3.2,
+        "failures": ["Consoler", "math › adds"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #16": {
+    "value": [
+      {
+        "runner": "pytest",
+        "passed": 1,
+        "failed": 3,
+        "skipped": 3,
+        "durationSec": 4.56,
+        "failures": ["tests/a.py::t", "tests/b.py::t"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #17": {
+    "value": [
+      { "runner": "pytest", "passed": 5, "failed": 0, "skipped": 0, "durationSec": 10, "failures": [], "unit": "tests" }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #18": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 1,
+        "failed": 1,
+        "skipped": 1,
+        "durationSec": 0.01,
+        "failures": ["p3"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #19": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 1,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": 0.01,
+        "failures": ["p"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #20": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #21": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 3,
+        "failed": 1,
+        "skipped": 1,
+        "durationSec": 0.30000000000000004,
+        "failures": ["a::b"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #22": {
+    "value": [
+      { "runner": "cargo", "passed": 0, "failed": 0, "skipped": 0, "durationSec": 0, "failures": [], "unit": "tests" }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #23": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 1,
+        "durationSec": 0.38,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #24": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 3,
+        "failed": 2,
+        "skipped": 1,
+        "durationSec": 0.13,
+        "failures": ["tests::divides", "round_trip"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #25": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 0.012,
+        "failures": [],
+        "unit": "packages"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #26": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 2,
+        "skipped": 0,
+        "durationSec": 0.027,
+        "failures": ["example.com/calc2", "example.com/broken"],
+        "unit": "packages"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #27": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 0.041999999999999996,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #28": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": 0.045,
+        "failures": ["TestDiv"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #29": {
+    "value": [
+      {
+        "runner": "jest",
+        "passed": 41,
+        "failed": 0,
+        "skipped": 1,
+        "durationSec": 6.012,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #30": {
+    "value": [
+      {
+        "runner": "jest",
+        "passed": 40,
+        "failed": 1,
+        "skipped": 2,
+        "durationSec": 3.2,
+        "failures": ["math › adds two numbers"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #31": {
+    "value": [
+      {
+        "runner": "pytest",
+        "passed": 120,
+        "failed": 0,
+        "skipped": 2,
+        "durationSec": 4.56,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #32": {
+    "value": [
+      {
+        "runner": "pytest",
+        "passed": 120,
+        "failed": 3,
+        "skipped": 2,
+        "durationSec": 7.89,
+        "failures": [
+          "tests/test_api.py::test_create_user",
+          "tests/test_api.py::test_delete_user[admin]",
+          "tests/test_models.py::test_migrate"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #33": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 438,
+        "failed": 0,
+        "skipped": 2,
+        "durationSec": 61.5,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #34": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 2713,
+        "failed": 0,
+        "skipped": 3,
+        "durationSec": 75.98,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #35": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 1291,
+        "failed": 2,
+        "skipped": 0,
+        "durationSec": 75.98,
+        "failures": [
+          "test/outbox.test.mjs > replayOutbox > a spent budget gives partial",
+          "test/outbox.test.mjs > replayOutbox > replay keeps the order"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #36": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 20,
+        "failed": 1,
+        "skipped": 1,
+        "durationSec": 0.227,
+        "failures": ["test/zz.test.mjs > suite a > fails here"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #37": {
+    "value": [
+      {
+        "runner": "vitest+jest+pytest+go+cargo",
+        "passed": 4797,
+        "failed": 10,
+        "skipped": 15,
+        "durationSec": 75.98,
+        "failures": [
+          "example.com/calc2\t0.015s",
+          "example.com/broken [build failed]",
+          "=== RUN   TestAdd",
+          "FAIL\texample.com/calc\t0.015s",
+          "PASS  src/sum.test.js",
+          "src/sum.test.js",
+          "test/outbox.test.mjs > replayOutbox > a spent budget gives partial",
+          "test/outbox.test.mjs > replayOutbox > replay keeps the order",
+          "test/zz.test.mjs > suite a > fails here",
+          "math › adds two numbers",
+          "tests/test_api.py::test_create_user",
+          "tests/test_api.py::test_delete_user[admin]",
+          "tests/test_models.py::test_migrate",
+          "TestDiv",
+          "tests::divides",
+          "round_trip"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #38": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 1,
+        "durationSec": 0.38,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #39": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 3,
+        "failed": 2,
+        "skipped": 1,
+        "durationSec": 0.13,
+        "failures": ["tests::divides", "round_trip"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #40": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 0.012,
+        "failures": [],
+        "unit": "packages"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #41": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 2,
+        "skipped": 0,
+        "durationSec": 0.027,
+        "failures": ["example.com/calc2", "example.com/broken"],
+        "unit": "packages"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #42": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "durationSec": 0.041999999999999996,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #43": {
+    "value": [
+      {
+        "runner": "go",
+        "passed": 2,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": 0.045,
+        "failures": ["TestDiv"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #44": {
+    "value": [
+      {
+        "runner": "jest",
+        "passed": 41,
+        "failed": 0,
+        "skipped": 1,
+        "durationSec": 6.012,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #45": {
+    "value": [
+      {
+        "runner": "jest",
+        "passed": 40,
+        "failed": 1,
+        "skipped": 2,
+        "durationSec": 3.2,
+        "failures": ["math › adds two numbers"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #46": {
+    "value": [
+      {
+        "runner": "pytest",
+        "passed": 120,
+        "failed": 0,
+        "skipped": 2,
+        "durationSec": 4.56,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #47": {
+    "value": [
+      {
+        "runner": "pytest",
+        "passed": 120,
+        "failed": 3,
+        "skipped": 2,
+        "durationSec": 7.89,
+        "failures": [
+          "tests/test_api.py::test_create_user",
+          "tests/test_api.py::test_delete_user[admin]",
+          "tests/test_models.py::test_migrate"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #48": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 438,
+        "failed": 0,
+        "skipped": 2,
+        "durationSec": 61.5,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #49": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 2713,
+        "failed": 0,
+        "skipped": 3,
+        "durationSec": 75.98,
+        "failures": [],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #50": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 1291,
+        "failed": 2,
+        "skipped": 0,
+        "durationSec": 75.98,
+        "failures": [
+          "test/outbox.test.mjs > replayOutbox > a spent budget gives partial",
+          "test/outbox.test.mjs > replayOutbox > replay keeps the order"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #51": {
+    "value": [
+      {
+        "runner": "vitest",
+        "passed": 20,
+        "failed": 1,
+        "skipped": 1,
+        "durationSec": 0.227,
+        "failures": ["test/zz.test.mjs > suite a > fails here"],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #52": {
+    "value": [
+      {
+        "runner": "vitest+jest+pytest+go+cargo",
+        "passed": 4797,
+        "failed": 10,
+        "skipped": 15,
+        "durationSec": 75.98,
+        "failures": [
+          "example.com/calc2\t0.015s",
+          "example.com/broken [build failed]",
+          "=== RUN   TestAdd",
+          "FAIL\texample.com/calc\t0.015s",
+          "PASS  src/sum.test.js",
+          "src/sum.test.js",
+          "test/outbox.test.mjs > replayOutbox > a spent budget gives partial",
+          "test/outbox.test.mjs > replayOutbox > replay keeps the order",
+          "test/zz.test.mjs > suite a > fails here",
+          "math › adds two numbers",
+          "tests/test_api.py::test_create_user",
+          "tests/test_api.py::test_delete_user[admin]",
+          "tests/test_models.py::test_migrate",
+          "TestDiv",
+          "tests::divides",
+          "round_trip"
+        ],
+        "unit": "tests"
+      }
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #53": {
+    "value": [
+      {
+        "runner": "cargo",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: error[E0425]: cannot find value `x`"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      {
+        "runner": "cargo",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: error: could not compile `calc` (lib test)"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        "runner": "cargo",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: error: a"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      null,
+      {
+        "runner": "go",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: ./calc.go:7:2: undefined: foo"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      {
+        "runner": "go",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: FAIL\texample.com/calc [setup failed]"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      {
+        "runner": "go",
+        "passed": 0,
+        "failed": 1,
+        "skipped": 0,
+        "durationSec": null,
+        "failures": ["build failed: vet: ./a.go:1:1: bad"],
+        "unit": "tests"
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #54": {
+    "value": [
+      "tests: 751 passed, 0 failed — vitest",
+      "tests: 751 passed, 0 failed (0 s) — vitest",
+      "tests: 751 passed, 0 failed (0 s) — vitest",
+      "tests: 751 passed, 0 failed (0.01 s) — vitest",
+      "tests: 751 passed, 0 failed (0.13 s) — vitest",
+      "tests: 751 passed, 0 failed (0.23 s) — vitest",
+      "tests: 751 passed, 0 failed (0.38 s) — vitest",
+      "tests: 751 passed, 0 failed (1 s) — vitest",
+      "tests: 751 passed, 0 failed (1 s) — vitest",
+      "tests: 751 passed, 0 failed (1.3 s) — vitest",
+      "tests: 751 passed, 0 failed (2.3 s) — vitest",
+      "tests: 751 passed, 0 failed (2.4 s) — vitest",
+      "tests: 751 passed, 0 failed (12.3 s) — vitest",
+      "tests: 751 passed, 0 failed (76 s) — vitest",
+      "tests: 751 passed, 0 failed (3600.1 s) — vitest",
+      "tests: 0 passed, 7 failed, 2 skipped — vitest",
+      "packages: 751 passed, 1 failed — go"
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #55": {
+    "value": [
+      "tests: 751 passed, 0 failed — vitest",
+      "tests: 751 passed, 0 failed (0 s) — vitest",
+      "tests: 751 passed, 0 failed (0 s) — vitest",
+      "tests: 751 passed, 0 failed (0.01 s) — vitest",
+      "tests: 751 passed, 0 failed (0.13 s) — vitest",
+      "tests: 751 passed, 0 failed (0.23 s) — vitest",
+      "tests: 751 passed, 0 failed (0.38 s) — vitest",
+      "tests: 751 passed, 0 failed (1 s) — vitest",
+      "tests: 751 passed, 0 failed (1 s) — vitest",
+      "tests: 751 passed, 0 failed (1.3 s) — vitest",
+      "tests: 751 passed, 0 failed (2.3 s) — vitest",
+      "tests: 751 passed, 0 failed (2.4 s) — vitest",
+      "tests: 751 passed, 0 failed (12.3 s) — vitest",
+      "tests: 751 passed, 0 failed (76 s) — vitest",
+      "tests: 751 passed, 0 failed (3600.1 s) — vitest",
+      "tests: 0 passed, 7 failed, 2 skipped — vitest\nFailures:\n- a\n- b\n- c\n- d\n- e\n- … 2 more",
+      "packages: 751 passed, 1 failed — go\nFailures:\n- @@x*198@@�…"
+    ]
+  },
+  "test parsers: client and Node agree > parsers and note format #56": {
+    "value": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false, false]
+  },
+  "awm-test functions: client and Node agree > text parsers #0": {
+    "value": [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        { "file": "a.test.ts", "name": "suite > it breaks" },
+        { "file": "b.test.ts", "name": "b.test.ts" },
+        { "file": "/repo/c.test.ts", "name": "x" }
+      ],
+      [],
+      []
+    ]
+  },
+  "awm-test functions: client and Node agree > text parsers #1": {
+    "value": [
+      [],
+      [
+        { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+        { "name": "spaced", "message": "spaced" }
+      ],
+      [
+        {
+          "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+          "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+        }
+      ],
+      [],
+      [],
+      [],
+      [],
+      [],
+      []
+    ]
+  },
+  "awm-test functions: client and Node agree > text parsers #2": {
+    "value": [
+      [],
+      [],
+      [],
+      [
+        { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+        { "file": "src/y.ts", "name": "format src/y.ts:1:1" }
+      ],
+      [],
+      [],
+      [],
+      [
+        { "file": "/repo/src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+        { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+      ],
+      []
+    ]
+  },
+  "awm-test functions: client and Node agree > text parsers #3": {
+    "value": [
+      [],
+      [],
+      [],
+      [],
+      [
+        { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+        { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+      ],
+      [{ "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "" }],
+      [],
+      [],
+      []
+    ]
+  },
+  "awm-test functions: client and Node agree > text parsers #4": {
+    "value": [
+      [],
+      [],
+      [],
+      [],
+      [
+        { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+        { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+      ],
+      [{ "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "" }],
+      [
+        { "file": "a.test.ts", "name": "suite > it breaks" },
+        { "file": "b.test.ts", "name": "b.test.ts" },
+        { "file": "c.test.ts", "name": "x" }
+      ],
+      [],
+      [],
+      [],
+      [
+        { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+        { "name": "spaced", "message": "spaced" }
+      ],
+      [
+        {
+          "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+          "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+        }
+      ],
+      [
+        { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+        { "file": "src/y.ts", "name": "format src/y.ts:1:1" }
+      ],
+      [
+        { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+        { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+      ],
+      [{ "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "" }],
+      [],
+      [
+        { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+        { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+      ],
+      [],
+      [],
+      [],
+      [],
+      [
+        { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+        { "file": "src/y.ts", "name": "format src/y.ts:1:1" }
+      ],
+      [
+        { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+        { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+      ],
+      [{ "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "" }],
+      [],
+      [
+        { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+        { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+      ],
+      [],
+      [],
+      [
+        { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+        { "name": "spaced", "message": "spaced" }
+      ],
+      [
+        {
+          "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+          "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+        }
+      ],
+      [
+        { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+        { "file": "src/y.ts", "name": "format src/y.ts:1:1" }
+      ],
+      [
+        { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+        { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+      ],
+      [{ "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "" }],
+      [],
+      [
+        { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+        { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+      ],
+      []
+    ]
+  },
+  "awm-test functions: client and Node agree > relFile and parseVitestJson #0": {
+    "value": [
+      "a/b.ts",
+      "a/b.ts",
+      "repo/a/b.ts",
+      "/repo/a/b.ts",
+      "/repo/../x",
+      "/repo/../x",
+      "x",
+      "/repo/../x",
+      "/repo2/a",
+      "/repo2/a",
+      "repo2/a",
+      "/repo2/a",
+      "",
+      "",
+      "repo",
+      "/repo",
+      "src/a.ts",
+      "src/a.ts",
+      "src/a.ts",
+      "src/a.ts",
+      "../a",
+      "../a",
+      "../a",
+      "../a",
+      "/repo/..a",
+      "/repo/..a",
+      "repo/..a",
+      "/repo/..a",
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "awm-test functions: client and Node agree > relFile and parseVitestJson #1": {
+    "value": [
+      {
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      null,
+      null,
+      null,
+      { "total": 0, "failures": [], "retriedPass": [] }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #0": {
+    "value": [
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #1": {
+    "value": [
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #2": {
+    "value": [
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "kind": "test",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #3": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #4": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "a.test.ts", "name": "suite > it breaks" },
+          { "file": "b.test.ts", "name": "b.test.ts" },
+          { "file": "c.test.ts", "name": "x" }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #5": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "a.test.ts", "name": "suite > it breaks" },
+          { "file": "b.test.ts", "name": "b.test.ts" },
+          { "file": "c.test.ts", "name": "x" }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "a.test.ts", "name": "suite > it breaks" },
+          { "file": "b.test.ts", "name": "b.test.ts" },
+          { "file": "c.test.ts", "name": "x" }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "total": 5,
+        "failures": [
+          { "file": "packages/a.test.ts", "name": "a breaks", "message": "boom\n@@x*1994@@…" },
+          { "file": "packages/a.test.ts", "name": "(unnamed)" },
+          { "file": "/elsewhere/b.test.ts", "name": "(test file failed to run)", "message": "SyntaxError" },
+          { "name": "(test file failed to run)" }
+        ],
+        "retriedPass": [
+          { "file": "packages/a.test.ts", "name": "a is flaky" },
+          { "file": "packages/a.test.ts", "name": "only a title" }
+        ]
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "test",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "a.test.ts", "name": "suite > it breaks" },
+          { "file": "b.test.ts", "name": "b.test.ts" },
+          { "file": "c.test.ts", "name": "x" }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #6": {
+    "value": [
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #7": {
+    "value": [
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #8": {
+    "value": [
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "lint",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #9": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #10": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #11": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+          { "file": "src/y.ts", "name": "format src/y.ts:1:1" },
+          { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+          { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+          { "file": "src/y.ts", "name": "format src/y.ts:1:1" },
+          { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+          { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "lint",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "packages/web/src/x.ts", "name": "lint/style/useConst packages/web/src/x.ts:12:3" },
+          { "file": "src/y.ts", "name": "format src/y.ts:1:1" },
+          { "file": "src/x.ts", "name": "lint/a /repo/src/x.ts:12:3" },
+          { "file": "../up.ts", "name": "parse ../up.ts:1:2" }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #12": {
+    "value": [
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #13": {
+    "value": [
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #14": {
+    "value": [
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "typecheck",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #15": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #16": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #17": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+          { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+          { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "typecheck",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "file": "src/a.ts", "name": "TS2322 src/a.ts:3:4", "message": "Type x is not y." },
+          { "file": "src/b.ts", "name": "TS1005 src/b.ts:5:6", "message": "; expected." }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #18": {
+    "value": [
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #19": {
+    "value": [
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #20": {
+    "value": [
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      },
+      {
+        "kind": "check",
+        "status": "passed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #21": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #22": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [{ "name": "exit code 3", "message": "weird" }],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > buildCheck #23": {
+    "value": [
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          {
+            "name": "exit code 3",
+            "message": "FAIL  a.test.ts > suite > it breaks 12ms\n FAIL  b.test.ts\r\n FAIL  /repo/c.test.ts > x\n FAILED d"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+          { "name": "spaced", "message": "spaced" },
+          {
+            "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+            "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+          { "name": "spaced", "message": "spaced" },
+          {
+            "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+            "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+          }
+        ],
+        "retriedPass": []
+      },
+      {
+        "subtaskId": "s1",
+        "kind": "check",
+        "status": "failed",
+        "command": "vitest @@x*992@@…",
+        "durationMs": 13,
+        "failures": [
+          { "name": "migration 0080 duplicated", "message": "migration 0080 duplicated" },
+          { "name": "spaced", "message": "spaced" },
+          {
+            "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…",
+            "message": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…"
+          }
+        ],
+        "retriedPass": []
+      }
+    ]
+  },
+  "awm-test functions: client and Node agree > parseCli and withReporter #0": {
+    "value": [
+      { "kind": "lint", "command": "pnpm lint", "args": { "_": ["lint"], "task": "t1" } },
+      { "kind": "check", "command": "pnpm check", "args": { "_": ["check"], "no-report": true } },
+      { "error": "test needs the command after --" },
+      {
+        "kind": "test",
+        "command": "\"a b\" \"\"",
+        "args": { "_": ["test"], "task": "t1", "agent": "a", "subtask": "s", "cwd": "/x", "awm-url": "http://h" }
+      },
+      {
+        "kind": "test",
+        "command": "node -e \"process.exit(\\\"é\\\")\" -- \"$HOME\" \"it's\"",
+        "args": { "_": ["test"], "no-report": true }
+      },
+      { "error": "--task is required (or pass --no-report)" },
+      { "error": "the first argument must be one of test, lint, typecheck, check" },
+      { "error": "the first argument must be one of test, lint, typecheck, check" },
+      { "error": "unexpected argument extra" },
+      { "error": "unknown argument --nope" },
+      { "error": "--task needs a value" },
+      { "error": "--no-report takes no value" }
+    ]
+  },
+  "awm-test functions: client and Node agree > parseCli and withReporter #1": {
+    "value": [
+      "pnpm test",
+      "vitest run --reporter=json",
+      "pnpm exec vitest run --reporter=default --reporter=\"@@<plugin>@@/scripts/lib/vitest-reporter.mjs\"",
+      "xvitest",
+      "vitest --reporters --reporter=default --reporter=\"@@<plugin>@@/scripts/lib/vitest-reporter.mjs\""
+    ]
+  },
+  "test-result and awm-test: client and Node do the same > test-result: green #0": {
+    "value": {
+      "code": 0,
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"AWM: tests green (tests: 41 passed, 0 failed, 1 skipped (6 s) — jest). Definition-of-Done item(s) #d1 can be confirmed via dodConfirmed when you finish the task.\"}}",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": true,\n    \"at\": \"AT\",\n    \"summary\": \"tests: 41 passed, 0 failed, 1 skipped (6 s) — jest\"\n  },\n  \"dodEvidence\": {\n    \"t1\": {\n      \"itemIds\": [\n        \"d1\"\n      ],\n      \"at\": \"AT\",\n      \"summary\": \"tests: 41 passed, 0 failed, 1 skipped (6 s) — jest\"\n    },\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": { "text": "tests: 41 passed, 0 failed, 1 skipped (6 s) — jest", "subtaskId": "s1" }
+        },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: red #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": false,\n    \"at\": \"AT\",\n    \"summary\": \"tests: 2 passed, 1 failed — vitest\"\n  },\n  \"dodEvidence\": {\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": {
+            "text": "Warning: tests failed after a green run.\ntests: 2 passed, 1 failed — vitest\nFailures:\n- a > b",
+            "subtaskId": "s1"
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: failed with a green summary #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": false,\n    \"at\": \"AT\",\n    \"summary\": \"tests: 2 passed, 0 failed — vitest; exit code 3\"\n  },\n  \"dodEvidence\": {\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": {
+            "text": "Warning: tests failed after a green run.\ntests: 2 passed, 0 failed — vitest; exit code 3",
+            "subtaskId": "s1"
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: crashed #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": true,\n    \"at\": \"AT\",\n    \"summary\": \"x\"\n  },\n  \"dodEvidence\": {\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": []
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: compile failure #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": false,\n    \"at\": \"AT\",\n    \"summary\": \"tests: 0 passed, 1 failed — cargo\"\n  },\n  \"dodEvidence\": {\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": {
+            "text": "Warning: tests failed after a green run.\ntests: 0 passed, 1 failed — cargo\nFailures:\n- build failed: error[E0425]: x",
+            "subtaskId": "s1"
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: only skipped #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\"agentId\":\"a1\",\"projectId\":\"p1\",\"taskId\":\"t1\",\"lastTestRun\":{\"taskId\":\"t1\",\"ok\":true,\"at\":\"AT\",\"summary\":\"x\"},\"dodEvidence\":{\"t1\":{\"itemIds\":[\"d9\"]},\"t2\":{\"itemIds\":[]}}}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": { "text": "tests: 0 passed, 0 failed, 2 skipped — vitest", "subtaskId": "s1" }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: interrupted #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\"agentId\":\"a1\",\"projectId\":\"p1\",\"taskId\":\"t1\",\"lastTestRun\":{\"taskId\":\"t1\",\"ok\":true,\"at\":\"AT\",\"summary\":\"x\"},\"dodEvidence\":{\"t1\":{\"itemIds\":[\"d9\"]},\"t2\":{\"itemIds\":[]}}}",
+      "requests": []
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: not a test #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\"agentId\":\"a1\",\"projectId\":\"p1\",\"taskId\":\"t1\",\"lastTestRun\":{\"taskId\":\"t1\",\"ok\":true,\"at\":\"AT\",\"summary\":\"x\"},\"dodEvidence\":{\"t1\":{\"itemIds\":[\"d9\"]},\"t2\":{\"itemIds\":[]}}}",
+      "requests": []
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: subagent #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "stored": "{\"agentId\":\"a1\",\"projectId\":\"p1\",\"taskId\":\"t1\",\"lastTestRun\":{\"taskId\":\"t1\",\"ok\":true,\"at\":\"AT\",\"summary\":\"x\"},\"dodEvidence\":{\"t1\":{\"itemIds\":[\"d9\"]},\"t2\":{\"itemIds\":[]}}}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": { "text": "tests: 41 passed, 0 failed, 1 skipped (6 s) — jest", "subtaskId": "s1" }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > test-result: test-runner #0": {
+    "value": {
+      "code": 0,
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"AWM: tests green (tests: 41 passed, 0 failed, 1 skipped (6 s) — jest). Definition-of-Done item(s) #d1 can be confirmed via dodConfirmed when you finish the task.\"}}",
+      "stderr": "",
+      "stored": "{\n  \"agentId\": \"a1\",\n  \"projectId\": \"p1\",\n  \"taskId\": \"t1\",\n  \"lastTestRun\": {\n    \"taskId\": \"t1\",\n    \"ok\": true,\n    \"at\": \"AT\",\n    \"summary\": \"tests: 41 passed, 0 failed, 1 skipped (6 s) — jest\"\n  },\n  \"dodEvidence\": {\n    \"t1\": {\n      \"itemIds\": [\n        \"d1\"\n      ],\n      \"at\": \"AT\",\n      \"summary\": \"tests: 41 passed, 0 failed, 1 skipped (6 s) — jest\"\n    },\n    \"t2\": {\n      \"itemIds\": []\n    }\n  },\n  \"updatedAt\": \"AT\"\n}",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/notes",
+          "agent": "a1",
+          "body": { "text": "tests: 41 passed, 0 failed, 1 skipped (6 s) — jest", "subtaskId": "s1" }
+        },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: failed test #0": {
+    "value": {
+      "code": 2,
+      "stdout": " FAIL  a.test.ts > é😀\n",
+      "stderr": "awm-test: test failed 1 failure 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "agent": "a1",
+          "body": {
+            "subtaskId": "s1",
+            "kind": "test",
+            "status": "failed",
+            "command": "node -e \"process.stdout.write(\\\" FAIL  a.test.ts > é😀\\\\n\\\");process.exit(2)\"",
+            "durationMs": 0,
+            "failures": [{ "file": "a.test.ts", "name": "é😀" }],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: passed lint #0": {
+    "value": {
+      "code": 0,
+      "stdout": "fine\n",
+      "stderr": "awm-test: lint passed 0 failures 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "lint",
+            "status": "passed",
+            "command": "node -e \"process.stdout.write(\\\"fine\\\\n\\\");process.exit(0)\"",
+            "durationMs": 0,
+            "failures": [],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: shell syntax #0": {
+    "value": {
+      "code": 0,
+      "stdout": "a b /home/mazek it's x;y\n",
+      "stderr": "awm-test: check passed 0 failures 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "check",
+            "status": "passed",
+            "command": "echo \"a b\" \"$HOME\" \"it's\" \"x;y\"",
+            "durationMs": 0,
+            "failures": [],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: unknown command #0": {
+    "value": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "/bin/sh: 1: no-such-command-awm: not found\nawm-test: typecheck failed 1 failure 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "typecheck",
+            "status": "failed",
+            "command": "no-such-command-awm",
+            "durationMs": 0,
+            "failures": [{ "name": "exit code 127", "message": "/bin/sh: 1: no-such-command-awm: not found" }],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: killed shell #0": {
+    "value": {
+      "code": 128,
+      "stdout": "",
+      "stderr": "awm-test: check failed 1 failure 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "check",
+            "status": "failed",
+            "command": "node -e \"process.kill(process.ppid)\"",
+            "durationMs": 0,
+            "failures": [{ "name": "exit code 128" }],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: missing cwd #0": {
+    "value": {
+      "code": 127,
+      "stdout": "",
+      "stderr": "awm-test: check failed 1 failure 0 retried passes, reported check c1 (1 flaky)\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "check",
+            "status": "failed",
+            "command": "true",
+            "durationMs": 0,
+            "failures": [{ "name": "exit code 127", "message": "spawn /bin/sh ENOENT" }],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: bad usage #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-test: the first argument must be one of test, lint, typecheck, check\nusage: awm.sh awm-test <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: an --awm-url of the tested command does not move the report #0": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "awm-test: check passed 0 failures 0 retried passes, reported check ?\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "check",
+            "status": "passed",
+            "command": "true --awm-url=http://127.0.0.1:1",
+            "durationMs": 0,
+            "failures": [],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: an --awm-url of the tested command does not move the report #1": {
+    "value": {
+      "code": 0,
+      "stdout": "",
+      "stderr": "awm-test: check passed 0 failures 0 retried passes, NOT reported (fetch failed)\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "test-result and awm-test: client and Node do the same > awm-test: a vitest run through the reporter #0": {
+    "value": {
+      "code": 0,
+      "stdout": "\n RUN  v4.1.12 @@<plugin>@@\n\n ✓ test/task-key.test.mjs (11 tests) 247ms\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  22:23:04\n   Duration  492ms (transform 15ms, setup 0ms, import 30ms, tests 247ms, environment 0ms)\n\n",
+      "stderr": "▲ [WARNING] Cannot find base config file \"./.claude-plugin/types/tsconfig.json\" [tsconfig.json]\n\n    tsconfig.json:2:13:\n      2 │   \"extends\": \"./.claude-plugin/types/tsconfig.json\",\n        ╵              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n\nawm-test: test passed 0 failures 0 retried passes, reported check ?\n",
+      "stored": "",
+      "requests": [
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/checks",
+          "body": {
+            "kind": "test",
+            "status": "passed",
+            "command": "@@<plugin>@@/node_modules/.bin/vitest run @@<plugin>@@/test/task-key.test.mjs",
+            "durationMs": 0,
+            "total": 11,
+            "failures": [],
+            "retriedPass": []
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > all pass #0": {
+    "value": {
+      "code": 0,
+      "stdout": "gates for 8f6d5d4 against main:\nok   size: 3 lines, 1 files\nok   build: exit 0 in 0 s\nok   test: tests: 2 passed, 0 failed — vitest; exit 0 in 0 s\n{\"ok\":true,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"size\",\"status\":\"pass\",\"detail\":\"3 lines, 1 files\"},{\"gate\":\"build\",\"status\":\"pass\",\"detail\":\"exit 0 in 0 s\"},{\"gate\":\"test\",\"status\":\"pass\",\"detail\":\"tests: 2 passed, 0 failed — vitest; exit 0 in 0 s\"}],\"recorded\":true}\n",
+      "stderr": "$ echo built\n$ echo \"      Tests  2 passed (2)\"\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [
+              { "gate": "size", "status": "pass", "detail": "3 lines, 1 files" },
+              { "gate": "build", "status": "pass", "detail": "exit 0 in 0 s" },
+              { "gate": "test", "status": "pass", "detail": "tests: 2 passed, 0 failed — vitest; exit 0 in 0 s" }
+            ],
+            "commands": { "build": "echo built", "test": "echo \"      Tests  2 passed (2)\"" }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > failed build #0": {
+    "value": {
+      "code": 3,
+      "stdout": "gates for 8f6d5d4 against main:\nFAIL size: 3 changed lines > 1 max (1 files)\nFAIL build: exit 2 in 0 s\nskip test: build failed\n\noutput of build:\n```\né😀\n```\n{\"ok\":false,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"size\",\"status\":\"fail\",\"detail\":\"3 changed lines > 1 max (1 files)\"},{\"gate\":\"build\",\"status\":\"fail\",\"detail\":\"exit 2 in 0 s\"},{\"gate\":\"test\",\"status\":\"skip\",\"detail\":\"build failed\"}],\"recorded\":true}\n",
+      "stderr": "$ echo é😀; exit 2\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [
+              { "gate": "size", "status": "fail", "detail": "3 changed lines > 1 max (1 files)" },
+              { "gate": "build", "status": "fail", "detail": "exit 2 in 0 s" },
+              { "gate": "test", "status": "skip", "detail": "build failed" }
+            ],
+            "commands": { "build": "echo é😀; exit 2", "test": "true" },
+            "outputs": { "build": "é😀" }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > failed test #0": {
+    "value": {
+      "code": 3,
+      "stdout": "gates for 8f6d5d4 against main:\nFAIL test: exit 1 in 0 s\n\noutput of test:\n```\n@@x*4000@@\n```\n{\"ok\":false,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"test\",\"status\":\"fail\",\"detail\":\"exit 1 in 0 s\"}],\"recorded\":true}\n",
+      "stderr": "$ printf 'x%.0s' $(seq 5000); echo; exit 1\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "agent": "a1",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [{ "gate": "test", "status": "fail", "detail": "exit 1 in 0 s" }],
+            "commands": { "build": null, "test": "printf 'x%.0s' $(seq 5000); echo; exit 1" },
+            "outputs": { "test": "@@x*4000@@" }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > timeout #0": {
+    "value": {
+      "code": 3,
+      "stdout": "gates for 8f6d5d4 against main:\nFAIL test: timed out after 1 s\n\noutput of test:\n```\nwait\n```\n{\"ok\":false,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"test\",\"status\":\"fail\",\"detail\":\"timed out after 1 s\"}],\"recorded\":true}\n",
+      "stderr": "$ echo wait; sleep 9\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [{ "gate": "test", "status": "fail", "detail": "timed out after 1 s" }],
+            "commands": { "build": null, "test": "echo wait; sleep 9" },
+            "outputs": { "test": "wait" }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > gates off #0": {
+    "value": {
+      "code": 0,
+      "stdout": "gates off for project P\n",
+      "stderr": "",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > no base #0": {
+    "value": {
+      "code": 2,
+      "stdout": "",
+      "stderr": "awm-gate: base branch nope not found\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > nothing configured #0": {
+    "value": {
+      "code": 0,
+      "stdout": "gates for 8f6d5d4 against main:\nno gate is configured\n{\"ok\":true,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[],\"recorded\":true}\n",
+      "stderr": "",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "push",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [],
+            "commands": { "build": null, "test": null }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > no record #0": {
+    "value": {
+      "code": 3,
+      "stdout": "gates for 8f6d5d4 against main:\nFAIL test: exit 1 in 0 s\n{\"ok\":false,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"test\",\"status\":\"fail\",\"detail\":\"exit 1 in 0 s\"}],\"recorded\":false}\n",
+      "stderr": "$ false\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > --awm-url reaches the command #0": {
+    "value": {
+      "code": 0,
+      "stdout": "gates for 8f6d5d4 against main:\nok   test: exit 0 in 0 s\n{\"ok\":true,\"sha\":\"8f6d5d4999a5bb1395421fce95113c60791aa831\",\"base\":\"main\",\"results\":[{\"gate\":\"test\",\"status\":\"pass\",\"detail\":\"exit 0 in 0 s\"}],\"recorded\":true}\n",
+      "stderr": "$ case $AWM_URL in */mcp) echo ok;; *) exit 1;; esac\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [{ "gate": "test", "status": "pass", "detail": "exit 0 in 0 s" }],
+            "commands": { "build": null, "test": "case $AWM_URL in */mcp) echo ok;; *) exit 1;; esac" }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > record POST answering 500 #0": {
+    "value": {
+      "code": 2,
+      "stdout": "",
+      "stderr": "gates for 8f6d5d4 against main:\nok   size: 3 lines, 1 files\nawm-gate: POST /api/tasks/t1/gate-check -> HTTP 500: boom (AWM at BOARD)\n",
+      "stored": "",
+      "requests": [
+        { "method": "GET", "url": "/api/tasks/t1?activityLimit=0", "body": "" },
+        { "method": "GET", "url": "/api/projects/p1", "body": "" },
+        {
+          "method": "POST",
+          "url": "/api/tasks/t1/gate-check",
+          "body": {
+            "step": "manual",
+            "sha": "8f6d5d4999a5bb1395421fce95113c60791aa831",
+            "base": "main",
+            "dirty": false,
+            "mode": "warn",
+            "results": [{ "gate": "size", "status": "pass", "detail": "3 lines, 1 files" }],
+            "commands": { "build": null, "test": null }
+          }
+        }
+      ]
+    }
+  },
+  "awm-gate: client and Node do the same > not a repository #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-gate: not inside a git repository\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "awm-gate: client and Node do the same > no task #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-gate: --task is required\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "awm-gate: client and Node do the same > extra argument #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-gate: unexpected argument x\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "awm-gate: client and Node do the same > bad step #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-gate: --step must be one of push, pr-create, pr-merge, manual\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stored": "",
+      "requests": []
+    }
+  },
+  "awm-gate: client and Node do the same > unknown flag #0": {
+    "value": {
+      "code": 1,
+      "stdout": "",
+      "stderr": "awm-gate: unknown argument --nope\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stored": "",
+      "requests": []
+    }
+  }
+}

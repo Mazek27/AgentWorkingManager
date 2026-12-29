@@ -233,3 +233,62 @@ fn init_matches_the_recorded_node_cli() {
         failures.join("\n\n")
     );
 }
+
+/// A settings file written by an older `awm init` (Node hooks and statusline): a rerun replaces every entry.
+#[test]
+fn rerun_replaces_the_old_node_entries() {
+    let t = std::env::temp_dir().join(format!("awm-init-migrate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&t);
+    std::fs::create_dir_all(t.join(".claude")).unwrap();
+    let node = |script: &str| {
+        serde_json::json!({"hooks": [{"type": "command",
+            "command": format!("node \"/old/plugin/hooks/scripts/{script}.mjs\" --awm-source=init")}]})
+    };
+    let foreign = serde_json::json!({"hooks": [{"type": "command", "command": "echo hi"}]});
+    let settings = serde_json::json!({
+        "hooks": {
+            "SessionStart": [node("session-start")],
+            "Stop": [node("capture-state"), foreign, node("stop-reminder")],
+        },
+        "statusLine": {"type": "command", "padding": 0,
+            "command": "node \"/old/plugin/statusline/awm-status.mjs\" --awm-source=init"},
+    });
+    let file = t.join(".claude/settings.local.json");
+    std::fs::write(&file, settings.to_string()).unwrap();
+
+    let mut ctx = CliContext::from_process();
+    ctx.cwd = t.clone();
+    ctx.env = [("AWM_PLUGIN_DIR".into(), plugin_dir().display().to_string())].into();
+    ctx.stdout = Arc::new(|_| {});
+    ctx.stderr = Arc::new(|_| {});
+    let args = Wrapper::try_parse_from(["init", "."]).unwrap().args;
+
+    execute(&ctx, &args, "<CLI>").unwrap();
+    let once = std::fs::read_to_string(&file).unwrap();
+    let new: Value = serde_json::from_str(&once).unwrap();
+    assert!(!once.contains("node "), "{once}");
+    let commands = |event: &str| -> Vec<String> {
+        new["hooks"][event]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["hooks"][0]["command"].as_str().unwrap().to_string())
+            .collect()
+    };
+    for (event, names) in [
+        ("SessionStart", vec!["session-start"]),
+        ("Stop", vec!["echo hi", "stop-reminder"]),
+    ] {
+        let got = commands(event);
+        assert_eq!(got.len(), names.len(), "{event}: {got:?}");
+        for (command, name) in got.iter().zip(names) {
+            assert!(command.contains(name), "{event}: {command}");
+        }
+    }
+    assert_eq!(once.matches("capture-state --awm-source=init").count(), 2);
+    assert!(once.contains("awm-status --awm-source=init"), "{once}");
+
+    execute(&ctx, &args, "<CLI>").unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), once);
+    let _ = std::fs::remove_dir_all(&t);
+}

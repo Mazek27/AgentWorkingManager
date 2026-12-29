@@ -136,7 +136,7 @@ async fn health_matches_the_node_body_with_embeddings_off() {
     body.as_object_mut().unwrap().remove("pool");
     assert_eq!(
         body,
-        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 60,
+        json!({"status": "ok", "name": "awm", "serverVersion": "0.1.0", "protocolVersion": 61,
                "features": {"ws": true, "wsReads": true, "email": false, "agentAuth": "warn"},
                "embeddings": {"enabled": false, "ready": false}})
     );

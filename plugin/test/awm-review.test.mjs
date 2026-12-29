@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
+import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 import {
   computeVerdict,
   findingTitle,
@@ -19,9 +21,7 @@ import {
   REVIEW_MODELS,
   scenarioNote,
   validateFindings,
-} from '../scripts/lib/review.mjs';
-import { argv } from './helpers/command.mjs';
-import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-review.mjs');
@@ -698,7 +698,7 @@ describe('awm-review.mjs apply', () => {
     expect(r.stdout).toBe('');
     expect(r.stderr).toContain('awm-review:');
     expect(r.stderr).toContain('verdict');
-    expect(r.stderr).toContain('usage: node awm-review.mjs');
+    expect(r.stderr).toContain('usage: awm.sh awm-review');
     expect(requests).toHaveLength(0);
   });
 
@@ -1067,7 +1067,7 @@ describe('awm-review.mjs usage', () => {
   it('exit 1 without a subcommand or with an unknown one (nothing requested)', async () => {
     const none = await runReview([]);
     expect(none.code).toBe(1);
-    expect(none.stderr).toContain('usage: node awm-review.mjs');
+    expect(none.stderr).toContain('usage: awm.sh awm-review');
     const unknown = await runReview(['nope', '--task', 't1']);
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain('unknown subcommand nope');
@@ -1100,8 +1100,8 @@ describe('awm-review skill', () => {
     expect(text).toContain('Commit your work first');
     expect(text).toContain('reviewGate');
     expect(text).toContain('run the review again to record a passing verdict');
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-review.mjs');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-review');
     expect(text).toContain('scope');
     expect(text).toContain('apply');
     expect(text).toContain('existingReview');

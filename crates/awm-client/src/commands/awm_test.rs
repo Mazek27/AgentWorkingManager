@@ -16,7 +16,7 @@ use crate::park::{Mapping, Redactor, find_agent};
 use crate::secrets::agent_headers;
 use crate::{env, js};
 
-const USAGE: &str = "usage: node awm-test.mjs <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]";
+const USAGE: &str = "usage: awm.sh awm-test <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]";
 const KINDS: [&str; 4] = ["test", "lint", "typecheck", "check"];
 const MAX_ITEMS: usize = 200;
 const MESSAGE_MAX: usize = 2000;
@@ -300,6 +300,11 @@ fn build_check(run: &Finished) -> Value {
             message: (!tail.is_empty()).then_some(tail),
         }];
     }
+    // The names of a check or lint run are lines of any program: only those of tests may keep words.
+    let mask_name = |name: &str| match run.kind {
+        "test" => run.mask.redact_name(name),
+        _ => run.mask.redact(name),
+    };
     let failures: Vec<Value> = failures
         .into_iter()
         .take(MAX_ITEMS)
@@ -309,16 +314,15 @@ fn build_check(run: &Finished) -> Value {
             } else {
                 &f.name
             };
-            f.name = js::clip(&run.mask.redact(name), NAME_MAX);
+            f.name = js::clip(&mask_name(name), NAME_MAX);
             f.file = f.file.map(|file| run.mask.redact(&file));
             failure_json(f)
         })
         .collect();
     // The same mask: the board knows a flaky test by its file and name.
     for test in &mut retried {
-        for key in ["file", "name"] {
-            test[key] = run.mask.redact(&js::string(&test[key])).into();
-        }
+        test["file"] = run.mask.redact(&js::string(&test["file"])).into();
+        test["name"] = mask_name(&js::string(&test["name"])).into();
     }
     let mut body = Map::new();
     let mut put = |key: &str, value: Value| body.insert(key.to_owned(), value);

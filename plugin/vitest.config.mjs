@@ -16,5 +16,6 @@ export default defineConfig({
     // that passed on its retry, so a green note stays green and a real failure fails both attempts.
     retry: 1,
     exclude: ['hooks/monitor/**', ...configDefaults.exclude],
+    globalSetup: './test/global-setup.mjs', // builds the client the tests run
   },
 });

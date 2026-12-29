@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import {
   buildCheck,
   parseBiomeOutput,
@@ -9,10 +10,8 @@ import {
   parseCli,
   parseTscOutput,
   parseVitestJson,
-  splitArgv,
   withReporter,
-} from '../scripts/awm-test.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-test.mjs');
 
@@ -94,7 +93,7 @@ describe('buildCheck', () => {
 
 describe('cli', () => {
   it('splits at -- and applies defaults', () => {
-    expect(splitArgv(['a', '--', 'b', '--c'])).toEqual([['a'], ['b', '--c']]);
+    expect(parseCli(['test', '--task', 't1', '--', 'b', '--c']).command).toBe('b --c');
     expect(parseCli(['lint', '--task', 't1']).command).toBe('pnpm lint');
     expect(() => parseCli(['test', '--task', 't1'])).toThrow(/command/);
     expect(() => parseCli(['test', '--no-report'])).not.toThrow(/task/);

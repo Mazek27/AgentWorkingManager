@@ -1,13 +1,9 @@
-// Runs one library function in Node and in the Rust client (crates/awm-client) and returns both results, so a test can
-// ask for the same answer. The Rust side needs a build:
-//   CARGO_TARGET_DIR=$PWD/target node scripts/cargo.mjs build -p awm-client --example probe
-//   AWM_CLIENT_PROBE=$PWD/target/debug/examples/probe pnpm --filter @awm/plugin exec vitest run test/client-<area>.test.mjs
-// Without AWM_CLIENT_PROBE the comparison tests are skipped (a machine without cargo).
+// Runs one library function of the Rust client (crates/awm-client/examples/probe) and resolves to its whole answer.
+// The probe is built by global-setup.mjs.
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { PROBE } from './client-env.mjs';
 
-export const PROBE = process.env.AWM_CLIENT_PROBE || '';
-const NODE_PROBE = join(import.meta.dirname, 'node-probe.mjs');
+export { PROBE };
 
 /** `env` replaces the AWM_* variables of this process; `cwd` as for a hook. Resolves to {value} | {} | {error}. */
 function run(exe, args, { env = {}, cwd } = {}) {
@@ -26,6 +22,4 @@ function run(exe, args, { env = {}, cwd } = {}) {
   });
 }
 
-export const viaNode = (module, name, args = [], opts = {}) =>
-  run(process.execPath, [NODE_PROBE, module, name, JSON.stringify(args)], opts);
 export const viaRust = (name, args = [], opts = {}) => run(PROBE, [name, JSON.stringify(args)], opts);

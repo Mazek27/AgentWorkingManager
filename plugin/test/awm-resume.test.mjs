@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
+import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 import {
   buildRecovery,
   DIRTY_THRESHOLD,
@@ -18,9 +20,7 @@ import {
   pickFilesToOpen,
   renderRecovery,
   renderResume,
-} from '../scripts/lib/resume.mjs';
-import { argv } from './helpers/command.mjs';
-import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-resume.mjs');
@@ -200,8 +200,8 @@ describe('nextStep', () => {
     const b = sub('b', 'B', 'todo');
     const c = sub('c', 'C', 'in_progress');
     const d = sub('d', 'D', 'in_progress');
-    expect(nextStep([a, b, c, d])).toBe(c);
-    expect(nextStep([a, b, sub('e', 'E', 'todo')])).toBe(b);
+    expect(nextStep([a, b, c, d])).toEqual(c);
+    expect(nextStep([a, b, sub('e', 'E', 'todo')])).toEqual(b);
     expect(nextStep([a, sub('f', 'F', 'blocked')])).toBeNull();
     expect(nextStep([])).toBeNull();
     expect(nextStep(undefined)).toBeNull();
@@ -210,7 +210,7 @@ describe('nextStep', () => {
   it('skips deleted subtasks', () => {
     const gone = sub('g', 'G', 'in_progress', { deletedAt: '2026-01-01T00:00:00.000Z' });
     const b = sub('b', 'B', 'todo');
-    expect(nextStep([gone, b])).toBe(b);
+    expect(nextStep([gone, b])).toEqual(b);
   });
 });
 
@@ -541,7 +541,7 @@ describe('awm-resume.mjs usage', () => {
       const r = await runResume(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stdout).toBe('');
-      expect(r.stderr).toContain('usage: node awm-resume.mjs');
+      expect(r.stderr).toContain('usage: awm.sh awm-resume');
     }
     expect(requests).toEqual([]);
   });
@@ -932,8 +932,8 @@ describe('awm-resume skill', () => {
 
   it('documents the argument, the script location rule, claiming and the limits; no protocol number', () => {
     expect(text).toContain('[taskId]');
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-resume.mjs');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-resume');
     expect(text).toContain('--latest');
     expect(text).toContain('--recover');
     expect(text).toContain('claim_task');

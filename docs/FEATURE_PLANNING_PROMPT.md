@@ -30,8 +30,8 @@ Constraints you must respect:
   `crates/awm-core/protocol/claude-md-block.txt` changes too and `awm init` must re-apply it.
 - Keep the feature usable by an LLM agent: tool names, args and result shapes must be obvious
   from a one-line description, and results should be small (token-cheap).
-- The Claude Code plugin in `plugin/` must stay in sync: `hooks/scripts/capture-state.mjs`
-  (`TASK_TOOLS`, tool-name parsing), `hooks/scripts/session-start.mjs` (protocol lines),
+- The Claude Code plugin in `plugin/` must stay in sync: `crates/awm-client/src/commands/capture_state.rs`
+  (`TASK_TOOLS`, tool-name parsing), `crates/awm-client/src/text.rs` (protocol lines),
   `skills/awm-start`, `skills/awm-plan`, `plugin/README.md`, `plugin/test/hooks.test.mjs`
   and, when the feature needs it, `hooks/hooks.json` or `plugin/.mcp.json`. Bump the version
   in `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
@@ -78,7 +78,7 @@ therefore the plugin; **[MCP-cfg]** = changes transport/config only; no tag = se
 1. `pnpm build` (UI), restart `pnpm serve` (it rebuilds the server).
 2. Open sessions: `/mcp` → reconnect the `plugin:awm:awm` server (tool list is fetched on
    connect). New sessions pick it up automatically.
-3. Hook scripts (`plugin/hooks/scripts/*.mjs`) take effect immediately (run per event);
+3. Hook logic (`crates/awm-client`) takes effect only with a new client release;
    `hooks.json`, skills and `plugin/.mcp.json` need `/reload-plugins` or a new session.
 4. Projects set up with `awm init`: run `awm init <repo>` again to replace the CLAUDE.md block (and
    refresh hooks installed with `--hooks`; new hook events in `hooks.json` need `awm init <repo> --hooks <sets>`).

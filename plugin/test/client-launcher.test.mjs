@@ -40,7 +40,8 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
     );
   };
   const uname = (os, arch) => script(join(bin, 'uname'), `#!/bin/sh\n[ "$1" = -s ] && echo ${os} || echo ${arch}\n`);
-  const run = (...args) => spawnSync('/bin/sh', [launcher, ...args], { env, input: 'hook json', encoding: 'utf8' });
+  let input;
+  const run = (...args) => spawnSync('/bin/sh', [launcher, ...args], { env, input, encoding: 'utf8' });
   const downloads = () => existsSync(join(root, 'calls'));
   const message = (r) => {
     expect(r.status).toBe(0);
@@ -48,6 +49,7 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
   };
 
   beforeEach(() => {
+    input = 'hook json';
     root = mkdtempSync(join(tmpdir(), 'awm client ')); // the space checks the quoting
     bin = join(root, 'bin');
     mkdirSync(bin);
@@ -135,6 +137,18 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
     const r = run('pause-gate');
     expect([r.status, r.stdout]).toEqual([0, '']);
     expect(r.stderr).toMatch(/hooks are off/);
+    expect(downloads()).toBe(false);
+  });
+
+  it('push-gate with no client tells the user, but only about a push or a PR, and never blocks', () => {
+    const say = (command) => {
+      input = JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+      return run('push-gate');
+    };
+    for (const command of ['git add . && git\n  push', 'gh pr create --fill', 'gh pr merge 7'])
+      expect(message(say(command))).toMatch(/push gate did not check this command: .*not installed/);
+    const other = say('git status');
+    expect([other.status, other.stdout]).toEqual([0, '']);
     expect(downloads()).toBe(false);
   });
 

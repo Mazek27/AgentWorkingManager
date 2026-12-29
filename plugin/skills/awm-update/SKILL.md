@@ -15,9 +15,7 @@ The live MCP server instructions (first line `AWM agent protocol vN.`) are the a
 1. **Collect the versions.** Leave a value empty when it cannot be read.
    - **Running plugin:** the `AWM plugin v<x> (protocol <n>)` line of the AWM session-start context. This is the version this session loaded (hooks, skills, MCP config).
    - **Installed plugin:** the `awm@<marketplace>` entries in Claude Code's `installed_plugins.json`:
-     ```sh
-     node -e "const f=require('path').join(process.env.CLAUDE_CONFIG_DIR||require('os').homedir()+'/.claude','plugins','installed_plugins.json');const p=require(f).plugins||{};for(const k of Object.keys(p))if(k.startsWith('awm@'))for(const e of p[k])console.log(k,e.scope,e.version,e.projectPath||'')"
-     ```
+     Read `~/.claude/plugins/installed_plugins.json` (under `$CLAUDE_CONFIG_DIR` when set); the `plugins` entries have `scope`, `version` and `projectPath`.
      Count the `user` entry and a `project`/`local` entry whose `projectPath` is the current repository.
    - **Server:** `GET <AWM url>/api/meta` (the board URL: `AWM_MCP_URL` without the `/mcp` suffix, else `AWM_URL`, default `http://127.0.0.1:4000`) returns `{name, serverVersion, protocolVersion, latestPluginVersion?}` (`latestPluginVersion` = the plugin released with that server). A 404 means a server older than protocol versioning (protocol 0).
    - **Project CLAUDE.md:** `<!-- awm:start protocol=<n> -->` = block for protocol `<n>`; a bare `<!-- awm:start -->` is protocol 0.
@@ -26,12 +24,14 @@ The live MCP server instructions (first line `AWM agent protocol vN.`) are the a
 
    | Finding | Meaning | Action |
    |---|---|---|
-   | installed plugin > running plugin | a newer plugin is on disk, but this session still runs the old hooks and skills | `/reload-plugins`, or restart Claude Code |
-   | `latestPluginVersion` > installed plugin | the installed plugin is behind the release, even with the same protocol | `claude plugin marketplace update awm` and then `claude plugin update awm@awm`, then `/reload-plugins` |
-   | server protocol > plugin protocol | the plugin is outdated | `/plugin` → `awm` → Update (or `claude plugin marketplace update awm` and then `claude plugin update awm@awm`), then `/reload-plugins`. Until then, follow the live MCP instructions where they differ. |
-   | server protocol < plugin protocol, or `/api/meta` 404 | the AWM server is outdated | redeploy the board with `node scripts/deploy.mjs` on the host that serves it (zero downtime; never `docker compose up --build` or stopping a colour by hand; from another machine see the AWM repo CLAUDE.md). Ask before redeploying a server other sessions use. |
+   | installed plugin > running plugin | a newer plugin is on disk, but this session still runs the old hooks and skills | restart Claude Code, or `/reload-plugins` and then `/clear` |
+   | `latestPluginVersion` > installed plugin | the installed plugin is behind the release, even with the same protocol | `claude plugin marketplace update awm` and then `claude plugin update awm@awm`, then `/reload-plugins` and `/clear` |
+   | server protocol > plugin protocol | the plugin is outdated | `/plugin` → `awm` → Update (or `claude plugin marketplace update awm` and then `claude plugin update awm@awm`), then `/reload-plugins` and `/clear`. Until then, follow the live MCP instructions where they differ. |
+   | server protocol < plugin protocol, or `/api/meta` 404 | the AWM server is outdated | redeploy the board on the host that serves it as the AWM repo's docs/DEPLOY.md says (`scripts/deploy.mjs`, zero downtime; never `docker compose up --build` or stopping a colour by hand; from another machine see the AWM repo CLAUDE.md). Ask before redeploying a server other sessions use. |
    | server version changed during the session, same protocol | the server was redeployed | usually nothing; if AWM tools fail, reconnect with `/mcp` |
    | CLAUDE.md block protocol < server protocol | the project's protocol block is stale | `awm init <repo>` (or `pnpm awm init <repo>` in the AWM checkout) rewrites the block |
+
+   Hooks run in a native client that only a session start downloads. After a plugin update, start a new session or `/clear`: with only `/reload-plugins` the hooks stay off until then.
 
    Updating, reloading and restarting are the user's actions: do not run `claude plugin ...` or restart Claude Code or the server unless told.
 
@@ -46,4 +46,4 @@ The live MCP server instructions (first line `AWM agent protocol vN.`) are the a
 ## Notes
 
 - This skill claims no tasks and changes no task status.
-- Plugin version: `plugin/.claude-plugin/plugin.json`; protocol: `PROTOCOL_VERSION` in `hooks/scripts/lib.mjs` (= the server's `AWM_PROTOCOL_VERSION`).
+- Plugin version: `plugin/.claude-plugin/plugin.json`; protocol: `PROTOCOL_VERSION` in the AWM repo's `crates/awm-client/src/text.rs` (= the server's `AWM_PROTOCOL_VERSION`).

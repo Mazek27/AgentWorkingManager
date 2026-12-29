@@ -3,6 +3,7 @@
 use awm_client::cli::CliError;
 use awm_client::gates::{self, FileStat, GitError};
 use awm_client::git::{self, Known};
+use awm_client::js;
 use serde_json::{Value, json};
 
 use crate::Outcome;
@@ -20,9 +21,66 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
             .as_u64()
             .unwrap_or(gates::GATE_GIT_TIMEOUT_MS)
     };
-    let known = Known::default();
+    // The options `{top, head, untracked}` of the git helpers, at `i`.
+    let opts = |i: usize| arg(i);
+    let (o2, o3) = (opts(2), opts(3));
+    let o = if name == "commitsSince" { &o3 } else { &o2 };
+    let known = Known {
+        top: o["top"].as_str(),
+        head: o["head"].as_bool(),
+    };
     Some(match name {
+        "git" => {
+            let list: Vec<String> = list(0).iter().map(js::string).collect();
+            let list: Vec<&str> = list.iter().map(String::as_str).collect();
+            git_result(gates::git_within(&list, s(1), gates::GIT_TIMEOUT_MS))
+        }
+        "parseArgs" => {
+            let names = |k: &str| -> Vec<String> {
+                let list = arg(1)[k].as_array().cloned().unwrap_or_default();
+                list.iter().map(js::string).collect()
+            };
+            let (values, booleans) = (names("values"), names("booleans"));
+            let argv: Vec<String> = list(0).iter().map(js::string).collect();
+            let values: Vec<&str> = values.iter().map(String::as_str).collect();
+            let booleans: Vec<&str> = booleans.iter().map(String::as_str).collect();
+            awm_client::cli::parse_args(&argv, &values, &booleans)
+                .map(|a| {
+                    let mut out = a.flags;
+                    out.insert("_".to_owned(), json!(a.positional));
+                    Some(out.into())
+                })
+                .map_err(|e| e.to_string())
+        }
+        // resolveBase that also says which kind of error it was.
+        "resolveBase.kind" => {
+            let o = arg(0);
+            let linked = o["linkedCommits"].as_array().cloned().unwrap_or_default();
+            let base = git::resolve_base(
+                o["cwd"].as_str().unwrap_or_default(),
+                o["argBase"].as_str(),
+                o["since"].as_str(),
+                &linked,
+                o["head"].as_bool(),
+            );
+            Ok(Some(match base {
+                Ok(b) => json!({ "value": b.to_json() }),
+                Err(e) => {
+                    let kind = match e {
+                        CliError::Usage(_) => "usage",
+                        _ => "other",
+                    };
+                    json!({ "kind": kind, "error": e.to_string() })
+                }
+            }))
+        }
         "matchesAny" => gates::matches_any(s(0), &list(1)).map(|b| Some(b.into())),
+        "isFullSha" => Ok(Some(gates::is_full_sha(s(0)).into())),
+        "reviewState" => {
+            let open = arg(1).as_u64().unwrap_or_default() as usize;
+            let state = gates::review_state(&arg(0), open, arg(2).as_str(), arg(3) == true);
+            Ok(Some(state.into()))
+        }
         "openReviewSubtasks" => Ok(Some(gates::open_review_subtasks(&arg(0)).into())),
         "reviewGateState" => {
             let open = arg(2).as_u64().unwrap_or_default() as usize;
@@ -101,7 +159,17 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
         }
         "parseNumstatZ" => Ok(Some(git::parse_numstat_z(s(0)).into())),
         "diffFiles" => git_result(git::diff_files(s(0), s(1), &known)),
-        "uncommittedFiles" => git_result(git::uncommitted_files(s(0), &known, None)),
+        "uncommittedFiles" => {
+            let listed = opts(1);
+            let untracked: Option<Vec<String>> = listed["untracked"]
+                .as_array()
+                .map(|l| l.iter().map(js::string).collect());
+            let known = Known {
+                top: listed["top"].as_str(),
+                head: listed["head"].as_bool(),
+            };
+            git_result(git::uncommitted_files(s(0), &known, untracked.as_deref()))
+        }
         "commitsSince" => {
             let max = arg(2).as_u64().unwrap_or(50) as usize;
             git_result(git::commits_since(s(0), s(1), max, &known))

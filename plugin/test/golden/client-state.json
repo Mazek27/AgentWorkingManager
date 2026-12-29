@@ -1,0 +1,2779 @@
+{
+  "session state > paths and names #0": {
+    "value": {
+      "results": [
+        { "value": "<home>/awm/sessions/s1.json" },
+        { "value": "<home>/awm/sessions/unknown.json" },
+        { "value": "<home>/awm/sessions/.._x.json" },
+        { "value": "<home>/awm/sessions/__b___.json" },
+        { "value": "<home>/awm/sessions/a.b-c_D.json" },
+        { "value": "<home>/awm/sessions/...json" },
+        { "value": "<home>/awm/sessions/s1.subagents" },
+        { "value": "<home>/awm/sessions/unknown.subagents" },
+        { "value": "<home>/awm/sessions/.._x.subagents" },
+        { "value": "<home>/awm/sessions/__b___.subagents" },
+        { "value": "<home>/awm/sessions/a.b-c_D.subagents" },
+        { "value": "<home>/awm/sessions/...subagents" },
+        { "value": "<home>/awm/sessions/s1.pending" },
+        { "value": "<home>/awm/sessions/unknown.pending" },
+        { "value": "<home>/awm/sessions/.._x.pending" },
+        { "value": "<home>/awm/sessions/__b___.pending" },
+        { "value": "<home>/awm/sessions/a.b-c_D.pending" },
+        { "value": "<home>/awm/sessions/...pending" },
+        { "value": "<home>/awm/sessions/s1.creds" },
+        { "value": "<home>/awm/sessions/unknown.creds" },
+        { "value": "<home>/awm/sessions/.._x.creds" },
+        { "value": "<home>/awm/sessions/__b___.creds" },
+        { "value": "<home>/awm/sessions/a.b-c_D.creds" },
+        { "value": "<home>/awm/sessions/...creds" },
+        { "value": "<home>/awm/sessions/s1.beats" },
+        { "value": "<home>/awm/sessions/unknown.beats" },
+        { "value": "<home>/awm/sessions/.._x.beats" },
+        { "value": "<home>/awm/sessions/__b___.beats" },
+        { "value": "<home>/awm/sessions/a.b-c_D.beats" },
+        { "value": "<home>/awm/sessions/...beats" },
+        { "value": "<home>/awm/sessions/s1.timers" },
+        { "value": "<home>/awm/sessions/unknown.timers" },
+        { "value": "<home>/awm/sessions/.._x.timers" },
+        { "value": "<home>/awm/sessions/__b___.timers" },
+        { "value": "<home>/awm/sessions/a.b-c_D.timers" },
+        { "value": "<home>/awm/sessions/...timers" },
+        { "value": "<home>/awm/sessions/s1.pending/s1.json" },
+        { "value": "<home>/awm/sessions/s1.pending/unknown.json" },
+        { "value": "<home>/awm/sessions/s1.pending/.._x.json" },
+        { "value": "<home>/awm/sessions/s1.pending/__b___.json" },
+        { "value": "<home>/awm/sessions/s1.pending/a.b-c_D.json" },
+        { "value": "<home>/awm/sessions/s1.pending/...json" },
+        { "value": "claude-code" },
+        { "value": "claude-code" },
+        { "value": "claude-code-abcdef" },
+        { "value": "claude-code-abc" },
+        { "value": "claude-code-ab" },
+        { "value": "claude-code-😀😀😀" },
+        { "value": "claude-code-x" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "session state > creates, merges, deletes with null and keeps the key order and unknown keys #0": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "agentId": "a1",
+            "taskId": "t1",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "updatedAt": "<now>"
+          }
+        },
+        {
+          "value": {
+            "agentId": "a1",
+            "taskId": "t1",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "updatedAt": "<now>",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0
+          }
+        },
+        {
+          "value": {
+            "taskId": "t2",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "updatedAt": "<now>",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0
+          }
+        },
+        {
+          "value": {
+            "taskId": "t2",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "updatedAt": "<now>",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0,
+            "agentId": "again"
+          }
+        },
+        {
+          "value": {
+            "9": "nine",
+            "10": "ten",
+            "taskId": "t2",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0,
+            "agentId": "again",
+            "01": "x",
+            "updatedAt": "<now>"
+          }
+        },
+        {
+          "value": {
+            "9": "nine",
+            "10": "ten",
+            "taskId": "t2",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0,
+            "agentId": "again",
+            "01": "x",
+            "updatedAt": "<now>"
+          }
+        },
+        {
+          "value": {
+            "9": "nine",
+            "10": "ten",
+            "taskId": "t2",
+            "taskTitle": "zażółć 😀 \"q\" \\ \n\t\u0001 ",
+            "zeta": { "b": 1, "a": [], "o": {}, "n": null },
+            "alpha": [1, { "x": null }],
+            "flag": false,
+            "zero": 0,
+            "agentId": "again",
+            "01": "x",
+            "updatedAt": "<now>"
+          }
+        },
+        { "value": {} },
+        { "value": {} },
+        { "value": { "a": 1, "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "700 <dir>",
+        "awm/sessions/____.json": "600 {\n  \"a\": 1,\n  \"updatedAt\": \"<now>\"\n}",
+        "awm/sessions/s1.json": "600 {\n  \"9\": \"nine\",\n  \"10\": \"ten\",\n  \"taskId\": \"t2\",\n  \"taskTitle\": \"zażółć 😀 \\\"q\\\" \\\\ \\n\\t\\u0001 \",\n  \"zeta\": {\n    \"b\": 1,\n    \"a\": [],\n    \"o\": {},\n    \"n\": null\n  },\n  \"alpha\": [\n    1,\n    {\n      \"x\": null\n    }\n  ],\n  \"flag\": false,\n  \"zero\": 0,\n  \"agentId\": \"again\",\n  \"01\": \"x\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > keeps the place of updatedAt, numbers and the mode of an existing file #0": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "b": 1,
+            "updatedAt": "2020-01-01T00:00:00.000Z",
+            "a": 0,
+            "f": 1798570431001.1235,
+            "e": 1000,
+            "d": 0.1,
+            "last": [1.5]
+          }
+        },
+        {
+          "value": {
+            "b": 1,
+            "updatedAt": "<now>",
+            "a": 0,
+            "f": 1798570431001.1235,
+            "e": 1000,
+            "d": 0.1,
+            "last": [1.5],
+            "taskId": "t"
+          }
+        },
+        {
+          "value": {
+            "updatedAt": "<now>",
+            "a": 0,
+            "f": 1798570431001.1235,
+            "e": 1000,
+            "d": 0.1,
+            "last": [1.5],
+            "taskId": "t"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"updatedAt\": \"<now>\",\n  \"a\": 0,\n  \"f\": 1798570431001.1235,\n  \"e\": 1000,\n  \"d\": 0.1,\n  \"last\": [\n    1.5\n  ],\n  \"taskId\": \"t\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"{\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"null\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"\\\"text\\\"\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"5\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"true\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"[]\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"[1,{\\\"a\\\":2}]\" #0": {
+    "value": {
+      "results": [
+        { "value": { "0": 1, "1": { "a": 2 } } },
+        { "value": { "0": 1, "1": { "a": 2 }, "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "0": 1, "1": { "a": 2 }, "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"0\": 1,\n  \"1\": {\n    \"a\": 2\n  },\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"{}\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"﻿{\\\"agentId\\\":\\\"a\\\"}\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > reads and overwrites a state file holding \"{\\\"a\\\":1}x\" #0": {
+    "value": {
+      "results": [
+        { "value": {} },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } },
+        { "value": { "taskId": "t", "updatedAt": "<now>" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > a state file cut in the middle of an emoji by Node stays readable; Rust writes U+FFFD for the half #0": {
+    "value": {
+      "results": [
+        { "value": { "agentId": "a1", "taskTitle": "cut \ud83d", "agentSecret": "x" } },
+        {
+          "value": {
+            "agentId": "a1",
+            "taskTitle": "cut \ud83d",
+            "agentSecret": "x",
+            "taskId": "t",
+            "updatedAt": "<now>"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"agentId\": \"a1\",\n  \"taskTitle\": \"cut \\ud83d\",\n  \"agentSecret\": \"x\",\n  \"taskId\": \"t\",\n  \"updatedAt\": \"<now>\"\n}"
+      }
+    }
+  },
+  "session state > a directory it cannot write to is an error, and leaves the state alone #0": {
+    "value": {
+      "results": [{ "error": "fs" }, { "error": "fs" }, {}, {}, {}, { "value": { "a": 1 } }],
+      "files": { "awm": "775 <dir>", "awm/sessions": "500 <dir>", "awm/sessions/s1.json": "664 {\"a\":1}" }
+    }
+  },
+  "subagent files > saves, loads and removes mappings #0": {
+    "value": {
+      "results": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        { "value": { "subtaskId": "st", "taskId": null, "agentId": "a", "nested": { "b": [], "a": 1 } } },
+        { "value": {} },
+        { "value": null },
+        { "value": null },
+        {},
+        {},
+        { "value": ["st"] },
+        { "value": [] },
+        { "value": [] }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/.._y.json": "600 {}",
+        "awm/sessions/s1.subagents/agent-x.json": "600 {\n  \"subtaskId\": \"st\",\n  \"taskId\": null,\n  \"agentId\": \"a\",\n  \"nested\": {\n    \"b\": [],\n    \"a\": 1\n  }\n}"
+      }
+    }
+  },
+  "subagent files > credentials and steps: private directory and files, no-op when a part is missing #0": {
+    "value": {
+      "results": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        { "value": { "agentId": "a", "agentName": "n", "agentSecret": "sec" } },
+        { "value": { "agentId": "a", "agentName": null, "agentSecret": "sec" } },
+        { "value": null },
+        { "value": { "taskId": "t", "subtaskId": "s" } },
+        { "value": null }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "700 <dir>",
+        "awm/sessions/s1.creds": "700 <dir>",
+        "awm/sessions/s1.creds/x.json": "600 {\"agentId\":\"a\",\"agentName\":\"n\",\"agentSecret\":\"sec\"}",
+        "awm/sessions/s1.creds/x.step.json": "600 {\"taskId\":\"t\",\"subtaskId\":\"s\"}",
+        "awm/sessions/s1.creds/y.json": "600 {\"agentId\":\"a\",\"agentName\":null,\"agentSecret\":\"sec\"}"
+      }
+    }
+  },
+  "subagent files > unreadable and wrong files #0": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": {} },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": { "agentId": 1, "agentSecret": "s", "taskId": "t", "subtaskId": 2 } },
+        { "value": null },
+        { "value": null },
+        { "value": { "agentId": "a", "agentSecret": "", "taskId": "", "subtaskId": "" } },
+        { "value": null },
+        { "value": { "agentId": "a", "agentSecret": "", "taskId": "", "subtaskId": "" } },
+        { "value": { "agentId": "a", "agentSecret": ["s"], "subtaskId": "st9" } },
+        { "value": null },
+        { "value": null },
+        { "value": { "agentId": "a", "agentSecret": "s", "extra": { "k": 1 } } },
+        { "value": { "agentId": "a", "agentSecret": "s", "extra": { "k": 1 } } },
+        { "value": null },
+        { "value": ["st9"] }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/f0.json": "664 ",
+        "awm/sessions/s1.creds/f0.step.json": "664 ",
+        "awm/sessions/s1.creds/f1.json": "664 {",
+        "awm/sessions/s1.creds/f1.step.json": "664 {",
+        "awm/sessions/s1.creds/f10.json": "664 {\"a\":1}x",
+        "awm/sessions/s1.creds/f10.step.json": "664 {\"a\":1}x",
+        "awm/sessions/s1.creds/f11.json": "664 {\"agentId\":1,\"agentSecret\":\"s\",\"taskId\":\"t\",\"subtaskId\":2}",
+        "awm/sessions/s1.creds/f11.step.json": "664 {\"agentId\":1,\"agentSecret\":\"s\",\"taskId\":\"t\",\"subtaskId\":2}",
+        "awm/sessions/s1.creds/f12.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"\",\"taskId\":\"\",\"subtaskId\":\"\"}",
+        "awm/sessions/s1.creds/f12.step.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"\",\"taskId\":\"\",\"subtaskId\":\"\"}",
+        "awm/sessions/s1.creds/f13.json": "664 {\"agentId\":\"a\",\"agentSecret\":[\"s\"],\"subtaskId\":\"st9\"}",
+        "awm/sessions/s1.creds/f13.step.json": "664 {\"agentId\":\"a\",\"agentSecret\":[\"s\"],\"subtaskId\":\"st9\"}",
+        "awm/sessions/s1.creds/f14.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"s\",\"extra\":{\"k\":1}}",
+        "awm/sessions/s1.creds/f14.step.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"s\",\"extra\":{\"k\":1}}",
+        "awm/sessions/s1.creds/f2.json": "664 null",
+        "awm/sessions/s1.creds/f2.step.json": "664 null",
+        "awm/sessions/s1.creds/f3.json": "664 \"text\"",
+        "awm/sessions/s1.creds/f3.step.json": "664 \"text\"",
+        "awm/sessions/s1.creds/f4.json": "664 5",
+        "awm/sessions/s1.creds/f4.step.json": "664 5",
+        "awm/sessions/s1.creds/f5.json": "664 true",
+        "awm/sessions/s1.creds/f5.step.json": "664 true",
+        "awm/sessions/s1.creds/f6.json": "664 []",
+        "awm/sessions/s1.creds/f6.step.json": "664 []",
+        "awm/sessions/s1.creds/f7.json": "664 [1,{\"a\":2}]",
+        "awm/sessions/s1.creds/f7.step.json": "664 [1,{\"a\":2}]",
+        "awm/sessions/s1.creds/f8.json": "664 {}",
+        "awm/sessions/s1.creds/f8.step.json": "664 {}",
+        "awm/sessions/s1.creds/f9.json": "664 ﻿{\"agentId\":\"a\"}",
+        "awm/sessions/s1.creds/f9.step.json": "664 ﻿{\"agentId\":\"a\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/dir.json": "775 <dir>",
+        "awm/sessions/s1.subagents/f0.json": "664 ",
+        "awm/sessions/s1.subagents/f1.json": "664 {",
+        "awm/sessions/s1.subagents/f10.json": "664 {\"a\":1}x",
+        "awm/sessions/s1.subagents/f11.json": "664 {\"agentId\":1,\"agentSecret\":\"s\",\"taskId\":\"t\",\"subtaskId\":2}",
+        "awm/sessions/s1.subagents/f12.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"\",\"taskId\":\"\",\"subtaskId\":\"\"}",
+        "awm/sessions/s1.subagents/f13.json": "664 {\"agentId\":\"a\",\"agentSecret\":[\"s\"],\"subtaskId\":\"st9\"}",
+        "awm/sessions/s1.subagents/f14.json": "664 {\"agentId\":\"a\",\"agentSecret\":\"s\",\"extra\":{\"k\":1}}",
+        "awm/sessions/s1.subagents/f2.json": "664 null",
+        "awm/sessions/s1.subagents/f3.json": "664 \"text\"",
+        "awm/sessions/s1.subagents/f4.json": "664 5",
+        "awm/sessions/s1.subagents/f5.json": "664 true",
+        "awm/sessions/s1.subagents/f6.json": "664 []",
+        "awm/sessions/s1.subagents/f7.json": "664 [1,{\"a\":2}]",
+        "awm/sessions/s1.subagents/f8.json": "664 {}",
+        "awm/sessions/s1.subagents/f9.json": "664 ﻿{\"agentId\":\"a\"}"
+      }
+    }
+  },
+  "subtask timers > starts once, takes, and writes the same file #0": {
+    "value": {
+      "results": [
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "value": {
+            "a": { "startedAt": "2026-12-01T12:00:00.000Z", "seenMeasuredAt": null },
+            "b": { "startedAt": "2026-12-01T12:00:00.000Z", "seenMeasuredAt": "2026-12-01T11:59:59.995Z" },
+            "c/ü": { "startedAt": "2026-12-01T12:00:00.000Z" }
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/a.json": "664 {\"subtaskId\":\"a\",\"startedAt\":\"2026-12-01T12:00:00.000Z\",\"seenMeasuredAt\":null}",
+        "awm/sessions/s1.timers/b.json": "664 {\"subtaskId\":\"b\",\"startedAt\":\"2026-12-01T12:00:00.000Z\",\"seenMeasuredAt\":\"2026-12-01T11:59:59.995Z\"}",
+        "awm/sessions/s1.timers/c__.json": "664 {\"subtaskId\":\"c/ü\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > loads files and the legacy key, and prunes old ones #0": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "l1": { "startedAt": "2026-12-01T11:00:00.000Z" },
+            "ok": { "startedAt": "2026-12-01T11:00:00.000Z" },
+            "edge": { "startedAt": "2026-11-24T12:00:00.000Z" }
+          }
+        },
+        {
+          "value": {
+            "0": { "startedAt": "2026-12-01T12:00:00.000Z" },
+            "edge": { "startedAt": "2026-11-24T12:00:00.000Z" },
+            "ok": { "startedAt": "2026-12-01T11:00:00.000Z" }
+          }
+        },
+        {
+          "value": {
+            "edge": { "startedAt": "2026-11-24T12:00:00.000Z" },
+            "ok": { "startedAt": "2026-12-01T11:00:00.000Z" }
+          }
+        },
+        { "value": {} }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > migrates the legacy key {\"l1\":{\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"more\":1},\"ok\":{\"startedAt\":\"2026-12-01T12:00:00.000Z\"},\"l2\":{\"startedAt\":\"2026-11-23T12:00:00.000Z\"},\"l3\":null,\"l4\":\"x\"} #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"a\": 1,\n  \"z\": 2,\n  \"updatedAt\": \"<now>\"\n}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/l1.json": "664 {\"subtaskId\":\"l1\",\"startedAt\":\"2026-12-01T11:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > migrates the legacy key [{\"startedAt\":\"2026-12-01T12:00:00.000Z\"}] #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"a\": 1,\n  \"z\": 2,\n  \"updatedAt\": \"<now>\"\n}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/0.json": "664 {\"subtaskId\":\"0\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > migrates the legacy key \"x\" #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "664 {\"a\":1,\"subtaskTimers\":\"x\",\"z\":2}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/bad.json": "664 {\"subtaskId\":\"bad\",\"startedAt\":\"yesterday\"}",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/none.json": "664 {\"subtaskId\":\"none\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/old.json": "664 {\"subtaskId\":\"old\",\"startedAt\":\"2026-11-24T11:59:59.999Z\"}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > migrates the legacy key null #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "664 {\"a\":1,\"subtaskTimers\":null,\"z\":2}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/bad.json": "664 {\"subtaskId\":\"bad\",\"startedAt\":\"yesterday\"}",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/none.json": "664 {\"subtaskId\":\"none\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/old.json": "664 {\"subtaskId\":\"old\",\"startedAt\":\"2026-11-24T11:59:59.999Z\"}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "subtask timers > migrates the legacy key {} #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.json": "600 {\n  \"a\": 1,\n  \"z\": 2,\n  \"updatedAt\": \"<now>\"\n}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/cut.json": "664 {\"subtaskId\":",
+        "awm/sessions/s1.timers/edge.json": "664 {\"subtaskId\":\"edge\",\"startedAt\":\"2026-11-24T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/list.json": "664 []",
+        "awm/sessions/s1.timers/noid.json": "664 {\"startedAt\":\"2026-12-01T12:00:00.000Z\"}",
+        "awm/sessions/s1.timers/null.json": "664 null",
+        "awm/sessions/s1.timers/ok.json": "664 {\"subtaskId\":\"ok\",\"startedAt\":\"2026-12-01T11:00:00.000Z\",\"extra\":1}",
+        "awm/sessions/s1.timers/other.txt": "664 {\"subtaskId\":\"txt\",\"startedAt\":\"2026-12-01T12:00:00.000Z\"}"
+      }
+    }
+  },
+  "pruning > locks and the statusline cache after an hour #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/locks": "775 <dir>",
+        "awm/locks/dir.lock": "775 <dir>",
+        "awm/locks/edge.lock": "664 ",
+        "awm/locks/old.txt": "664 ",
+        "awm/statusline": "775 <dir>",
+        "awm/statusline/b.json": "664 {}",
+        "awm/statusline/c.txt": "664 {}"
+      }
+    }
+  },
+  "pruning > session states after 30 days; nothing to do without a home #0": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/dir.json": "775 <dir>",
+        "awm/sessions/edge.json": "664 {}",
+        "awm/sessions/old.txt": "664 "
+      }
+    }
+  },
+  "pruning > session states after 30 days; nothing to do without a home #1": {
+    "value": { "results": [{}, {}, {}], "files": { "awm": "775 <dir>" } }
+  },
+  "pruning > subagent files after 24 h, timers and credentials after 7 days, parked ones from their deadline #0": {
+    "value": {
+      "results": [{}, {}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/empty.other": "775 <dir>",
+        "awm/sessions/file.beats": "664 ",
+        "awm/sessions/file.creds": "664 ",
+        "awm/sessions/file.other": "664 ",
+        "awm/sessions/file.pending": "664 ",
+        "awm/sessions/file.subagents": "664 ",
+        "awm/sessions/file.timers": "664 ",
+        "awm/sessions/new.other": "775 <dir>",
+        "awm/sessions/parked.other": "775 <dir>",
+        "awm/sessions/parked.other/future.json": "664 {\"parkDeadline\":\"2026-12-02T12:00:00.000Z\"}",
+        "awm/sessions/parked.other/null.json": "664 null",
+        "awm/sessions/parked.other/odd.json": "664 {\"parkDeadline\":null}",
+        "awm/sessions/parked.other/over.json": "664 {\"parkDeadline\":\"2026-11-30T11:59:59.999Z\"}",
+        "awm/sessions/parked.other/run.json": "664 {\"parkDeadline\":\"2026-11-30T12:00:00.000Z\"}",
+        "awm/sessions/s1.other": "775 <dir>",
+        "awm/sessions/s1.other/day.json": "664 {}",
+        "awm/sessions/s1.other/fresh.json": "664 {}",
+        "awm/sessions/s1.other/week.json": "664 {}"
+      }
+    }
+  },
+  "pruning > subagent files after 24 h, timers and credentials after 7 days, parked ones from their deadline #1": {
+    "value": {
+      "results": [{}],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/empty.creds": "775 <dir>",
+        "awm/sessions/empty.other": "775 <dir>",
+        "awm/sessions/empty.timers": "775 <dir>",
+        "awm/sessions/file.beats": "664 ",
+        "awm/sessions/file.creds": "664 ",
+        "awm/sessions/file.other": "664 ",
+        "awm/sessions/file.pending": "664 ",
+        "awm/sessions/file.subagents": "664 ",
+        "awm/sessions/file.timers": "664 ",
+        "awm/sessions/new.beats": "775 <dir>",
+        "awm/sessions/new.creds": "775 <dir>",
+        "awm/sessions/new.other": "775 <dir>",
+        "awm/sessions/new.pending": "775 <dir>",
+        "awm/sessions/new.subagents": "775 <dir>",
+        "awm/sessions/new.timers": "775 <dir>",
+        "awm/sessions/parked.beats": "775 <dir>",
+        "awm/sessions/parked.creds": "775 <dir>",
+        "awm/sessions/parked.other": "775 <dir>",
+        "awm/sessions/parked.other/future.json": "664 {\"parkDeadline\":\"2026-12-02T12:00:00.000Z\"}",
+        "awm/sessions/parked.other/null.json": "664 null",
+        "awm/sessions/parked.other/odd.json": "664 {\"parkDeadline\":null}",
+        "awm/sessions/parked.other/over.json": "664 {\"parkDeadline\":\"2026-11-30T11:59:59.999Z\"}",
+        "awm/sessions/parked.other/run.json": "664 {\"parkDeadline\":\"2026-11-30T12:00:00.000Z\"}",
+        "awm/sessions/parked.pending": "775 <dir>",
+        "awm/sessions/parked.subagents": "775 <dir>",
+        "awm/sessions/parked.subagents/future.json": "664 {\"parkDeadline\":\"2026-12-02T12:00:00.000Z\"}",
+        "awm/sessions/parked.subagents/run.json": "664 {\"parkDeadline\":\"2026-11-30T12:00:00.000Z\"}",
+        "awm/sessions/parked.timers": "775 <dir>",
+        "awm/sessions/s1.beats": "775 <dir>",
+        "awm/sessions/s1.beats/fresh.json": "664 {}",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/day.json": "664 {}",
+        "awm/sessions/s1.creds/fresh.json": "664 {}",
+        "awm/sessions/s1.other": "775 <dir>",
+        "awm/sessions/s1.other/day.json": "664 {}",
+        "awm/sessions/s1.other/fresh.json": "664 {}",
+        "awm/sessions/s1.other/week.json": "664 {}",
+        "awm/sessions/s1.pending": "775 <dir>",
+        "awm/sessions/s1.pending/fresh.json": "664 {}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/fresh.json": "664 {}",
+        "awm/sessions/s1.timers": "775 <dir>",
+        "awm/sessions/s1.timers/day.json": "664 {}",
+        "awm/sessions/s1.timers/fresh.json": "664 {}"
+      }
+    }
+  },
+  "agent secrets > splits credentials and patches #0": {
+    "value": {
+      "results": [
+        { "value": "" },
+        { "value": "" },
+        { "value": {} },
+        { "value": "" },
+        { "value": "abc" },
+        { "value": "" },
+        { "value": { "x-awm-agent-id": "abc" } },
+        { "value": "abc" },
+        { "value": "abc" },
+        { "value": "sec" },
+        { "value": { "x-awm-agent-id": "abc", "x-awm-agent-secret": "sec" } },
+        { "value": "abc.sec" },
+        { "value": "abc" },
+        { "value": "s.e.c" },
+        { "value": { "x-awm-agent-id": "abc", "x-awm-agent-secret": "s.e.c" } },
+        { "value": "abc.s.e.c" },
+        { "value": ".sec" },
+        { "value": "" },
+        { "value": { "x-awm-agent-id": ".sec" } },
+        { "value": ".sec" },
+        { "value": "abc" },
+        { "value": "" },
+        { "value": { "x-awm-agent-id": "abc." } },
+        { "value": "abc." },
+        { "value": "." },
+        { "value": "" },
+        { "value": { "x-awm-agent-id": "." } },
+        { "value": "." },
+        { "value": {} },
+        { "value": {} },
+        { "value": { "agentSecret": "s" } },
+        { "value": { "agentSecret": "s" } },
+        { "value": {} },
+        { "value": {} },
+        { "value": {} },
+        { "value": {} }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "agent secrets > looks in the session, the worker env, then every session #0": {
+    "value": {
+      "results": [
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "sec-main" } },
+        { "value": { "x-awm-agent-id": "both" } },
+        { "value": { "x-awm-agent-id": "cred" } },
+        { "value": { "x-awm-agent-id": "other", "x-awm-agent-secret": "sec-other" } },
+        { "value": { "x-awm-agent-id": "txt" } },
+        { "value": { "x-awm-agent-id": "worker", "x-awm-agent-secret": "sec-env" } },
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "own" } },
+        { "value": { "x-awm-agent-id": "nobody" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/list.json": "664 []",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a.json": "664 {\"agentId\":\"cred\",\"agentSecret\":\"sec-cred\"}",
+        "awm/sessions/s1.creds/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"third\"}",
+        "awm/sessions/s1.creds/broken.json": "664 {",
+        "awm/sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"sec-main\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/a.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"\"}",
+        "awm/sessions/s1.subagents/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"first\"}",
+        "awm/sessions/s1.subagents/c.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"second\"}",
+        "awm/sessions/s2.json": "664 {\"agentId\":\"other\",\"agentSecret\":\"sec-other\"}",
+        "awm/sessions/s2.txt": "664 {\"agentId\":\"txt\",\"agentSecret\":\"no\"}"
+      }
+    }
+  },
+  "agent secrets > looks in the session, the worker env, then every session #1": {
+    "value": {
+      "results": [
+        { "value": "sec-main" },
+        { "value": "first" },
+        { "value": "sec-cred" },
+        { "value": "" },
+        { "value": "" },
+        { "value": "sec-env" },
+        { "value": "own" },
+        { "value": "" }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/list.json": "664 []",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a.json": "664 {\"agentId\":\"cred\",\"agentSecret\":\"sec-cred\"}",
+        "awm/sessions/s1.creds/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"third\"}",
+        "awm/sessions/s1.creds/broken.json": "664 {",
+        "awm/sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"sec-main\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/a.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"\"}",
+        "awm/sessions/s1.subagents/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"first\"}",
+        "awm/sessions/s1.subagents/c.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"second\"}",
+        "awm/sessions/s2.json": "664 {\"agentId\":\"other\",\"agentSecret\":\"sec-other\"}",
+        "awm/sessions/s2.txt": "664 {\"agentId\":\"txt\",\"agentSecret\":\"no\"}"
+      }
+    }
+  },
+  "agent secrets > looks in the session, the worker env, then every session #2": {
+    "value": {
+      "results": [
+        {},
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "sec-main" } },
+        { "value": { "x-awm-agent-id": "both", "x-awm-agent-secret": "first" } },
+        { "value": { "x-awm-agent-id": "cred", "x-awm-agent-secret": "sec-cred" } },
+        { "value": { "x-awm-agent-id": "other" } },
+        { "value": { "x-awm-agent-id": "txt" } },
+        { "value": { "x-awm-agent-id": "worker" } },
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "own" } },
+        { "value": { "x-awm-agent-id": "nobody" } },
+        {},
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "sec-main" } },
+        { "value": { "x-awm-agent-id": "both", "x-awm-agent-secret": "first" } },
+        { "value": { "x-awm-agent-id": "cred", "x-awm-agent-secret": "sec-cred" } },
+        { "value": { "x-awm-agent-id": "other", "x-awm-agent-secret": "sec-other" } },
+        { "value": { "x-awm-agent-id": "txt" } },
+        { "value": { "x-awm-agent-id": "worker" } },
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "own" } },
+        { "value": { "x-awm-agent-id": "nobody" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/list.json": "664 []",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a.json": "664 {\"agentId\":\"cred\",\"agentSecret\":\"sec-cred\"}",
+        "awm/sessions/s1.creds/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"third\"}",
+        "awm/sessions/s1.creds/broken.json": "664 {",
+        "awm/sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"sec-main\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/a.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"\"}",
+        "awm/sessions/s1.subagents/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"first\"}",
+        "awm/sessions/s1.subagents/c.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"second\"}",
+        "awm/sessions/s2.json": "664 {\"agentId\":\"other\",\"agentSecret\":\"sec-other\"}",
+        "awm/sessions/s2.txt": "664 {\"agentId\":\"txt\",\"agentSecret\":\"no\"}"
+      }
+    }
+  },
+  "agent secrets > looks in the session, the worker env, then every session #3": {
+    "value": {
+      "results": [
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "sec-main" } },
+        { "value": { "x-awm-agent-id": "both" } },
+        { "value": { "x-awm-agent-id": "cred" } },
+        { "value": { "x-awm-agent-id": "other", "x-awm-agent-secret": "sec-other" } },
+        { "value": { "x-awm-agent-id": "txt" } },
+        { "value": { "x-awm-agent-id": "worker" } },
+        { "value": { "x-awm-agent-id": "main", "x-awm-agent-secret": "own" } },
+        { "value": { "x-awm-agent-id": "nobody" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/list.json": "664 []",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a.json": "664 {\"agentId\":\"cred\",\"agentSecret\":\"sec-cred\"}",
+        "awm/sessions/s1.creds/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"third\"}",
+        "awm/sessions/s1.creds/broken.json": "664 {",
+        "awm/sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"sec-main\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/a.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"\"}",
+        "awm/sessions/s1.subagents/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"first\"}",
+        "awm/sessions/s1.subagents/c.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"second\"}",
+        "awm/sessions/s2.json": "664 {\"agentId\":\"other\",\"agentSecret\":\"sec-other\"}",
+        "awm/sessions/s2.txt": "664 {\"agentId\":\"txt\",\"agentSecret\":\"no\"}"
+      }
+    }
+  },
+  "agent secrets > remembers secrets in the process #0": {
+    "value": {
+      "results": [
+        {},
+        {},
+        {},
+        { "value": "kept" },
+        { "value": "main.own" },
+        { "value": "main.kept" },
+        { "value": "sec-cred" },
+        { "value": "sec-cred" }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/list.json": "664 []",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a.json": "664 {\"agentId\":\"cred\",\"agentSecret\":\"sec-cred\"}",
+        "awm/sessions/s1.creds/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"third\"}",
+        "awm/sessions/s1.creds/broken.json": "664 {",
+        "awm/sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"sec-main\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/a.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"\"}",
+        "awm/sessions/s1.subagents/b.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"first\"}",
+        "awm/sessions/s1.subagents/c.json": "664 {\"agentId\":\"both\",\"agentSecret\":\"second\"}",
+        "awm/sessions/s2.json": "664 {\"agentId\":\"other\",\"agentSecret\":\"sec-other\"}",
+        "awm/sessions/s2.txt": "664 {\"agentId\":\"txt\",\"agentSecret\":\"no\"}"
+      }
+    }
+  },
+  "agent types and the delegation marker > types and advice #0": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:inbox-digest" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:inbox-digest" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:inbox-digest" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:inbox-digest" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:inbox-digest" },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:test-runner" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:board-review" },
+        { "value": false },
+        { "value": false },
+        { "value": "awm:reviewer" },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": true },
+        { "value": false },
+        { "value": null },
+        { "value": true },
+        { "value": false },
+        { "value": null },
+        { "value": true },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": true },
+        { "value": null },
+        { "value": false },
+        { "value": true },
+        { "value": null },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": true },
+        { "value": true },
+        { "value": true },
+        { "value": true },
+        { "value": true },
+        { "value": true },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": false },
+        { "value": "Call read_messages and act on them" },
+        {
+          "value": "Do not read them yourself: spawn the awm:inbox-digest subagent (Agent tool, subagent_type \"awm:inbox-digest\") with current task #t1 (plus branch and key paths) in the prompt (no agentId or credential: the hook supplies your identity), then act on its digest (it marks your whole inbox read)"
+        },
+        {
+          "value": "Do not read them yourself: spawn the awm:inbox-digest subagent (Agent tool, subagent_type \"awm:inbox-digest\") with current task #t1 (plus branch and key paths) in the prompt (no agentId or credential: the hook supplies your identity), then act on its digest (it marks your whole inbox read)"
+        },
+        { "value": "Call read_messages and act on them" },
+        { "value": "Call read_messages and act on them" },
+        { "value": "Call read_messages with kind \"direct\" and act on them" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "agent types and the delegation marker > builds and parses the marker #0": {
+    "value": {
+      "results": [
+        { "value": null },
+        { "value": false },
+        { "value": null },
+        { "value": false },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "role": "implementer" } },
+        { "value": true },
+        { "value": null },
+        { "value": true },
+        { "value": { "taskId": "t1", "subtaskId": null, "role": null } },
+        { "value": true },
+        { "value": { "taskId": "t1", "subtaskId": null, "role": null } },
+        { "value": true },
+        { "value": null },
+        { "value": false },
+        { "value": null },
+        { "value": true },
+        { "value": null },
+        { "value": true },
+        { "value": null },
+        { "value": true },
+        { "value": null },
+        { "value": false },
+        { "value": null },
+        { "value": true },
+        { "value": { "taskId": "t1", "subtaskId": null, "role": "planner" } },
+        { "value": true },
+        {
+          "value": {
+            "taskId": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        { "value": true },
+        { "value": null },
+        { "value": false },
+        { "value": null },
+        { "value": "planner" },
+        { "value": "other" },
+        { "value": "other" },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "agent types and the delegation marker > builds and parses the marker #1": {
+    "value": {
+      "results": [
+        { "value": "AWM-Delegate: task=t1" },
+        { "value": "AWM-Delegate: task=t1 subtask=s1 role=implementer" },
+        { "error": "invalid task id: " },
+        { "error": "invalid task id: a b" },
+        { "error": "invalid subtask id: a.b" },
+        { "error": "invalid role: boss (one of planner, implementer, reviewer, other)" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "agent types and the delegation marker > step titles #0": {
+    "value": {
+      "results": [
+        { "value": "Subagent" },
+        { "value": "Subagent (Explore)" },
+        { "value": "a b" },
+        { "value": "a b (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 s… (Explore)"
+        },
+        { "value": "@@y*120@@" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@y*119@@…" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "one" },
+        { "value": "one" },
+        { "value": "a b" },
+        { "value": "a b (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 s… (Explore)"
+        },
+        { "value": "@@y*120@@" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@y*119@@…" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "Do the thing" },
+        { "value": "Do the thing" },
+        { "value": "a b" },
+        { "value": "a b (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 s… (Explore)"
+        },
+        { "value": "@@y*120@@" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@y*119@@…" },
+        { "value": "@@y*109@@… (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        { "value": "a b" },
+        { "value": "a b (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 s… (Explore)"
+        },
+        { "value": "@@y*120@@" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@y*119@@…" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@x*119@@…" },
+        { "value": "@@x*119@@…" },
+        { "value": "a b" },
+        { "value": "a b (Explore)" },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 sł…"
+        },
+        {
+          "value": "słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 słowo 😀 s… (Explore)"
+        },
+        { "value": "@@y*120@@" },
+        { "value": "@@y*109@@… (Explore)" },
+        { "value": "@@y*119@@…" },
+        { "value": "@@y*109@@… (Explore)" }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "a subagent and its transcript > finds the files #0": {
+    "value": {
+      "results": [
+        {
+          "value": { "transcript": "/p/q/s_1/subagents/agent-x.jsonl", "meta": "/p/q/s_1/subagents/agent-x.meta.json" }
+        },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": { "transcript": "/p/agent-x.jsonl", "meta": "/p/agent-x.meta.json" } },
+        { "value": { "transcript": "/p/agent-x.jsonl/", "meta": "/p/agent-x.jsonl/" } },
+        { "value": { "transcript": "/q/agent-x.jsonl", "meta": "/q/agent-x.meta.json" } },
+        {
+          "value": { "transcript": "/p/q/s_1/subagents/agent-x.jsonl", "meta": "/p/q/s_1/subagents/agent-x.meta.json" }
+        },
+        { "value": { "transcript": "s_1/subagents/agent-x.jsonl", "meta": "s_1/subagents/agent-x.meta.json" } },
+        { "value": { "transcript": "/s_1/subagents/agent-x.jsonl", "meta": "/s_1/subagents/agent-x.meta.json" } },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": { "awm": "775 <dir>" }
+    }
+  },
+  "a subagent and its transcript > reads the prompt and the meta #0": {
+    "value": {
+      "results": [
+        { "value": "hello\nthere" },
+        { "value": { "agentType": "Explore", "parentAgentId": "p" } },
+        { "value": "a\nb" },
+        { "value": null },
+        { "value": "" },
+        { "value": null },
+        { "value": "" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "\ud83d x" },
+        { "value": null },
+        { "value": null },
+        { "value": null },
+        { "value": "in time" },
+        { "value": null },
+        { "value": null },
+        { "value": null }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-big.jsonl": "664 {\"type\":\"system\",\"pad\":\"@@x*1048576@@\"}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"too late\"}}\n",
+        "awm/cc/s1/subagents/agent-blocks.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"image\"},null,{\"type\":\"text\",\"text\":5},{\"type\":\"text\",\"text\":\"b\"}]}}\n",
+        "awm/cc/s1/subagents/agent-blocks.meta.json": "664 []",
+        "awm/cc/s1/subagents/agent-cut.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"not complete yet\"}}",
+        "awm/cc/s1/subagents/agent-empty.jsonl": "664 ",
+        "awm/cc/s1/subagents/agent-empty.meta.json": "664 null",
+        "awm/cc/s1/subagents/agent-half.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"\\ud83d x\"}}\n",
+        "awm/cc/s1/subagents/agent-late.jsonl": "664 {\"type\":\"system\",\"pad\":\"@@x*1048376@@\"}\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"in time\"}}\n@@x*500@@\n",
+        "awm/cc/s1/subagents/agent-nomsg.jsonl": "664 {\"type\":\"user\"}\n{\"type\":\"user\",\"message\":\"\"}\n{\"type\":\"user\",\"message\":\"text\"}\n",
+        "awm/cc/s1/subagents/agent-odd.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":{\"x\":1}}}\n",
+        "awm/cc/s1/subagents/agent-odd.meta.json": "664 {",
+        "awm/cc/s1/subagents/agent-plain.jsonl": "664 {\"type\":\"system\"}\nbroken {\n{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hello\\nthere\"}}\n",
+        "awm/cc/s1/subagents/agent-plain.meta.json": "664 {\"agentType\":\"Explore\",\"parentAgentId\":\"p\"}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #0": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": "s1", "delegated": true, "title": "x", "verified": true } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "delegated": true, "title": "x", "verified": true } },
+        { "value": { "taskId": "t1", "delegated": true, "verified": true, "subtaskId": "s1", "role": "implementer" } },
+        { "value": { "taskId": "t1", "delegated": true, "verified": true, "subtaskId": "s1", "role": "implementer" } },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "delegated": true,
+            "role": "implementer",
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "delegated": true,
+            "role": "implementer",
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": "implementer",
+            "straySubtaskId": "s9"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": "implementer",
+            "straySubtaskId": "s9"
+          }
+        },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        },
+        { "value": { "taskId": "t9", "delegated": true, "verified": true } },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        },
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": "s1", "delegated": true, "role": "implementer" } },
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": "s1", "delegated": true, "role": "implementer" } },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "title": "x",
+            "verified": true,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "title": "x",
+            "verified": true,
+            "role": null
+          }
+        },
+        { "value": { "taskId": "t1", "delegated": true, "verified": true } },
+        { "value": { "taskId": "t1", "delegated": true, "verified": true } },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s9"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s9"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s1"
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s1"
+          }
+        },
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } },
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } },
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } },
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        { "value": { "taskId": "t9", "delegated": true, "verified": true } },
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": null, "delegated": true, "role": null } },
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": null, "delegated": true, "role": null } },
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "title": "Look around",
+            "verified": true,
+            "role": null,
+            "needsStep": true
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "title": "Look around",
+            "verified": true,
+            "role": null,
+            "needsStep": true
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        {
+          "value": {
+            "autoSubtask": true,
+            "taskId": "t9",
+            "subtaskId": "s9",
+            "title": "x",
+            "agentId": "a",
+            "verified": true
+          }
+        },
+        {
+          "value": {
+            "autoSubtask": true,
+            "taskId": "t9",
+            "subtaskId": "s9",
+            "title": "x",
+            "agentId": "a",
+            "verified": true
+          }
+        },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": "s1", "verified": true } },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": "s1", "verified": true } },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": null, "verified": true } },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": null, "verified": true } },
+        { "value": { "taskId": "t9", "subtaskId": "s9", "verified": true } },
+        { "value": { "taskId": "t9", "subtaskId": "s9", "verified": true } },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        { "value": { "taskId": "t9", "delegated": true, "verified": true } },
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        },
+        { "value": { "verified": true } },
+        { "value": { "verified": true } },
+        { "value": { "taskId": "t1", "subtaskId": "s1", "delegated": true, "title": "x" } },
+        { "value": null },
+        { "value": { "taskId": "t1", "delegated": true } },
+        { "value": null },
+        { "value": { "taskId": "t9", "subtaskId": "s9", "delegated": true, "role": "other", "agentId": "a", "z": 1 } },
+        { "value": null },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": "s9", "title": "x", "agentId": "a" } },
+        { "value": null },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": "s1" } },
+        { "value": null },
+        { "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": null } },
+        { "value": null },
+        { "value": { "taskId": "t9", "subtaskId": "s9" } },
+        { "value": null },
+        { "value": { "taskId": "t9", "delegated": true, "agentType": "awm:implementer" } },
+        { "value": null },
+        { "value": { "taskId": "t9", "delegated": true, "agentType": "Explore" } },
+        { "value": null },
+        { "value": { "taskId": "t9", "delegated": true, "verified": true } },
+        { "value": null },
+        { "value": {} },
+        { "value": null }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"verified\": true,\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"verified\": true\n}",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"verified\": true,\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"delegated\": true,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #1": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": "s1", "delegated": true, "title": "x", "verified": true } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"delegated\": true,\n  \"title\": \"x\",\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #2": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "delegated": true, "verified": true, "subtaskId": "s1", "role": "implementer" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"verified\": true,\n  \"subtaskId\": \"s1\",\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #3": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "delegated": true,
+            "role": "implementer",
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"delegated\": true,\n  \"role\": \"implementer\",\n  \"agentId\": \"a\",\n  \"z\": 1,\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #4": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": "s1",
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": "implementer",
+            "straySubtaskId": "s9"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"title\": \"x\",\n  \"agentId\": \"a\",\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": \"implementer\",\n  \"straySubtaskId\": \"s9\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #5": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #6": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #7": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": "s1", "verified": true, "delegated": true, "role": "implementer" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #8": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"agentType\": \"awm:implementer\",\n  \"verified\": true,\n  \"subtaskId\": \"s1\",\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #9": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": "s1",
+            "role": "implementer"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"agentType\": \"Explore\",\n  \"verified\": true,\n  \"subtaskId\": \"s1\",\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #10": {
+    "value": {
+      "results": [{ "value": { "taskId": "t9", "delegated": true, "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #11": {
+    "value": {
+      "results": [
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": "s1", "delegated": true, "role": "implementer" } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/marker.json": "600 {\n  \"verified\": true,\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"s1\",\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #12": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "title": "x",
+            "verified": true,
+            "role": null
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"delegated\": true,\n  \"title\": \"x\",\n  \"verified\": true,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #13": {
+    "value": {
+      "results": [{ "value": { "taskId": "t1", "delegated": true, "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #14": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "delegated": true,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"delegated\": true,\n  \"role\": null,\n  \"agentId\": \"a\",\n  \"z\": 1,\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #15": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "title": "x",
+            "agentId": "a",
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s9"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"title\": \"x\",\n  \"agentId\": \"a\",\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": null,\n  \"straySubtaskId\": \"s9\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #16": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "subtaskId": null,
+            "verified": true,
+            "delegated": true,
+            "role": null,
+            "straySubtaskId": "s1"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": null,\n  \"straySubtaskId\": \"s1\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #17": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #18": {
+    "value": {
+      "results": [
+        { "value": { "taskId": "t1", "subtaskId": null, "verified": true, "delegated": true, "role": null } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"verified\": true,\n  \"delegated\": true,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #19": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"agentType\": \"awm:implementer\",\n  \"verified\": true,\n  \"subtaskId\": null,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #20": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": "t1",
+            "delegated": true,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"taskId\": \"t1\",\n  \"delegated\": true,\n  \"agentType\": \"Explore\",\n  \"verified\": true,\n  \"subtaskId\": null,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #21": {
+    "value": {
+      "results": [{ "value": { "taskId": "t9", "delegated": true, "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #22": {
+    "value": {
+      "results": [
+        { "value": { "verified": true, "taskId": "t1", "subtaskId": null, "delegated": true, "role": null } }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/taskOnly.json": "600 {\n  \"verified\": true,\n  \"taskId\": \"t1\",\n  \"subtaskId\": null,\n  \"delegated\": true,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #23": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "title": "Look around",
+            "verified": true,
+            "role": null,
+            "needsStep": true
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": null,\n  \"subtaskId\": null,\n  \"delegated\": false,\n  \"title\": \"Look around\",\n  \"verified\": true,\n  \"role\": null,\n  \"needsStep\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #24": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": null,\n  \"delegated\": false,\n  \"verified\": true,\n  \"subtaskId\": null,\n  \"role\": null,\n  \"needsStep\": true,\n  \"title\": \"Look around\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #25": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": null,
+            "subtaskId": null,
+            "delegated": false,
+            "role": null,
+            "agentId": "a",
+            "z": 1,
+            "verified": true,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": null,\n  \"subtaskId\": null,\n  \"delegated\": false,\n  \"role\": null,\n  \"agentId\": \"a\",\n  \"z\": 1,\n  \"verified\": true,\n  \"needsStep\": true,\n  \"title\": \"Look around\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #26": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "autoSubtask": true,
+            "taskId": "t9",
+            "subtaskId": "s9",
+            "title": "x",
+            "agentId": "a",
+            "verified": true
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"autoSubtask\": true,\n  \"taskId\": \"t9\",\n  \"subtaskId\": \"s9\",\n  \"title\": \"x\",\n  \"agentId\": \"a\",\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #27": {
+    "value": {
+      "results": [{ "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": "s1", "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"autoSubtask\": true,\n  \"taskId\": \"t9\",\n  \"subtaskId\": \"s1\",\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #28": {
+    "value": {
+      "results": [{ "value": { "autoSubtask": true, "taskId": "t9", "subtaskId": null, "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"autoSubtask\": true,\n  \"taskId\": \"t9\",\n  \"subtaskId\": null,\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #29": {
+    "value": {
+      "results": [{ "value": { "taskId": "t9", "subtaskId": "s9", "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": \"t9\",\n  \"subtaskId\": \"s9\",\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #30": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "awm:implementer",
+            "verified": true,
+            "subtaskId": null,
+            "role": null
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": null,\n  \"delegated\": false,\n  \"agentType\": \"awm:implementer\",\n  \"verified\": true,\n  \"subtaskId\": null,\n  \"role\": null\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #31": {
+    "value": {
+      "results": [
+        {
+          "value": {
+            "taskId": null,
+            "delegated": false,
+            "agentType": "Explore",
+            "verified": true,
+            "subtaskId": null,
+            "role": null,
+            "needsStep": true,
+            "title": "Look around"
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"taskId\": null,\n  \"delegated\": false,\n  \"agentType\": \"Explore\",\n  \"verified\": true,\n  \"subtaskId\": null,\n  \"role\": null,\n  \"needsStep\": true,\n  \"title\": \"Look around\"\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #32": {
+    "value": {
+      "results": [{ "value": { "taskId": "t9", "delegated": true, "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n"
+      }
+    }
+  },
+  "a subagent and its transcript > verifies mappings against the prompt #33": {
+    "value": {
+      "results": [{ "value": { "verified": true } }],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-marker.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1 subtask=s1 role=implementer\\nDo it\"}}\n",
+        "awm/cc/s1/subagents/agent-none.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Look around\\nplease\"}}\n",
+        "awm/cc/s1/subagents/agent-taskOnly.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=t1\\nDo it\"}}\n",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/none.json": "600 {\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "a subagent and its transcript > parents, ancestors and the actor #0": {
+    "value": {
+      "results": [
+        { "value": ["B", "A"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": ["B", "A", "S"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": ["B", "A"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": ["A"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": ["A", "S"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": ["A"] },
+        { "value": { "agentId": "B", "taskId": "tB", "subtaskId": "sB", "inSubagent": true } },
+        { "value": null },
+        { "value": "p" },
+        { "value": null },
+        { "value": null },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": ["S"] },
+        { "value": { "agentId": "S.x", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S.x", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S.x", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": ["D2", "D3", "D4", "D5"] },
+        { "value": { "agentId": "D2.sec", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["D2", "D3", "D4", "D5", "S"] },
+        { "value": { "agentId": "D2.sec", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": ["D2", "D3", "D4", "D5"] },
+        { "value": { "agentId": "D2.sec", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": "tO", "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tO", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": "tO", "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": ["S"] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": true } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": true } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        },
+        { "value": [] },
+        { "value": { "agentId": null, "taskId": null, "subtaskId": null, "inSubagent": false } },
+        { "value": [] },
+        { "value": { "agentId": "S", "taskId": "tS", "subtaskId": null, "inSubagent": false } },
+        { "value": [] },
+        { "value": { "agentId": "", "taskId": null, "subtaskId": null, "inSubagent": false } },
+        { "value": "b1" },
+        { "value": "p" },
+        { "value": null },
+        {
+          "value": {
+            "agentId": "B",
+            "taskId": "tB",
+            "delegated": true,
+            "verified": true,
+            "subtaskId": "sB",
+            "role": null
+          }
+        }
+      ],
+      "files": {
+        "awm": "775 <dir>",
+        "awm/cc": "775 <dir>",
+        "awm/cc/s1": "775 <dir>",
+        "awm/cc/s1/subagents": "775 <dir>",
+        "awm/cc/s1/subagents/agent-a1.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"\"}",
+        "awm/cc/s1/subagents/agent-b1.jsonl": "664 {\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"AWM-Delegate: task=tB subtask=sB\"}}\n",
+        "awm/cc/s1/subagents/agent-b1.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"a1\"}",
+        "awm/cc/s1/subagents/agent-c1.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"agent-b1\"}",
+        "awm/cc/s1/subagents/agent-d1.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"d2\"}",
+        "awm/cc/s1/subagents/agent-d2.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"d3\"}",
+        "awm/cc/s1/subagents/agent-d3.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"d4\"}",
+        "awm/cc/s1/subagents/agent-d4.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"d5\"}",
+        "awm/cc/s1/subagents/agent-d5.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"d6\"}",
+        "awm/cc/s1/subagents/agent-loop1.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"loop2\"}",
+        "awm/cc/s1/subagents/agent-loop2.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"loop1\"}",
+        "awm/cc/s1/subagents/agent-num.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":5}",
+        "awm/cc/s1/subagents/agent-odd.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"a/b\"}",
+        "awm/cc/s1/subagents/agent-self.meta.json": "664 {\"agentType\":\"x\",\"parentAgentId\":\"agent-self\"}",
+        "awm/sessions": "775 <dir>",
+        "awm/sessions/s1.creds": "775 <dir>",
+        "awm/sessions/s1.creds/a1.json": "664 {\"agentId\":\"A.sec\",\"agentSecret\":\"sec\"}",
+        "awm/sessions/s1.subagents": "775 <dir>",
+        "awm/sessions/s1.subagents/b1.json": "600 {\n  \"agentId\": \"B\",\n  \"taskId\": \"tB\",\n  \"delegated\": true,\n  \"verified\": true,\n  \"subtaskId\": \"sB\",\n  \"role\": null\n}",
+        "awm/sessions/s1.subagents/d2.json": "664 {\"agentId\":\"D2.sec\"}",
+        "awm/sessions/s1.subagents/d3.json": "664 {\"agentId\":\"D3.sec\"}",
+        "awm/sessions/s1.subagents/d4.json": "664 {\"agentId\":\"D4.sec\"}",
+        "awm/sessions/s1.subagents/d5.json": "664 {\"agentId\":\"D5.sec\"}",
+        "awm/sessions/s1.subagents/d6.json": "664 {\"agentId\":\"D6.sec\"}",
+        "awm/sessions/s1.subagents/loop2.json": "664 {\"agentId\":\"S.x\"}",
+        "awm/sessions/s1.subagents/own.json": "664 {\"agentId\":null,\"taskId\":\"tO\",\"subtaskId\":\"\"}"
+      }
+    }
+  }
+}

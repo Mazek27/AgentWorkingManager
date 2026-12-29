@@ -41,11 +41,7 @@
       "includes": [
         "packages/shared/src/index.ts",
         "packages/web/src/lib/links/editor.ts",
-        "packages/web/src/lib/notes/markdown.ts",
-        "plugin/hooks/scripts/test-parsers.mjs",
-        "plugin/hooks/scripts/toast.mjs",
-        "plugin/scripts/lib/lock.mjs",
-        "plugin/statusline/format.mjs"
+        "packages/web/src/lib/notes/markdown.ts"
       ],
       "linter": { "rules": { "suspicious": { "noControlCharactersInRegex": "off" } } }
     },

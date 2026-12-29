@@ -1,0 +1,1012 @@
+{
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #0": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [{ "method": "GET", "url": "/ok", "headers": { "accept": "application/json", "user-agent": "node" }, "body": "" }]
+    ]
+  },
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #1": {
+    "value": [
+      { "value": null },
+      [
+        {
+          "method": "GET",
+          "url": "/empty",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #2": {
+    "value": [
+      { "value": null },
+      [
+        {
+          "method": "GET",
+          "url": "/empty?status=204",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #3": {
+    "value": [
+      { "value": [1] },
+      [
+        {
+          "method": "GET",
+          "url": "/bom",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #4": {
+    "value": [
+      {
+        "value": "@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*30000@@@@x*20000@@"
+      },
+      [
+        {
+          "method": "GET",
+          "url": "/big",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > reads 200, 204, empty, BOM and more than 10 MB #5": {
+    "value": [
+      { "error": "Unexpected end of JSON input", "status": null, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/bad",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #0": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "application/json",
+            "content-length": "16",
+            "x-awm-agent-id": "a1",
+            "x-awm-agent-secret": "s",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":\"ä\",\"n\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #1": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "application/json",
+            "content-length": "4",
+            "user-agent": "node"
+          },
+          "body": "null"
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #2": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "text/plain;charset=UTF-8",
+            "content-length": "8",
+            "user-agent": "node"
+          },
+          "body": "raw text"
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #3": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "application/json",
+            "content-length": "2",
+            "user-agent": "node"
+          },
+          "body": "{}"
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #4": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": { "accept": "application/json", "content-length": "0", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #5": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PUT",
+          "url": "/ok",
+          "headers": { "accept": "application/json", "content-length": "0", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #6": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "DELETE",
+          "url": "/ok",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #7": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "DELETE",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "application/json",
+            "content-length": "7",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #8": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/ok?q=a%20b&x={%22%C3%A4%22}%27^",
+          "headers": { "accept": "text/plain", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #9": {
+    "value": [
+      { "error": "GET /ok/{ä}`^'\"<> -> HTTP 404", "status": 404, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/ok/%7B%C3%A4%7D%60%5E'%22%3C%3E",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > sends the body and the headers as fetch does #10": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": { "accept": "application/json", "authorization": "Bearer tok", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #0": {
+    "value": [
+      {
+        "error": "GET /error?status=404 -> HTTP 404: Agent not found: x",
+        "status": 404,
+        "retryAfter": null,
+        "unknownAgent": true
+      },
+      [
+        {
+          "method": "GET",
+          "url": "/error?status=404",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #1": {
+    "value": [
+      { "error": "POST /plain?status=500 -> HTTP 500", "status": 500, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "POST",
+          "url": "/plain?status=500",
+          "headers": {
+            "accept": "application/json",
+            "content-type": "application/json",
+            "content-length": "2",
+            "user-agent": "node"
+          },
+          "body": "{}"
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #2": {
+    "value": [
+      { "error": "GET /odd-error?status=400 -> HTTP 400", "status": 400, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/odd-error?status=400",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #3": {
+    "value": [
+      { "error": "GET /empty?status=503 -> HTTP 503", "status": 503, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/empty?status=503",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #4": {
+    "value": [
+      { "error": "GET /nowhere -> HTTP 302: no location", "status": 302, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/nowhere",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > turns error statuses into the same messages #5": {
+    "value": [
+      { "error": "GET /retry -> HTTP 429: slow down", "status": 429, "retryAfter": "7", "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/retry",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > times out before the headers and inside the body #0": {
+    "value": [
+      { "error": "This operation was aborted", "status": null, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/slow",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > times out before the headers and inside the body #1": {
+    "value": [
+      { "error": "This operation was aborted", "status": null, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/stall",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > times out before the headers and inside the body #2": {
+    "value": [
+      { "error": "GET /stall?status=500 -> HTTP 500", "status": 500, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/stall?status=500",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > fails on a refused connection, a proxy variable notwithstanding #0": {
+    "value": [{ "error": "fetch failed", "status": null, "retryAfter": null, "unknownAgent": false }, []]
+  },
+  "api() > fails on a refused connection, a proxy variable notwithstanding #1": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [{ "method": "GET", "url": "/ok", "headers": { "accept": "application/json", "user-agent": "node" }, "body": "" }]
+    ]
+  },
+  "api() > follows redirects as fetch does #0": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=301&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #1": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/redirect?status=301&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #2": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/redirect?status=301&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "PATCH",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #3": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=302&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #4": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/redirect?status=302&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #5": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/redirect?status=302&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "PATCH",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #6": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=303&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #7": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/redirect?status=303&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #8": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/redirect?status=303&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #9": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=307&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #10": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/redirect?status=307&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #11": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/redirect?status=307&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "PATCH",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #12": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=308&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #13": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "POST",
+          "url": "/redirect?status=308&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "POST",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #14": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "PATCH",
+          "url": "/redirect?status=308&to=/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        },
+        {
+          "method": "PATCH",
+          "url": "/ok",
+          "headers": {
+            "accept": "application/json",
+            "authorization": "Bearer tok",
+            "content-type": "application/json",
+            "content-length": "7",
+            "x-awm-agent-id": "a1",
+            "user-agent": "node"
+          },
+          "body": "{\"a\":1}"
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #15": {
+    "value": [
+      { "value": { "b": 1, "a": ["ä", "\ud83d"] } },
+      [
+        {
+          "method": "GET",
+          "url": "/redirect?status=302&to=ok",
+          "headers": { "accept": "application/json", "authorization": "Bearer tok", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/ok",
+          "headers": { "accept": "application/json", "authorization": "Bearer tok", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "api() > follows redirects as fetch does #16": {
+    "value": [
+      { "error": "fetch failed", "status": null, "retryAfter": null, "unknownAgent": false },
+      [
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        },
+        {
+          "method": "GET",
+          "url": "/loop",
+          "headers": { "accept": "application/json", "user-agent": "node" },
+          "body": ""
+        }
+      ]
+    ]
+  },
+  "dedupe > takes the lock of the Node hooks, once per payload #0": {
+    "value": ["f236dee5cfc49ac63f09025e52c3bfac2f7617d6.lock"]
+  },
+  "dedupe > takes the lock of the Node hooks, once per payload #1": {
+    "value": ["66c8f774386fe5843cd951c8a777da0d17c69e2e.lock"]
+  },
+  "dedupe > takes the lock of the Node hooks, once per payload #2": {
+    "value": ["3ba4a9c704b50057e6dab36694f524bfda685282.lock"]
+  },
+  "dedupe > takes the lock of the Node hooks, once per payload #3": {
+    "value": ["5bd97586bbb25eeb5fd49183a46b5b3986ae40ae.lock"]
+  }
+}

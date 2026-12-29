@@ -2,6 +2,7 @@
 //! last script is ported (AWM-918) Node and Rust hooks run side by side on the same `~/.awm` files: keep formats, locks
 //! and texts equal. `commands` holds the ported scripts, one module each; the skill commands stand on `cli`, `git` and
 //! `gates`. The `plugin/test/client-*.test.mjs` tests compare the two through `examples/probe`.
+//! Comments that say "port of x.mjs" name scripts removed in AWM-918, last present in commit 5f14007d.
 
 pub mod agents;
 pub mod api;

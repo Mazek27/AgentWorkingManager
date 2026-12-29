@@ -19,14 +19,14 @@ const STATE_SUBS: [&str; 5] = ["show", "set", "lease", "deploy", "resume"];
 
 fn usage_text() -> String {
     [
-        format!("usage: node awm-orchestrate.mjs status {SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--brief <file> | --state <file>] [--json]"),
-        format!("       node awm-orchestrate.mjs next {SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model sonnet|opus] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]"),
-        "       node awm-orchestrate.mjs brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>] [--deploy ticket|batch]".to_owned(),
-        "       node awm-orchestrate.mjs state show (--brief <file> | --state <file>) [--json]".to_owned(),
-        "       node awm-orchestrate.mjs state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]".to_owned(),
-        "       node awm-orchestrate.mjs state lease (--brief <file> | --state <file>) (--name merge-deploy [--token <t>] [--task <id>] | --clear)".to_owned(),
-        "       node awm-orchestrate.mjs state deploy (--brief <file> | --state <file>) --sha <sha>".to_owned(),
-        "       node awm-orchestrate.mjs state resume (--brief <file> | --state <file>) [--json]".to_owned(),
+        format!("usage: awm.sh awm-orchestrate status {SCOPE} [--max <n>] [--running <n>] [--kind auto|flat|nested] [--brief <file> | --state <file>] [--json]"),
+        format!("       awm.sh awm-orchestrate next {SCOPE} --brief <file> [--max <n>] [--running <n>] [--batch <n>] [--branch-prefix <p>] [--kind auto|flat|nested] [--model sonnet|opus] [--confirm-opus] [--orchestrator <taskId>] [--no-state] [--state <file>] [--json]"),
+        "       awm.sh awm-orchestrate brief [--milestone <name> | --scope <text>] [--project <name>] [--lock <file>] [--deploy ticket|batch]".to_owned(),
+        "       awm.sh awm-orchestrate state show (--brief <file> | --state <file>) [--json]".to_owned(),
+        "       awm.sh awm-orchestrate state set (--brief <file> | --state <file>) --task <id> [--status launched|done|failed|released] [--agent <id>] [--agent-name <n>] [--worktree <path>] [--branch <b>] [--note <t>]".to_owned(),
+        "       awm.sh awm-orchestrate state lease (--brief <file> | --state <file>) (--name merge-deploy [--token <t>] [--task <id>] | --clear)".to_owned(),
+        "       awm.sh awm-orchestrate state deploy (--brief <file> | --state <file>) --sha <sha>".to_owned(),
+        "       awm.sh awm-orchestrate state resume (--brief <file> | --state <file>) [--json]".to_owned(),
     ]
     .join("\n")
 }

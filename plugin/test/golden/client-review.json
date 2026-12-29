@@ -1,0 +1,768 @@
+{
+  "review > levels, titles and duplicates #0": { "value": { "level": "low", "model": "haiku" } },
+  "review > levels, titles and duplicates #1": { "value": { "level": "low", "model": "haiku" } },
+  "review > levels, titles and duplicates #2": { "value": { "level": "medium", "model": "sonnet" } },
+  "review > levels, titles and duplicates #3": { "value": { "level": "medium", "model": "sonnet" } },
+  "review > levels, titles and duplicates #4": { "value": { "level": "high", "model": "opus" } },
+  "review > levels, titles and duplicates #5": { "value": { "level": "low", "model": "haiku" } },
+  "review > levels, titles and duplicates #6": { "value": { "level": "high", "model": "opus" } },
+  "review > levels, titles and duplicates #7": { "value": { "level": "medium", "model": "sonnet" } },
+  "review > levels, titles and duplicates #8": { "value": { "level": "medium", "model": "sonnet" } },
+  "review > levels, titles and duplicates #9": { "value": "review: src/a.ts:10 Null deref" },
+  "review > levels, titles and duplicates #10": { "value": "review: src/a.ts two lines here" },
+  "review > levels, titles and duplicates #11": { "value": "review: src/a.ts Null deref" },
+  "review > levels, titles and duplicates #12": {
+    "value": "review: ł/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀�…"
+  },
+  "review > levels, titles and duplicates #13": {
+    "value": { "file": "src/a.ts", "line": 10, "summary": "Null deref" }
+  },
+  "review > levels, titles and duplicates #14": { "value": { "file": "a.ts", "line": null, "summary": "x" } },
+  "review > levels, titles and duplicates #15": { "value": { "file": "a.ts:1", "line": 2, "summary": "x" } },
+  "review > levels, titles and duplicates #16": { "value": { "file": ":5", "line": null, "summary": "x" } },
+  "review > levels, titles and duplicates #17": { "value": { "file": "a.ts:x", "line": null, "summary": "y" } },
+  "review > levels, titles and duplicates #18": { "value": { "file": "a.ts", "line": 5, "summary": " two spaces" } },
+  "review > levels, titles and duplicates #19": { "value": { "file": "a.ts", "line": null, "summary": " y" } },
+  "review > levels, titles and duplicates #20": { "value": null },
+  "review > levels, titles and duplicates #21": {
+    "value": { "file": "dir", "line": null, "summary": "with space/a.ts:3 boom" }
+  },
+  "review > levels, titles and duplicates #22": { "value": null },
+  "review > levels, titles and duplicates #23": { "value": null },
+  "review > levels, titles and duplicates #24": { "value": null },
+  "review > levels, titles and duplicates #25": { "value": null },
+  "review > levels, titles and duplicates #26": { "value": "null deref when σοφος empty" },
+  "review > levels, titles and duplicates #27": { "value": "a ." },
+  "review > levels, titles and duplicates #28": { "value": "" },
+  "review > levels, titles and duplicates #29": { "value": true },
+  "review > levels, titles and duplicates #30": { "value": false },
+  "review > levels, titles and duplicates #31": { "value": true },
+  "review > levels, titles and duplicates #32": { "value": false },
+  "review > levels, titles and duplicates #33": { "value": false },
+  "review > validateFindings, scenarioNote and computeVerdict #0": {
+    "value": {
+      "valid": [
+        {
+          "file": "src/win/a.ts",
+          "summary": "S",
+          "verdict": "confirmed",
+          "severity": "high",
+          "line": 10,
+          "scenario": "x"
+        },
+        { "file": "src/a.ts", "summary": "Null deref", "verdict": "confirmed" }
+      ],
+      "invalid": [
+        { "index": 2, "error": "file must be a non-empty string" },
+        { "index": 3, "error": "file must be a non-empty string" },
+        { "index": 4, "error": "summary must be 1..200 characters" },
+        { "index": 5, "error": "summary must be 1..200 characters" },
+        { "index": 6, "error": "verdict must be confirmed, uncertain or rejected" },
+        { "index": 7, "error": "line must be an integer >= 1" },
+        { "index": 8, "error": "line must be an integer >= 1" },
+        { "index": 9, "error": "line must be an integer >= 1" },
+        { "index": 10, "error": "scenario must be a string of at most 20000 characters" },
+        { "index": 11, "error": "scenario must be a string of at most 20000 characters" },
+        { "index": 12, "error": "severity must be low, medium or high" },
+        { "index": 13, "error": "finding must be an object" },
+        { "index": 14, "error": "finding must be an object" },
+        { "index": 15, "error": "finding must be an object" }
+      ]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #1": {
+    "value": {
+      "valid": [
+        {
+          "file": "src/win/a.ts",
+          "summary": "S",
+          "verdict": "confirmed",
+          "severity": "high",
+          "line": 10,
+          "scenario": "x"
+        },
+        { "file": "src/a.ts", "summary": "Null deref", "verdict": "confirmed" }
+      ],
+      "invalid": [
+        { "index": 2, "error": "file must be a non-empty string" },
+        { "index": 3, "error": "file must be a non-empty string" },
+        { "index": 4, "error": "summary must be 1..200 characters" },
+        { "index": 5, "error": "summary must be 1..200 characters" },
+        { "index": 6, "error": "verdict must be confirmed, uncertain or rejected" },
+        { "index": 7, "error": "line must be an integer >= 1" },
+        { "index": 8, "error": "line must be an integer >= 1" },
+        { "index": 9, "error": "line must be an integer >= 1" },
+        { "index": 10, "error": "scenario must be a string of at most 20000 characters" },
+        { "index": 11, "error": "scenario must be a string of at most 20000 characters" },
+        { "index": 12, "error": "severity must be low, medium or high" },
+        { "index": 13, "error": "finding must be an object" },
+        { "index": 14, "error": "finding must be an object" },
+        { "index": 15, "error": "finding must be an object" }
+      ]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #2": {
+    "value": {
+      "valid": [],
+      "invalid": [{ "index": -1, "error": "expected { \"findings\": [...] } or an array of findings" }]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #3": {
+    "value": {
+      "valid": [],
+      "invalid": [{ "index": -1, "error": "expected { \"findings\": [...] } or an array of findings" }]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #4": {
+    "value": {
+      "valid": [],
+      "invalid": [{ "index": -1, "error": "expected { \"findings\": [...] } or an array of findings" }]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #5": {
+    "value": {
+      "valid": [],
+      "invalid": [{ "index": -1, "error": "expected { \"findings\": [...] } or an array of findings" }]
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #6": { "value": "" },
+  "review > validateFindings, scenarioNote and computeVerdict #7": { "value": "Severity: low" },
+  "review > validateFindings, scenarioNote and computeVerdict #8": { "value": "s" },
+  "review > validateFindings, scenarioNote and computeVerdict #9": { "value": "Severity: low\n\ns" },
+  "review > validateFindings, scenarioNote and computeVerdict #10": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 0, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "none"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #11": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 0, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "none"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #12": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 0, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "none"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #13": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 0, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "none"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #14": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 0, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "none"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #15": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 1, "rejected": 0, "filed": 2 },
+      "maxSeverity": "low"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #16": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 1, "rejected": 0, "filed": 2 },
+      "maxSeverity": "low"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #17": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 1, "rejected": 0, "filed": 2 },
+      "maxSeverity": "low"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #18": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 1, "rejected": 0, "filed": 2 },
+      "maxSeverity": "low"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #19": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 1, "rejected": 0, "filed": 2 },
+      "maxSeverity": "low"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #20": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 1, "filed": 2 },
+      "maxSeverity": "medium"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #21": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 1, "filed": 2 },
+      "maxSeverity": "medium"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #22": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 1, "filed": 2 },
+      "maxSeverity": "medium"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #23": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 1, "filed": 2 },
+      "maxSeverity": "medium"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #24": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 1, "filed": 2 },
+      "maxSeverity": "medium"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #25": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "high"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #26": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "high"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #27": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "high"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #28": {
+    "value": {
+      "verdict": "pass",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "high"
+    }
+  },
+  "review > validateFindings, scenarioNote and computeVerdict #29": {
+    "value": {
+      "verdict": "fail",
+      "counts": { "confirmed": 1, "uncertain": 0, "rejected": 0, "filed": 2 },
+      "maxSeverity": "high"
+    }
+  },
+  "review > planApply: existing, hand-made, clipped and batch duplicates #0": {
+    "value": "review: f/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.ts:2 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+  },
+  "review > planApply: existing, hand-made, clipped and batch duplicates #1": {
+    "value": {
+      "create": [
+        {
+          "finding": { "file": "src/gone.ts", "line": 1, "summary": "x", "verdict": "confirmed" },
+          "title": "review: src/gone.ts:1 x"
+        },
+        {
+          "finding": { "file": "src/new.ts", "line": 1, "summary": "first", "verdict": "confirmed" },
+          "title": "review: src/new.ts:1 first"
+        }
+      ],
+      "skipped": [
+        {
+          "title": "review: src/a.ts:10 Null deref",
+          "existingTitle": "review: src/a.ts:10 Null deref",
+          "existingStatus": "done"
+        },
+        {
+          "title": "review: src/a.ts:10 Null deref",
+          "existingTitle": "review: src/a.ts:10 Null deref",
+          "existingStatus": "done"
+        },
+        {
+          "title": "review: dir with space/a.ts:4 other",
+          "existingTitle": "review: dir with space/a.ts:3 boom",
+          "existingStatus": "todo"
+        },
+        {
+          "title": "review: f/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.ts:2 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…",
+          "existingTitle": "review: f/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.ts:2 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…",
+          "existingStatus": "todo"
+        },
+        { "title": "review: src/near.ts:22 near", "existingTitle": "review: src/near.ts:20 hand made" },
+        {
+          "title": "review: src/new.ts:2 second",
+          "existingTitle": "review: src/new.ts:1 first",
+          "existingStatus": "batch"
+        }
+      ],
+      "attach": [{ "subtaskId": "s1", "text": "Severity: low\n\nsc" }],
+      "others": [{ "file": "src/a.ts", "line": 10, "summary": "Null deref", "verdict": "uncertain" }]
+    }
+  },
+  "review > planApply: existing, hand-made, clipped and batch duplicates #2": {
+    "value": {
+      "create": [
+        {
+          "finding": {
+            "file": "src/a.ts",
+            "line": 10,
+            "summary": "Null deref",
+            "verdict": "confirmed",
+            "scenario": "sc",
+            "severity": "low"
+          },
+          "title": "review: src/a.ts:10 Null deref"
+        },
+        {
+          "finding": {
+            "file": "dir with space/a.ts",
+            "line": 4,
+            "summary": "other",
+            "verdict": "confirmed",
+            "scenario": "sc"
+          },
+          "title": "review: dir with space/a.ts:4 other"
+        },
+        {
+          "finding": { "file": "src/gone.ts", "line": 1, "summary": "x", "verdict": "confirmed" },
+          "title": "review: src/gone.ts:1 x"
+        },
+        {
+          "finding": {
+            "file": "f/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.ts",
+            "line": 2,
+            "summary": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+            "verdict": "confirmed"
+          },
+          "title": "review: f/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.ts:2 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+        },
+        {
+          "finding": { "file": "src/near.ts", "line": 22, "summary": "near", "verdict": "confirmed", "scenario": "sc" },
+          "title": "review: src/near.ts:22 near"
+        },
+        {
+          "finding": { "file": "src/new.ts", "line": 1, "summary": "first", "verdict": "confirmed" },
+          "title": "review: src/new.ts:1 first"
+        }
+      ],
+      "skipped": [
+        {
+          "title": "review: src/a.ts:10 Null deref",
+          "existingTitle": "review: src/a.ts:10 Null deref",
+          "existingStatus": "batch"
+        },
+        {
+          "title": "review: src/new.ts:2 second",
+          "existingTitle": "review: src/new.ts:1 first",
+          "existingStatus": "batch"
+        }
+      ],
+      "attach": [],
+      "others": [{ "file": "src/a.ts", "line": 10, "summary": "Null deref", "verdict": "uncertain" }]
+    }
+  },
+  "review > othersNote, also over the note limit #0": { "value": "Review: no issues found." },
+  "review > othersNote, also over the note limit #1": { "value": "" },
+  "review > othersNote, also over the note limit #2": { "value": "" },
+  "review > othersNote, also over the note limit #3": {
+    "value": "Review (high): 1 finding(s) filed as review: subtasks; 2 uncertain/rejected not filed:\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:1` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…"
+  },
+  "review > othersNote, also over the note limit #4": {
+    "value": "Review: 0 finding(s) filed as review: subtasks; 150 uncertain/rejected not filed:\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:1` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:3` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:5` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:7` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:9` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:11` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:13` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:15` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:17` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:19` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:21` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:23` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:25` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:27` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:29` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:31` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:33` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:35` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:37` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:39` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:41` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:43` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:45` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:47` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:49` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:51` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:53` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:55` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:57` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:59` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:61` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:63` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:65` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:67` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:69` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:71` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:73` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:75` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:77` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:79` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts:81` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n- `src/a.ts` Null deref (uncertain): łłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłłł…\n… and 67 more"
+  },
+  "handoff > frictionFromCalls #0": { "value": ["W failed 3x", "Edit failed 2x", "Bash (a) failed 1x"] },
+  "handoff > frictionFromCalls #1": { "value": ["W failed 3x", "Edit failed 2x", "Bash (a) failed 1x"] },
+  "handoff > frictionFromCalls #2": { "value": [] },
+  "handoff > frictionFromCalls #3": { "value": [] },
+  "handoff > frictionFromCalls #4": { "value": ["W failed 3x", "Edit failed 2x", "Bash (a) failed 1x"] },
+  "handoff > frictionFromCalls #5": { "value": [] },
+  "handoff > buildHandoffDraft: full, empty and capped #0": {
+    "value": {
+      "claimedAt": null,
+      "base": { "ref": "root", "sha": "abc", "source": "root" },
+      "commits": [],
+      "diff": { "files": 0, "insertions": 0, "deletions": 0 },
+      "files": [],
+      "filesTruncated": 0,
+      "uncommitted": [],
+      "uncommittedTruncated": 0,
+      "openSubtasks": [],
+      "openCriteria": [],
+      "dod": [],
+      "dodRequired": false,
+      "unpushed": null,
+      "draft": {
+        "changed": "",
+        "changedHint": "",
+        "files": [],
+        "remaining": "",
+        "followUps": [],
+        "ownerActions": [],
+        "notVerified": [],
+        "friction": []
+      }
+    }
+  },
+  "handoff > buildHandoffDraft: full, empty and capped #1": {
+    "value": {
+      "taskId": "t1",
+      "title": "Ł",
+      "status": "done",
+      "claimedAt": "2026-01-01T00:00:00.000Z",
+      "base": { "ref": "root", "sha": "abc", "source": "root" },
+      "commits": [
+        { "sha": "0", "subject": "subject 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "1", "subject": "subject 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "2", "subject": "subject 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "3", "subject": "subject 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "4", "subject": "subject 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "5", "subject": "subject 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "6", "subject": "subject 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "7", "subject": "subject 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "8", "subject": "subject 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "9", "subject": "subject 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "10", "subject": "subject 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "11", "subject": "subject 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "12", "subject": "subject 12 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "13", "subject": "subject 13 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "14", "subject": "subject 14 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "15", "subject": "subject 15 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "16", "subject": "subject 16 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "17", "subject": "subject 17 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "18", "subject": "subject 18 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "19", "subject": "subject 19 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "20", "subject": "subject 20 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "21", "subject": "subject 21 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "22", "subject": "subject 22 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "23", "subject": "subject 23 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "24", "subject": "subject 24 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "25", "subject": "subject 25 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "26", "subject": "subject 26 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "27", "subject": "subject 27 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "28", "subject": "subject 28 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "29", "subject": "subject 29 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "30", "subject": "subject 30 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "31", "subject": "subject 31 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "32", "subject": "subject 32 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "33", "subject": "subject 33 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "34", "subject": "subject 34 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "35", "subject": "subject 35 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "36", "subject": "subject 36 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "37", "subject": "subject 37 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "38", "subject": "subject 38 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "39", "subject": "subject 39 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "40", "subject": "subject 40 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "41", "subject": "subject 41 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "42", "subject": "subject 42 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "43", "subject": "subject 43 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "44", "subject": "subject 44 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "45", "subject": "subject 45 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "46", "subject": "subject 46 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "47", "subject": "subject 47 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "48", "subject": "subject 48 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+        { "sha": "49", "subject": "subject 49 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+      ],
+      "diff": { "files": 40, "insertions": 3, "deletions": 1 },
+      "files": [
+        "z0",
+        "z1",
+        "z10",
+        "z11",
+        "z12",
+        "z13",
+        "z14",
+        "z15",
+        "z16",
+        "z17",
+        "z18",
+        "z19",
+        "z2",
+        "z20",
+        "z21",
+        "z22",
+        "z23",
+        "z24",
+        "z25",
+        "z26",
+        "z27",
+        "z28",
+        "z29",
+        "z3",
+        "z30",
+        "z31",
+        "z32",
+        "z33",
+        "z34",
+        "z35",
+        "z36",
+        "z37",
+        "z38",
+        "z39",
+        "z4",
+        "z5",
+        "z6",
+        "z7",
+        "z8",
+        "z9",
+        "ą0",
+        "ą1",
+        "ą10",
+        "ą11",
+        "ą12",
+        "ą13",
+        "ą14",
+        "ą15",
+        "ą16",
+        "ą17"
+      ],
+      "filesTruncated": 10,
+      "uncommitted": [
+        "u0",
+        "u1",
+        "u2",
+        "u3",
+        "u4",
+        "u5",
+        "u6",
+        "u7",
+        "u8",
+        "u9",
+        "u10",
+        "u11",
+        "u12",
+        "u13",
+        "u14",
+        "u15",
+        "u16",
+        "u17",
+        "u18",
+        "u19",
+        "u20",
+        "u21",
+        "u22",
+        "u23",
+        "u24",
+        "u25",
+        "u26",
+        "u27",
+        "u28",
+        "u29",
+        "u30",
+        "u31",
+        "u32",
+        "u33",
+        "u34",
+        "u35",
+        "u36",
+        "u37",
+        "u38",
+        "u39",
+        "u40",
+        "u41",
+        "u42",
+        "u43",
+        "u44",
+        "u45",
+        "u46",
+        "u47",
+        "u48",
+        "u49"
+      ],
+      "uncommittedTruncated": 5,
+      "openSubtasks": [
+        { "id": "s1", "title": "A", "status": "todo", "note": "" },
+        { "status": "in_progress", "note": "" },
+        {
+          "id": "s2",
+          "title": "B",
+          "status": "blocked",
+          "note": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀�…"
+        }
+      ],
+      "openCriteria": ["b", null],
+      "dod": [{ "id": "d", "text": "tests" }],
+      "dodRequired": true,
+      "unpushed": [
+        { "sha": "0", "subject": "s" },
+        { "sha": "1", "subject": "s" },
+        { "sha": "2", "subject": "s" },
+        { "sha": "3", "subject": "s" },
+        { "sha": "4", "subject": "s" },
+        { "sha": "5", "subject": "s" },
+        { "sha": "6", "subject": "s" },
+        { "sha": "7", "subject": "s" },
+        { "sha": "8", "subject": "s" },
+        { "sha": "9", "subject": "s" },
+        { "sha": "10", "subject": "s" },
+        { "sha": "11", "subject": "s" },
+        { "sha": "12", "subject": "s" },
+        { "sha": "13", "subject": "s" },
+        { "sha": "14", "subject": "s" },
+        { "sha": "15", "subject": "s" },
+        { "sha": "16", "subject": "s" },
+        { "sha": "17", "subject": "s" },
+        { "sha": "18", "subject": "s" },
+        { "sha": "19", "subject": "s" },
+        { "sha": "20", "subject": "s" },
+        { "sha": "21", "subject": "s" },
+        { "sha": "22", "subject": "s" },
+        { "sha": "23", "subject": "s" },
+        { "sha": "24", "subject": "s" },
+        { "sha": "25", "subject": "s" },
+        { "sha": "26", "subject": "s" },
+        { "sha": "27", "subject": "s" },
+        { "sha": "28", "subject": "s" },
+        { "sha": "29", "subject": "s" },
+        { "sha": "30", "subject": "s" },
+        { "sha": "31", "subject": "s" },
+        { "sha": "32", "subject": "s" },
+        { "sha": "33", "subject": "s" },
+        { "sha": "34", "subject": "s" },
+        { "sha": "35", "subject": "s" },
+        { "sha": "36", "subject": "s" },
+        { "sha": "37", "subject": "s" },
+        { "sha": "38", "subject": "s" },
+        { "sha": "39", "subject": "s" },
+        { "sha": "40", "subject": "s" },
+        { "sha": "41", "subject": "s" },
+        { "sha": "42", "subject": "s" },
+        { "sha": "43", "subject": "s" },
+        { "sha": "44", "subject": "s" },
+        { "sha": "45", "subject": "s" },
+        { "sha": "46", "subject": "s" },
+        { "sha": "47", "subject": "s" },
+        { "sha": "48", "subject": "s" },
+        { "sha": "49", "subject": "s" }
+      ],
+      "draft": {
+        "changed": "",
+        "changedHint": "subject 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; subject 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "files": [
+          "z0",
+          "z1",
+          "z10",
+          "z11",
+          "z12",
+          "z13",
+          "z14",
+          "z15",
+          "z16",
+          "z17",
+          "z18",
+          "z19",
+          "z2",
+          "z20",
+          "z21",
+          "z22",
+          "z23",
+          "z24",
+          "z25",
+          "z26",
+          "z27",
+          "z28",
+          "z29",
+          "z3",
+          "z30",
+          "z31",
+          "z32",
+          "z33",
+          "z34",
+          "z35",
+          "z36",
+          "z37",
+          "z38",
+          "z39",
+          "z4",
+          "z5",
+          "z6",
+          "z7",
+          "z8",
+          "z9",
+          "ą0",
+          "ą1",
+          "ą10",
+          "ą11",
+          "ą12",
+          "ą13",
+          "ą14",
+          "ą15",
+          "ą16",
+          "ą17"
+        ],
+        "remaining": "- A (todo)\n- undefined (in_progress)\n- B (blocked): 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀�…",
+        "followUps": [],
+        "ownerActions": [],
+        "notVerified": [],
+        "friction": []
+      }
+    }
+  },
+  "resume > pickFilesToOpen and nextStep #0": {
+    "value": { "open": ["src/A.ts", ".png", "a.", "a..b", "edge.ts", "task.ts", "later.ts"], "rest": [] }
+  },
+  "resume > pickFilesToOpen and nextStep #1": {
+    "value": { "open": ["src/A.ts", ".png"], "rest": ["a.", "a..b", "edge.ts", "task.ts", "later.ts"] }
+  },
+  "resume > pickFilesToOpen and nextStep #2": {
+    "value": {
+      "status": "in_progress",
+      "files": ["./././src\\A.ts", " src/a.ts ", "img.PNG", ".png", "a.", "x.lock", 5]
+    }
+  },
+  "resume > pickFilesToOpen and nextStep #3": { "value": null },
+  "resume > pickFilesToOpen and nextStep #4": { "value": { "status": "todo", "id": "a" } },
+  "resume > pickFilesToOpen and nextStep #5": { "value": null },
+  "resume > latestSessionTask #0": {
+    "value": { "taskId": "first", "taskTitle": "T", "updatedAt": "2026-01-01T00:00:00.000Z", "agentName": "n" }
+  },
+  "resume > latestSessionTask #1": { "value": null },
+  "resume > latestSessionTask #2": { "value": null },
+  "resume > renderResume: every section #0": {
+    "value": "# Resume #undefined 'undefined' [undefined]\nHolder: unassigned"
+  },
+  "resume > renderResume: every section #1": {
+    "value": "# Resume #t1 'Zaż gęślą' [in_progress]\nPicked from session state (last updated u; agent unknown): confirm with the user.\nHolder: bot (stale)\n## Handoff\n- changed: c\n- files: a, \n- written by: x, now\n## Subtasks (1/3)\n- [x] A #s1 — 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀�…\n- [ ] B B #s2\n- [ ] C #s3\nNext step: 'C' #s3\n## Notes\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn…\n\nNote entries (newest 10 of 40, oldest first):\n- human on subtask #s1 (d): b2\n- a (d): b3\n- human on subtask #s1 (?): b4\n- a on subtask #s1 (d): b5\n- human (d): b6\n- a on subtask #s1 (d): b7\n- human on subtask #s1 (?): b8\n- a (d): b9\n- human on subtask #s1 (d): b10\n- a on subtask #s1 (d): two\n  lines qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq…\n## Questions\n- answered: q q → \n- open: \n## Files to open (1)\n- a\n## Other linked files (2)\n- b\n- c\n## Commits (12)\nShowing the newest 3 of 12.\n- abcdef012345 (not in this clone)\n`````\na\n````\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n…\n`````\n```\none\ntwo ``\n```"
+  },
+  "resume > renderResume: every section #2": {
+    "value": "# Resume #t1 'Zaż gęślą' [in_progress]\nHolder: undefined (stale)\n## Subtasks (1/3)\n- [x] A #s1 — 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀�…\n- [ ] B B #s2\n- [ ] C #s3\nNext step: 'C' #s3\n## Notes\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn…\n\nNote entries (newest 10 of 40, oldest first):\n- human on subtask #s1 (d): b2\n- a (d): b3\n- human on subtask #s1 (?): b4\n- a on subtask #s1 (d): b5\n- human (d): b6\n- a on subtask #s1 (d): b7\n- human on subtask #s1 (?): b8\n- a (d): b9\n- human on subtask #s1 (d): b10\n- a on subtask #s1 (d): two\n  lines qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq…\n## Questions\n- answered: q q → \n- open: "
+  },
+  "resume > recovery: parse, rules and Markdown #0": {
+    "value": [{ "path": "/a b", "branch": "feat/t1" }, { "path": "/d", "branch": null }]
+  },
+  "resume > recovery: parse, rules and Markdown #1": { "value": [] },
+  "resume > recovery: parse, rules and Markdown #2": {
+    "value": {
+      "orphaned": [{ "id": "t1", "title": "A b", "agentName": "n" }, { "title": "", "agentName": null }],
+      "worktrees": [{ "path": "/w2", "branch": "feat/t1", "dirty": 20 }, { "path": "/w3", "branch": null, "dirty": 1 }]
+    }
+  },
+  "resume > recovery: parse, rules and Markdown #3": {
+    "value": "## Recovery\n- orphaned task #t1 'A b' (stale agent n): claim_task #t1 to re-claim (or release_task with a note)\n- orphaned task #undefined '': claim_task #undefined to re-claim (or release_task with a note)\n- worktree /w2 [feat/t1]: 20 uncommitted file(s): commit the work (WIP commit on its branch) before anything else, then link it\n- worktree /w3 [detached]: 1 uncommitted file(s): commit the work (WIP commit on its branch) before anything else, then link it"
+  },
+  "resume > recovery: parse, rules and Markdown #4": { "value": { "orphaned": [], "worktrees": [] } },
+  "resume > recovery: parse, rules and Markdown #5": { "value": "" },
+  "resume > inspectWorktrees #0": {
+    "value": [
+      { "path": "@@<tmp>@@/repo ż", "branch": "master", "dirty": 0 },
+      { "path": "@@<tmp>@@/wt", "branch": "feat/ł", "dirty": 1 }
+    ]
+  },
+  "resume > inspectWorktrees #1": { "value": [] }
+}

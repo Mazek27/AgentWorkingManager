@@ -41,7 +41,7 @@ use crate::subagent::{
     light_agent_type, parent_subagent, parse_delegate_marker, read_subagent_meta, subagent_prompt,
     subtask_title, text_of, verify_subagent, without_agent_prefix,
 };
-use crate::text::{PROTOCOL_VERSION, template};
+use crate::text::{PROTOCOL_VERSION, cli_definition, cli_line, template};
 use crate::transcript::{TRANSCRIPT_MAX_BYTES, effort_of, transcript_usage};
 
 const PENDING_MAX_AGE_MS: f64 = 10.0 * 60.0 * 1000.0;
@@ -376,16 +376,17 @@ fn light_start(light: &str, agent_id: &str, name: &str, project_id: &Value, sess
     } else {
         String::new()
     };
+    let cli = cli_definition(&cli_line());
     let what = match light {
         INBOX_DIGEST_AGENT_TYPE => "(read_messages and the like); the inbox belongs to it",
         REVIEWER_AGENT_TYPE => {
-            "and pass it as --agent to awm-review.mjs apply; the review subtasks are filed as it"
+            "and pass it as --agent to <awm> awm-review apply; the review subtasks are filed as it"
         }
         _ => "unless your prompt names another agentId; your notes and message are written as it",
     };
     emit_context(&format!(
         "You work on the AWM board as your parent agent{who}: pass its agentId {credential}{project} to every AWM call \
-         {what}. Skip register_agent; the AWM plugin creates no subtask for you."
+         {what}. Skip register_agent; the AWM plugin creates no subtask for you. {cli}."
     ));
 }
 
@@ -762,7 +763,8 @@ fn subagent_start(input: &Value) -> Result<(), Error> {
         );
         (line, rules_step())
     };
-    emit_context(&format!("{identity_line} {task_line} {rules}"));
+    let cli = cli_definition(&cli_line());
+    emit_context(&format!("{identity_line} {task_line} {rules} {cli}."));
     Ok(())
 }
 

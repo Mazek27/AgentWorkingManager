@@ -7,19 +7,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { isDelegateMarkerLine } from '../hooks/scripts/delegate-marker.mjs';
+import { argv } from './helpers/command.mjs';
 import {
   AGENT_ROLES,
   AGENT_RULES,
   buildBrief,
   delegateMarker,
+  isDelegateMarkerLine,
   normalizeRole,
   parseDelegateMarker,
   pickSubtask,
+  REPO_BRIEF_MAX_CHARS,
   SUBTASK_MODELS,
-} from '../scripts/lib/delegate.mjs';
-import { REPO_BRIEF_MAX_CHARS } from '../scripts/lib/repo-brief.mjs';
-import { argv } from './helpers/command.mjs';
+} from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
@@ -380,7 +380,7 @@ describe('awm-delegate.mjs brief', () => {
     ]) {
       const r = await runDelegate(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.stderr).toContain('usage: node awm-delegate.mjs brief');
+      expect(r.stderr).toContain('usage: awm.sh awm-delegate brief');
     }
     expect(requests).toHaveLength(0);
     const missing = await runDelegate(['brief', '--task', 'nope', '--role', 'other']);
@@ -410,8 +410,8 @@ describe('awm-delegate skill', () => {
 
   it('documents the roles, the script, the marker, the launch and the handoff read; no protocol number', () => {
     for (const role of AGENT_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-delegate.mjs" brief --task <taskId> [--subtask <subtaskId>] --role <role>');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-delegate brief --task <taskId> [--subtask <subtaskId>] --role <role>');
     expect(text).toContain('AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>');
     expect(text).toContain('create_task');
     expect(text).toContain('add_subtasks');

@@ -7,7 +7,7 @@ import {
   lightAgentType,
   sameAgentType,
   TOOLLESS_AGENT_TYPES,
-} from '../hooks/scripts/agent-types.mjs';
+} from './helpers/lib.mjs';
 
 describe('agent-types', () => {
   it('exports the light and tool-less agent types', () => {

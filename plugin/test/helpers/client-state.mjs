@@ -1,6 +1,5 @@
-// The Node side of client-state / client-identity.test.mjs: `sequence([[name, args], ...])` runs several calls in one
-// process (module state such as remembered secrets counts), like `sequence` of the Rust probe. The Rust side is
-// crates/awm-client/examples/probe/state.rs.
+// The Rust side of client-state / -identity / -board.test.mjs: `sequence` of the probe runs several calls in one process
+// (crates/awm-client/examples/probe/state.rs). The Node side was recorded into test/golden (golden.mjs).
 import {
   chmodSync,
   existsSync,
@@ -14,45 +13,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import * as agentTypes from '../../hooks/scripts/agent-types.mjs';
-import * as marker from '../../hooks/scripts/delegate-marker.mjs';
-import * as reservations from '../../hooks/scripts/lib/path-reservations.mjs';
-import * as lib from '../../hooks/scripts/lib.mjs';
-import * as settings from '../../hooks/scripts/settings.mjs';
-import { viaNode, viaRust } from './client-probe.mjs';
-
-const track = (sid, id, status, more, now) =>
-  lib.trackSubtaskTransitions(sid, [{ subtaskId: id, status, ...more }], '', { now });
-
-// Functions with another shape in Rust, or not exported by lib.mjs (reached through an exported caller).
-const adapted = {
-  loadState: (sid) => ({ ...lib.loadState(sid) }),
-  subagentSubtaskIds: (sid) => [...lib.subagentSubtaskIds(sid)].sort(),
-  startTimer: async (sid, id, { startedAt, ...seen }) => {
-    const more = 'seenMeasuredAt' in seen ? { effort: { measuredAt: seen.seenMeasuredAt } } : {};
-    await track(sid, id, 'in_progress', more, Date.parse(startedAt));
-  },
-  takeTimer: async (sid, id) => {
-    await track(sid, id, 'todo', {}, 0);
-  },
-  migrateLegacyTimers: async (sid, now) => {
-    await track(sid, '', 'todo', {}, now);
-  },
-  hookDefaults: () => settings.HOOK_DEFAULTS,
-};
-const all = { ...lib, ...agentTypes, ...marker, ...settings, ...reservations, ...adapted };
-
-export async function sequence(calls) {
-  const out = [];
-  for (const [name, args = []] of calls) {
-    try {
-      out.push({ value: await all[name](...args) });
-    } catch (err) {
-      out.push({ error: err.code ? 'fs' : err.message });
-    }
-  }
-  return out;
-}
+import { viaRust } from './client-probe.mjs';
+import { golden } from './golden.mjs';
 
 /** Every file and directory under `dir`: `{<path>: 'mode text'}`; `updatedAt` written since `since` is masked. */
 export function tree(dir, since) {
@@ -71,10 +33,10 @@ export function tree(dir, since) {
 }
 
 /**
- * Runs `calls(home)` in Node and in Rust, each in its own home filled by `setup(home)`. Returns `{node, rust}`, each
+ * Runs `calls(home)` in Rust, in a home filled by `setup(home)`. Returns `{node, rust}` (`node`: as recorded), each
  * `{results, files}` with the home's path replaced by `<home>`.
  */
-export async function both(calls, { setup = () => {}, env = {}, cwd } = {}) {
+export async function both(calls, { setup = () => {}, env = {}, cwd, vars = {} } = {}) {
   const run = async (via) => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'awm-client-state-')));
     try {
@@ -98,7 +60,7 @@ export async function both(calls, { setup = () => {}, env = {}, cwd } = {}) {
       rmSync(home, { recursive: true, force: true });
     }
   };
-  const node = await run((c, opts) => viaNode('../../test/helpers/client-state.mjs', 'sequence', [c], opts));
+  const node = await golden(vars);
   const rust = await run((c, opts) => viaRust('sequence', [c], opts));
   return { node, rust };
 }

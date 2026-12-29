@@ -1,6 +1,6 @@
 //! Port of `worker/stream.ts`: reads the `claude -p --output-format stream-json --verbose` lines of a worker run
 //! and turns them into phases, progress, wait markers and the final `result` (cost, turns). The shell-command
-//! regexes are ported from `plugin/hooks/scripts/lib.mjs` (keep in sync with the plugin and `stream.ts`).
+//! regexes are ported from `lib.mjs`, now `crates/awm-client/src/text.rs` (keep in sync with it and `stream.ts`).
 //! The Rust `regex` crate has no lookahead / backreferences: `(?![\w-])` became `(?:[^\w-]|$)` and the quoted-text
 //! regex is a small scanner (`blank_quoted`).
 
@@ -36,6 +36,10 @@ static UPDATE_SUBTASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|__)update_subtask$").expect("regex"));
 static WAIT_FOR_ANSWER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|__)wait_for_answer$").expect("regex"));
+/// `awm-gate` run by the native client (`client/awm.sh` / `awm.ps1`) or by the Node script.
+static AWM_GATE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"awm-gate\.mjs|[/\\]awm\.(?:sh|ps1)["']?\s+awm-gate(?:[^\w-]|$)"#).expect("regex")
+});
 /// Matches a Claude usage / rate limit in a result text or stderr.
 pub static USAGE_LIMIT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)usage limit|rate limit|\b429\b").expect("regex"));
@@ -342,7 +346,7 @@ impl StreamTracker {
                 track(Pending::Push);
             }
             Gate::PrCreate => track(Pending::PrCreate),
-            _ if command.contains("awm-gate.mjs") => {
+            _ if AWM_GATE_RE.is_match(command) => {
                 events.push(phase(WorkerPhase::Gates));
                 track(Pending::Gate);
             }
@@ -532,10 +536,20 @@ mod tests {
             ))[0],
             StreamEvent::GatesRejected { .. }
         ));
-        assert_eq!(
-            t.feed(&bash("3", "node /p/scripts/awm-gate.mjs run")),
-            vec![phase(WorkerPhase::Gates)]
-        );
+        for command in [
+            "node /p/scripts/awm-gate.mjs run",
+            r#"sh "/p/client/awm.sh" awm-gate --step pr-merge"#,
+            r#"powershell -NoProfile -File "C:\p\client\awm.ps1" awm-gate --step pr-merge"#,
+        ] {
+            assert_eq!(
+                t.feed(&bash("3", command)),
+                vec![phase(WorkerPhase::Gates)],
+                "{command}"
+            );
+        }
+        for command in ["grep awm-gate file", r#"sh "/p/client/awm.sh" awm-test"#] {
+            assert!(t.feed(&bash("4", command)).is_empty(), "{command}");
+        }
     }
 
     #[test]
