@@ -6474,8 +6474,8 @@
   "client pure helpers > short lines #8": {
     "value": [
       [
-        "Protocol v60 (AWM MCP tools):",
-        "1. Identity: registered by the plugin (\"You are registered on the AWM board\" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name \"claude-code-1\", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion 60; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).",
+        "Protocol v61 (AWM MCP tools):",
+        "1. Identity: registered by the plugin (\"You are registered on the AWM board\" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name \"claude-code-1\", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion 61; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).",
         "2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task your task is still yours.",
         "3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several: one create_tasks call with blockedBy). Before planning read summary, recentHandoffs, dependencyHandoffs and call recall. An \"AWM-Delegate:\" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you touch; a warning means another open task holds them: coordinate (post_message / add_note); they clear on done or release. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).",
         "4. Subtasks: update_subtask -> in_progress before each step, -> done right after (startNext: true starts the next); add_subtasks as plan grows. Stuck externally: blocked + add_note why.",
@@ -6486,8 +6486,8 @@
         "More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document. AWM command line (`<awm>` in skills and agents): sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\"; a file via <awm> awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."
       ],
       [
-        "Protocol v60 (AWM MCP tools):",
-        "1. Identity: registered by the plugin (\"You are registered on the AWM board\" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name \"n\", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion 60; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).",
+        "Protocol v61 (AWM MCP tools):",
+        "1. Identity: registered by the plugin (\"You are registered on the AWM board\" line): reuse that agentId and projectId, skip register_agent. Otherwise (no such line, or an AWM call says the agent is unknown): register_agent (name \"n\", project = repository name = main checkout folder, also in a git worktree, rootPath = main checkout path, repoUrl = output of git remote get-url origin (omit when none), protocolVersion 61; idempotent); relay protocolNotice to the user once. An agentCredential (<agentId>.<secret>) from context or register_agent goes as agentId in every call; never put it in messages, notes, prompts or toAgentId. Follow projectNotes and decisions (ADR-<n>).",
         "2. agentId is your heartbeat: pass it to EVERY AWM call; ~15 min without one marks you stale and your tasks orphaned; after a long pause check with get_task your task is still yours.",
         "3. Claim or create: claim_task the highest-priority ready task (isReady; yours first, orphaned ones too) or create_task with a short subtasks plan [{title, estimate, model}] (several: one create_tasks call with blockedBy). Before planning read summary, recentHandoffs, dependencyHandoffs and call recall. An \"AWM-Delegate:\" line in your prompt: work only on that task or subtask. After claiming, reserve_paths the files/globs you touch; a warning means another open task holds them: coordinate (post_message / add_note); they clear on done or release. After claiming and when the work changes: set_agent_description (what you do, max 2 sentences, 140 chars).",
         "4. Subtasks: update_subtask -> in_progress before each step, -> done right after (startNext: true starts the next); add_subtasks as plan grows. Stuck externally: blocked + add_note why.",
@@ -6503,9 +6503,9 @@
     "value": [
       "",
       "",
-      "AWM server is older than the plugin (protocol 0 < 60): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
-      "AWM server speaks protocol 61, this plugin 60: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.",
-      "AWM server is older than the plugin (protocol 59 < 60): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
+      "AWM server is older than the plugin (protocol 0 < 61): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
+      "AWM server speaks protocol 62, this plugin 61: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.",
+      "AWM server is older than the plugin (protocol 60 < 61): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
       "AWM server speaks protocol 3, this plugin 2: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ."
     ]
   },
@@ -6723,8 +6723,8 @@
       null,
       null,
       null,
-      { "serverVersion": "", "protocolVersion": 60 },
-      { "serverVersion": "1.0", "protocolVersion": 59, "latestPluginVersion": "0.9" },
+      { "serverVersion": "", "protocolVersion": 61 },
+      { "serverVersion": "1.0", "protocolVersion": 60, "latestPluginVersion": "0.9" },
       { "serverVersion": "", "protocolVersion": 0 },
       null,
       null
@@ -6869,14 +6869,14 @@
   },
   "client pure helpers > versions #2": {
     "value": [
-      "AWM plugin (protocol 60).",
-      "AWM plugin v0.5.0 (protocol 59).",
-      "AWM plugin (protocol 60); server (protocol 0).",
-      "AWM plugin v0.5.0 (protocol 59); server (protocol 0).",
-      "AWM plugin (protocol 60); server v1.1 (protocol 60).",
-      "AWM plugin v0.5.0 (protocol 59); server v1.1 (protocol 60).",
-      "AWM plugin (protocol 60); server v1.2 (protocol 61).",
-      "AWM plugin v0.5.0 (protocol 59); server v1.2 (protocol 61)."
+      "AWM plugin (protocol 61).",
+      "AWM plugin v0.5.0 (protocol 60).",
+      "AWM plugin (protocol 61); server (protocol 0).",
+      "AWM plugin v0.5.0 (protocol 60); server (protocol 0).",
+      "AWM plugin (protocol 61); server v1.1 (protocol 61).",
+      "AWM plugin v0.5.0 (protocol 60); server v1.1 (protocol 61).",
+      "AWM plugin (protocol 61); server v1.2 (protocol 62).",
+      "AWM plugin v0.5.0 (protocol 60); server v1.2 (protocol 62)."
     ]
   },
   "client pure helpers > versions #3": {
@@ -6885,26 +6885,26 @@
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 60"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 60"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 60"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 60"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 61"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 61"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 61"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 0, plugin 61"],
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
       [
         "plugin 0.2.0 is installed but this session runs 0.1.0",
-        "server protocol changed 59 -> 60",
+        "server protocol changed 60 -> 61",
         "server changed 1.0 -> 1.1"
       ],
       ["plugin 0.2.0 is installed but this session runs 0.1.0"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 61, plugin 60"],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 61, plugin 60"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 62, plugin 61"],
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 62, plugin 61"],
       [
         "plugin 0.2.0 is installed but this session runs 0.1.0",
-        "server speaks protocol 61, plugin 60",
+        "server speaks protocol 62, plugin 61",
         "server changed 1.0 -> 1.2"
       ],
-      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 61, plugin 60"]
+      ["plugin 0.2.0 is installed but this session runs 0.1.0", "server speaks protocol 62, plugin 61"]
     ]
   },
   "client pure helpers > versions #4": { "value": { "value": "0.9.0" } },

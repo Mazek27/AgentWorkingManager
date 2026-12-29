@@ -29,7 +29,7 @@ pub mod util;
 pub mod webhooks;
 
 /// Agent protocol version the server speaks (`AWM_PROTOCOL_VERSION` of `@awm/shared`; `crates/awm-shared` takes over).
-pub const PROTOCOL_VERSION: u32 = 60;
+pub const PROTOCOL_VERSION: u32 = 61;
 
 /// A stored JSON text (or a list of them) read as a value, so that key order does not count.
 #[cfg(test)]

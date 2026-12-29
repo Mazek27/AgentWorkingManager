@@ -99,7 +99,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"parentAgentId\":\"main\"}"
         },
         {
           "call": "PATCH /api/subtasks/st1",
@@ -126,7 +126,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"reviewer\",\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"role\":\"reviewer\",\"parentAgentId\":\"main\"}"
         }
       ],
       "files": {
@@ -147,7 +147,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
         },
         {
           "call": "PATCH /api/subtasks/st9",
@@ -173,7 +173,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"parentAgentId\":\"main\"}"
         }
       ],
       "files": {
@@ -200,7 +200,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"parentAgentId\":\"main\"}"
         },
         {
           "call": "PATCH /api/subtasks/st1",
@@ -228,7 +228,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
         }
       ],
       "files": {
@@ -312,7 +312,7 @@
         {
           "call": "POST /api/agents/register",
           "headers": {},
-          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":61,\"parentAgentId\":\"main\"}"
         },
         {
           "call": "PATCH /api/subtasks/st1",

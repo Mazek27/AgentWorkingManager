@@ -258,7 +258,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
       one([[{ id: '1', text: 't' }, { id: 2, text: 'x' }, null, { id: '3', text: '' }], [], null]),
     );
     await same('protocolLines', [['claude-code-1'], ['n', 'sh "/p/client/awm.sh"']]);
-    await same('protocolMismatchLine', [[60], [60, 60], [0], [61], [59, 60], [3, 2]]);
+    await same('protocolMismatchLine', [[61], [61, 61], [0], [62], [60, 61], [3, 2]]);
   });
 
   it('gatesLine', async () => {
@@ -348,10 +348,10 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     const metas = [
       null,
       {},
-      { protocolVersion: '60' },
-      { protocolVersion: 60.5 },
-      { protocolVersion: 60 },
-      { protocolVersion: 59, serverVersion: '1.0', latestPluginVersion: '0.9', extra: 1 },
+      { protocolVersion: '61' },
+      { protocolVersion: 61.5 },
+      { protocolVersion: 61 },
+      { protocolVersion: 60, serverVersion: '1.0', latestPluginVersion: '0.9', extra: 1 },
     ];
     await same('metaFromSettled', one([...metas.map((value) => ({ value })), { status: 404 }, { status: 500 }, {}]));
   });
@@ -370,17 +370,17 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     const metas = [
       null,
       { serverVersion: '', protocolVersion: 0 },
-      { serverVersion: '1.1', protocolVersion: 60 },
-      { serverVersion: '1.2', protocolVersion: 61 },
+      { serverVersion: '1.1', protocolVersion: 61 },
+      { serverVersion: '1.2', protocolVersion: 62 },
     ];
     await same(
       'versionsLine',
       metas.flatMap((m) => [
         ['', m],
-        ['0.5.0', m, 59],
+        ['0.5.0', m, 60],
       ]),
     );
-    const baselines = [null, {}, { serverVersion: '1.0', serverProtocol: 59 }, { serverProtocol: 'x' }];
+    const baselines = [null, {}, { serverVersion: '1.0', serverProtocol: 60 }, { serverProtocol: 'x' }];
     await same(
       'versionChanges',
       metas.flatMap((meta) => baselines.map((baseline) => [{ running: '0.1.0', installed: '0.2.0', meta, baseline }])),

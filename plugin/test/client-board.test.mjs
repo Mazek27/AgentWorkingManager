@@ -395,7 +395,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
         files: state({ agentSecret: 'old' }),
       });
       expect(r.seen[0].headers['x-awm-agent-secret']).toBe('old');
-      expect(JSON.parse(r.seen[0].body)).toEqual({ name: 'claude-code-s1', project: 'P', protocolVersion: 60 });
+      expect(JSON.parse(r.seen[0].body)).toEqual({ name: 'claude-code-s1', project: 'P', protocolVersion: 61 });
       expect(saved(r)).toMatchObject({ agentSecret: 'new', credentialChanged: true, toolTrace: false });
       await same([['registerSession', ['s1', 'P', identity]]], { env: { AWM_URL: 'http://127.0.0.1:9' } });
       // A secret that cannot be a header value.

@@ -2640,7 +2640,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2667,7 +2667,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2698,7 +2698,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2725,7 +2725,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2756,7 +2756,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2783,7 +2783,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2814,7 +2814,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2841,7 +2841,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2872,7 +2872,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2899,7 +2899,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2930,7 +2930,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -2957,7 +2957,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -2988,7 +2988,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3015,7 +3015,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3046,7 +3046,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3073,7 +3073,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3104,7 +3104,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3131,7 +3131,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3162,7 +3162,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3189,7 +3189,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3220,7 +3220,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3247,7 +3247,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3278,7 +3278,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3305,7 +3305,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3354,7 +3354,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3413,7 +3413,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3477,7 +3477,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3538,7 +3538,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3602,7 +3602,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3661,7 +3661,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3713,7 +3713,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3750,7 +3750,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3796,7 +3796,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3843,7 +3843,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3889,7 +3889,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3926,7 +3926,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -3960,7 +3960,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -3987,7 +3987,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4036,7 +4036,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>", "awm/sessions": "775 <dir>", "awm/sessions/s1.json": "664 {}" },
         "answered": true
       }
@@ -4095,7 +4095,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Proj\",\"rootPath\":\"/r/ä\",\"repoUrl\":\"https://h/x\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4157,7 +4157,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "old" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"P\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"P\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4342,7 +4342,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4445,7 +4445,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4648,7 +4648,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4767,7 +4767,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -4954,7 +4954,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5057,7 +5057,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5260,7 +5260,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5379,7 +5379,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5566,7 +5566,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5669,7 +5669,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5872,7 +5872,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -5991,7 +5991,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6132,7 +6132,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6171,7 +6171,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6293,7 +6293,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6319,7 +6319,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6439,7 +6439,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6465,7 +6465,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6587,7 +6587,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"PROJ\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"PROJ\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6613,7 +6613,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"PROJ\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"PROJ\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6737,7 +6737,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6763,7 +6763,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"Other\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6887,7 +6887,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -6913,7 +6913,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "new" },
-        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7015,7 +7015,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7165,7 +7165,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7255,7 +7255,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7332,7 +7332,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7422,7 +7422,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7507,7 +7507,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7727,7 +7727,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"<name>\",\"rootPath\":\"<home>\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"<name>\",\"rootPath\":\"<home>\",\"protocolVersion\":61}",
         "files": { "awm": "775 <dir>" },
         "answered": true
       }
@@ -7804,7 +7804,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7855,7 +7855,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7906,7 +7906,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",
@@ -7957,7 +7957,7 @@
       {
         "call": "POST /api/agents/register",
         "headers": { "accept": "application/json", "content-type": "application/json", "x-awm-agent-secret": "se" },
-        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":60}",
+        "body": "{\"name\":\"claude-code-s1\",\"project\":\"proj\",\"rootPath\":\"<home>/proj\",\"protocolVersion\":61}",
         "files": {
           "awm": "775 <dir>",
           "awm/sessions": "775 <dir>",

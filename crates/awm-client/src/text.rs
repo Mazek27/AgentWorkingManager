@@ -10,7 +10,7 @@ use crate::{env, js};
 
 pub const OPEN_STATUSES: [&str; 3] = ["todo", "in_progress", "blocked"];
 pub const FINISHED_STATUSES: [&str; 2] = ["done", "in_review"];
-pub const PROTOCOL_VERSION: i64 = 60;
+pub const PROTOCOL_VERSION: i64 = 61;
 /// [`cli_line`] without an installation (machine-independent).
 pub const CLI_TEMPLATE: &str = "sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\"";
 pub const AGENT_STALE_AFTER_MS: i64 = 15 * 60 * 1000;
