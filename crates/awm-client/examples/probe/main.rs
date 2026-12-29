@@ -2,6 +2,9 @@
 //! it with its Node original (`plugin/test/helpers/client-probe.mjs`). `probe <function> <json array of arguments>`,
 //! environment as for a hook; prints `{"value": ...}` (no `value` = undefined) or `{"error": "<message>"}`.
 
+mod api;
+mod board;
+mod outbox;
 mod pure;
 mod state;
 
@@ -19,7 +22,13 @@ fn main() {
         .and_then(|v| v.as_array().cloned())
         .expect("JSON array of arguments");
     // One module per area; each answers `None` for a function it does not know.
-    let areas: &[Area] = &[state::call, pure::call];
+    let areas: &[Area] = &[
+        state::call,
+        pure::call,
+        api::call,
+        board::call,
+        outbox::call,
+    ];
     let outcome = areas
         .iter()
         .find_map(|call| call(&name, &args))

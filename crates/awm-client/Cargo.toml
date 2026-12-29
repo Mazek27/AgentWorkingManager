@@ -12,6 +12,15 @@ publish.workspace = true
 regex-lite = "0.1"
 # float_roundtrip: a fraction in a state file must be written back with the same digits.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+# SHA-1 of the dedupe lock names; the version rustls brings anyway.
+ring = "0.17"
+# The board client: rustls with the ring provider and the webpki (Mozilla) roots, no C toolchain beyond ring's. Not
+# ureq's `rustls` feature, which pulls in aws-lc.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[dev-dependencies]
+rcgen.workspace = true
 
 [lints]
 workspace = true

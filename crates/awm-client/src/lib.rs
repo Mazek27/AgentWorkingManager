@@ -2,14 +2,19 @@
 //! last script is ported (AWM-918) Node and Rust hooks run side by side on the same `~/.awm` files: keep formats, locks
 //! and texts equal. The `plugin/test/client-*.test.mjs` tests compare the two through `examples/probe`.
 
+pub mod agents;
+pub mod api;
 pub mod env;
 pub mod git_command;
+pub mod hook;
 pub mod identity;
 pub mod js;
+pub mod outbox;
 pub mod paths;
 pub mod secrets;
 pub mod settings;
 pub mod state;
+pub mod steps;
 pub mod subagent;
 pub mod text;
 pub mod transcript;

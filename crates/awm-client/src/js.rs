@@ -3,7 +3,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
 /// `Date.now()`.
 pub fn now_ms() -> i64 {
@@ -165,32 +165,61 @@ fn replace_lone_surrogates(text: &str) -> Option<String> {
     found.then_some(out)
 }
 
-/// `JSON.stringify(v)`: like serde_json, but `1.0` is written `1`.
+/// `JSON.stringify(v)`, to the byte: also the numbers and the key order of JavaScript.
 pub fn stringify(v: &Value) -> String {
-    normalize(v).to_string()
+    let mut out = String::new();
+    write_json(v, None, &mut out);
+    out
 }
 
 /// `JSON.stringify(v, null, 2)`.
 pub fn stringify_pretty(v: &Value) -> String {
-    serde_json::to_string_pretty(&normalize(v)).unwrap_or_default()
+    let mut out = String::new();
+    write_json(v, Some(0), &mut out);
+    out
 }
 
-fn normalize(v: &Value) -> Value {
+/// `depth`: the nesting level when indenting by 2, `None` = compact.
+fn write_json(v: &Value, depth: Option<usize>, out: &mut String) {
+    let inner = depth.map(|d| d + 1);
+    let new_line = |depth: Option<usize>, out: &mut String| {
+        if let Some(d) = depth {
+            out.push('\n');
+            out.push_str(&"  ".repeat(d));
+        }
+    };
     match v {
-        Value::Number(n) => Value::Number(js_number(n)),
-        Value::Array(a) => Value::Array(a.iter().map(normalize).collect()),
-        Value::Object(o) => {
+        Value::Number(n) => out.push_str(&number_text(n.as_f64().unwrap_or_default())),
+        Value::Array(a) if !a.is_empty() => {
+            out.push('[');
+            for (i, item) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                new_line(inner, out);
+                write_json(item, inner, out);
+            }
+            new_line(depth, out);
+            out.push(']');
+        }
+        Value::Object(o) if !o.is_empty() => {
             let mut entries: Vec<_> = o.iter().collect();
             // JavaScript lists integer-like keys first, ascending; the sort is stable.
             entries.sort_by_key(|(k, _)| array_index(k).unwrap_or(u32::MAX));
-            Value::Object(
-                entries
-                    .into_iter()
-                    .map(|(k, v)| (k.clone(), normalize(v)))
-                    .collect(),
-            )
+            out.push('{');
+            for (i, (key, item)) in entries.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                new_line(inner, out);
+                out.push_str(&Value::from(key.as_str()).to_string());
+                out.push_str(if depth.is_some() { ": " } else { ":" });
+                write_json(item, inner, out);
+            }
+            new_line(depth, out);
+            out.push('}');
         }
-        _ => v.clone(),
+        _ => out.push_str(&v.to_string()),
     }
 }
 
@@ -198,13 +227,35 @@ fn array_index(key: &str) -> Option<u32> {
     key.parse().ok().filter(|n: &u32| n.to_string() == key)
 }
 
-fn js_number(n: &Number) -> Number {
-    match n.as_f64() {
-        Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0 => {
-            Number::from(f as i64)
-        }
-        _ => n.clone(),
+/// `String(n)` of a finite number.
+fn number_text(n: f64) -> String {
+    if n == 0.0 {
+        return "0".to_owned();
     }
+    // `{:e}` gives the shortest digits that read back as `n`, as JavaScript picks them.
+    let sci = format!("{:e}", n.abs());
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits = mantissa.replace('.', "");
+    let k = digits.len() as i32;
+    // Position of the decimal point from the first digit.
+    let point = exp.parse::<i32>().unwrap_or_default() + 1;
+    let body = if k <= point && point <= 21 {
+        digits + &"0".repeat((point - k) as usize)
+    } else if 0 < point && point <= 21 {
+        format!(
+            "{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    } else if -6 < point && point <= 0 {
+        format!("0.{}{digits}", "0".repeat((-point) as usize))
+    } else {
+        let e = point - 1;
+        let sign = if e < 0 { "" } else { "+" };
+        let dot = if k > 1 { "." } else { "" };
+        format!("{}{dot}{}e{sign}{e}", &digits[..1], &digits[1..])
+    };
+    if n < 0.0 { format!("-{body}") } else { body }
 }
 
 /// `Boolean(v)`.
@@ -252,7 +303,11 @@ pub fn string(v: &Value) -> String {
 /// The value when `Number.isInteger(v)` (`5.0` included).
 pub fn integer(v: &Value) -> Option<i64> {
     match v {
-        Value::Number(n) => js_number(n).as_i64(),
+        Value::Number(n) => n.as_i64().or_else(|| {
+            n.as_f64()
+                .filter(|f| f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0)
+                .map(|f| f as i64)
+        }),
         _ => None,
     }
 }
@@ -421,5 +476,30 @@ mod tests {
         assert_eq!(join(&["/..", "x"]), "/x");
         assert_eq!(join(&["", ""]), ".");
         assert_eq!(join(&["../a", ".."]), "..");
+    }
+
+    #[test]
+    fn numbers_as_javascript_prints_them() {
+        for (n, text) in [
+            (-0.0, "0"),
+            (100.0, "100"),
+            (-1.5, "-1.5"),
+            (0.000001, "0.000001"),
+            (0.0000001, "1e-7"),
+            (1e21, "1e+21"),
+            (1.25e22, "1.25e+22"),
+            (1e20, "100000000000000000000"),
+            (12_345_678_901_234_567_890.0, "12345678901234567000"),
+        ] {
+            assert_eq!(number_text(n), text);
+        }
+    }
+
+    #[test]
+    fn pretty_json_like_node() {
+        assert_eq!(
+            stringify_pretty(&json!({"b": [], "a": {}, "1": [0.00003, {"x": null}]})),
+            "{\n  \"1\": [\n    0.00003,\n    {\n      \"x\": null\n    }\n  ],\n  \"b\": [],\n  \"a\": {}\n}"
+        );
     }
 }
