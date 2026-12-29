@@ -1,6 +1,6 @@
 //! Port of `worker/stream.ts`: reads the `claude -p --output-format stream-json --verbose` lines of a worker run
 //! and turns them into phases, progress, wait markers and the final `result` (cost, turns). The shell-command
-//! regexes are ported from `plugin/hooks/scripts/lib.mjs` (keep in sync with the plugin and `stream.ts`).
+//! regexes are ported from `lib.mjs`, now `crates/awm-client/src/text.rs` (keep in sync with it and `stream.ts`).
 //! The Rust `regex` crate has no lookahead / backreferences: `(?![\w-])` became `(?:[^\w-]|$)` and the quoted-text
 //! regex is a small scanner (`blank_quoted`).
 

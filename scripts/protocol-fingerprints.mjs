@@ -1,5 +1,6 @@
 // sha256 of every protocol text, recorded per protocol version; `scripts/check-consistency.mjs` (`pnpm check`) hashes
-// crates/awm-core/protocol/*.txt and the plugin's protocolLines against the entry of AWM_PROTOCOL_VERSION.
+// crates/awm-core/protocol/*.txt and the source text of protocol_lines in crates/awm-client/src/text.rs (stored as
+// pluginProtocolLines) against the entry of AWM_PROTOCOL_VERSION.
 // When a text changes, decide first: does agent behaviour change? Then bump AWM_PROTOCOL_VERSION (and the plugin's
 // PROTOCOL_VERSION + minor version) and add a new entry; otherwise just update the hashes of the current entry.
 // Old entries are frozen. Keep the `N: { key: 'hex', }` form: the check reads this file as text.

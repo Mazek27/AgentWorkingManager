@@ -3,9 +3,9 @@
 //
 // A mod's send is not reviewed by auto mode, so this file is the only check: a record is relayed only when this
 // session's own plugin state knows its agent, and whatever a record holds reaches the agent as quoted data.
-import { quoteBlock } from '../../../scripts/lib/quote.mjs';
 import type { Env } from './board';
 import { awmHomeFrom, boardBase, tokenFrom } from './board';
+import { quoteBlock } from './quote';
 
 const MIN = 60_000;
 /** Silent this long = no waiting command is left (it sends a heartbeat every 5 min). */
