@@ -10,6 +10,11 @@ import { afterAll, beforeEach, expect } from 'vitest';
 const VERSION = JSON.parse(readFileSync(join(import.meta.dirname, '../../.claude-plugin/plugin.json'), 'utf8')).version;
 const PLUGIN = join(import.meta.dirname, '../..');
 const RECORD = !!process.env.AWM_RECORD;
+// Not `(.)\1{99,}`: a backreference overflows the stack on megabytes.
+const RUNS = new RegExp(
+  [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 '].map((c) => `${c}{100,30000}`).join('|'),
+  'g',
+);
 
 let file;
 let answers;
@@ -46,7 +51,7 @@ export function golden(vars = {}, run = undefined) {
       let json = JSON.stringify({ value });
       for (const [name, real] of pairs) json = json.replaceAll(inner(real), name);
       // Long runs of one character (size limits) are written as `@@x*2000@@`.
-      json = json.replace(/([A-Za-z0-9 ])\1{99,}/g, (run, c) => `@@${c}*${run.length}@@`);
+      json = json.replace(RUNS, (run) => `@@${run[0]}*${run.length}@@`);
       answers[key] = json;
       return value;
     })();
