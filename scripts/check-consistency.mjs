@@ -270,10 +270,12 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
       },
     ),
   );
-  // The Rust server declares the version twice (awm-shared for the wire, awm-core for the server).
+  // The Rust server declares the version twice (awm-shared for the wire, awm-core for the server); the plugin's client
+  // has its own copy of lib.mjs's.
   for (const [file, re] of [
     ['crates/awm-shared/src/model_a.rs', /pub const AWM_PROTOCOL_VERSION: i64 = (\d+);/],
     ['crates/awm-core/src/lib.rs', /pub const PROTOCOL_VERSION: u32 = (\d+);/],
+    ['crates/awm-client/src/text.rs', /pub const PROTOCOL_VERSION: i64 = (\d+);/],
   ])
     if (Number(re.exec(read(file))?.[1]) !== n)
       out.errors.push(`${file}: protocol version != AWM_PROTOCOL_VERSION (${n})`);

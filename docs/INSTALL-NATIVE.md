@@ -122,6 +122,26 @@ set a \'; exec sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh" stop; #'; powershell -No
 Give such a hook `"onFailure": "continue"`: without Git Bash, Claude Code blocks the tool call when a PreToolUse hook
 exits with anything but 0 or 2.
 
+### Library and tests
+
+`crates/awm-client/src` is the Rust port of the hook library (`plugin/hooks/scripts/lib.mjs`, `settings.mjs`,
+`outbox.mjs` and what they import). Until every script is ported, Node and Rust hooks share the files in `~/.awm`:
+**change both sides together** (state files, outbox, locks, texts, protocol version).
+
+- `plugin/test/client-*.test.mjs` run each function in Node and in Rust and compare answers, requests and files. They
+  need the test tool `examples/probe` and are skipped without it:
+
+  ```bash
+  CARGO_TARGET_DIR=$PWD/target node scripts/cargo.mjs build -p awm-client --example probe
+  AWM_CLIENT_PROBE=$PWD/target/debug/examples/probe pnpm --filter @awm/plugin exec vitest run test/client-state.test.mjs
+  ```
+
+- Tests start a script through `plugin/test/helpers/command.mjs` (`argv(SCRIPT, ...args)`), not `process.execPath`. With
+  `AWM_CLIENT_BIN=<awm-client binary>` the same tests run against the binary for every command that `awm-client
+  --commands` lists (`COMMANDS` in `crates/awm-client/src/main.rs`), and against Node for the others.
+- On purpose not as in Node: the client's outbox files are 0600 and a new `~/.awm` is 0700; on a redirect to another
+  origin it sends only `accept` and `content-type`, and refuses the redirect when the request still has a body.
+
 ### Releases
 
 Tagged `client-v<version>` (the version in `crates/awm-client/Cargo.toml`), apart from the server's `native-pre-*`:
