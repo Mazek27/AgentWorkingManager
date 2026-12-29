@@ -340,3 +340,4 @@ export function resolveBase(options) {
   if (out.kind) throw new (out.kind === 'usage' ? UsageError : GitError)(out.error);
   return out.value;
 }
+export const inboxSummary = (...args) => probe('inboxSummary', ...args);
