@@ -37,6 +37,7 @@ import {
   ticketState,
 } from '../scripts/lib/lock.mjs';
 import { DEFAULT_LOCK } from '../scripts/lib/orchestrate.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-lock.mjs');
 const hasFlock = spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -161,7 +162,7 @@ describe('lock.mjs queue (pure)', () => {
 /** Runs awm-lock.mjs and resolves {code, stdout, stderr}; onSpawn gets the child process. */
 function run(args, onSpawn) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(...argv(SCRIPT, ...args), { stdio: ['ignore', 'pipe', 'pipe'] });
     onSpawn?.(child);
     let stdout = '';
     let stderr = '';
@@ -569,7 +570,7 @@ describe('awm-lock.mjs lease mode (fake AWM server)', () => {
     return new Promise((resolve) => {
       const e = { ...process.env, AWM_URL: awmUrl, AWM_HOME: dir, AWM_LOCK_RETRY_MS: '0', ...env };
       for (const k of ['AWM_MCP_URL', 'AWM_TOKEN', 'AWM_AGENT_ID', 'AWM_AGENT_SECRET']) if (!(k in env)) delete e[k];
-      const child = spawn(process.execPath, [SCRIPT, ...args], { env: e, cwd: dir });
+      const child = spawn(...argv(SCRIPT, ...args), { env: e, cwd: dir });
       if (onChild) onChild(child);
       let stdout = '';
       let stderr = '';
@@ -1014,7 +1015,7 @@ describe('need / acquire --if-needed', () => {
   /** A fresh branch off `main` for one case. */
   const branch = (name) => git('checkout', '-qB', name, 'main');
   const run = (...args) =>
-    spawnSync(process.execPath, [SCRIPT, ...args], {
+    spawnSync(...argv(SCRIPT, ...args), {
       cwd: dir,
       encoding: 'utf8',
       // No agent and a dead board: nothing here may talk to a real one.

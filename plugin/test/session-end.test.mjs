@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts', 'session-end.mjs');
 
@@ -39,7 +40,7 @@ beforeEach(() => {
 
 function runHook(payload) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT], {
+    const child = spawn(...argv(SCRIPT), {
       env: { ...process.env, AWM_URL: fakeUrl, AWM_HOME: awmHome, AWM_TOKEN: '', AWM_DEDUPE_MS: '0' },
       stdio: ['pipe', 'ignore', 'ignore'],
     });

@@ -19,6 +19,7 @@ import {
   SUBTASK_MODELS,
 } from '../scripts/lib/delegate.mjs';
 import { REPO_BRIEF_MAX_CHARS } from '../scripts/lib/repo-brief.mjs';
+import { argv } from './helpers/command.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-delegate.mjs');
@@ -220,7 +221,7 @@ beforeEach(() => {
 
 function runDelegate(args, { url = fakeUrl, cwd = dir } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       cwd,
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],

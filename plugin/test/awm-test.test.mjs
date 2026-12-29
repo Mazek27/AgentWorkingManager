@@ -12,6 +12,7 @@ import {
   splitArgv,
   withReporter,
 } from '../scripts/awm-test.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-test.mjs');
 
@@ -104,14 +105,14 @@ describe('cli', () => {
     expect(withReporter('pnpm exec vitest run')).toContain('--reporter=default --reporter=');
   });
   it('passes the exit code of the command through', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'check', '--no-report', '--', 'node', '-e', 'process.exit(3)'], {
+    const r = spawnSync(...argv(SCRIPT, 'check', '--no-report', '--', 'node', '-e', 'process.exit(3)'), {
       encoding: 'utf8',
     });
     expect(r.status).toBe(3);
     expect(r.stderr).toContain('awm-test: check failed 1 failure 0 retried passes');
   });
   it('exits 1 on bad usage', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'bogus'], { encoding: 'utf8' });
+    const r = spawnSync(...argv(SCRIPT, 'bogus'), { encoding: 'utf8' });
     expect(r.status).toBe(1);
   });
 });

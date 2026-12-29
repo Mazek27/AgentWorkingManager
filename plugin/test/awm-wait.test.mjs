@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { redactor } from '../scripts/lib/park.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-wait.mjs');
 const posix = process.platform !== 'win32';
@@ -63,7 +64,7 @@ const env = (extra) => ({
 });
 
 function start(args, extra) {
-  const child = spawn(process.execPath, [SCRIPT, ...args], { env: env(extra) });
+  const child = spawn(...argv(SCRIPT, ...args), { env: env(extra) });
   const out = { stdout: '', stderr: '' };
   child.stdout.on('data', (d) => (out.stdout += d));
   child.stderr.on('data', (d) => (out.stderr += d));
@@ -179,13 +180,13 @@ describe('awm-wait -- <command>', () => {
   it.runIf(posix)('ends and kills the command tree when its parent process is gone', async () => {
     const file = join(dir, 'orphan.pid');
     const log = join(dir, 'orphan.log');
-    const args = [SCRIPT, '--timeout', '30', '--resume', 'start again', '--', ...tree(file)];
+    const [exe, args] = argv(SCRIPT, '--timeout', '30', '--resume', 'start again', '--', ...tree(file));
     const parent = spawn(
       process.execPath,
       [
         '-e',
         `const out = require('node:fs').openSync(${JSON.stringify(log)}, 'w');
-         require('node:child_process').spawn(process.execPath, ${JSON.stringify(args)}, { stdio: ['ignore', out, out] });
+         require('node:child_process').spawn(${JSON.stringify(exe)}, ${JSON.stringify(args)}, { stdio: ['ignore', out, out] });
          setInterval(() => {}, 1000);`,
       ],
       { env: env({ AWM_URL: 'http://127.0.0.1:1', AWM_MCP_URL: 'http://127.0.0.1:1/mcp' }) },
