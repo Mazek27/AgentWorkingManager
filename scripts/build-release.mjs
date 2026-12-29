@@ -3,12 +3,14 @@
 // with a SHA256SUMS file. The Rust server is not live yet: these are pre-cutover builds (docs/INSTALL-NATIVE.md).
 //
 //   node scripts/build-release.mjs [--linux] [--windows]     (default: both)
+//   node scripts/build-release.mjs --client                  only `awm-client`, the plugin's client, for every platform
 //
+// --client writes dist-release/client/ and pins the new files in plugin/client/manifest.txt.
 // The binaries carry only what the crates compile in (no database: `awm serve` needs AWM_DATABASE_URL). The script
 // refuses to leave a file behind that embeds this checkout's path or a `.env`-looking string.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +19,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist-release');
 const IMAGE = 'awm-rust-windows:dev';
 const flags = process.argv.slice(2);
-const both = !flags.includes('--linux') && !flags.includes('--windows');
+const client = flags.includes('--client');
+const both = !client && !flags.includes('--linux') && !flags.includes('--windows');
 const run = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { stdio: 'inherit', cwd: root, ...opts });
   if (r.status !== 0) {
@@ -82,27 +85,113 @@ if (both || flags.includes('--windows')) {
   files.push('awm-windows-x86_64.exe');
 }
 
-// Content check: nothing host-specific in the artefacts.
-const bad = [root, homedir(), '/.env', 'AWM_TOKEN='];
-for (const f of files) {
-  const buf = readFileSync(join(out, f)).toString('latin1');
-  for (const needle of bad) {
-    if (needle.length > 3 && buf.includes(needle)) {
-      console.error(`[build-release] ${f} contains "${needle}"; not publishable`);
-      process.exit(1);
+if (files.length) {
+  checkContent(out, files);
+  writeFileSync(
+    join(out, 'SHA256SUMS'),
+    sums(
+      out,
+      ['awm-linux-x86_64', 'awm-windows-x86_64.exe'].filter((f) => existsSync(join(out, f))),
+    ),
+  );
+  console.log(`[build-release] ${files.join(', ')} in ${out}`);
+}
+if (client) buildClient();
+
+// Nothing host-specific in the artefacts.
+function checkContent(dir, names) {
+  const bad = [root, homedir(), '/.env', 'AWM_TOKEN='];
+  for (const f of names) {
+    const buf = readFileSync(join(dir, f)).toString('latin1');
+    for (const needle of bad) {
+      if (needle.length > 3 && buf.includes(needle)) {
+        console.error(`[build-release] ${f} contains "${needle}"; not publishable`);
+        process.exit(1);
+      }
     }
   }
 }
-writeFileSync(
-  join(out, 'SHA256SUMS'),
-  ['awm-linux-x86_64', 'awm-windows-x86_64.exe']
-    .filter((f) => existsSync(join(out, f)))
-    .map(
-      (f) =>
-        `${createHash('sha256')
-          .update(readFileSync(join(out, f)))
-          .digest('hex')}  ${f}`,
-    )
-    .join('\n') + '\n',
-);
-console.log(`[build-release] ${files.join(', ')} in ${out}`);
+
+function sums(dir, names) {
+  const sha = (f) =>
+    createHash('sha256')
+      .update(readFileSync(join(dir, f)))
+      .digest('hex');
+  return `${names.map((f) => `${sha(f)}  ${f}`).join('\n')}\n`;
+}
+
+function buildClient() {
+  const targets = {
+    'x86_64-unknown-linux-musl': 'awm-client-linux-x86_64',
+    'aarch64-unknown-linux-musl': 'awm-client-linux-arm64',
+    'x86_64-pc-windows-gnu': 'awm-client-windows-x86_64.exe',
+    'x86_64-apple-darwin': 'awm-client-macos-x86_64',
+    'aarch64-apple-darwin': 'awm-client-macos-arm64',
+  };
+  const image = 'awm-rust-client:dev';
+  const probe = spawnSync('docker', ['image', 'inspect', image], { stdio: 'ignore' });
+  if (probe.status !== 0) run('docker', ['build', '-t', image, '-f', 'scripts/rust-client.Dockerfile', 'scripts']);
+  const cache = join(homedir(), '.cargo-docker');
+  mkdirSync(cache, { recursive: true });
+  const env = {
+    CARGO_HOME: '/cargo',
+    HOME: '/tmp',
+    RUSTUP_TOOLCHAIN: '1.99.1',
+    CARGO_TARGET_DIR: '/w/target/client',
+    RUSTFLAGS: '--remap-path-prefix=/w=/src --remap-path-prefix=/cargo=/cargo-home',
+    MACOSX_DEPLOYMENT_TARGET: '11.0',
+  };
+  run('docker', [
+    'run',
+    '--rm',
+    ...(process.getuid ? ['--user', `${process.getuid()}:${process.getgid()}`] : []),
+    '--network',
+    'host',
+    ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]),
+    '-v',
+    `${cache}:/cargo`,
+    '-v',
+    `${root}:/w`,
+    '-w',
+    '/w',
+    image,
+    ...['cargo', 'zigbuild', '--locked', '--profile', 'client', '-p', 'awm-client'],
+    ...Object.keys(targets).flatMap((t) => ['--target', t]),
+  ]);
+  const dir = join(out, 'client');
+  mkdirSync(dir, { recursive: true });
+  const names = Object.values(targets);
+  for (const [t, f] of Object.entries(targets))
+    copyFileSync(join(root, `target/client/${t}/client/awm-client${f.endsWith('.exe') ? '.exe' : ''}`), join(dir, f));
+  checkContent(dir, names);
+
+  // It is downloaded within the 10 s SessionStart hook and started on every hook event.
+  const maxBytes = 4_000_000;
+  const maxStartMs = 50;
+  for (const f of names) {
+    const { size } = statSync(join(dir, f));
+    console.log(`[build-release] ${f}: ${Math.round(size / 1000)} kB`);
+    if (size > maxBytes) fail(`${f} is over ${maxBytes} bytes`);
+  }
+  const native = join(dir, `awm-client-linux-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}`);
+  let version = '';
+  const times = Array.from({ length: 20 }, () => {
+    const t0 = performance.now();
+    const r = spawnSync(native, ['--version'], { encoding: 'utf8' });
+    if (r.status !== 0) fail(`${native} --version failed`);
+    version = r.stdout.trim().split(' ')[1];
+    return performance.now() - t0;
+  }).sort((a, b) => a - b);
+  console.log(`[build-release] start-up: median ${times[10].toFixed(1)} ms`);
+  if (times[10] > maxStartMs) fail(`start-up is over ${maxStartMs} ms`);
+
+  const list = sums(dir, names);
+  writeFileSync(join(dir, 'SHA256SUMS'), list);
+  writeFileSync(join(root, 'plugin/client/manifest.txt'), `tag client-v${version}\n${list}`);
+  console.log(`[build-release] client-v${version} in ${dir}, pinned in plugin/client/manifest.txt`);
+}
+
+function fail(message) {
+  console.error(`[build-release] ${message}`);
+  process.exit(1);
+}

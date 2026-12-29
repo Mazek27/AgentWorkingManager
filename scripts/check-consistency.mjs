@@ -170,6 +170,24 @@ export function checkHooks(hooksJson, scriptExists) {
   return r;
 }
 
+// --- 5. plugin/client/manifest.txt: `tag client-v<crate version>`, then `<sha256>  <file>` lines (what awm.sh reads). A
+// published tag never gets other files: launchers of installed plugins pin its sums.
+export function checkClientManifest(text, cargoToml, baseText) {
+  const r = res();
+  const [first, ...lines] = text.split('\n');
+  const version = /^version = "([^"]+)"/m.exec(cargoToml)?.[1];
+  if (first !== `tag client-v${version}`)
+    r.errors.push(
+      `client manifest: "${first}" is not "tag client-v${version}" (crates/awm-client): run build-release.mjs --client`,
+    );
+  const names = lines.map((l) => /^[0-9a-f]{64} {2}(awm-client-[a-z]+-(?:x86_64|arm64)(?:\.exe)?)$/.exec(l)?.[1]);
+  if (!lines.length || names.includes(undefined) || new Set(names).size !== names.length)
+    r.errors.push('client manifest: every line after the first must be "<sha256>  awm-client-<os>-<arch>", each once');
+  if (baseText != null && baseText !== text && baseText.split('\n')[0] === first)
+    r.errors.push(`client manifest: the files of ${first.slice(4)} changed; raise the version of crates/awm-client`);
+  return r;
+}
+
 // --- CLI: read the repo, and the merge-base version of each file via `git show <sha>:<path>`.
 export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -271,6 +289,9 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
   add(
     checkHooks(JSON.parse(read('plugin/hooks/hooks.json')), (f) => existsSync(join(root, 'plugin/hooks/scripts', f))),
   );
+  const manifest = 'plugin/client/manifest.txt';
+  // show() trims, so compare without the last newline
+  add(checkClientManifest(read(manifest).trimEnd(), read('crates/awm-client/Cargo.toml'), show(manifest)));
   return out;
 }
 

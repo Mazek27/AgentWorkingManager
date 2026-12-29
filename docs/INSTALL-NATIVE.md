@@ -97,3 +97,52 @@ It fails when a binary embeds the checkout or home path.
 
 Nothing to change: the plugin works with the native `awm` on PATH (`awm init`, `awm task link-commit` in the git
 hook). The deploy scripts build the same binary into the `awm:local` image (root `Dockerfile`).
+
+## Plugin client
+
+`awm-client` (`crates/awm-client`) is a second, small binary that will replace the plugin's Node scripts step by step
+(AWM-912). **No hook uses it yet**: `hooks.json` still runs `node`.
+
+- `plugin/client/awm.sh` (Linux, macOS, Git Bash) and `plugin/client/awm.ps1` (PowerShell) start it: `awm.sh <args>`
+  runs `awm-client <args>` with the same stdin and exit code.
+- `plugin/client/manifest.txt` pins the release tag and the SHA-256 of each file. The binary lives in
+  `~/.awm/client/<tag>/` (`$AWM_HOME/client/<tag>/`) and is checked against the pinned sum on every start.
+- Only `session-start` downloads (HTTPS, `curl`, at most 8 s). When there is no usable binary, `session-start` shows the
+  user why ("AWM hooks are off: ..."); every other call exits 0 at once, with the reason on stderr.
+- Needed on the machine: `curl`, and `sha256sum` or `shasum`. macOS and Git for Windows ship them.
+
+Claude Code runs a hook command in `sh`, in Git Bash on Windows, or in PowerShell on Windows without Git Bash. One
+command string that works in all three (in sh the PowerShell half is a comment; in PowerShell the sh half is a string
+given to `Set-Variable`):
+
+```text
+set a \'; exec sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh" stop; #'; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/client/awm.ps1" stop; exit $LASTEXITCODE
+```
+
+Give such a hook `"onFailure": "continue"`: without Git Bash, Claude Code blocks the tool call when a PreToolUse hook
+exits with anything but 0 or 2.
+
+### Releases
+
+Tagged `client-v<version>` (the version in `crates/awm-client/Cargo.toml`), apart from the server's `native-pre-*`:
+
+| File | Target | Run so far |
+| --- | --- | --- |
+| `awm-client-linux-x86_64` | static (musl) | Linux |
+| `awm-client-linux-arm64` | static (musl) | under qemu |
+| `awm-client-windows-x86_64.exe` | windows-gnu | under wine |
+| `awm-client-macos-arm64` | macOS 11+, ad-hoc signed | not yet |
+| `awm-client-macos-x86_64` | macOS 11+, unsigned | not yet |
+
+To release: raise the version, run `node scripts/build-release.mjs --client` (cargo-zigbuild in the
+`awm-rust-client:dev` image from `scripts/rust-client.Dockerfile`; prints sizes and start-up time, writes
+`dist-release/client/` and the manifest), commit, push, then publish before the merge:
+
+```bash
+gh release create client-v<version> --repo Mazek27/AgentWorkingManager --target <pushed sha> --latest=false \
+  --title "AWM plugin client <version>" dist-release/client/*
+```
+
+A published tag never gets other files: installed plugins pin its sums. `pnpm check` compares the manifest with the
+crate version and refuses new sums under an old tag. The client must link no Apple framework (rustls with bundled roots,
+no native-tls), so that the macOS files build without an Apple SDK.

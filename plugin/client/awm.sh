@@ -1,0 +1,70 @@
+#!/bin/sh
+# Runs the plugin's native client, `awm-client <args>`, on a machine without Node (Linux, macOS, Git Bash on Windows;
+# awm.ps1 is the same for PowerShell: change both). manifest.txt pins the release and the SHA-256 of each binary.
+# Only `session-start` downloads. Without a usable binary every call exits 0, so no hook blocks the session.
+here=${0%/*}
+
+off() {
+  # session-start: the user sees systemMessage. $1 must need no JSON escaping.
+  if [ "$cmd" = session-start ]; then
+    printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1"
+  else
+    printf 'awm: hooks are off: %s\n' "$1" >&2
+  fi
+  exit 0
+}
+
+# Checked on every start (about 2 ms), not only after the download.
+verified() {
+  [ -f "$1" ] || return 1
+  sum=$(sha256sum <"$1" 2>/dev/null) || sum=$(shasum -a 256 <"$1" 2>/dev/null) || return 1
+  [ "${sum%% *}" = "$want" ]
+}
+
+cmd=${1:-}
+os=$(uname -s)
+arch=$(uname -m)
+ext=
+case $os in
+  Linux) os=linux ;;
+  Darwin) os=macos ;;
+  MINGW* | MSYS* | CYGWIN*) os=windows arch=x86_64 ext=.exe ;; # Windows on ARM emulates x86_64
+esac
+case $arch in
+  amd64) arch=x86_64 ;;
+  aarch64) arch=arm64 ;;
+esac
+file=awm-client-$os-$arch$ext
+
+tag=
+want=
+while read -r a b; do
+  if [ "$a" = tag ]; then tag=$b; fi
+  if [ "$b" = "$file" ]; then want=$a; fi
+done <"$here/manifest.txt"
+[ -n "$want" ] || off "there is no AWM client for this platform ($os $arch)."
+
+dir=${AWM_HOME:-${HOME:-}/.awm}/client/$tag
+bin=$dir/$file
+
+if ! verified "$bin"; then
+  [ "$cmd" = session-start ] || off "the AWM client is not installed; a new Claude Code session downloads it."
+  command -v sha256sum >/dev/null || command -v shasum >/dev/null ||
+    off "sha256sum or shasum is needed to check the AWM client."
+  command -v curl >/dev/null || off "curl is needed to download the AWM client."
+  tmp=
+  mkdir -p "$dir" && tmp=$(mktemp "$dir/.download.XXXXXX") || off "cannot write to the AWM folder (~/.awm/client)."
+  trap 'rm -f "$tmp"' EXIT
+  trap 'exit 0' HUP INT TERM
+  # The SessionStart hook has 10 s in all.
+  curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 4 --max-time 8 -o "$tmp" \
+    "https://github.com/Mazek27/AgentWorkingManager/releases/download/$tag/$file" </dev/null ||
+    off "the AWM client could not be downloaded from github.com (curl error $?). The next session tries again."
+  verified "$tmp" || off "the downloaded AWM client does not match its pinned checksum, so it was not run."
+  # Atomic; on Windows it fails while a parallel session runs the same, already verified file.
+  chmod 755 "$tmp" && mv -f "$tmp" "$bin" || verified "$bin" || off "cannot write to the AWM folder (~/.awm/client)."
+  rm -f "$tmp"
+  trap - EXIT HUP INT TERM
+fi
+
+exec "$bin" "$@"

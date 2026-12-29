@@ -837,6 +837,7 @@ crates/           the server (Rust workspace)
   awm-integrations/ mail, Web Push, GitHub, webhooks
   awm-jobs/         background jobs
   awm-shared/       wire types
+  awm-client/       the plugin's native client, no server crates (docs/INSTALL-NATIVE.md "Plugin client")
 docs/CONTRACT.md  REST/WebSocket/activity contract
 plugin/           Claude Code plugin (MCP config, hooks, skills); .claude-plugin/marketplace.json lists it
 ```
