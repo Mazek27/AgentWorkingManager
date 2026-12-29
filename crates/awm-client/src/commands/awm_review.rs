@@ -157,7 +157,7 @@ fn scope(argv: &[String]) -> Result<Value, CliError> {
 }
 
 /// The `err.code` of Node for a failed read, else the message.
-fn read_error(path: &str, err: &std::io::Error) -> String {
+pub(super) fn read_error(path: &str, err: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     // Windows reports a folder as access denied.
     if std::path::Path::new(path).is_dir() {

@@ -4,6 +4,7 @@
 
 mod api;
 mod board;
+mod doc;
 mod outbox;
 mod pure;
 mod review;
@@ -32,6 +33,7 @@ fn main() {
         outbox::call,
         scripts::call,
         review::call,
+        doc::call,
     ];
     let outcome = areas
         .iter()
