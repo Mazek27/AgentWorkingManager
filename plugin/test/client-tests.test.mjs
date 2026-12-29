@@ -292,12 +292,13 @@ async function both(script, args, { stdin = '', state, routes = {} } = {}) {
       writeFileSync(stateFile, JSON.stringify(state));
     }
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
-    const child = spawn(exe, [...prefix, ...args], {
+    const board = `http://127.0.0.1:${server.address().port}`;
+    const child = spawn(exe, [...prefix, ...args.map((a) => (a === 'BOARD' ? board : a))], {
       cwd: home,
       env: {
         ...clean,
         AWM_HOME: home,
-        AWM_URL: `http://127.0.0.1:${server.address().port}`,
+        AWM_URL: board,
         AWM_DEDUPE_MS: '0',
         CLAUDE_PLUGIN_ROOT: PLUGIN,
         CLAUDE_CONFIG_DIR: home,
@@ -383,6 +384,15 @@ describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', (
     const reply = { '/api/tasks/t1/checks': { check: { id: 'c1' }, flaky: ['x'] } };
     const [node, rust] = await both('scripts/awm-test.mjs', [...args, '--', ...command], { routes: reply });
     expect(rust).toEqual(node);
+  });
+
+  it('awm-test: an --awm-url of the tested command does not move the report', async () => {
+    const args = ['check', '--task', 't1', '--', 'true', '--awm-url=http://127.0.0.1:1'];
+    for (const r of await both('scripts/awm-test.mjs', args)) expect(r.requests).toHaveLength(1);
+    // Two of our own: the last one, as for every option. Node takes the first here.
+    const own = ['check', '--task', 't1', '--awm-url=http://127.0.0.1:1', '--awm-url', 'BOARD', '--', 'true'];
+    const [, rust] = await both('scripts/awm-test.mjs', own);
+    expect(rust.requests).toHaveLength(1);
   });
 
   it('awm-test: a vitest run through the reporter', async () => {

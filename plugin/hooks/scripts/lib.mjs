@@ -97,10 +97,11 @@ export async function readStdin() {
   }
 }
 
-/** Value of a `--<name>=<value>` argument of this hook process (`awm init --hooks` passes some), or ''. */
+/** Value of a `--<name>=<value>` argument of this hook process (`awm init --hooks` passes some), or ''. What follows `--` is not ours. */
 export function argValue(name, argv = process.argv) {
   const prefix = `--${name}=`;
-  const arg = argv.slice(2).find((a) => typeof a === 'string' && a.startsWith(prefix));
+  const end = argv.indexOf('--', 2);
+  const arg = argv.slice(2, end < 0 ? undefined : end).find((a) => typeof a === 'string' && a.startsWith(prefix));
   return arg ? arg.slice(prefix.length) : '';
 }
 
