@@ -1,16 +1,21 @@
 #!/bin/sh
 # Runs the plugin's native client, `awm-client <args>`, on a machine without Node (Linux, macOS, Git Bash on Windows;
 # awm.ps1 is the same for PowerShell: change both). manifest.txt pins the release and the SHA-256 of each binary.
-# Only `session-start` downloads. Without a usable binary every call exits 0, so no hook blocks the session.
+# Only `session-start` downloads. Without a usable binary every hook exits 0, so none blocks the session; a skill
+# command (awm-*) exits 2: 0 would say that it did its work.
 here=${0%/*}
 
 off() {
   # session-start: the user sees systemMessage. $1 must need no JSON escaping.
-  if [ "$cmd" = session-start ]; then
-    printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1"
-  else
-    printf 'awm: hooks are off: %s\n' "$1" >&2
-  fi
+  case $cmd in
+    session-start) printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1" ;;
+    awm-status) ;; # the statusline: always exit 0, no noise
+    awm-*)
+      printf 'awm: %s did not run: %s\n' "$cmd" "$1" >&2
+      exit 2
+      ;;
+    *) printf 'awm: hooks are off: %s\n' "$1" >&2 ;;
+  esac
   exit 0
 }
 
@@ -67,4 +72,7 @@ if ! verified "$bin"; then
   trap - EXIT HUP INT TERM
 fi
 
+# The binary is outside the plugin; skills and the statusline run without this variable.
+: "${CLAUDE_PLUGIN_ROOT:=$(cd "$here/.." && pwd)}"
+export CLAUDE_PLUGIN_ROOT
 exec "$bin" "$@"

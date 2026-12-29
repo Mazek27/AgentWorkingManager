@@ -6,6 +6,8 @@ $file = 'awm-client-windows-x86_64.exe'
 
 function Off($why) {
   if ($cmd -eq 'session-start') { [Console]::Out.WriteLine('{"systemMessage":"AWM hooks are off: ' + $why + '"}') }
+  elseif ($cmd -eq 'awm-status') { }
+  elseif ($cmd -like 'awm-*') { [Console]::Error.WriteLine("awm: $cmd did not run: $why"); exit 2 }
   else { [Console]::Error.WriteLine("awm: hooks are off: $why") }
   exit 0
 }
@@ -52,5 +54,6 @@ try {
 
 $ErrorActionPreference = 'Continue' # in 5.1 a native program's stderr must not end the script
 [Console]::OutputEncoding = $OutputEncoding = New-Object Text.UTF8Encoding $false
+if (-not $env:CLAUDE_PLUGIN_ROOT) { $env:CLAUDE_PLUGIN_ROOT = Split-Path $PSScriptRoot }
 & $bin @args
 exit $LASTEXITCODE

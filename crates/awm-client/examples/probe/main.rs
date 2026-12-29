@@ -6,6 +6,7 @@ mod api;
 mod board;
 mod outbox;
 mod pure;
+mod scripts;
 mod state;
 
 use awm_client::js;
@@ -28,6 +29,7 @@ fn main() {
         api::call,
         board::call,
         outbox::call,
+        scripts::call,
     ];
     let outcome = areas
         .iter()

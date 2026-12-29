@@ -1,4 +1,4 @@
-//! The commands of `awm-client`, one module each, named as the Node script they replace.
+//! The commands of `awm-client`, one module each: `<name>.mjs` is `<name>` with `-` as `_`, with `pub fn run() -> ExitCode`.
 
 use std::process::ExitCode;
 
