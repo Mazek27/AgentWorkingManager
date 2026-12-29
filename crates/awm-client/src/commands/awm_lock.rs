@@ -186,6 +186,7 @@ fn make_queue_dir(dir: &str) -> std::io::Result<()> {
     if let Some(parent) = Path::new(dir).parent() {
         fs::create_dir_all(parent)?;
     }
+    #[cfg_attr(not(unix), expect(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
