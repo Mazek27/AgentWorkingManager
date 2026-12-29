@@ -185,11 +185,10 @@ fn parse_check_output(output: &str, mask: &Redactor) -> Vec<Failure> {
     let line = re(r"^\s*error:\s*(DOT+?)\s*$");
     scan(output, |raw| {
         let m = line.captures(raw)?;
-        let error = mask.redact(&m[1]);
         Some(Failure {
             file: None,
-            name: js::clip(&error, 200),
-            message: Some(js::clip(&error, MESSAGE_MAX)),
+            name: js::clip(&mask.redact_name(&m[1]), 200),
+            message: Some(js::clip(&mask.redact(&m[1]), MESSAGE_MAX)),
         })
     })
 }
@@ -309,15 +308,15 @@ fn build_check(run: &Finished) -> Value {
             } else {
                 &f.name
             };
-            f.name = js::clip(&run.mask.redact(name), NAME_MAX);
-            f.file = f.file.map(|file| run.mask.redact(&file));
+            f.name = js::clip(&run.mask.redact_name(name), NAME_MAX);
+            f.file = f.file.map(|file| run.mask.redact_name(&file));
             failure_json(f)
         })
         .collect();
     // The same mask: the board knows a flaky test by its file and name.
     for test in &mut retried {
         for key in ["file", "name"] {
-            test[key] = run.mask.redact(&js::string(&test[key])).into();
+            test[key] = run.mask.redact_name(&js::string(&test[key])).into();
         }
     }
     let mut body = Map::new();

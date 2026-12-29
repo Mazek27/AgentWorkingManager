@@ -158,7 +158,9 @@ exits with anything but 0 or 2.
   its files are only created, never written through a link; git runs without the repository's `core.fsmonitor` and
   hooks path.
 - `awm-test`, `awm-gate` and `test-result` mask secrets in the output, failure names and commands they send to the board
-  (what they print stays as it is), and a gate command killed by any signal fails (Node passes one without a name).
+  (what they print stays as it is). In the name of a failed test a value after a word such as `auth:` or `token=` is
+  masked only when it looks like a secret, so that different tests stay apart. A gate command killed by any signal
+  fails (Node passes one without a name).
 
 ### Releases
 

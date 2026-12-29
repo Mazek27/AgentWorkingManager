@@ -138,16 +138,63 @@ static PATTERNS: LazyLock<[(Regex, &str); 3]> = LazyLock::new(|| {
     ]
 });
 
+/// Tokens recognisable on their own, at a length no word has.
+static TOKEN_SHAPES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,}|glpat-[A-Za-z0-9_-]{20,}",
+        r"|sk-[A-Za-z0-9_-]{32,}|xox[abeoprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}",
+        r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|npm_[A-Za-z0-9]{36,})",
+    ))
+    .expect("a valid pattern")
+});
+
+/// `Authorization: <scheme> value` for the schemes other than `Bearer`, which `named` has.
+static SCHEME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)(\bauthorization(?:\\*["'])?\s*[:=]\s*["']?(?:basic|token|apikey)\s+)([^\s"']+)"#,
+    )
+    .expect("a valid pattern")
+});
+
+/// Whether the value after a secret-like name in a test name is a secret, not the next word of a sentence.
+fn looks_secret(value: &str) -> bool {
+    let value = value.trim_matches(|c| "\"'\\()[]{}<>,;.:!?".contains(c));
+    !value.contains(js::is_space)
+        && value.len() >= 8
+        && (value.contains(|c: char| c.is_ascii_alphabetic())
+            && value.contains(|c: char| c.is_ascii_digit())
+            || value.len() >= 20 && !value.contains(['-', '_', '.', '/', ':']))
+}
+
+fn mask_name_patterns(text: &str) -> String {
+    let [(key_block, _), _, (url, to)] = &*PATTERNS;
+    let text = key_block.replace_all(text, "***");
+    let text = url.replace_all(&text, *to);
+    let text = TOKEN_SHAPES.replace_all(&text, "***");
+    let text = SCHEME.replace_all(&text, |m: &regex_lite::Captures| {
+        if looks_secret(&m[2]) {
+            format!("{}***", &m[1])
+        } else {
+            m[0].to_owned()
+        }
+    });
+    [Name::Bearer, Name::Flag, Name::Field]
+        .into_iter()
+        .fold(text.into_owned(), |text, kind| {
+            named::mask(kind, &text, looks_secret)
+        })
+}
+
 fn mask_patterns(text: &str) -> String {
     let [key_block, authorization, url] = &*PATTERNS;
     let regex = |(re, to): &(Regex, &str), text: &str| re.replace_all(text, *to).into_owned();
     let text = regex(authorization, &regex(key_block, text));
     // Before --name value, which would take `Bearer` for its value in `--token Bearer x`.
-    let text = named::mask(Name::Bearer, &text);
+    let text = named::mask(Name::Bearer, &text, |_| true);
     let text = regex(url, &text);
     // Before name: value, which would take `--name` for its value in `key: --token x`.
-    let text = named::mask(Name::Flag, &text);
-    named::mask(Name::Field, &text)
+    let text = named::mask(Name::Flag, &text, |_| true);
+    named::mask(Name::Field, &text, |_| true)
 }
 
 /// Blanks the known secrets of an agent, the API token and secret-looking values in a text.
@@ -182,6 +229,12 @@ impl Redactor {
     /// The start of a text (20,000 characters), masked. Clip after this: a cut secret no longer matches.
     pub fn redact(&self, text: &str) -> String {
         mask_patterns(&js::slice(&self.known(text), PATTERN_MAX))
+    }
+
+    /// For the name (and file) of a test, which tells tests apart: a value after a secret-like name is masked only
+    /// when it looks like a secret, so `auth: rejects x` stays. Clip after this.
+    pub fn redact_name(&self, text: &str) -> String {
+        mask_name_patterns(&js::slice(&self.known(text), PATTERN_MAX))
     }
 
     /// The end of a text, for the output of a command. The line cut at the start is dropped: its secret may have lost
@@ -418,5 +471,48 @@ pub fn release_wait(agent: &str) {
     let path = marker_path(agent);
     if read_text(&path).is_some_and(|pid| pid == std::process::id().to_string()) {
         let _ = fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_keeps_words_and_loses_secrets() {
+        let r = Redactor(vec!["Known9secret".to_owned()]);
+        for kept in [
+            "auth: rejects x",
+            "token: expires after 5 min",
+            "key = value",
+            "secret: is not logged",
+            "--token abcFlagValue",
+            "Bearer authentication works",
+            "Authorization: Basic auth is refused",
+            "masks sk-ant- and ghp_ prefixes, AKIA too",
+            "auth: handles-the-long-hyphenated-case",
+        ] {
+            assert_eq!(r.redact_name(kept), kept);
+        }
+        let ghp = format!("ghp_{}", "a1B2c3".repeat(6));
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature-123";
+        for (name, masked) in [
+            ("password=hunterHunter2", "password=***"),
+            ("--token abc7FlagValue x", "--token *** x"),
+            ("key: abcdefghijklmnopqrstuvwx", "key: ***"),
+            ("auth: token: Secret123x", "auth: token: ***"),
+            ("Bearer abc12345", "Bearer ***"),
+            (
+                "Authorization: Basic dXNlcjpwYXNz0",
+                "Authorization: Basic ***",
+            ),
+            ("got Known9secret", "got ***"),
+            ("https://u:p@host/x", "https://***@host/x"),
+            (&format!("sends {ghp}"), "sends ***"),
+            (&format!("reads {jwt}"), "reads ***"),
+            ("-----BEGIN KEY-----\nabc", "***"),
+        ] {
+            assert_eq!(r.redact_name(name), masked);
+        }
     }
 }
