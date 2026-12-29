@@ -2,6 +2,9 @@
 //! `unsafe`, and so `libc::kill`.
 
 use std::process::{Command, Stdio};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 fn quiet(command: &mut Command) -> &mut Command {
     command
@@ -49,11 +52,51 @@ fn alive(pid: u32) -> bool {
     })
 }
 
+/// Sends `signal` (`TERM`, `KILL`, `0`) to the process group led by `pid`; false when nothing took it. The shell's
+/// `kill`: slim images have no `kill` program.
+#[cfg(unix)]
+fn signal_group(pid: u32, signal: &str) -> bool {
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        r#"kill -s "$1" -- "-$2""#,
+        "sh",
+        signal,
+        &pid.to_string(),
+    ]);
+    quiet(&mut command).status().is_ok_and(|s| s.success())
+}
+
 /// SIGTERM to the process group led by `pid`; nothing on Windows.
 pub fn terminate_group(pid: u32) {
-    if cfg!(unix) {
-        let mut command = Command::new("kill");
-        command.args(["-s", "TERM", "--", &format!("-{pid}")]);
+    #[cfg(unix)]
+    signal_group(pid, "TERM");
+    #[cfg(not(unix))]
+    let _ = pid;
+}
+
+/// Ends a command and everything it started: SIGTERM to its process group, after `grace` SIGKILL for what is left.
+/// `taskkill` on Windows.
+pub fn kill_tree(pid: u32, grace: Duration) {
+    #[cfg(unix)]
+    {
+        if !signal_group(pid, "TERM") {
+            return;
+        }
+        let end = Instant::now() + grace;
+        while Instant::now() < end {
+            if !signal_group(pid, "0") {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        signal_group(pid, "KILL");
+    }
+    #[cfg(windows)]
+    {
+        let _ = grace;
+        let mut command = Command::new("taskkill");
+        command.args(["/T", "/F", "/PID", &pid.to_string()]);
         let _ = quiet(&mut command).status();
     }
 }

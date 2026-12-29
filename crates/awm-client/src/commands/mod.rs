@@ -14,6 +14,7 @@ mod awm_resume;
 mod awm_review;
 mod awm_status;
 mod awm_tasks;
+mod awm_wait;
 mod capture_state;
 mod interrupted;
 mod notify;
@@ -46,6 +47,7 @@ pub const COMMANDS: &[Command] = &[
     ("awm-review", awm_review::run),
     ("awm-status", awm_status::run),
     ("awm-tasks", awm_tasks::run),
+    ("awm-wait", awm_wait::run),
     ("capture-state", capture_state::run),
     ("interrupted", interrupted::run),
     ("notify", notify::run),
