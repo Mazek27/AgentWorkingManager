@@ -235,6 +235,7 @@ dependencies = [
  "ring",
  "rustls",
  "serde_json",
+ "tokio",
  "ureq",
 ]
 

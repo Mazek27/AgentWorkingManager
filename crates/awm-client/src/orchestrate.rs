@@ -8,13 +8,9 @@ use serde_json::{Map, Value, json};
 
 use crate::delegate::{build_brief, clean, format_context, interp, items, or_empty, quoted};
 use crate::js;
+use crate::lock::{DEFAULT_LOCK, DEFAULT_TTL_SEC, DEFAULT_WAIT_SEC};
 use crate::quote::{quote_block, safe_id};
 use crate::text::priority_rank;
-
-// As in `lock.mjs`.
-const DEFAULT_TTL_SEC: u32 = 1800;
-const DEFAULT_WAIT_SEC: u32 = 540;
-pub const DEFAULT_LOCK: &str = "/tmp/awm-merge-deploy.lock";
 
 pub const DEFAULT_MAX: i64 = 15;
 pub const HARNESS_SUBAGENT_CAP: i64 = 64;

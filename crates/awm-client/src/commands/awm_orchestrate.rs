@@ -757,7 +757,7 @@ fn body(argv: &[String]) -> Result<Value, CliError> {
         }
         let mut out = orc::brief_skeleton(
             &scope,
-            args.get("lock").unwrap_or(orc::DEFAULT_LOCK),
+            args.get("lock").unwrap_or(crate::lock::DEFAULT_LOCK),
             args.get("project").unwrap_or("<project>"),
             deploy,
         );
