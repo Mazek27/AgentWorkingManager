@@ -2643,7 +2643,7 @@
         "maximum": 20000,
         "inclusive": true,
         "path": ["content"],
-        "message": "content over 20000 chars: upload the file with the plugin script awm-doc.mjs instead"
+        "message": "content over 20000 chars: upload the file with the plugin command awm-doc instead"
       }
     ]
   },
