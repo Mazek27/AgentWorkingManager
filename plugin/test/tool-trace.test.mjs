@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { clientHook } from '../../scripts/check-consistency.mjs';
-import { argv } from './helpers/command.mjs';
+import { argv, commands } from './helpers/command.mjs';
 import { commandVerb, isDue, startRecord, summarize, traceRecord } from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
@@ -67,7 +67,7 @@ describe('hooks.json', () => {
         { type: 'command', command: clientHook('tool-trace'), onFailure: 'continue', timeout: 5 },
       ]);
     }
-    expect(existsSync(join(SCRIPTS, 'tool-trace.mjs'))).toBe(true);
+    expect(commands()).toContain('tool-trace');
   });
 });
 

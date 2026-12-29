@@ -100,9 +100,7 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
         "scopeQuestions" => orc::scope_questions(&plan_of(&arg(0)), &arg(1)).into(),
         "renderStatus" => {
             let o = arg(2);
-            let questions = o
-                .get("questions")
-                .map(|q| q.as_array().map(Vec::as_slice));
+            let questions = o.get("questions").map(|q| q.as_array().map(Vec::as_slice));
             let extras = StatusExtras {
                 questions,
                 kind_of: None,
@@ -137,7 +135,9 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
         }
         "parseState" => return Some(orc::parse_state(&arg(0)).map(Some)),
         "mergeState" => {
-            let now = arg(2).as_str().map_or_else(|| js::to_iso(js::now_ms()), str::to_owned);
+            let now = arg(2)
+                .as_str()
+                .map_or_else(|| js::to_iso(js::now_ms()), str::to_owned);
             orc::merge_state(&arg(0), &arg(1), &now)
         }
         "classifyResume" => {

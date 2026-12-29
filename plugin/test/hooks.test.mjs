@@ -13,11 +13,11 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { clientHook } from '../../scripts/check-consistency.mjs';
-import { argv } from './helpers/command.mjs';
+import { argv, commands } from './helpers/command.mjs';
 import {
   AGENT_STALE_AFTER_MS,
   ApiError,
@@ -3210,7 +3210,7 @@ describe('hooks.json', () => {
         for (const h of g.hooks) {
           expect(h.type).toBe('command');
           const name = commandOf(h);
-          expect(existsSync(join(SCRIPTS, name)), h.command).toBe(true);
+          expect(commands(), h.command).toContain(basename(name, '.mjs'));
           expect(h.onFailure).toBe(h.command.startsWith('node ') ? undefined : 'continue');
           scripts.push(name);
         }

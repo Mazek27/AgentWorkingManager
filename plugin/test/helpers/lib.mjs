@@ -269,7 +269,7 @@ export const agentKindOf = (task, override) => kindDecision(task, override).kind
 export const renderWaveResume = (state, rows) => probe('renderResume.wave', state, rows);
 
 // lock.rs answers through `lockAll` ([[name, args], ...]).
-const lock = (name, ...args) => probe('lockAll', [[name, args]])[0];
+const lock = (name, ...args) => probe('lockAll', [[name, args]])?.[0]; // no probe: collected, then skipped
 const lockConstants = PROBE ? lock('constants') : {};
 export const DEFAULT_LOCK = lockConstants.DEFAULT_LOCK;
 export const DEFAULT_TTL_SEC = lockConstants.DEFAULT_TTL_SEC;

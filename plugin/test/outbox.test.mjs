@@ -8,7 +8,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -17,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PROBE } from './helpers/client-env.mjs';
 import { argv } from './helpers/command.mjs';
 import {
   acquireOnce,
@@ -494,17 +494,16 @@ describe('concurrent append during the rewrite', () => {
   it('writes from other processes during a replay all survive (child processes enqueue while the lock is held)', async () => {
     const a = entry();
     writeOutbox([a]);
-    const lib = join(SCRIPTS, 'lib.mjs');
     const child = (i) =>
       new Promise((resolve, reject) => {
-        const code = `import(${JSON.stringify(`file://${lib}`)}).then((m) => process.stdout.write(String(m.enqueue({ method: 'POST', path: '/api/tasks/t1/notes', body: { text: 'child ${i}' } }))))`;
-        const p = spawn(process.execPath, ['-e', code], {
+        const entry = { method: 'POST', path: '/api/tasks/t1/notes', body: { text: `child ${i}` } };
+        const p = spawn(PROBE, ['enqueue', JSON.stringify([entry])], {
           env: { ...process.env, AWM_HOME: awmHome, AWM_URL: fakeUrl },
         });
         let out = '';
         p.stdout.on('data', (d) => (out += d));
         p.on('error', reject);
-        p.on('close', () => resolve(out));
+        p.on('close', () => resolve(String(JSON.parse(out).value)));
       });
     let children;
     routes['POST /api/tasks/t1/notes'] = (body) => {

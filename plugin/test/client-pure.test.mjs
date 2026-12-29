@@ -21,7 +21,6 @@ const file = (name, content) => {
   return path;
 };
 
-// biome-ignore lint/performance/noDynamicNamespaceImportAccess: a test, the function is named by a string
 const dirs = { '<tmp>': tmp };
 async function same(name, rows) {
   const rust = await viaRust('batch', [name, rows], { env });

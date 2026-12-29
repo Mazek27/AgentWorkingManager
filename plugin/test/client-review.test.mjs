@@ -9,9 +9,6 @@ import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 import { golden } from './helpers/golden.mjs';
 
-// A string cut inside a surrogate pair: Node writes U+FFFD to a pipe, as the Rust client does.
-const piped = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'string' ? x.toWellFormed() : x)));
-
 // What differs from run to run in the recorded answers.
 const dirs = {};
 async function same(name, ...args) {
@@ -224,7 +221,6 @@ describe.skipIf(!PROBE)('resume', () => {
     const paths = ['later.ts', 'src/A.ts', 'img.PNG', '.png', 'a.', 'x.lock', 'no.ts', '/abs', 'C:/x', '../up', 'a..b'];
     const sizes = Object.fromEntries([...paths, 'pnpm-lock.yaml', 'task.ts'].map((p) => [p, 1]));
     Object.assign(sizes, { 'big.ts': 262145, 'edge.ts': 262144 });
-    const exists = (p) => (Object.hasOwn(sizes, p) ? { size: sizes[p] } : false);
     for (const limit of [undefined, 2]) {
       const node = await golden(dirs);
       expect(await viaRust('pickFilesToOpen', [task, sizes, limit])).toEqual({ value: node });
