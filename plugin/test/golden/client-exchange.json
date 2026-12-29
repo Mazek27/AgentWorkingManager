@@ -1,0 +1,332 @@
+{
+  "one AWM_HOME, several processes > a home the Node hooks left behind > its session, subagent files and queued write are read and sent #0": {
+    "value": {
+      "outbox.jsonl": "{\"v\":1,\"id\":\"86470aa8be115d46\",\"ts\":\"2026-12-29T21:30:14.833Z\",\"url\":\"@@<url>@@\",\"method\":\"POST\",\"path\":\"/api/tasks/t1/notes\",\"body\":{\"text\":\"queued by Node\"},\"agentId\":\"main\",\"sessionId\":\"s1\"}\n",
+      "sessions/s1.creds/y.json": "{\"agentId\":\"saved\",\"agentName\":\"n\",\"agentSecret\":\"in-creds\"}",
+      "sessions/s1.json": "{\n  \"agentId\": \"main\",\n  \"agentSecret\": \"ms\",\n  \"taskId\": \"t1\",\n  \"updatedAt\": \"<now>\",\n  \"agentControls\": {\n    \"main\": {\n      \"control\": {\n        \"paused\": true,\n        \"pauseReason\": \"why\"\n      },\n      \"checkedAt\": \"2026-10-20T12:00:00.000Z\"\n    }\n  }\n}",
+      "sessions/s1.subagents/x.json": "{\n  \"agentId\": \"mapped\",\n  \"agentSecret\": \"in-subagent\",\n  \"subtaskId\": \"st1\"\n}"
+    }
+  },
+  "one AWM_HOME, several processes > the wired hook main > removes the stray subtask of a subagent #0": {
+    "value": {
+      "requests": [{ "call": "DELETE /api/subtasks/stray", "headers": { "x-awm-agent-id": "a2" }, "body": "" }],
+      "files": {
+        "locks": "775 <dir>",
+        "locks/f8feb888f4fb99c18a0f3f74351814e35a3e3b4d.lock": "664 ",
+        "sessions": "775 <dir>",
+        "sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\"}",
+        "sessions/s1.subagents": "775 <dir>",
+        "sessions/s1.subagents/sub1.json": "600 {\n  \"agentId\": \"a2\",\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"st1\",\n  \"verified\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > the wired hook main > restores the step of a subagent #0": {
+    "value": {
+      "requests": [
+        {
+          "call": "POST /api/tasks/t1/subtasks",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"titles\":[\"Do\"]}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st9",
+          "headers": { "x-awm-agent-id": "a2" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "locks": "775 <dir>",
+        "locks/f8feb888f4fb99c18a0f3f74351814e35a3e3b4d.lock": "664 ",
+        "sessions": "775 <dir>",
+        "sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\"}",
+        "sessions/s1.subagents": "775 <dir>",
+        "sessions/s1.subagents/sub1.json": "600 {\n  \"agentId\": \"a2\",\n  \"title\": \"Do\",\n  \"verified\": true,\n  \"taskId\": \"t1\",\n  \"subtaskId\": \"st9\",\n  \"autoSubtask\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > the wired hook main > replays the outbox after a body that reached the board, except in PreToolUse #0": {
+    "value": {
+      "requests": [
+        { "call": "GET /api/health", "headers": {}, "body": "" },
+        {
+          "call": "POST /api/tasks/t1/notes",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms", "x-awm-original-timestamp": "<now>" },
+          "body": "{\"text\":\"queued\"}"
+        }
+      ],
+      "files": {
+        "locks": "775 <dir>",
+        "locks/bf37adc23e71afc281bf1b3c09cac6548387c389.lock": "664 ",
+        "outbox.jsonl": "",
+        "sessions": "775 <dir>",
+        "sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > the wired hook main > replays the outbox after a body that reached the board, except in PreToolUse #1": {
+    "value": {
+      "requests": [{ "call": "GET /api/health", "headers": {}, "body": "" }],
+      "files": {
+        "locks": "775 <dir>",
+        "locks/575ca7044cbd2188917918c221e9bd83d65aa152.lock": "664 ",
+        "outbox.jsonl": "{\"v\":1,\"id\":\"q1\",\"ts\":\"<now>\",\"method\":\"POST\",\"path\":\"/api/tasks/t1/notes\",\"body\":{\"text\":\"queued\"},\"agentId\":\"main\",\"sessionId\":\"s1\"}\n",
+        "sessions": "775 <dir>",
+        "sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > the wired hook main > replays the outbox after a body that reached the board, except in PreToolUse #2": {
+    "value": {
+      "requests": [],
+      "files": {
+        "locks": "775 <dir>",
+        "locks/bf37adc23e71afc281bf1b3c09cac6548387c389.lock": "664 ",
+        "outbox.jsonl": "{\"v\":1,\"id\":\"q1\",\"ts\":\"<now>\",\"method\":\"POST\",\"path\":\"/api/tasks/t1/notes\",\"body\":{\"text\":\"queued\"},\"agentId\":\"main\",\"sessionId\":\"s1\"}\n",
+        "sessions": "775 <dir>",
+        "sessions/s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a step of the current task #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Your step is subtask #st1 'Do c1 (general-purpose)' of task #t1. If your prompt assigns you another AWM task or subtask, work on that one instead (this step only records your report). Otherwise use subtaskId st1 for add_note / add_links. With no AWM tools, just return your report. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask: leave statuses to the orchestrator. 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: your final message is the step's report. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/tasks/t1/subtasks",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"titles\":[\"Do c1 (general-purpose)\"]}"
+        },
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st1",
+          "headers": { "x-awm-agent-id": "id-one", "x-awm-agent-secret": "secret-id-one" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.creds/one.step.json": "600 {\"taskId\":\"t1\",\"subtaskId\":\"st1\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.pending": "775 <dir>",
+        "s1.pending/c1.claimed": "664 {\"toolUseId\":\"c1\",\"subagentType\":\"general-purpose\",\"description\":\"Do c1\",\"prompt\":\"Look around\",\"at\":\"<at>\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": \"st1\",\n  \"taskId\": \"t1\",\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Do c1 (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"autoSubtask\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: its own task #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) with role reviewer by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Your AWM task is #t9 (delegated to you): claim_task it and work through its subtasks; the orchestrator reads your handoff. The plugin links your commits to it. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask in_progress before, done after each subtask. 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: update_task status \\\"done\\\" (\\\"in_review\\\" when the project requires review) with summary {changed, files, remaining}. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"reviewer\",\"parentAgentId\":\"main\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.pending": "775 <dir>",
+        "s1.pending/c1.claimed": "664 {\"toolUseId\":\"c1\",\"subagentType\":\"general-purpose\",\"description\":\"Do c1\",\"prompt\":\"AWM-Delegate: task=t9 role=reviewer\",\"at\":\"<at>\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": null,\n  \"taskId\": \"t9\",\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Do c1 (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"delegated\": true,\n  \"role\": \"reviewer\"\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a delegated step #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) with role implementer by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Your step is subtask #st9 of task #t9 (delegated to you): use subtaskId st9 for add_note / add_links. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask: leave statuses to the orchestrator. 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: your final message is the step's report. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st9",
+          "headers": { "x-awm-agent-id": "id-one", "x-awm-agent-secret": "secret-id-one" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.pending": "775 <dir>",
+        "s1.pending/c1.claimed": "664 {\"toolUseId\":\"c1\",\"subagentType\":\"general-purpose\",\"description\":\"Do c1\",\"prompt\":\"AWM-Delegate: task=t9 subtask=st9 role=implementer\",\"at\":\"<at>\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": \"st9\",\n  \"taskId\": \"t9\",\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Do c1 (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"delegated\": true,\n  \"role\": \"implementer\"\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: one of two delegates #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Your AWM task (and subtask, if the line names one) is named on the \\\"AWM-Delegate:\\\" line at the top of your prompt; several delegated subagents started at once, so the plugin cannot tell which one is yours. With a subtask: use its subtaskId for add_note / add_links. With only a task: claim_task it and work through its subtasks. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask in_progress/done only for a task you own (a step: leave statuses to the orchestrator). 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: update_task summary {changed, files, remaining} for a task you own; for a step your final message is the report. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.pending": "775 <dir>",
+        "s1.pending/c1.claimed": "664 {\"toolUseId\":\"c1\",\"subagentType\":\"general-purpose\",\"description\":\"Do c1\",\"prompt\":\"AWM-Delegate: task=t9\",\"at\":\"<at>\"}",
+        "s1.pending/c2.json": "664 {\"toolUseId\":\"c2\",\"subagentType\":\"general-purpose\",\"description\":\"Do c2\",\"prompt\":\"AWM-Delegate: task=t9 subtask=st9\",\"at\":\"<at>\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": null,\n  \"taskId\": \"t9\",\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Do c1 (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"delegated\": true,\n  \"role\": null,\n  \"ambiguous\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a guess next to a delegate #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Several subagents started at once, some of them delegated, so the plugin cannot tell which Agent call is yours. If your prompt has an \\\"AWM-Delegate:\\\" line at the top, your AWM task (and subtask, if the line names one) is named on the \\\"AWM-Delegate:\\\" line at the top of your prompt: With a subtask: use its subtaskId for add_note / add_links. With only a task: claim_task it and work through its subtasks. Otherwise your step is subtask #st1 'Do c1 (general-purpose)' of task #t1: use subtaskId st1 for add_note / add_links. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask in_progress/done only for a task you own (a step: leave statuses to the orchestrator). 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: update_task summary {changed, files, remaining} for a task you own; for a step your final message is the report. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/tasks/t1/subtasks",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"titles\":[\"Do c1 (general-purpose)\"]}"
+        },
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st1",
+          "headers": { "x-awm-agent-id": "id-one", "x-awm-agent-secret": "secret-id-one" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.creds/one.step.json": "600 {\"taskId\":\"t1\",\"subtaskId\":\"st1\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.pending": "775 <dir>",
+        "s1.pending/c1.claimed": "664 {\"toolUseId\":\"c1\",\"subagentType\":\"general-purpose\",\"description\":\"Do c1\",\"prompt\":\"Look around\",\"at\":\"<at>\"}",
+        "s1.pending/c2.json": "664 {\"toolUseId\":\"c2\",\"subagentType\":\"general-purpose\",\"description\":\"Do c2\",\"prompt\":\"AWM-Delegate: task=t9\",\"at\":\"<at>\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": \"st1\",\n  \"taskId\": \"t1\",\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Do c1 (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"ambiguous\": true,\n  \"autoSubtask\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a delegate type without a call #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You are registered on the AWM board as agent \\\"claude-code-s1/sub-one\\\" (agentId id-one.secret-id-one, projectId p) with role implementer by the AWM plugin: reuse this agentId (pass it to every AWM call) and skip register_agent. Your AWM task (and subtask, if the line names one) is named on the \\\"AWM-Delegate:\\\" line at the top of your prompt; the plugin could not match you to its Agent call. With a subtask: use its subtaskId for add_note / add_links. With only a task: claim_task it and work through its subtasks. Rules: 1 heartbeat: every AWM call carries your agentId; make one at least every 10 min. 2 update_subtask in_progress/done only for a task you own (a step: leave statuses to the orchestrator). 3 add_note for blockers (a subtask \\\"blocked\\\" plus the note when something external stops you). 4 add_links after commits (the plugin links its own). 5 handoff: update_task summary {changed, files, remaining} for a task you own; for a step your final message is the report. Everything else: MCP resource awm://guide.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"role\":\"implementer\",\"parentAgentId\":\"main\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.json": "600 {\"agentId\":\"id-one\",\"agentName\":\"claude-code-s1/sub-one\",\"agentSecret\":\"secret-id-one\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": null,\n  \"taskId\": null,\n  \"agentId\": \"id-one\",\n  \"agentSecret\": \"secret-id-one\",\n  \"agentName\": \"claude-code-s1/sub-one\",\n  \"title\": \"Subagent (awm:implementer)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"awm:implementer\",\n  \"unbound\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: inbox-digest #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You work on the AWM board as your parent agent: pass its agentId main.ms (projectId p) to every AWM call (read_messages and the like); the inbox belongs to it. Skip register_agent; the AWM plugin creates no subtask for you.\"}}",
+      "requests": [],
+      "files": {
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: reviewer #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You work on the AWM board as your parent agent: pass its agentId main.ms (projectId p) to every AWM call and pass it as --agent to awm-review.mjs apply; the review subtasks are filed as it. Skip register_agent; the AWM plugin creates no subtask for you.\"}}",
+      "requests": [],
+      "files": {
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: board-review #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You work on the AWM board as your parent agent: pass its agentId main.ms (projectId p) to every AWM call unless your prompt names another agentId; your notes and message are written as it. Skip register_agent; the AWM plugin creates no subtask for you.\"}}",
+      "requests": [],
+      "files": {
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: test-runner #0": {
+    "value": {
+      "out": "",
+      "requests": [],
+      "files": {
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a type without tools #0": {
+    "value": {
+      "out": "",
+      "requests": [
+        {
+          "call": "POST /api/tasks/t1/subtasks",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"titles\":[\"Subagent (claude-code-guide)\"]}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st1",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.step.json": "600 {\"taskId\":\"t1\",\"subtaskId\":\"st1\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": \"st1\",\n  \"taskId\": \"t1\",\n  \"agentId\": null,\n  \"agentName\": null,\n  \"title\": \"Subagent (claude-code-guide)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"claude-code-guide\",\n  \"autoSubtask\": true\n}"
+      }
+    }
+  },
+  "one AWM_HOME, several processes > subagent-lifecycle > says, sends and saves what Node did: a refused registration #0": {
+    "value": {
+      "out": "{\"hookSpecificOutput\":{\"hookEventName\":\"SubagentStart\",\"additionalContext\":\"You have no AWM identity in this run: do not call AWM tools (they will fail with 403); report progress and results to your parent in your final message.\"}}",
+      "requests": [
+        {
+          "call": "POST /api/tasks/t1/subtasks",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"titles\":[\"Subagent (general-purpose)\"]}"
+        },
+        {
+          "call": "POST /api/agents/register",
+          "headers": {},
+          "body": "{\"name\":\"claude-code-s1/sub-one\",\"project\":\"Repo\",\"rootPath\":\"<home>\",\"protocolVersion\":60,\"parentAgentId\":\"main\"}"
+        },
+        {
+          "call": "PATCH /api/subtasks/st1",
+          "headers": { "x-awm-agent-id": "main", "x-awm-agent-secret": "ms" },
+          "body": "{\"status\":\"in_progress\"}"
+        }
+      ],
+      "files": {
+        "s1.creds": "700 <dir>",
+        "s1.creds/one.step.json": "600 {\"taskId\":\"t1\",\"subtaskId\":\"st1\"}",
+        "s1.json": "664 {\"agentId\":\"main\",\"agentSecret\":\"ms\",\"taskId\":\"t1\",\"projectId\":\"p\",\"projectName\":\"Repo\"}",
+        "s1.subagents": "775 <dir>",
+        "s1.subagents/one.json": "600 {\n  \"subtaskId\": \"st1\",\n  \"taskId\": \"t1\",\n  \"agentId\": null,\n  \"agentName\": null,\n  \"title\": \"Subagent (general-purpose)\",\n  \"startedAt\": \"<at>\",\n  \"agentType\": \"general-purpose\",\n  \"autoSubtask\": true\n}"
+      }
+    }
+  }
+}
