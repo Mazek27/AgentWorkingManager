@@ -465,6 +465,7 @@ fn run_command(command: &str, cwd: &str, envs: &[(&str, String)]) -> (i32, Strin
 
 /// `mkdtempSync(join(tmpdir(), 'awm-test-'))`: a new directory only this user can read.
 fn temp_dir() -> std::io::Result<std::path::PathBuf> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
