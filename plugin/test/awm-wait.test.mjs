@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { redactor } from '../scripts/lib/park.mjs';
 import { argv } from './helpers/command.mjs';
+import { redactor } from './helpers/lib.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-wait.mjs');
 const posix = process.platform !== 'win32';

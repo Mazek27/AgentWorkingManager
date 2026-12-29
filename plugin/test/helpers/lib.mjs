@@ -314,3 +314,13 @@ export const describeOwner = (o) =>
   );
 export const TICKET_RE = { test: (name) => lock('isTicketName', name) };
 export const ticketState = (ticket, { now, mtimeMs }) => lock('ticketState', ticket, now, mtimeMs); // the probe: pid 1 lives
+
+export const redactor = (agent) => (text) => probe('redactAll', agent, {}, [text])[0];
+
+export const buildCheck = (...args) => probe('buildCheck', ...args);
+export const parseBiomeOutput = (...args) => probe('parseBiomeOutput', ...args);
+export const parseCheckOutput = (...args) => probe('parseCheckOutput', ...args);
+export const parseCli = (...args) => probe('parseCli', ...args);
+export const parseTscOutput = (...args) => probe('parseTscOutput', ...args);
+export const parseVitestJson = (...args) => probe('parseVitestJson', ...args);
+export const withReporter = (...args) => probe('withReporter', ...args);

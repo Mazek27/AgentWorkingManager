@@ -10,7 +10,10 @@ const PLUGIN = join(import.meta.dirname, '..', '..');
 function command(name, args) {
   let n = args.length;
   while (n && args[n - 1] === undefined) n--;
-  return [PROBE, [name, JSON.stringify(args.slice(0, n))], { env: { CLAUDE_PLUGIN_ROOT: PLUGIN, ...process.env } }];
+  const json = JSON.stringify(args.slice(0, n));
+  const long = json.length > 30_000; // too long for a command line: on stdin
+  const env = { CLAUDE_PLUGIN_ROOT: PLUGIN, ...process.env };
+  return [PROBE, [name, long ? '-' : json], { env, input: long ? json : '' }];
 }
 
 function answer(name, status, stdout, stderr) {
@@ -30,7 +33,9 @@ export function rawProbe(name, args) {
 export function rawProbeAsync(name, args) {
   return new Promise((resolve, reject) => {
     const [exe, argv, opts] = command(name, args);
-    const child = spawn(exe, argv, { ...opts, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
+    const child = spawn(exe, argv, { ...opts, timeout: 60_000 });
+    child.stdin.on('error', () => {});
+    child.stdin.end(opts.input);
     const out = [];
     const err = [];
     child.stdout.on('data', (d) => out.push(d));

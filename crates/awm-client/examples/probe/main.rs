@@ -25,7 +25,12 @@ type Area = fn(&str, &[Value]) -> Option<Outcome>;
 fn main() {
     let mut argv = std::env::args().skip(1);
     let name = argv.next().expect("function name");
-    let args: Vec<Value> = js::parse(&argv.next().unwrap_or_else(|| "[]".into()))
+    let mut text = argv.next().unwrap_or_else(|| "[]".into());
+    // Arguments too long for a command line come on stdin.
+    if text == "-" {
+        text = std::io::read_to_string(std::io::stdin()).expect("arguments on stdin");
+    }
+    let args: Vec<Value> = js::parse(&text)
         .and_then(|v| v.as_array().cloned())
         .expect("JSON array of arguments");
     // One module per area; each answers `None` for a function it does not know.
