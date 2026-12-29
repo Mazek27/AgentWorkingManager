@@ -496,7 +496,7 @@ pub fn review_state(record: &Value, open: usize, sha: Option<&str>, dirty: bool)
 }
 
 /// `a === b` for values from JSON: two arrays or objects are never the same one.
-fn strict_eq(a: &Value, b: &Value) -> bool {
+pub(crate) fn strict_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Array(_) | Value::Object(_), _) => false,
         (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
