@@ -126,9 +126,13 @@ pub(crate) fn git_within(cwd: &str, args: &[&str], timeout: Duration) -> Option<
         return None;
     }
     let mut command = read_only_git();
+    command.args(["-C", cwd]).args(args);
+    run_within(command, timeout)
+}
+
+/// The stdout of `command` (stdin and stderr closed, no console window), `None` on any failure or after `timeout`.
+pub(crate) fn run_within(mut command: Command, timeout: Duration) -> Option<String> {
     command
-        .args(["-C", cwd])
-        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());

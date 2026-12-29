@@ -18,6 +18,7 @@ use std::time::SystemTime;
 
 use serde_json::{Map, Value, json};
 
+use super::cwd_of;
 use crate::agents::headers_of;
 use crate::api::{Error, Request, api};
 use crate::env::debug;
@@ -66,16 +67,6 @@ pub fn run() -> ExitCode {
             _ => Ok(()),
         }
     })
-}
-
-/// `input.cwd || process.cwd()`.
-fn cwd_of(input: &Value) -> String {
-    match text_of(input, "cwd") {
-        "" => std::env::current_dir()
-            .map(|dir| dir.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        cwd => cwd.to_owned(),
-    }
 }
 
 /// `map[key]` when it is a string, else `''`.

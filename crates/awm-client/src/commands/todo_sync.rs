@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex_lite::Regex;
 use serde_json::{Map, Value, json};
 
-use super::pause_gate::cwd_of;
+use super::cwd_of;
 use crate::api::Error;
 use crate::hook::{self, emit};
 use crate::js;

@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
-use super::pause_gate::cwd_of;
+use super::cwd_of;
 use crate::agents::cached_control;
 use crate::api::Error;
 use crate::git_command::is_git_commit;

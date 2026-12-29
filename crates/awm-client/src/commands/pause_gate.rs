@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
 
+use super::cwd_of;
 use crate::agents::{agent_control_of, heartbeat_ancestors};
 use crate::hook::{self, emit};
 use crate::js;
@@ -12,17 +13,6 @@ use crate::settings::hook_enabled;
 use crate::state::{load_state, load_subagent};
 use crate::subagent::{session_actor, text_of};
 use crate::text::{control_deny_reason, is_awm_tool};
-
-/// `input.cwd || process.cwd()`.
-pub(super) fn cwd_of(input: &Value) -> String {
-    match text_of(input, "cwd") {
-        "" => std::env::current_dir()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-        cwd => cwd.to_owned(),
-    }
-}
 
 pub fn run() -> ExitCode {
     hook::run("pause-gate", |input| {
