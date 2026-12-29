@@ -1,3 +1,5 @@
+// The `node` side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // The Rust client (crates/awm-client: identity.rs, settings.rs) against the Node library. See helpers/client-probe.mjs
 // for the build; skipped without AWM_CLIENT_PROBE.
 import { execFileSync } from 'node:child_process';
@@ -242,7 +244,7 @@ describe.skipIf(!PROBE)('identity', () => {
       const env = { GIT_CEILING_DIRECTORIES: base };
       const { values } = await same(
         ['projectIdentity', 'gitRevParse', 'gitOriginUrl', 'projectIdentity'].flatMap((f) => each(f, [...dirs, ''])),
-        { env },
+        { env, vars: { '<git>': base } },
       );
       expect(values[1]).toEqual({
         name: 'Main Repo',

@@ -44,12 +44,15 @@ export function golden(vars = {}, run = undefined) {
       const value = await run();
       let json = JSON.stringify({ value });
       for (const [name, real] of pairs) json = json.replaceAll(inner(real), name);
+      // Long runs of one character (size limits) are written as `@@x*2000@@`.
+      json = json.replace(/([A-Za-z0-9 ])\1{99,}/g, (run, c) => `@@${c}*${run.length}@@`);
       answers[key] = json;
       return value;
     })();
   }
   if (!(key in answers)) throw new Error(`no recorded answer for ${key} in ${file}`);
   let json = JSON.stringify(answers[key]);
+  json = json.replace(/@@([A-Za-z0-9 ])\*(\d+)@@/g, (_, c, n) => c.repeat(Number(n)));
   for (const [name, real] of pairs) json = json.replaceAll(name, inner(real));
   return JSON.parse(json).value;
 }
