@@ -24,7 +24,7 @@ const STEP_LOCK_STALE_MS: i64 = 30 * 1000;
 
 /// Directory mode where the Node hooks give none (the umask applies).
 const DEFAULT_DIR: u32 = 0o777;
-const PRIVATE_DIR: u32 = 0o700;
+pub(crate) const PRIVATE_DIR: u32 = 0o700;
 
 // ---------------------------------------------------------------------------
 // Files
@@ -67,6 +67,11 @@ fn spread(v: Value) -> Option<Map<String, Value>> {
 
 /// `mkdirSync(dir, { recursive: true, mode })`.
 pub(crate) fn mkdir(dir: &str, mode: u32) -> io::Result<()> {
+    make_dir(&awm_home(), PRIVATE_DIR)?;
+    make_dir(dir, mode)
+}
+
+fn make_dir(dir: &str, mode: u32) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -106,12 +111,19 @@ pub fn write_atomic(path: &str, text: &str, dir_mode: u32) -> io::Result<()> {
         mkdir(&dir.to_string_lossy(), dir_mode)?;
     }
     let tmp = format!("{path}.{}.tmp", std::process::id());
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(&tmp)?.write_all(text.as_bytes())?;
+    open_private(OpenOptions::new().write(true).truncate(true), &tmp)?
+        .write_all(text.as_bytes())?;
     retry_busy(|| fs::rename(&tmp, path))
+}
+
+/// Opens a file for writing, created with 0600 or tightened to it (best effort: a failed chmod changes nothing).
+pub(crate) fn open_private(options: &mut OpenOptions, path: &str) -> io::Result<fs::File> {
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600);
+    let file = options.create(true).open(path)?;
+    #[cfg(unix)]
+    let _ = file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600));
+    Ok(file)
 }
 
 // ---------------------------------------------------------------------------

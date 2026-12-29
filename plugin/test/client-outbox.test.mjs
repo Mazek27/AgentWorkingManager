@@ -2,6 +2,7 @@
 // must be able to work on one AWM_HOME at the same time.
 import { spawn } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -153,7 +154,7 @@ function fill(home, files) {
   }
 }
 
-/** Mode and exact text of every file, with generated ids, times and the path of the home masked. */
+/** Exact text of every file (modes differ on purpose: Node leaves them to the umask), with generated ids, times and the path of the home masked. */
 function snapshot(home) {
   const mask = (text) =>
     text
@@ -170,7 +171,7 @@ function snapshot(home) {
       .replace(/(pending\.)\d{13}-\d+-[0-9a-f]{8}\.jsonl$/, '$1<unique>')
       .replace(/\.\d+\.tmp$/, '.<pid>.tmp');
     expect(out, `two files named ${name}`).not.toHaveProperty([name]);
-    out[name] = `${(statSync(path).mode & 0o777).toString(8)} ${mask(readFileSync(path, 'utf8'))}`;
+    out[name] = mask(readFileSync(path, 'utf8'));
   }
   return out;
 }
@@ -203,7 +204,7 @@ async function same(calls, { files = {}, env, between } = {}) {
     errors: answers.map((a) => a.error),
     sent: sides[1].requests,
     files: left,
-    text: (name) => left[name]?.replace(/^\d+ /, ''),
+    text: (name) => left[name],
   };
 }
 const replayed = (outcome) => [false, outcome, true];
@@ -563,6 +564,44 @@ describe.skipIf(!PROBE)('with_outbox_lock', () => {
     const fresh = await same([['withOutboxLock', 60]], { files: { 'outbox.lock': { text: '', age: 20_000 } } });
     expect(fresh.values).toEqual([[false, true]]);
     expect(fresh.files).toHaveProperty(['outbox.lock']);
+  });
+});
+
+describe.skipIf(!PROBE || process.platform === 'win32')('file modes of the client', () => {
+  const modeOf = (path) => (statSync(path).mode & 0o777).toString(8);
+  const modes = (home) =>
+    Object.fromEntries(readdirSync(home).map((n) => [n.replace(/\d.*/, '#'), modeOf(join(home, n))]));
+
+  it('every outbox file is 0600 and a new AWM home 0700', async () => {
+    const home = join(newHome(), 'new');
+    const env = envOf(home);
+    await viaRust('enqueue', [entry()], { env });
+    expect([modeOf(home), modes(home)]).toEqual(['700', { 'outbox.jsonl': '600' }]);
+    answer = () => [400, {}];
+    await viaRust('replayOutbox', [], { env }); // rewrites the outbox, writes a dead letter
+    await viaRust('failedWritesLine', [], { env });
+    writeFileSync(join(home, 'outbox.lock'), '');
+    await viaRust('enqueue', [entry()], { env });
+    rmSync(join(home, 'outbox.lock'));
+    const all = ['outbox.failed.jsonl', 'outbox.failed.seen', 'outbox.jsonl', 'outbox.pending.#'];
+    expect(modes(home)).toEqual(Object.fromEntries(all.map((n) => [n, '600'])));
+  });
+
+  it('tightens an outbox of the Node scripts, leaves the home and other files alone; Node goes on with it', async () => {
+    const home = newHome();
+    const env = envOf(home);
+    await viaNode('enqueue', [entry()], { env });
+    writeFileSync(join(home, 'other'), '');
+    for (const n of ['outbox.jsonl', 'other']) chmodSync(join(home, n), 0o664);
+    chmodSync(home, 0o755);
+    await viaRust('enqueue', [entry()], { env });
+    expect([modeOf(home), modes(home)]).toEqual(['755', { 'outbox.jsonl': '600', other: '664' }]);
+    await viaNode('enqueue', [entry()], { env });
+    expect(parsed(readFileSync(join(home, 'outbox.jsonl'), 'utf8'))).toHaveLength(3);
+    answer = () => [200, {}];
+    requests = [];
+    expect((await viaNode('replayOutbox', [], { env })).value).toBeTruthy();
+    expect(requests).toHaveLength(3);
   });
 });
 

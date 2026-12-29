@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::api::Error;
 use crate::env::{self, debug};
+use crate::state::mkdir;
 use crate::{js, secrets};
 
 pub const DEDUPE_MS: f64 = 5000.0;
@@ -103,7 +104,7 @@ pub fn acquire_once(command: &str, input: &Value) -> bool {
     }
     let dir = env::lock_dir();
     let file = js::join(&[&dir, &lock_name(command, input)]);
-    if std::fs::create_dir_all(&dir).is_err() {
+    if mkdir(&dir, 0o777).is_err() {
         return true;
     }
     match OpenOptions::new().write(true).create_new(true).open(&file) {

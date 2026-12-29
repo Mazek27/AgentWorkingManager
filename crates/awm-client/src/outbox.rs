@@ -4,6 +4,8 @@
 //! Node and Rust hooks share the files. Only a holder of `outbox.lock` writes `outbox.jsonl`; a writer that cannot get
 //! the lock leaves its entry in an `outbox.pending.*.jsonl` file of its own, which the next holder moves into the
 //! outbox. A line that stays queued is kept and compared as the text it is, never serialized again.
+//!
+//! Unlike `outbox.mjs`, which leaves it to the umask, the files are 0600: they hold task notes.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -18,7 +20,7 @@ use crate::api::{self, API_TIMEOUT_MS, Error, Request};
 use crate::env::{awm_home, base_url, debug, read_text};
 use crate::js;
 use crate::secrets::agent_headers;
-use crate::state::read_names;
+use crate::state::{PRIVATE_DIR, mkdir, open_private, read_names, write_atomic};
 
 const ENTRY_MAX_BYTES: usize = 64 * 1024;
 const MAX_LINES: usize = 500;
@@ -92,7 +94,7 @@ fn acquire(wait_ms: i64) -> io::Result<Option<Lock>> {
     let file = home_file("outbox.lock");
     let deadline = js::now_ms() + wait_ms;
     let mut took_over = false;
-    fs::create_dir_all(awm_home())?;
+    mkdir(&awm_home(), PRIVATE_DIR)?;
     loop {
         match OpenOptions::new().write(true).create_new(true).open(&file) {
             Ok(_) => return Ok(Some(Lock(file))),
@@ -140,17 +142,11 @@ fn joined(lines: &[String]) -> String {
 }
 
 fn write_lines(file: &str, lines: &[String]) -> io::Result<()> {
-    let tmp = format!("{file}.{}.tmp", std::process::id());
-    fs::write(&tmp, joined(lines))?;
-    fs::rename(&tmp, file)
+    write_atomic(file, &joined(lines), PRIVATE_DIR)
 }
 
 fn append_lines(file: &str, lines: &[String]) -> io::Result<()> {
-    OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(file)?
-        .write_all(joined(lines).as_bytes())
+    open_private(OpenOptions::new().append(true), file)?.write_all(joined(lines).as_bytes())
 }
 
 /// The newest `max` lines.
@@ -204,7 +200,7 @@ pub fn failed_writes_line() -> String {
         .filter(|t| t.as_str() > seen)
         .collect();
     match times.iter().max() {
-        Some(last) if fs::write(&seen_file, last).is_ok() => format!(
+        Some(last) if write_atomic(&seen_file, last, PRIVATE_DIR).is_ok() => format!(
             "AWM: {} board write(s) of earlier sessions were dropped (expired or rejected): see {failed}",
             times.len()
         ),
@@ -288,15 +284,12 @@ fn pending_names() -> Vec<String> {
 /// Queues a line without the lock. The rename keeps a reader from seeing half of it.
 fn write_pending(line: String) -> io::Result<()> {
     let name = home_file(&format!(
-        "{PENDING_PREFIX}{:013}-{}-{}",
+        "{PENDING_PREFIX}{:013}-{}-{}{PENDING_SUFFIX}",
         js::now_ms(),
         std::process::id(),
         random_hex(4)?
     ));
-    let tmp = format!("{name}.tmp");
-    fs::create_dir_all(awm_home())?;
-    fs::write(&tmp, joined(&[line]))?;
-    fs::rename(&tmp, format!("{name}{PENDING_SUFFIX}"))
+    write_lines(&name, &[line])
 }
 
 /// Under the lock only: moves the pending files into the outbox and returns its lines. An entry already queued is
