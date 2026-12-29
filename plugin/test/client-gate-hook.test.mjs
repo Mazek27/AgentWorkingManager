@@ -65,7 +65,7 @@ describe.skipIf(!BIN || !HAS_GIT || process.platform === 'win32')('push-gate thr
 
     path = join(base, 'bin');
     mkdirSync(path);
-    for (const tool of ['sh', 'uname', 'git', 'sha256sum', 'shasum']) {
+    for (const tool of ['sh', 'uname', 'git', 'sha256sum', 'shasum', 'cat']) {
       const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim();
       if (found) symlinkSync(found, join(path, tool));
     }
@@ -159,10 +159,11 @@ describe.skipIf(!BIN || !HAS_GIT || process.platform === 'win32')('push-gate thr
   });
 
   // By design: a hook never blocks because the client could not be installed.
-  it('no client: exit 0, no output, the reason on stderr', async () => {
+  it('no client: exit 0, the user is told the push went unchecked, the reason on stderr', async () => {
     rmSync(join(home, 'client'), { recursive: true });
     const r = await run('git push');
-    expect([r.code, r.stdout]).toEqual([0, '']);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.stdout).systemMessage).toMatch(/^The AWM push gate did not check this command: /);
     expect(r.stderr).toBe(
       'awm: hooks are off: the AWM client is not installed; a new Claude Code session downloads it.\n',
     );

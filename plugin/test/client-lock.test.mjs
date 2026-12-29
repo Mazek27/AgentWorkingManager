@@ -646,6 +646,17 @@ describe.skipIf(!PROBE)('park.mjs', () => {
         }
   }, 60_000);
 
+  // On purpose not as in Node, which masks a token only after a name.
+  it('redactor: a bare token is masked', async () => {
+    const tokens = [
+      `ghp_${'a1B2c3'.repeat(6)}`,
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature-123',
+      'AKIAABCDEFGHIJKLMNOP',
+    ];
+    const { value } = await viaRust('redactAll', ['', {}, tokens.map((t) => `error: push with ${t} failed`)]);
+    expect(value).toEqual(tokens.map(() => 'error: push with *** failed'));
+  });
+
   it('redactor: stays fast on long input', async () => {
     const units = [
       'a',

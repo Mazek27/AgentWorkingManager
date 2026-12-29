@@ -1,6 +1,9 @@
 //! Probe area of text.rs, version.rs, git_command.rs, paths.rs and transcript.rs. Function names are those of the
 //! JavaScript; `batch(name, [args, ...])` answers many calls in one process.
 
+use awm_client::{
+    agents, delegate, gates, git as awm_git, orchestrate, resume, settings, subagent,
+};
 use awm_client::{env, git_command as git, js, paths, text, transcript, version};
 use serde_json::{Value, json};
 
@@ -58,7 +61,22 @@ fn one(name: &str, args: &[Value]) -> Option<Option<Value>> {
                 .iter()
                 .map(|(k, v)| ((*k).to_owned(), json!(v)))
                 .collect::<serde_json::Map<_, _>>(),
+            "ANCESTOR_HEARTBEAT_MS": agents::ANCESTOR_HEARTBEAT_MS,
+            "LIGHT_AGENT_TYPES": subagent::LIGHT_AGENT_TYPES,
+            "TOOLLESS_AGENT_TYPES": subagent::TOOLLESS_AGENT_TYPES,
+            "INBOX_DIGEST_AGENT_TYPE": subagent::INBOX_DIGEST_AGENT_TYPE,
+            "BOARD_REVIEW_AGENT_TYPE": subagent::BOARD_REVIEW_AGENT_TYPE,
+            "AGENT_ROLES": subagent::AGENT_ROLES,
+            "AGENT_RULES": delegate::AGENT_RULES,
+            "DEFAULT_MAX": orchestrate::DEFAULT_MAX,
+            "HARNESS_SUBAGENT_CAP": orchestrate::HARNESS_SUBAGENT_CAP,
+            "DIRTY_THRESHOLD": resume::DIRTY_THRESHOLD,
+            "REVIEW_MODELS": gates::REVIEW_MODELS,
+            "EMPTY_TREE": awm_git::EMPTY_TREE,
+            "HOOK_SWITCHES": settings::HOOK_SWITCHES.map(|(k, _)| k),
         }),
+        "baseUrl" => env::base_url().into(),
+        "authToken" => env::auth_token().into(),
         "isStale" => text::is_stale(
             &arg(0),
             args.get(1)
