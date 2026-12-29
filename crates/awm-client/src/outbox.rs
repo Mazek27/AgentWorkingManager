@@ -154,7 +154,7 @@ fn newest(lines: &[String], max: usize) -> &[String] {
     &lines[lines.len().saturating_sub(max)..]
 }
 
-fn random_hex(bytes: usize) -> io::Result<String> {
+pub(crate) fn random_hex(bytes: usize) -> io::Result<String> {
     let mut buf = vec![0; bytes];
     SystemRandom::new()
         .fill(&mut buf)

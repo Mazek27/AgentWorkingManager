@@ -9,7 +9,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, SystemTime};
 
-use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Map, Value, json};
 
 use crate::api::{Error, Request, api};
@@ -17,6 +16,7 @@ use crate::cli::{Args, CliError, argv, err, out, parse_args};
 use crate::env::{awm_home, plugin_root, read_text, var};
 use crate::lock::*;
 use crate::need::{Need, lease_need};
+use crate::outbox::random_hex;
 use crate::park::{Park, ParkRecord, collapse, find_agent, live_wait, park};
 use crate::proc::{detach, pid_alive, terminate_group};
 use crate::secrets::{agent_headers, plain_agent_id};
@@ -180,6 +180,33 @@ fn read_queue(lock: &str, prune: bool) -> std::io::Result<Vec<Entry>> {
     Ok(live)
 }
 
+/// Creates the queue directory for this user only. The lock is usually in /tmp, where another user can plant a link or
+/// a file under its known name: refused, where the script would use it.
+fn make_queue_dir(dir: &str) -> std::io::Result<()> {
+    if let Some(parent) = Path::new(dir).parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    match builder.create(dir) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+        done => return done,
+    }
+    if fs::symlink_metadata(dir)?.is_dir() {
+        return Ok(());
+    }
+    Err(std::io::Error::other(format!(
+        "{dir} is a link or a file, not a directory: not used as the lock's queue. Remove it, then run acquire again"
+    )))
+}
+
+/// Writes a file that must not exist yet: never through a link that another user planted.
+fn write_new(path: &str, text: &str) -> std::io::Result<()> {
+    let mut file = fs::File::options().write(true).create_new(true).open(path)?;
+    file.write_all(text.as_bytes())
+}
+
 /// The queue ticket of this acquire.
 struct Place {
     path: String,
@@ -191,7 +218,7 @@ impl Place {
     /// Queues this acquire: takes over a parked ticket with the same owner label, else appends a new one.
     fn enqueue(lock: &str, token: &str, owner: &str, park: i64) -> std::io::Result<Self> {
         let dir = queue_dir(lock);
-        fs::create_dir_all(&dir)?;
+        make_queue_dir(&dir)?;
         let label = clean_owner(owner);
         let mine = if label.is_empty() {
             None
@@ -226,13 +253,17 @@ impl Place {
             .parent()
             .map(|d| d.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let tmp = js::join(&[&dir, &format!(".tmp-{}-{}", self.name, std::process::id())]);
+        let tmp = js::join(&[&dir, &format!(".tmp-{}-{}", self.name, random_hex(8)?)]);
         let ticket = Ticket {
             parked,
             ..self.ticket.clone()
         };
-        fs::write(&tmp, format_ticket(&ticket))?;
-        fs::rename(&tmp, &self.path)
+        let done =
+            write_new(&tmp, &format_ticket(&ticket)).and_then(|()| fs::rename(&tmp, &self.path));
+        if done.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        done
     }
 
     /// Gave up or interrupted while queued: keeps the place for --park seconds.
@@ -303,11 +334,7 @@ fn acquire(args: &Args, lock: &str) -> Outcome {
     let ttl_sec = int_arg(args, "ttl", 1, MAX_TTL_SEC)?.unwrap_or(DEFAULT_TTL_SEC);
     let park_sec = int_arg(args, "park", 0, MAX_PARK_SEC)?.unwrap_or(DEFAULT_PARK_SEC);
     let owner = args.get("owner").map_or_else(cwd_name, str::to_owned);
-    let mut random = [0u8; 6];
-    SystemRandom::new()
-        .fill(&mut random)
-        .map_err(|_| Fail::Other("no random numbers".to_owned()))?;
-    let token: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let token = random_hex(6)?;
     let start = js::now_ms();
 
     let interrupted = Arc::new(AtomicBool::new(false));
@@ -395,7 +422,10 @@ fn release(args: &Args, lock: &str) -> Outcome {
         )));
     };
     let written = format!("{}\n", js::to_iso(js::now_ms()));
-    fs::write(release_path(lock, token), written)?;
+    match write_new(&release_path(lock, token), &written) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {} // asked for already
+        done => done?,
+    }
     let deadline = js::now_ms() + 10_000;
     while js::now_ms() < deadline {
         if read_owner(lock).is_none_or(|now| now.token != token) {

@@ -163,10 +163,12 @@ pub fn only_parked_ahead(entries: &[Entry], name: &str) -> bool {
 }
 
 /// What `flock` runs once it holds the lock. $1 owner file, $2 release file, $3 token, $4 ttl seconds, $5 owner label,
-/// $6 pid of the waiting `acquire`: gone by now = exit at once, so nobody holds the lock without a releaser.
+/// $6 pid of the waiting `acquire`: gone by now = exit at once, so nobody holds the lock without a releaser. Unlike the
+/// script's: the temporary file has the random token in its name and is only created (`set -C`), never written through a
+/// link that another user planted in /tmp.
 pub const HOLDER_SCRIPT: &str = r#"if [ -n "$6" ] && ! kill -0 "$6" 2>/dev/null; then exit 0; fi
-tmp="$1.tmp.$$"
-printf 'token=%s\npid=%s\nowner=%s\nsince=%s\nttl=%s\n' "$3" "$$" "$5" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$4" > "$tmp" && mv -f "$tmp" "$1"
+tmp="$1.tmp.$3"
+(set -C; printf 'token=%s\npid=%s\nowner=%s\nsince=%s\nttl=%s\n' "$3" "$$" "$5" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$4" > "$tmp") && mv -f "$tmp" "$1"
 i=0
 while [ ! -e "$2" ] && [ "$i" -lt "$4" ]; do sleep 1; i=$((i+1)); done
 rm -f "$1" "$2""#;

@@ -9,6 +9,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -26,13 +28,20 @@ const plain = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const HELPER = '../../test/helpers/client-lock.mjs';
 
 describe.skipIf(!PROBE)('lock.mjs', () => {
+  // On purpose not as in Node: the holder never writes its owner file through a link planted under a known name.
+  const HOLDER = lock.HOLDER_SCRIPT.replace('tmp="$1.tmp.$$"\nprintf', 'tmp="$1.tmp.$3"\n(set -C; printf').replace(
+    '> "$tmp" &&',
+    '> "$tmp") &&',
+  );
   // JavaScript originals with another name or shape in Rust.
   const js = {
     ...lock,
     constants: () => ({
       ...Object.fromEntries(Object.entries(lock).filter(([k, v]) => /^[A-Z_]+$/.test(k) && !(v instanceof RegExp))),
+      HOLDER_SCRIPT: HOLDER,
       DEFAULT_LOCK,
     }),
+    holderArgs: (o) => lock.holderArgs(o).map((a) => (a === lock.HOLDER_SCRIPT ? HOLDER : a)),
     isTicketName: (s) => lock.TICKET_RE.test(s),
     isLeaseName: (s) => lock.LEASE_NAME_RE.test(s),
     ticketState: (t, now, mtimeMs) => lock.ticketState(t, { now, mtimeMs, alive: (pid) => pid === 1 }),
@@ -883,6 +892,39 @@ describe.skipIf(!BIN)('Node and Rust on one lock', () => {
       }
       expect(readdirSync(dir).sort()).toEqual(['m.lock', 'm.lock.queue']);
       expect(readdirSync(`${lock}.queue`)).toEqual([]);
+    },
+    60_000,
+  );
+
+  it.skipIf(!hasFlock || process.platform === 'win32')(
+    'file lock (Rust only): a private queue directory, no link or file planted under a known name is used',
+    async () => {
+      const lock = join(dir, 'p.lock');
+      const file = ['--local', '--lock', lock];
+      const victim = join(dir, 'victim');
+      mkdirSync(victim);
+      for (const plant of [() => symlinkSync(victim, `${lock}.queue`), () => writeFileSync(`${lock}.queue`, '')]) {
+        plant();
+        const refused = await run(RUST, ['acquire', ...file, '--wait', '0']);
+        expect(refused).toMatchObject({ code: 2, stdout: '' });
+        expect(refused.stderr).toContain(`${lock}.queue is a link or a file, not a directory`);
+        rmSync(`${lock}.queue`);
+      }
+      expect(readdirSync(victim)).toEqual([]);
+
+      const { token } = JSON.parse((await run(RUST, ['acquire', ...file, '--json'])).stdout);
+      expect(statSync(`${lock}.queue`).mode & 0o777).toBe(0o700);
+      // both sides queue in that directory, and a dangling link at the release file is not written through
+      expect((await run(NODE, ['acquire', ...file, '--owner', 'N', '--wait', '0'])).code).toBe(3);
+      expect((await run(RUST, ['acquire', ...file, '--owner', 'R', '--wait', '0'])).code).toBe(3);
+      const status = JSON.parse((await run(NODE, ['status', ...file, '--json'])).stdout);
+      expect(status.queue.map((e) => e.owner)).toEqual(['N', 'R']);
+      symlinkSync(join(victim, 'made'), `${lock}.release.${token}`);
+      const stuck = run(RUST, ['release', ...file, '--token', token]);
+      await sleep(1500);
+      expect(readdirSync(victim)).toEqual([]);
+      writeFileSync(join(victim, 'made'), ''); // the link now leads somewhere: the holder ends
+      expect((await stuck).code).toBe(0);
     },
     60_000,
   );
