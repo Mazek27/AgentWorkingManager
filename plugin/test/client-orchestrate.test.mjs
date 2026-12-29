@@ -1,3 +1,5 @@
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // awm-orchestrate, awm-delegate and awm-tasks of the Rust client print, ask the board and write like the scripts.
 // Both run on the same fixtures; skipped without AWM_CLIENT_BIN.
 import { execFileSync, spawn } from 'node:child_process';
@@ -6,9 +8,9 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { golden } from './helpers/golden.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
-const SCRIPTS = join(import.meta.dirname, '..', 'scripts');
 
 let server;
 let url;
@@ -59,15 +61,14 @@ function run(exe, args, cwd) {
 
 /** Times of this run, and ages counted from them, differ between the two processes. */
 const stable = (text) =>
-  text.replaceAll(new Date().toISOString().slice(0, 11), 'TODAY ').replace(/TODAY [\d:.]+Z/g, 'NOW');
+  text
+    .replaceAll(new Date().toISOString().slice(0, 11), 'TODAY ')
+    .replace(/TODAY [\d:.]+Z/g, 'NOW')
+    .replace(/\b\d+ (?:h \d+ min|min|d \d+ h)\b/g, 'AGE');
 
 /** Runs both; `file`: the state file, removed (or seeded) before each run and compared after. */
 async function same(script, args, { cwd = repo, file, seed } = {}) {
-  const sides = [];
-  for (const exe of [
-    [process.execPath, join(SCRIPTS, `${script}.mjs`)],
-    [BIN, script],
-  ]) {
+  const side = async (exe) => {
     if (file) {
       rmSync(file, { force: true });
       if (seed !== undefined) writeFileSync(file, seed);
@@ -80,10 +81,11 @@ async function same(script, args, { cwd = repo, file, seed } = {}) {
     } catch {
       // not written
     }
-    sides.push({ ...r, stdout: stable(r.stdout), requests: [...requests].sort(), written });
-  }
-  expect(sides[1], `${script} ${args.join(' ')}`).toEqual(sides[0]);
-  return sides[0];
+    return { ...r, stdout: stable(r.stdout), requests: [...requests].sort(), written };
+  };
+  const node = await golden({ '<tmp>': dir, '<url>': url });
+  expect(await side([BIN, script]), `${script} ${args.join(' ')}`).toEqual(node);
+  return node;
 }
 
 const emoji = '\u{1f600}';

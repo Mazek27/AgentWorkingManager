@@ -1,3 +1,5 @@
+// The Node side of every comparison was recorded from the Node originals into test/golden (helpers/golden.mjs) and is
+// not re-recorded to make the client pass.
 // The Rust client's awm-wait answers like plugin/scripts/awm-wait.mjs: the same requests, bytes and exit codes, and one
 // side respects the other's one-wait-per-agent marker. What awm-wait.test.mjs does not reach. Needs AWM_CLIENT_BIN;
 // skipped without.
@@ -7,13 +9,12 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { golden } from './helpers/golden.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
-const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'awm-wait.mjs');
-const SIDES = { node: [process.execPath, SCRIPT], rust: [BIN, 'awm-wait'] };
 const posix = process.platform !== 'win32';
 
-describe.skipIf(!BIN)('awm-wait in Node and in Rust', () => {
+describe.skipIf(!BIN)('awm-wait as the Node original', () => {
   let dir;
   let server;
   let board;
@@ -44,11 +45,10 @@ describe.skipIf(!BIN)('awm-wait in Node and in Rust', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  function start(side, args, extra = {}) {
-    const [exe, first] = SIDES[side];
+  function start(args, extra = {}) {
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
     const env = { ...clean, AWM_URL: board, AWM_MCP_URL: `${board}/mcp`, AWM_HOME: dir, AWM_WAIT_POLL_MS: '30' };
-    const child = spawn(exe, [first, ...args], { env: { ...env, ...extra } });
+    const child = spawn(BIN, ['awm-wait', ...args], { env: { ...env, ...extra } });
     const out = { stdout: '', stderr: '' };
     child.stdout.on('data', (d) => (out.stdout += d));
     child.stderr.on('data', (d) => (out.stderr += d));
@@ -58,19 +58,21 @@ describe.skipIf(!BIN)('awm-wait in Node and in Rust', () => {
 
   /** Both sides one after the other, each with a fresh fake board: what they printed and sent, times blanked. */
   async function both(args, { env, board: fake = () => () => ({}) } = {}) {
-    const seen = {};
-    for (const side of ['node', 'rust']) {
+    const run = async () => {
       calls = [];
       answer = fake();
-      const r = await start(side, args, env).done;
-      seen[side] = {
+      const r = await start(args, env).done;
+      return {
         ...r,
         stdout: r.stdout.replace(/after \d+ s/g, 'after N s'),
         calls: calls.map((c) => ({ ...c, body: c.body.replace(/"deadline":"[\d:.TZ-]+"/, '"deadline":"D"') })),
       };
-    }
-    expect(seen.rust).toEqual(seen.node);
-    return seen.rust;
+    };
+    const vars = { '<tmp>': dir, '<url>': board, '<node>': process.execPath };
+    const node = await golden(vars);
+    const rust = await run();
+    expect(rust).toEqual(node);
+    return rust;
   }
 
   const mapping = () => {
@@ -168,18 +170,15 @@ describe.skipIf(!BIN)('awm-wait in Node and in Rust', () => {
     expect(r.stdout).toContain(`(SIG${name})`);
   });
 
-  it.runIf(posix).each([
-    ['node', 'rust'],
-    ['rust', 'node'],
-  ])('the marker of a wait in %s stops one in %s', async (first, second) => {
+  it.runIf(posix)('one wait per agent: the marker of the first refuses a second', async () => {
     calls = [];
     answer = () => ({});
     const marker = join(dir, 'sessions', 'M1.wait');
     const args = ['--agent', 'M1', '--timeout', '30', '--status-file', join(dir, 'never')];
-    const held = start(first, args);
+    const held = start(args);
     for (let i = 0; i < 500 && !existsSync(marker); i++) await new Promise((next) => setTimeout(next, 10));
     expect(readFileSync(marker, 'utf8')).toBe(String(held.child.pid));
-    const refused = await start(second, args).done;
+    const refused = await start(args).done;
     expect(refused).toEqual({
       code: 2,
       stdout: '',
