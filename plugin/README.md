@@ -9,7 +9,7 @@ Connects Claude Code to a running [AgentWorkingManager](../README.md) server and
 
 ## Install
 
-Requirements: `curl` (the hooks run in a small native client that the first session downloads from GitHub Releases, see "Plugin client" in `docs/INSTALL-NATIVE.md`), Node.js >= 20 on `PATH` for what still runs `node` (the `push-gate` and `test-result` hooks, the skill scripts, the statusline), and the AWM server running (`pnpm serve` in the AWM repo).
+Requirements: `curl` (the hooks run in a small native client that the first session downloads from GitHub Releases, see "Plugin client" in `docs/INSTALL-NATIVE.md`), Node.js >= 20 on `PATH` for what still runs `node` (the skill scripts, the statusline), and the AWM server running (`pnpm serve` in the AWM repo).
 
 ```bash
 # register the AWM repo as a local marketplace (the directory containing .claude-plugin/marketplace.json)
@@ -28,7 +28,7 @@ The server also exposes read-only MCP resources `awm://project/<projectId>/tasks
 
 ## Hooks
 
-All but `push-gate.mjs` and `test-result.mjs` run as commands of the native client (`client/awm.sh <name>`, `crates/awm-client`); the script named here is its Node original, kept until AWM-918. Change both.
+Every hook runs as a command of the native client (`client/awm.sh <name>`, `crates/awm-client`); the script named here is its Node original, kept until AWM-918. Change both.
 
 | Event | Script | Behaviour |
 |---|---|---|

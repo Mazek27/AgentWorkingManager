@@ -101,8 +101,7 @@ hook). The deploy scripts build the same binary into the `awm:local` image (root
 ## Plugin client
 
 `awm-client` (`crates/awm-client`) is a second, small binary that replaces the plugin's Node scripts step by step
-(AWM-912). It runs every hook except `push-gate` and `test-result`, which still need `node`, as do the skill scripts and
-the statusline.
+(AWM-912). It runs every hook; the skill scripts and the statusline still need `node`.
 
 - `plugin/client/awm.sh` (Linux, macOS, Git Bash) and `plugin/client/awm.ps1` (PowerShell) start it: `awm.sh <args>`
   runs `awm-client <args>` with the same stdin and exit code.
