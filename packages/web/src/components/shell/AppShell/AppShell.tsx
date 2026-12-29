@@ -12,12 +12,14 @@ import { NotificationSettings } from '@/components/shell/NotificationSettings';
 import { OfflineBanner } from '@/components/shell/OfflineBanner';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
+import { useFavoriteProjects } from '@/hooks/useFavoriteProjects';
 import { useLiveStatus } from '@/hooks/useLiveUpdates';
 import { useNotifier } from '@/hooks/useNotifications';
 import { usePushSync } from '@/hooks/usePush';
 import { useTick } from '@/hooks/useTick';
 import { activeProjectTab, idleCount, inboxCount, liveCount, projectIdFromPath, sidebarProjects } from '@/lib/nav/nav';
 import { sidebarViews } from '@/lib/nav/views';
+import { favoritesFirst } from '@/lib/projects/favorites';
 import { useShellOverlays } from './useShellOverlays';
 
 /**
@@ -57,7 +59,11 @@ export function AppShell() {
   const pendingDevices = canManageDevices
     ? (devices.data?.devices.filter((d) => d.status === 'pending').length ?? 0)
     : undefined;
-  const list = sidebarProjects(projects.data ?? []);
+  const [favorites] = useFavoriteProjects();
+  const list = favoritesFirst(sidebarProjects(projects.data ?? []), favorites).map((p) => ({
+    ...p,
+    favorite: favorites.includes(p.id),
+  }));
   // Saved views of the project the page is in, listed under its sidebar row (the active one is highlighted).
   const activeProjectId = projectIdFromPath(pathname);
   const projectViews = useViews(activeProjectId ?? '', { enabled: activeProjectId !== null });

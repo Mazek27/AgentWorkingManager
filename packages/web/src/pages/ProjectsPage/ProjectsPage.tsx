@@ -9,17 +9,19 @@ import { NewProjectForm } from '@/components/projects/NewProjectForm';
 import { ProjectCard } from '@/components/projects/ProjectCard';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
+import { useFavoriteProjects } from '@/hooks/useFavoriteProjects';
 import { useSearchParamState } from '@/hooks/useSearchParamState';
 import { useTick } from '@/hooks/useTick';
 import { groupByProject } from '@/lib/agents/agents';
 import { inboxCount, liveCount } from '@/lib/nav/nav';
+import { favoritesFirst } from '@/lib/projects/favorites';
 import { orphanedByProject, projectsSubline } from '@/lib/projects/projects';
 
 const NO_AGENTS: Agent[] = [];
 
 /**
  * `/` (spec 3.2): header with the `N projects · N agents live · N questions waiting` subline, the project card
- * grid (`minmax(340px, 1fr)`) closed by the dashed "New project" card. `?new=1` (used by the sidebar) opens the
+ * grid (`minmax(340px, 1fr)`, favorites first) closed by the dashed "New project" card. `?new=1` (used by the sidebar) opens the
  * New-project modal.
  */
 export function ProjectsPage() {
@@ -27,6 +29,7 @@ export function ProjectsPage() {
   const agentsQuery = useAgents();
   const overview = useOverview();
   const now = useTick();
+  const [favorites, toggleFavorite] = useFavoriteProjects();
   // `?new=1` (the sidebar's "+ New project") opens the form; closing it drops the param.
   const [newParam, setNewParam] = useSearchParamState('new', (raw) => (raw === '1' ? '1' : ''), { default: '' });
   const open = newParam === '1';
@@ -66,13 +69,15 @@ export function ProjectsPage() {
       )}
       {data && data.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-3.5">
-          {data.map((p) => (
+          {favoritesFirst(data, favorites).map((p) => (
             <ProjectCard
               key={p.id}
               project={p}
               agents={agentsByProject.get(p.id) ?? []}
               now={now}
               orphaned={orphaned.get(p.id) ?? 0}
+              favorite={favorites.includes(p.id)}
+              onToggleFavorite={() => toggleFavorite(p.id)}
             />
           ))}
           <NewProjectCard onClick={() => setOpen(true)} />
