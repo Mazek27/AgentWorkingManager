@@ -8,11 +8,11 @@ use serde_json::{Map, Value, json};
 
 use crate::Outcome;
 
-fn object(v: &Value) -> Map<String, Value> {
+pub fn object(v: &Value) -> Map<String, Value> {
     v.as_object().cloned().unwrap_or_default()
 }
 
-fn identity_json(i: &Identity) -> Value {
+pub fn identity_json(i: &Identity) -> Value {
     let mut out = json!({ "name": i.name, "rootPath": i.root_path });
     if let Some(url) = &i.repo_url {
         out["repoUrl"] = url.as_str().into();
@@ -24,7 +24,7 @@ fn identity_json(i: &Identity) -> Value {
 }
 
 /// A file error only counts as such: Node words it differently.
-fn io<T>(r: std::io::Result<T>, value: impl Fn(T) -> Option<Value>) -> Outcome {
+pub fn io<T>(r: std::io::Result<T>, value: impl Fn(T) -> Option<Value>) -> Outcome {
     r.map(value).map_err(|_| "fs".to_owned())
 }
 
@@ -42,7 +42,10 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
             .map(|c| {
                 let name = c[0].as_str().unwrap_or("");
                 let args = c[1].as_array().map_or(&[][..], Vec::as_slice);
-                match call(name, args).unwrap_or_else(|| panic!("unknown function {name}")) {
+                match crate::board::call(name, args)
+                    .or_else(|| call(name, args))
+                    .unwrap_or_else(|| panic!("unknown function {name}"))
+                {
                     Ok(Some(value)) => json!({ "value": value }),
                     Ok(None) => json!({}),
                     Err(message) => json!({ "error": message }),

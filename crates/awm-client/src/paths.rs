@@ -1,8 +1,11 @@
-//! Path patterns and reservations (`lib/path-patterns.mjs`, the pure part of `lib/path-reservations.mjs`).
+//! Path patterns and reservations (`lib/path-patterns.mjs`, `lib/path-reservations.mjs`).
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::api::{Request, api};
+use crate::env::{safe_name, state_dir};
 use crate::identity::git;
+use crate::state::{read_json, write_atomic};
 use crate::{js, text};
 
 pub const MAX_RESERVATION_ENTRIES: usize = 15;
@@ -198,4 +201,50 @@ pub fn repo_relative_path(file: &str, cwd: &str) -> Option<String> {
     let drive = matches!(norm.as_bytes(), [d, b':', ..] if d.is_ascii_alphabetic());
     let outside = norm.is_empty() || norm == ".." || norm.starts_with("../");
     (!outside && !is_absolute(&norm) && !drive).then_some(norm)
+}
+
+/// The project's reservations of open tasks; empty on any failure (an older server has no such route).
+pub fn fetch_reservations(project_id: &str) -> Vec<Value> {
+    if project_id.is_empty() {
+        return Vec::new();
+    }
+    let path = format!(
+        "/api/projects/{}/paths",
+        js::encode_uri_component(project_id)
+    );
+    match api("GET", &path, Request::default()) {
+        Ok(Value::Array(list)) => list
+            .into_iter()
+            .filter(|r| r["pattern"].is_string())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The reservations from the session's cache while it is younger than `RESERVATION_CACHE_MS`, else fetched and cached.
+pub fn cached_reservations(session_id: &str, project_id: &str, now: i64) -> Vec<Value> {
+    if project_id.is_empty() {
+        return Vec::new();
+    }
+    let file = js::join(&[
+        &state_dir(),
+        &format!("{}.paths.json", safe_name(session_id)),
+    ]);
+    if !session_id.is_empty()
+        && let Some(mut cache) = read_json(&file)
+        && cache["projectId"] == project_id
+        && cache["at"]
+            .as_f64()
+            .is_some_and(|at| now as f64 - at < RESERVATION_CACHE_MS as f64)
+        && let Some(Value::Array(items)) = cache.get_mut("items").map(Value::take)
+    {
+        return items;
+    }
+    let items = fetch_reservations(project_id);
+    if !session_id.is_empty() {
+        let cache = json!({ "at": now, "projectId": project_id, "items": items });
+        // The cache is optional.
+        let _ = write_atomic(&file, &js::stringify(&cache), 0o700);
+    }
+    items
 }

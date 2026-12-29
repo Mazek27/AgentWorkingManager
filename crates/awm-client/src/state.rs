@@ -52,7 +52,7 @@ pub(crate) fn read_object(path: &str) -> Option<Map<String, Value>> {
 }
 
 /// The entries of an object or array (`{...v}`), `None` for a primitive.
-fn spread(v: Value) -> Option<Map<String, Value>> {
+pub(crate) fn spread(v: Value) -> Option<Map<String, Value>> {
     match v {
         Value::Object(map) => Some(map),
         Value::Array(list) => Some(

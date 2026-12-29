@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import * as agentTypes from '../../hooks/scripts/agent-types.mjs';
 import * as marker from '../../hooks/scripts/delegate-marker.mjs';
+import * as reservations from '../../hooks/scripts/lib/path-reservations.mjs';
 import * as lib from '../../hooks/scripts/lib.mjs';
 import * as settings from '../../hooks/scripts/settings.mjs';
 import { viaNode, viaRust } from './client-probe.mjs';
@@ -39,7 +40,7 @@ const adapted = {
   },
   hookDefaults: () => settings.HOOK_DEFAULTS,
 };
-const all = { ...lib, ...agentTypes, ...marker, ...settings, ...adapted };
+const all = { ...lib, ...agentTypes, ...marker, ...settings, ...reservations, ...adapted };
 
 export async function sequence(calls) {
   const out = [];
