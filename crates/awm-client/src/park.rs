@@ -175,8 +175,6 @@ fn mask_patterns(text: &str) -> String {
 
 /// `keep(before, rest)`: whether the value `rest` starts with, after a `name:` or `name=`, stays.
 fn mask_patterns_unless(text: &str, keep: impl Fn(&str, &str) -> bool) -> String {
-    // On purpose not in park.mjs: a token also without a name in front of it.
-    let text = &*TOKEN_SHAPES.replace_all(text, "***");
     let [key_block, authorization, url] = &*PATTERNS;
     let regex = |(re, to): &(Regex, &str), text: &str| re.replace_all(text, *to).into_owned();
     let text = regex(authorization, &regex(key_block, text));
@@ -185,7 +183,10 @@ fn mask_patterns_unless(text: &str, keep: impl Fn(&str, &str) -> bool) -> String
     let text = regex(url, &text);
     // Before name: value, which would take `--name` for its value in `key: --token x`.
     let text = named::mask(Name::Flag, &text, |_, _| false);
-    named::mask(Name::Field, &text, keep)
+    let text = named::mask(Name::Field, &text, keep);
+    // On purpose not in park.mjs: a token also without a name in front of it. Last: it rewrites names the masks above
+    // look for.
+    TOKEN_SHAPES.replace_all(&text, "***").into_owned()
 }
 
 /// Blanks the known secrets of an agent, the API token and secret-looking values in a text.
@@ -478,6 +479,21 @@ mod tests {
             let text = format!("error: push with {token} failed");
             for masked in [r.redact(&text), r.redact_tail(&text), r.redact_name(&text)] {
                 assert_eq!(masked, "error: push with *** failed");
+            }
+        }
+    }
+
+    #[test]
+    fn a_token_used_as_a_name_does_not_hide_the_value_after_it() {
+        let r = Redactor(Vec::new());
+        let sk = format!("sk-{}-password=hunter2", "a1B2c3".repeat(6));
+        for text in ["key: AKIAABCDEFGHIJKLMNOP: hunter2", &sk] {
+            for masked in [r.redact(text), r.redact_tail(text), r.redact_name(text)] {
+                assert!(!masked.contains("hunter2"), "{masked}");
+                assert!(
+                    !masked.contains("AKIA") && !masked.contains("a1B2"),
+                    "{masked}"
+                );
             }
         }
     }
