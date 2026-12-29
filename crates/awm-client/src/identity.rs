@@ -100,7 +100,7 @@ pub fn identity_from_git(output: &str) -> Option<Identity> {
 
 /// stdout of `git -C <cwd> <args>`, `None` on any failure or after 1.5 s. The output is read on its own thread: a
 /// grandchild that outlives git can hold the pipe open.
-fn git(cwd: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
     if cwd.is_empty() {
         return None;
     }

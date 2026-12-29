@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use regex_lite::Regex;
 use serde_json::{Value, json};
 
+use crate::identity::normalize_path;
 use crate::{env, js, text};
 
 fn re(pattern: &str) -> Regex {
@@ -58,17 +59,6 @@ pub fn plugin_version(root: &str) -> String {
     read_json(&js::join(&[root, ".claude-plugin", "plugin.json"]), false)
         .and_then(|v| v["version"].as_str().map(str::to_owned))
         .unwrap_or_default()
-}
-
-fn normalize_path(p: &str) -> String {
-    let s = p.replace('\\', "/");
-    let s = s.trim_end_matches('/');
-    let drive = matches!(s.as_bytes(), [d, b':', ..] if d.is_ascii_alphabetic());
-    if drive || cfg!(windows) {
-        s.to_lowercase()
-    } else {
-        s.to_owned()
-    }
 }
 
 /// Highest `awm@<marketplace>` version Claude Code has installed for `cwd`, or `''`.

@@ -1,15 +1,12 @@
 //! Path patterns and reservations (`lib/path-patterns.mjs`, the pure part of `lib/path-reservations.mjs`).
 
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-
 use serde_json::Value;
 
+use crate::identity::git;
 use crate::{js, text};
 
 pub const MAX_RESERVATION_ENTRIES: usize = 15;
 pub const RESERVATION_CACHE_MS: i64 = 60 * 1000;
-const GIT_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// `/` separators, no leading `./`, no empty or `.` segments.
 pub fn normalize_path_pattern(raw: &str) -> String {
@@ -139,31 +136,8 @@ pub fn find_conflict<'a>(
 }
 
 fn git_toplevel(root: &str) -> Option<String> {
-    let mut command = Command::new("git");
-    command
-        .args(["-C", root, "rev-parse", "--show-toplevel"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    let mut child = command.spawn().ok()?;
-    let start = Instant::now();
-    // The output is one line, so the child never blocks on a full pipe while we wait.
-    while child.try_wait().ok()?.is_none() {
-        if start.elapsed() > GIT_TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    let out = child.wait_with_output().ok()?;
-    let top = js::trim(&String::from_utf8_lossy(&out.stdout)).to_owned();
-    (out.status.success() && !top.is_empty()).then_some(top)
+    let out = git(root, &["rev-parse", "--show-toplevel"])?;
+    Some(js::trim(&out).to_owned()).filter(|top| !top.is_empty())
 }
 
 fn is_absolute(path: &str) -> bool {
