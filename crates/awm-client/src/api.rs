@@ -3,7 +3,7 @@
 //! call, no body size limit.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -21,6 +21,13 @@ static SERVER_RESPONDED: AtomicBool = AtomicBool::new(false);
 
 pub fn server_responded() -> bool {
     SERVER_RESPONDED.load(Ordering::Relaxed)
+}
+
+/// The https origin a request of this run was redirected to from http on the same host.
+static HTTPS_UPGRADE: OnceLock<String> = OnceLock::new();
+
+pub fn https_upgrade() -> Option<&'static str> {
+    HTTPS_UPGRADE.get().map(String::as_str)
 }
 
 /// What `init` of the JavaScript `api()` carried besides the method.
@@ -174,6 +181,26 @@ fn origin_of(url: &str) -> String {
     origin.strip_suffix(default).unwrap_or(&origin).to_owned()
 }
 
+fn host_of(url: &str) -> &str {
+    let authority = split_url(url).map_or("", |(o, _)| o);
+    let authority = authority.split_once("://").map_or("", |(_, a)| a);
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    match host.rfind(':') {
+        // Not a colon inside a `[...]` IPv6 address.
+        Some(at) if !host[at..].contains(']') => &host[..at],
+        _ => host,
+    }
+}
+
+/// The origin of `to` when the redirect only moved `from` from http to https on the same host.
+fn upgraded_origin(from: &str, to: &str) -> Option<String> {
+    let (from_origin, to_origin) = (origin_of(from), origin_of(to));
+    (from_origin.starts_with("http://")
+        && to_origin.starts_with("https://")
+        && host_of(from).eq_ignore_ascii_case(host_of(to)))
+    .then_some(to_origin)
+}
+
 /// A `location` header against the URL that answered with it.
 // shortcut: `.` / `..` segments of a relative location are sent as they are; the board never writes one.
 fn resolve(base: &str, location: &str) -> Option<String> {
@@ -257,6 +284,9 @@ fn send(
             method = "GET".to_owned();
             body = None;
             headers.retain(|(n, _)| !n.eq_ignore_ascii_case("content-type"));
+        }
+        if let Some(https) = upgraded_origin(&url, &next) {
+            let _ = HTTPS_UPGRADE.set(https);
         }
         // Unlike fetch, which drops only `authorization`: nothing that identifies the agent, in a header or in the
         // body, goes to another host.
@@ -407,6 +437,19 @@ mod tests {
         assert_eq!(resolve(base, "?r").unwrap(), "http://h:1/a/b?r");
         assert_eq!(origin_of("HTTP://H:80/x"), origin_of("http://h/y"));
         assert_eq!(encode_url("localhost:4000/x"), None);
+    }
+
+    #[test]
+    fn only_a_move_to_https_of_the_same_host_is_an_upgrade() {
+        let up = |from, to| upgraded_origin(from, to);
+        assert_eq!(up("http://h:4000/a", "https://H/a").unwrap(), "https://h");
+        assert_eq!(
+            up("http://[::1]:4000/a", "https://[::1]:8443/b").unwrap(),
+            "https://[::1]:8443"
+        );
+        assert_eq!(up("http://h/a", "https://other/a"), None);
+        assert_eq!(up("http://h/a", "http://h:81/a"), None);
+        assert_eq!(up("https://h/a", "https://h/b"), None);
     }
 
     #[test]

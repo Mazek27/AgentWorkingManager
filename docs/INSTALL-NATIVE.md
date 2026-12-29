@@ -141,6 +141,8 @@ exits with anything but 0 or 2.
   --commands` lists (`COMMANDS` in `crates/awm-client/src/main.rs`), and against Node for the others.
 - On purpose not as in Node: the client's outbox files are 0600 and a new `~/.awm` is 0700; on a redirect to another
   origin it sends only `accept` and `content-type`, and refuses the redirect when the request still has a body.
+  `http` to `https` on the same host is another origin too: when the board redirects like that, `session-start` tells
+  the user to put the `https` address in `AWM_MCP_URL` (until then writes stay in the outbox).
 
 ### Releases
 

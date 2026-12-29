@@ -101,6 +101,11 @@ pub fn identity_from_git(output: &str) -> Option<Identity> {
 /// stdout of `git -C <cwd> <args>`, `None` on any failure or after 1.5 s. The output is read on its own thread: a
 /// grandchild that outlives git can hold the pipe open.
 pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
+    git_within(cwd, args, GIT_TIMEOUT)
+}
+
+/// [`git`] with its own time limit.
+pub(crate) fn git_within(cwd: &str, args: &[&str], timeout: Duration) -> Option<String> {
     if cwd.is_empty() {
         return None;
     }
@@ -113,7 +118,7 @@ pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
         .stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
-    let until = Instant::now() + GIT_TIMEOUT;
+    let until = Instant::now() + timeout;
     let mut child = command.spawn().ok()?;
     let stdout = child.stdout.take()?;
     let (tx, rx) = mpsc::channel();
@@ -123,7 +128,7 @@ pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
         let _ = tx.send(read.map(|_| out));
     });
     let out = rx
-        .recv_timeout(GIT_TIMEOUT)
+        .recv_timeout(timeout)
         .ok()
         .and_then(Result::ok)
         .filter(|out| out.len() as u64 <= GIT_OUTPUT_MAX);
