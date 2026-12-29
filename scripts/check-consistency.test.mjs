@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  checkClientManifest,
   checkHooks,
   checkMigrations,
   checkPluginVersions,
@@ -175,4 +176,17 @@ test('protocol texts: hashes, version markers and the instruction limits', () =>
   has(checkProtocolTexts(7, entry, t, { skill: 'protocolVersion 6' }), /skill does not name protocolVersion 7/);
   const long = { ...t, mcpInstructions: `${t.mcpInstructions}${'x'.repeat(3600)}` };
   has(checkProtocolTexts(7, entry, long), /client limit 3600/);
+});
+
+test('client manifest: tag, line form, and a published tag keeps its files', () => {
+  const cargo = '[package]\nname = "awm-client"\nversion = "0.2.0"\n';
+  const sum = (c) => c.repeat(64);
+  const ok = `tag client-v0.2.0\n${sum('a')}  awm-client-linux-x86_64\n${sum('b')}  awm-client-windows-x86_64.exe`;
+  assert.deepEqual(checkClientManifest(ok, cargo, null).errors, []);
+  assert.deepEqual(checkClientManifest(ok, cargo, ok).errors, []);
+  assert.deepEqual(checkClientManifest(ok, cargo, ok.replace('0.2.0', '0.1.0').replaceAll('a', 'c')).errors, []);
+  has(checkClientManifest(ok.replace('0.2.0', '0.1.0'), cargo, null), /is not "tag client-v0\.2\.0"/);
+  has(checkClientManifest(ok.replace(sum('a'), 'abc'), cargo, null), /every line/);
+  has(checkClientManifest('tag client-v0.2.0', cargo, null), /every line/);
+  has(checkClientManifest(ok, cargo, ok.replace(sum('a'), sum('c'))), /raise the version/);
 });

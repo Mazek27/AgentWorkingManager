@@ -70,3 +70,12 @@ unsafe_code = "forbid"
 # debugger: CARGO_PROFILE_DEV_DEBUG=full.
 [profile.dev]
 debug = "line-tables-only"
+
+# awm-client starts on every hook event and is downloaded by each client machine: small first.
+[profile.client]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
