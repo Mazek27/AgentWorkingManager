@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-gate.mjs');
@@ -92,7 +93,7 @@ function serve(gates) {
 
 function runGate(args, { url = fakeUrl } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       env: { ...process.env, AWM_URL: url, AWM_HOME: home, AWM_TOKEN: '', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

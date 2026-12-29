@@ -25,6 +25,7 @@ import {
   setCurrentSession,
   statePath,
 } from '../hooks/scripts/lib.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -185,7 +186,7 @@ describe('registerSession and the stored secret', () => {
 
 function runHook(name, payload, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
+    const child = spawn(...argv(join(SCRIPTS, name)), {
       env: {
         ...process.env,
         AWM_URL: fakeUrl,

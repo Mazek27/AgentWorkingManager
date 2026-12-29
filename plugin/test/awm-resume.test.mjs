@@ -19,6 +19,7 @@ import {
   renderRecovery,
   renderResume,
 } from '../scripts/lib/resume.mjs';
+import { argv } from './helpers/command.mjs';
 import { HAS_GIT, makeRepo as makeTempRepo } from './helpers/git-repo.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -520,7 +521,7 @@ beforeEach(() => {
 
 function runResume(args, { url = fakeUrl, cwd = dir, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       cwd,
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],

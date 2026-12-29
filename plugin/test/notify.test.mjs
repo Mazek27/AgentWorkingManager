@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { showToast, toastCommand, toastText } from '../hooks/scripts/toast.mjs';
+import { argv } from './helpers/command.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-notify.mjs');
@@ -217,7 +218,7 @@ beforeEach(() => {
 
 function runNotify(args, env = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       env: {
         ...process.env,
         AWM_URL: fakeUrl,

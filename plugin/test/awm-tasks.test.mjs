@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'awm-tasks.mjs');
 const STATUSES = ['todo', 'in_progress', 'blocked', 'in_review', 'done'];
@@ -60,7 +61,7 @@ beforeEach(() => {
 
 function run(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       cwd: home,
       env: { ...process.env, AWM_URL: url, AWM_HOME: home, AWM_TOKEN: 'tok', AWM_AGENT_ID: '' },
       stdio: ['ignore', 'pipe', 'pipe'],

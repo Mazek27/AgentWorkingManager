@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AGENT_STALE_AFTER_MS } from '../hooks/scripts/lib.mjs';
 import { formatSegment } from '../statusline/format.mjs';
+import { argv } from './helpers/command.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'statusline', 'awm-status.mjs');
@@ -148,7 +149,7 @@ describe('awm-status.mjs', () => {
 
   function run({ stdin = JSON.stringify({ session_id: 's1' }), url = fakeUrl, args = [], env = {} } = {}) {
     return new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [SCRIPT, ...args], {
+      const child = spawn(...argv(SCRIPT, ...args), {
         env: { ...process.env, AWM_URL: url, AWM_HOME: home, AWM_TOKEN: '', AWM_STATUSLINE_ASCII: '', ...env },
         stdio: ['pipe', 'pipe', 'pipe'],
       });

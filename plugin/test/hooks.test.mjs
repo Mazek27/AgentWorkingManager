@@ -65,6 +65,7 @@ import {
   versionChanges,
   versionsLine,
 } from '../hooks/scripts/lib.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -114,7 +115,7 @@ beforeEach(() => {
  */
 function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
+    const child = spawn(...argv(join(SCRIPTS, name), ...args), {
       env: {
         ...process.env,
         // Never the real gh: a test that needs it fakes it.
@@ -1205,7 +1206,7 @@ describe('session-start', () => {
 
   it('never fails on garbage stdin', async () => {
     const child = await new Promise((resolve) => {
-      const c = spawn(process.execPath, [join(SCRIPTS, 'session-start.mjs')], {
+      const c = spawn(...argv(join(SCRIPTS, 'session-start.mjs')), {
         env: { ...process.env, AWM_URL: 'http://127.0.0.1:1', AWM_HOME: awmHome },
       });
       c.on('close', (code) => resolve(code));

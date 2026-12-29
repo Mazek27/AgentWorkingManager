@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { api } from '../hooks/scripts/lib.mjs';
+import { argv } from './helpers/command.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'scripts', 'awm-doc.mjs');
@@ -53,7 +54,7 @@ beforeEach(() => {
 
 function runDoc(args, { url = fakeUrl, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [SCRIPT, ...args], {
+    const child = spawn(...argv(SCRIPT, ...args), {
       env: { ...process.env, AWM_URL: url, AWM_HOME: dir, AWM_TOKEN: '', AWM_AGENT_ID: '', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

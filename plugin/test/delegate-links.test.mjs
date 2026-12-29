@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../hooks/scripts/lib.mjs';
+import { argv } from './helpers/command.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 
@@ -45,7 +46,7 @@ beforeEach(() => {
 
 function runHook(name, payload) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [join(SCRIPTS, name)], {
+    const child = spawn(...argv(join(SCRIPTS, name)), {
       env: {
         ...process.env,
         AWM_URL: fakeUrl,
