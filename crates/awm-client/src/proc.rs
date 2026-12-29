@@ -55,7 +55,7 @@ fn alive(pid: u32) -> bool {
 /// Sends `signal` (`TERM`, `KILL`, `0`) to the process group led by `pid`; false when nothing took it. The shell's
 /// `kill`: slim images have no `kill` program.
 #[cfg(unix)]
-fn signal_group(pid: u32, signal: &str) -> bool {
+pub(crate) fn signal_group(pid: u32, signal: &str) -> bool {
     let mut command = Command::new("sh");
     command.args([
         "-c",

@@ -60,7 +60,8 @@
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/push-gate.mjs\"",
+            "command": "set a \\'; exec sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" push-gate; #'; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/client/awm.ps1\" push-gate; exit $LASTEXITCODE",
+            "onFailure": "continue",
             "timeout": 10
           }
         ]
@@ -133,7 +134,8 @@
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/test-result.mjs\"",
+            "command": "set a \\'; exec sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" test-result; #'; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/client/awm.ps1\" test-result; exit $LASTEXITCODE",
+            "onFailure": "continue",
             "timeout": 10
           }
         ]
@@ -162,7 +164,8 @@
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/test-result.mjs\"",
+            "command": "set a \\'; exec sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" test-result; #'; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/client/awm.ps1\" test-result; exit $LASTEXITCODE",
+            "onFailure": "continue",
             "timeout": 10
           }
         ]

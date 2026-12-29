@@ -101,10 +101,10 @@ hook). The deploy scripts build the same binary into the `awm:local` image (root
 ## Plugin client
 
 `awm-client` (`crates/awm-client`) is a second, small binary that replaces the plugin's Node scripts step by step
-(AWM-912). It runs every hook except `push-gate` and `test-result`, which still need `node`. It also has the skill
-commands (`awm-lock`, `awm-wait`, `awm-orchestrate`, `awm-delegate`, `awm-tasks`, `awm-review`, `awm-handoff`,
-`awm-resume`, `awm-doc`, `awm-notify`) and the statusline (`awm-status`), but the skills and `awm init --statusline`
-still start their Node originals until AWM-918; `awm-gate` and `awm-test` are not ported.
+(AWM-912). It runs every hook. It also has the skill commands (`awm-lock`, `awm-wait`, `awm-orchestrate`,
+`awm-delegate`, `awm-tasks`, `awm-review`, `awm-handoff`, `awm-resume`, `awm-doc`, `awm-notify`, `awm-gate`,
+`awm-test`) and the statusline (`awm-status`), but the skills and `awm init --statusline` still start their Node
+originals until AWM-918.
 
 - `plugin/client/awm.sh` (Linux, macOS, Git Bash) and `plugin/client/awm.ps1` (PowerShell) start it: `awm.sh <args>`
   runs `awm-client <args>` with the same stdin and exit code.
@@ -157,6 +157,8 @@ exits with anything but 0 or 2.
   with lookaround, backreferences or `\p`; the lock file's queue directory is 0700 and refused when it is a link, and
   its files are only created, never written through a link; git runs without the repository's `core.fsmonitor` and
   hooks path.
+- `awm-test`, `awm-gate` and `test-result` mask secrets in the output, failure names and commands they send to the board
+  (what they print stays as it is), and a gate command killed by any signal fails (Node passes one without a name).
 
 ### Releases
 

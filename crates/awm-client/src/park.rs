@@ -7,7 +7,7 @@ use std::io::{ErrorKind, Write};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-use regex_lite::{Captures, Regex};
+use regex_lite::Regex;
 use serde_json::{Map, Value};
 
 use crate::api::{Error, Request, api};
@@ -18,6 +18,9 @@ use crate::lock::js_number;
 use crate::proc::pid_alive;
 use crate::secrets::{agent_headers, agent_secret_for, plain_agent_id, secret_of_credential};
 use crate::state::{mkdir, read_json, read_names};
+
+mod named;
+use named::Name;
 
 const TARGET_MAX: usize = 500;
 const RESUME_MAX: usize = 2000;
@@ -106,123 +109,45 @@ pub fn find_agent(agent: &str) -> Mapping {
     }
 }
 
-// Text that only looks like a secret, in a --label, --resume or answer. The patterns are those of park.mjs without
-// lookaround, which regex-lite does not have; each stays equivalent:
-// - `(?<![\w-])` before a name takes the character before it instead, so the match starts at group 1;
-// - `(?=[\w-]*(?:token|...))[\w-]+` is a run of name characters with one of the words in it;
-// - `(?!--)` before a value is spelled out in `UNDASHED`: nothing follows a value in a pattern, so a lone `-` may take
-//   the space after it, and the match then ends at the group `dash`.
-// shortcut: a text of nothing but `--key = ` takes seconds at this length (each match reads the rest of it); match by
-// hand if a real text is ever slow.
+// Text that only looks like a secret, in a --label, --resume or answer, or in what a check sends. The patterns are those
+// of park.mjs; `named` has the three that need lookaround. Each reads a text once, whatever is in it.
 const PATTERN_MAX: usize = 20_000;
 
-struct Pattern {
-    re: Regex,
-    /// The character before the match belongs to the pattern.
-    looks_back: bool,
-    /// The groups kept, and what follows them.
-    keep: &'static [usize],
-    to: &'static str,
-}
-
-static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
+/// Pattern and replacement.
+static PATTERNS: LazyLock<[(Regex, &str); 3]> = LazyLock::new(|| {
     // JavaScript's `\s`, inside a class.
     const S: &str = r"\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
-    const START: &str = r"(?:^|[^\w-])";
-    const NAME: &str = r"[\w-]*(?:token|password|secret|key|auth)[\w-]*";
     // Quoted parts may span lines; an unterminated one runs to the end of the text.
-    const DOUBLE: &str = r#"(?:\\(?s:.)|[^"\\])*"#;
-    const SINGLE: &str = r"(?:\\(?s:.)|[^'\\])*";
-    let quoted = format!(r#""{DOUBLE}"?|'{SINGLE}'?"#);
-    let part = format!(r#"(?:{quoted}|[^{S}"'])"#);
-    let undashed_part = format!(r#"(?:{quoted}|[^{S}"'-])"#);
-    let value = format!("{part}+");
-    let undashed =
-        format!(r"(?:{undashed_part}{part}*|-{undashed_part}{part}*|(?P<dash>-)(?:[{S}]|$))");
-    // The closing quote of a quoted name, also an escaped one (`\"token\":`).
-    let close = r#"(?:\\*["'])?"#;
-    // `=`, `:`, `:=`, `=>`, `==`, with or without spaces
-    let mark = "[:=][:=>]*";
-    let sep = format!("[{S}]*{mark}[{S}]*");
-    // The same after `--name` / `bearer`, or plain space; the mark comes first, so it is never taken for the value.
-    let sep_or_space = format!("(?:{sep}|[{S}]+)");
-    // Further `name:` / `name =` before the value (`auth: password: x`) are masked with it; a quoted name must close,
-    // so the chain never eats the quote that opens a value.
-    let chain =
-        format!(r#"(?:[{{\[(]*(?:"[\w-]+"|'[\w-]+'|[\w-]+)(?:[{S}]+{mark}[{S}]*|{mark}[{S}]+))*"#);
-    let pattern = |looks_back, keep, src: String| Pattern {
-        re: Regex::new(&format!("(?i){src}")).expect("a valid pattern"),
-        looks_back,
-        keep,
-        to: "***",
-    };
-    vec![
+    const DOUBLE: &str = r#""(?:\\(?s:.)|[^"\\])*"#;
+    const SINGLE: &str = r"'(?:\\(?s:.)|[^'\\])*";
+    let re = |src: &str| Regex::new(src).expect("a valid pattern");
+    let (double, single) = (&DOUBLE[1..], &SINGLE[1..]);
+    // The closing quote of a quoted name, also an escaped one (`\"authorization\":`), then `=`, `:`, `:=`, `=>`, `==`.
+    let sep = format!(r#"(?:\\*["'])?[{S}]*[:=][:=>]*[{S}]*"#);
+    [
         // First: `key: -----BEGIN` would otherwise lose only the marker.
-        Pattern {
-            re: Regex::new(r"-----BEGIN (?s:.)*?(?:-----END [^-]*-----|$)")
-                .expect("a valid pattern"),
-            looks_back: false,
-            keep: &[],
-            to: "***",
-        },
+        (re(r"-----BEGIN (?s:.)*?(?:-----END [^-]*-----|$)"), "***"),
         // The whole header value, whatever the scheme: up to its closing quote, else up to the end of the line.
-        pattern(
-            false,
-            &[1, 2, 3],
-            format!(r#"\b(authorization{close}{sep})(?:("){DOUBLE}|('){SINGLE}|[^\r\n]+)"#),
+        (
+            re(&format!(
+                r#"(?i)\b(authorization{sep})(?:("){double}|('){single}|[^\r\n]+)"#
+            )),
+            "${1}${2}${3}***",
         ),
-        // Before --name value, which would take `Bearer` for its value in `--token Bearer x`.
-        pattern(
-            false,
-            &[1],
-            format!(r"\b(bearer{sep_or_space}){chain}{undashed}"),
-        ),
-        Pattern {
-            to: "***@",
-            ..pattern(false, &[1], format!(r#"(://)[^{S}/'"]+@"#))
-        },
-        // --name value; before name: value, which would take `--name` for its value in `key: --token x`.
-        pattern(
-            true,
-            &[1],
-            format!("{START}(--{NAME}{close}{sep_or_space}){chain}{undashed}"),
-        ),
-        // name=value, name: value, "name": "value"
-        pattern(
-            true,
-            &[1],
-            format!("{START}({NAME}{close}{sep}){chain}{value}"),
-        ),
+        (re(&format!(r#"(://)[^{S}/'"]+@"#)), "${1}***@"),
     ]
 });
 
-impl Pattern {
-    fn mask(&self, text: &str) -> String {
-        let mut out = String::with_capacity(text.len());
-        let mut done = 0;
-        while let Some(m) = self.next(text, done) {
-            let whole = m.get(0).expect("group 0");
-            let start = match m.get(1) {
-                Some(name) if self.looks_back => name.start(),
-                _ => whole.start(),
-            };
-            out.push_str(&text[done..start]);
-            for &group in self.keep {
-                out.push_str(m.get(group).map_or("", |g| g.as_str()));
-            }
-            out.push_str(self.to);
-            done = m.name("dash").map_or(whole.end(), |d| d.end());
-        }
-        out.push_str(&text[done..]);
-        out
-    }
-
-    /// The first match from `done` on.
-    fn next<'t>(&self, text: &'t str, done: usize) -> Option<Captures<'t>> {
-        let before = text[..done].chars().next_back().map_or(0, char::len_utf8);
-        let from = if self.looks_back { done - before } else { done };
-        self.re.captures_at(text, from)
-    }
+fn mask_patterns(text: &str) -> String {
+    let [key_block, authorization, url] = &*PATTERNS;
+    let regex = |(re, to): &(Regex, &str), text: &str| re.replace_all(text, *to).into_owned();
+    let text = regex(authorization, &regex(key_block, text));
+    // Before --name value, which would take `Bearer` for its value in `--token Bearer x`.
+    let text = named::mask(Name::Bearer, &text);
+    let text = regex(url, &text);
+    // Before name: value, which would take `--name` for its value in `key: --token x`.
+    let text = named::mask(Name::Flag, &text);
+    named::mask(Name::Field, &text)
 }
 
 /// Blanks the known secrets of an agent, the API token and secret-looking values in a text.
@@ -246,13 +171,30 @@ impl Redactor {
         Redactor(secrets)
     }
 
-    pub fn redact(&self, text: &str) -> String {
+    fn known(&self, text: &str) -> String {
         let mut out = text.to_owned();
         for secret in &self.0 {
             out = out.replace(secret, "***");
         }
-        let out = js::slice(&out, PATTERN_MAX);
-        PATTERNS.iter().fold(out, |text, p| p.mask(&text))
+        out
+    }
+
+    /// The start of a text (20,000 characters), masked. Clip after this: a cut secret no longer matches.
+    pub fn redact(&self, text: &str) -> String {
+        mask_patterns(&js::slice(&self.known(text), PATTERN_MAX))
+    }
+
+    /// The end of a text, for the output of a command. The line cut at the start is dropped: its secret may have lost
+    /// its name.
+    pub fn redact_tail(&self, text: &str) -> String {
+        let text = self.known(text);
+        let units: Vec<u16> = text.encode_utf16().collect();
+        if units.len() <= PATTERN_MAX {
+            return mask_patterns(&text);
+        }
+        let end = String::from_utf16_lossy(&units[units.len() - PATTERN_MAX..]);
+        let whole = end.split_once('\n').map(|(_, rest)| rest);
+        mask_patterns(whole.filter(|r| !js::trim(r).is_empty()).unwrap_or(&end))
     }
 }
 

@@ -448,11 +448,11 @@ The manual alternative to the plugin writes a project-scoped `.mcp.json` and a p
    - with `--hooks`: AWM entries in `.claude/settings.local.json` (merged; other settings and hooks are kept), e.g.
 
      ```json
-     { "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "timeout": 10,
-         "command": "node \"C:/path/AgentWorkingManager/plugin/hooks/scripts/push-gate.mjs\" --awm-source=init" } ] } ] } }
+     { "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "onFailure": "continue", "timeout": 10,
+         "command": "set a \\'; exec sh \"C:/path/AgentWorkingManager/plugin/client/awm.sh\" push-gate --awm-source=init ; #'; powershell -NoProfile -ExecutionPolicy Bypass -File \"C:/path/AgentWorkingManager/plugin/client/awm.ps1\" push-gate --awm-source=init ; exit $LASTEXITCODE" } ] } ] } }
      ```
 
-     They are generated from `plugin/hooks/hooks.json` and run from this checkout: the Node scripts directly, the other hooks through `plugin/client/awm.sh` (the native client that `plugin/client/manifest.txt` pins); the `--awm-source=init` argument marks them as AWM's (re-runs replace them, `--hooks none` / `--remove` delete them). A non-default `--url` adds `--awm-url=<origin>` for the hooks' REST calls. The file is machine-specific (absolute paths): keep it out of git (init warns when `.gitignore` does not mention it). Using both the plugin and init hooks is safe: duplicate runs of the same hook are deduplicated (`AWM_DEDUPE_MS`, see [plugin/README.md](plugin/README.md#installed-via-awm-init---hooks)). New hooks load in a new Claude Code session.
+     They are generated from `plugin/hooks/hooks.json` and run from this checkout through `plugin/client/awm.sh` (the native client that `plugin/client/manifest.txt` pins); the `--awm-source=init` argument marks them as AWM's (re-runs replace them, `--hooks none` / `--remove` delete them). A non-default `--url` adds `--awm-url=<origin>` for the hooks' REST calls. The file is machine-specific (absolute paths): keep it out of git (init warns when `.gitignore` does not mention it). Using both the plugin and init hooks is safe: duplicate runs of the same hook are deduplicated (`AWM_DEDUPE_MS`, see [plugin/README.md](plugin/README.md#installed-via-awm-init---hooks)). New hooks load in a new Claude Code session.
 
    - with `--statusline`: a project-local `statusLine` entry in `.claude/settings.local.json` that runs the plugin's `statusline/awm-status.mjs` from this checkout (`AWM ▸ <task> · 3/7 · ?1 · stale in 12 min`, empty when the server is down). It overrides a statusLine in `.claude/settings.json` or `~/.claude/settings.json`; a statusLine that is not AWM's (no `--awm-source=init` marker) is never replaced, init warns instead. `--statusline none`, `--remove` delete it, `--check` reports it. See [plugin/README.md](plugin/README.md#statusline).
 

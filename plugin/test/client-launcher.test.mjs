@@ -139,9 +139,11 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
   });
 
   it('a skill command with no client fails: exit 0 would say it did its work; the statusline stays silent', () => {
-    const r = run('awm-lock', 'need');
-    expect([r.status, r.stdout]).toEqual([2, '']);
-    expect(r.stderr).toMatch(/^awm: awm-lock did not run: /);
+    for (const name of ['awm-lock', 'awm-gate', 'awm-test']) {
+      const r = run(name, 'need');
+      expect([r.status, r.stdout]).toEqual([2, '']);
+      expect(r.stderr).toMatch(new RegExp(`^awm: ${name} did not run: .`));
+    }
     const status = run('awm-status');
     expect([status.status, status.stdout, status.stderr]).toEqual([0, '', '']);
     expect(downloads()).toBe(false);

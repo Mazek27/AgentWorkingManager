@@ -41,7 +41,7 @@ pub fn emit(obj: &Value) {
 }
 
 /// `Number(s)` of a non-blank string; `None` = NaN.
-fn js_number(s: &str) -> Option<f64> {
+pub(crate) fn js_number(s: &str) -> Option<f64> {
     let s = js::trim(s);
     for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
         if let Some(digits) = s
