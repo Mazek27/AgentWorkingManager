@@ -28,19 +28,18 @@ pub fn arg_value(name: &str) -> String {
         .unwrap_or_default()
 }
 
-static URL_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static AWM_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// `process.env.AWM_URL = url`, which a script does for `--awm-url <url>` (`set_var` is unsafe).
-pub fn override_url(url: &str) {
-    let _ = URL_OVERRIDE.set(url.to_owned());
+/// A script's `--awm-url <url>`, which sets `process.env.AWM_URL` there (`set_var` is unsafe here).
+pub fn set_awm_url(url: &str) {
+    let _ = AWM_URL.set(url.to_owned());
 }
 
 /// The board's origin: `--awm-url=` > `AWM_URL` > `AWM_MCP_URL` > `http://127.0.0.1:4000`, without `/mcp`.
 pub fn base_url() -> String {
-    let over = URL_OVERRIDE.get().cloned();
     let raw = [
         arg_value("awm-url"),
-        over.unwrap_or_else(|| var("AWM_URL")),
+        AWM_URL.get().cloned().unwrap_or_else(|| var("AWM_URL")),
         var("AWM_MCP_URL"),
     ]
     .into_iter()
