@@ -175,6 +175,8 @@ fn mask_patterns(text: &str) -> String {
 
 /// `keep(before, rest)`: whether the value `rest` starts with, after a `name:` or `name=`, stays.
 fn mask_patterns_unless(text: &str, keep: impl Fn(&str, &str) -> bool) -> String {
+    // On purpose not in park.mjs: a token also without a name in front of it.
+    let text = &*TOKEN_SHAPES.replace_all(text, "***");
     let [key_block, authorization, url] = &*PATTERNS;
     let regex = |(re, to): &(Regex, &str), text: &str| re.replace_all(text, *to).into_owned();
     let text = regex(authorization, &regex(key_block, text));
@@ -223,8 +225,7 @@ impl Redactor {
     /// For the name of a test that a test parser found, which tells tests apart: as `redact`, but `auth: rejects x`
     /// stays. Not for names taken from any other output. Clip after this.
     pub fn redact_name(&self, text: &str) -> String {
-        let text = js::slice(&self.known(text), PATTERN_MAX);
-        mask_patterns_unless(&TOKEN_SHAPES.replace_all(&text, "***"), plain_words)
+        mask_patterns_unless(&js::slice(&self.known(text), PATTERN_MAX), plain_words)
     }
 
     /// The end of a text, for the output of a command. The line cut at the start is dropped: its secret may have lost
@@ -467,6 +468,19 @@ pub fn release_wait(agent: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bare_tokens_are_masked_everywhere() {
+        let r = Redactor(Vec::new());
+        let ghp = format!("ghp_{}", "a1B2c3".repeat(6));
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig_nature-123";
+        for token in [ghp.as_str(), jwt, "AKIAABCDEFGHIJKLMNOP"] {
+            let text = format!("error: push with {token} failed");
+            for masked in [r.redact(&text), r.redact_tail(&text), r.redact_name(&text)] {
+                assert_eq!(masked, "error: push with *** failed");
+            }
+        }
+    }
 
     #[test]
     fn a_name_keeps_plain_words_only() {
