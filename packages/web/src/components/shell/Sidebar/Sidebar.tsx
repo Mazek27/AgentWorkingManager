@@ -35,6 +35,8 @@ export interface SidebarProject {
   githubRepo?: string | null;
   /** Task count: 0 mutes the row and shows `empty` instead of counters. */
   total?: number;
+  /** Shows a star before the name. */
+  favorite?: boolean;
 }
 
 export interface SidebarProps {
@@ -226,6 +228,11 @@ export function Sidebar({
                     aria-current={p.id === activeProjectId ? 'page' : undefined}
                   >
                     <ProjectTile projectKey={p.key || p.name} size="sm" empty={empty} />
+                    {p.favorite && (
+                      <span role="img" aria-label="Favorite" className="shrink-0 text-yellow-400">
+                        <Icon name="star" className="size-3 fill-current" />
+                      </span>
+                    )}
                     <span className="truncate">{p.name}</span>
                     <ProjectTypeBadge project={{ githubRepo: p.githubRepo, repoUrl: p.repoUrl }} />
                     {p.visibility && <ProjectVisibilityBadge visibility={p.visibility} />}

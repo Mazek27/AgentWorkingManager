@@ -207,4 +207,15 @@ describe('ProjectCard', () => {
     );
     expect(without).not.toMatch(/member/);
   });
+
+  it('has a star button outside the link only when favorites can be toggled', () => {
+    expect(render(<ProjectCard project={project()} now={NOW} />)).not.toContain('aria-pressed');
+    const off = render(<ProjectCard project={project()} now={NOW} onToggleFavorite={() => {}} />);
+    expect(off).toContain('aria-label="Favorite AgentWorkingManager"');
+    expect(off).toContain('aria-pressed="false"');
+    expect(off.indexOf('</a>')).toBeLessThan(off.indexOf('<button'));
+    const on = render(<ProjectCard project={project()} now={NOW} favorite onToggleFavorite={() => {}} />);
+    expect(on).toContain('aria-pressed="true"');
+    expect(on).toContain('data-tip="Remove from favorites"');
+  });
 });

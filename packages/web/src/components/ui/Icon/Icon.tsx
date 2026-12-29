@@ -16,6 +16,7 @@ type Icon24Name =
   | 'eye-off'
   | 'lock'
   | 'refresh'
+  | 'star'
   | 'external';
 /** Nav glyphs on a 14px grid (sidebar of the refactorUI mockup). */
 type Icon14Name =
@@ -97,6 +98,7 @@ const PATHS: Record<Icon24Name, ReactNode> = {
       <path d="M15 3v4a2 2 0 0 0 2 2h4" />
     </>
   ),
+  star: <path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" strokeLinejoin="round" />,
   external: <path d="M7 17L17 7M8 7h9v9" />,
   refresh: (
     <>

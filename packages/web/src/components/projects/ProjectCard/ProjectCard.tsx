@@ -5,8 +5,10 @@ import { DashedCircleIcon } from '@/components/common/BadgeIcons';
 import { ProjectTypeBadge } from '@/components/projects/ProjectTypeBadge';
 import { ProjectVisibilityBadge } from '@/components/projects/ProjectVisibilityBadge';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { cardVariants } from '@/components/ui/Card';
 import { Dot } from '@/components/ui/Dot';
+import { Icon } from '@/components/ui/Icon';
 import { ProjectTile } from '@/components/ui/ProjectTile';
 import { StatusStackBar } from '@/components/ui/StatusStackBar';
 import { Tip } from '@/components/ui/Tooltip';
@@ -15,6 +17,7 @@ import type { DotTone } from '@/lib/common/tones';
 import { countLabel, timeAgo } from '@/lib/format';
 import { isWindowsClient, rootFor } from '@/lib/links/editor';
 import { taskCountsRow } from '@/lib/projects/projects';
+import { cn } from '@/lib/utils';
 
 /** Footer dot of the agents line: green when any agent is live, amber (attention) when only idle ones remain. */
 const SUMMARY_TONE: Record<'live' | 'idle', DotTone> = { live: 'live', idle: 'idle-attention' };
@@ -29,12 +32,17 @@ export function ProjectCard({
   agents = [],
   now = Date.now(),
   orphaned = 0,
+  favorite = false,
+  onToggleFavorite,
 }: {
   project: ProjectWithCounts;
   agents?: ReadonlyArray<Agent>;
   now?: number;
   /** Open tasks whose agent went stale (`orphanedByProject`); the red chip is hidden at 0. */
   orphaned?: number;
+  favorite?: boolean;
+  /** Shows the star button (left of the name). */
+  onToggleFavorite?: () => void;
 }) {
   const c = project.taskCounts;
   const waiting = project.waitingCount ?? project.openQuestions;
@@ -45,7 +53,7 @@ export function ProjectCard({
   const open = c.total - c.done;
   const summary = agentsSummary(agents, now);
   const active = timeAgo(lastActiveAt(project, agents), now);
-  return (
+  const card = (
     <Link
       to={`/projects/${encodeURIComponent(project.id)}`}
       className={cardVariants({
@@ -56,7 +64,10 @@ export function ProjectCard({
       {/* Title row: name + visibility chip, alert chips pushed right (they wrap under the name rather than truncate it). */}
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <ProjectTile projectKey={project.key ?? project.name} size="md" empty={c.total === 0} />
-        <span className="min-w-0 break-words text-[17px] font-bold leading-tight">{project.name}</span>
+        {/* `ml-6` leaves room for the star, which is positioned over the card between the tile and the name. */}
+        <span className={cn('min-w-0 break-words text-[17px] font-bold leading-tight', onToggleFavorite && 'ml-6')}>
+          {project.name}
+        </span>
         <ProjectVisibilityBadge visibility={project.visibility} chip />
         <ProjectTypeBadge project={project} chip />
         {(waiting > 0 || orphaned > 0) && (
@@ -148,5 +159,23 @@ export function ProjectCard({
         {active && <span className="shrink-0 whitespace-nowrap">active {active}</span>}
       </span>
     </Link>
+  );
+  if (!onToggleFavorite) return card;
+  // The star is a sibling of the link, not a child: a button inside an `<a>` is invalid and would navigate.
+  return (
+    <div className="relative grid min-w-0">
+      {card}
+      <Tip content={favorite ? 'Remove from favorites' : 'Add to favorites'}>
+        <Button
+          variant="ghost"
+          aria-label={`Favorite ${project.name}`}
+          aria-pressed={favorite}
+          onClick={onToggleFavorite}
+          className="absolute left-[50px] top-[19px] size-7 min-h-0 p-0 aria-pressed:bg-transparent"
+        >
+          <Icon name="star" className={favorite ? 'fill-current text-yellow-400' : 'text-fg'} />
+        </Button>
+      </Tip>
+    </div>
   );
 }
