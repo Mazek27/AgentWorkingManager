@@ -74,6 +74,13 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// A state file that could not be written ends a hook body like any other error.
+impl From<std::io::Error> for Error {
+    fn from(err: std::io::Error) -> Self {
+        Error::Other(err.to_string())
+    }
+}
+
 /// An inbox / heartbeat call naming an unknown agent (not an old server's route 404).
 pub fn is_unknown_agent(err: &Error) -> bool {
     matches!(err, Error::Api { status: 404, message, .. } if message.contains("Agent not found"))

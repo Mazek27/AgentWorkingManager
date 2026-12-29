@@ -16,10 +16,10 @@ use std::time::Duration;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Map, Value, json};
 
+use crate::agents::headers_of;
 use crate::api::{self, API_TIMEOUT_MS, Error, Request};
 use crate::env::{awm_home, base_url, debug, read_text};
 use crate::js;
-use crate::secrets::agent_headers;
 use crate::state::{PRIVATE_DIR, mkdir, open_private, read_names, write_atomic};
 
 const ENTRY_MAX_BYTES: usize = 64 * 1024;
@@ -395,13 +395,6 @@ fn is_transient(err: &Error) -> bool {
         .is_none_or(|s| s >= 500 || matches!(s, 401 | 403 | 408 | 429))
 }
 
-fn headers_of(agent_id: &str) -> Vec<(String, String)> {
-    agent_headers(agent_id, "")
-        .into_iter()
-        .map(|(n, v)| (n.to_owned(), v))
-        .collect()
-}
-
 /// `replay_outbox_with` the limits of a hook.
 pub fn replay_outbox() -> Replay {
     replay_outbox_with(REPLAY_MAX_ENTRIES, REPLAY_BUDGET_MS, js::now_ms)
@@ -505,7 +498,7 @@ fn send_entry(entry: &Map<String, Value>, left_ms: i64) -> Result<Value, Error> 
     let text = |key| js::get(entry, key).as_str().unwrap_or_default();
     let agent_id = js::get(entry, "agentId");
     let mut headers = if js::truthy(agent_id) {
-        headers_of(&js::string(agent_id))
+        headers_of(&js::string(agent_id), "")
     } else {
         Vec::new()
     };
@@ -532,7 +525,7 @@ pub fn send_or_queue(
     session_id: &str,
 ) -> Result<Outcome, Error> {
     let send = |body| {
-        let headers = headers_of(agent_id);
+        let headers = headers_of(agent_id, "");
         let request = Request {
             body: Some(body),
             headers,

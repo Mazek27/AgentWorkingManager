@@ -7,9 +7,11 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-use crate::api::Error;
+use crate::api::{Error, server_responded};
 use crate::env::{self, debug};
-use crate::state::mkdir;
+use crate::outbox::{outbox_has_entries, outbox_replayed_this_run, replay_outbox};
+use crate::state::{load_subagent, mkdir};
+use crate::steps::{remove_stray_subtask, restore_step_subtask};
 use crate::{js, secrets};
 
 pub const DEDUPE_MS: f64 = 5000.0;
@@ -139,9 +141,18 @@ pub fn run(command: &str, body: impl FnOnce(&Value) -> Result<(), Error>) -> Exi
             return Ok(());
         }
         body(&input)?;
-        // WIRE(subagent): with input.agent_id, remove_stray_subtask then restore_step_subtask.
-        // WIRE(outbox): replay when api::server_responded(), none ran yet, the event is not PreToolUse and the outbox
-        // has entries.
+        let text = |key: &str| input[key].as_str().unwrap_or_default();
+        if let Some(mapping) = load_subagent(text("session_id"), text("agent_id")) {
+            restore_step_subtask(&input, remove_stray_subtask(&input, mapping));
+        }
+        // Not in PreToolUse: the tool call waits for that hook, and a replay must not push its answer past the timeout.
+        if server_responded()
+            && !outbox_replayed_this_run()
+            && text("hook_event_name") != "PreToolUse"
+            && outbox_has_entries()
+        {
+            replay_outbox();
+        }
         Ok(())
     });
     if let Err(e) = outcome {
