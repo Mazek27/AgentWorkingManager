@@ -13,7 +13,7 @@ use crate::js;
 const S: &str = r"\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
 
 /// Compiles a pattern where `\s` / `\S` stand for JavaScript's (never used inside a class here).
-fn re(pattern: &str) -> Regex {
+pub(crate) fn re(pattern: &str) -> Regex {
     let pattern = pattern
         .replace(r"\s", &format!("[{S}]"))
         .replace(r"\S", &format!("[^{S}]"));
