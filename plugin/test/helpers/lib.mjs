@@ -324,3 +324,19 @@ export const parseCli = (...args) => probe('parseCli', ...args);
 export const parseTscOutput = (...args) => probe('parseTscOutput', ...args);
 export const parseVitestJson = (...args) => probe('parseVitestJson', ...args);
 export const withReporter = (...args) => probe('withReporter', ...args);
+
+export const linkedCommitsOf = (...args) => probe('linkedCommitsOf', ...args);
+export const parseNumstatZ = (...args) => probe('parseNumstatZ', ...args);
+export const claimTime = (...args) => probe('claimTime', ...args);
+export const repoRoot = (...args) => probe('repoRoot', ...args);
+export const parseArgs = (...args) => probe('parseArgs', ...args);
+export const git = (args, { cwd }) => gitCall('git')(args, cwd);
+export const diffFiles = gitCall('diffFiles');
+export const uncommittedFiles = gitCall('uncommittedFiles');
+export const commitsSince = gitCall('commitsSince');
+export class UsageError extends Error {}
+export function resolveBase(options) {
+  const out = probe('resolveBase.kind', options);
+  if (out.kind) throw new (out.kind === 'usage' ? UsageError : GitError)(out.error);
+  return out.value;
+}
