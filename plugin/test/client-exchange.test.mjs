@@ -534,4 +534,145 @@ describe.skipIf(!PROBE)('one AWM_HOME, Node and Rust in turns', () => {
       expect(text(home, 'outbox.jsonl')).toBe(queued);
     });
   });
+
+  // AWM_CLIENT_BIN: the built `awm-client`; without it `argv` gives the Node script for both sides.
+  describe.skipIf(!process.env.AWM_CLIENT_BIN)('subagent-lifecycle', () => {
+    const LIFECYCLE = join(SCRIPTS, 'subagent-lifecycle.mjs');
+    const lifecycle = (side, home, input) => {
+      const [exe, args] = side === node ? [process.execPath, [LIFECYCLE]] : argv(LIFECYCLE);
+      return new Promise((resolve, reject) => {
+        // The wake of a subagent repeats its start: within 5 s the dedupe would take it for a second copy.
+        const env = { ...clean, ...envOf(home, { AWM_DEDUPE_MS: '0' }) };
+        const child = spawn(exe, args, { cwd: home, env, stdio: ['pipe', 'pipe', 'inherit'] });
+        let out = '';
+        child.stdout.on('data', (d) => (out += d));
+        child.on('error', reject);
+        child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`${side.name}: exit ${code}`))));
+        child.stdin.end(JSON.stringify({ session_id: 's1', cwd: home, ...input }));
+      });
+    };
+    const call = (id, prompt, type = 'general-purpose') => ({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Agent',
+      tool_use_id: id,
+      tool_input: { prompt, description: `Do ${id}`, subagent_type: type },
+    });
+    const start = (id, type = 'general-purpose') => ({
+      hook_event_name: 'SubagentStart',
+      agent_id: id,
+      agent_type: type,
+    });
+    const stop = (id, message) => ({
+      hook_event_name: 'SubagentStop',
+      agent_id: id,
+      agent_type: 'general-purpose',
+      last_assistant_message: message,
+    });
+    const session = {
+      'sessions/s1.json': { agentId: 'main', agentSecret: 'ms', taskId: 't1', projectId: 'p', projectName: 'Repo' },
+    };
+    const board = (seen) => {
+      if (seen.call === 'POST /api/agents/register') {
+        const id = `id-${JSON.parse(seen.body).name.split('/sub-')[1]}`;
+        return [200, { agentId: id, projectId: 'p', credential: 'issued', agentSecret: `secret-${id}` }];
+      }
+      if (seen.call === 'POST /api/tasks/t1/subtasks') return [201, [{ id: 'st1' }]];
+      return [200, {}];
+    };
+    const as = (id) => ({ 'x-awm-agent-id': id, 'x-awm-agent-secret': `secret-${id}` });
+
+    both('started by one side, handed back and stopped by the other', async (a, b) => {
+      const home = newHome(session);
+      answer = board;
+      await lifecycle(a, home, call('c1', 'Look around'));
+      expect(await lifecycle(a, home, start('one'))).toContain('agentId id-one.secret-id-one');
+      requests = [];
+      const handback = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id: 'one' };
+      await lifecycle(b, home, { ...handback, tool_use_id: 'h1', tool_input: { message: 'Found it' } });
+      await lifecycle(b, home, stop('one', 'bye'));
+      expect(requests.map((r) => [r.call, r.headers])).toEqual([
+        ['GET /api/tasks/t1', as('id-one')],
+        [`POST ${NOTES}`, as('id-one')],
+        ['PATCH /api/subtasks/st1', as('id-one')],
+        ['PATCH /api/subtasks/st1', as('id-one')],
+      ]);
+      const [, note, effort, status] = requests.map((r) => r.body && JSON.parse(r.body));
+      expect(note).toEqual({ text: 'Subagent report (general-purpose):\n\nFound it', subtaskId: 'st1' });
+      expect([Object.keys(effort.effort), status]).toEqual([['seconds'], { status: 'done' }]);
+      expect(readdirSync(join(home, 'sessions/s1.subagents'))).toEqual([]);
+      // Started again by the other side: the same step, and the secret the first side saved.
+      requests = [];
+      await lifecycle(b, home, start('one'));
+      expect(requests.map((r) => r.call)).toEqual(['POST /api/agents/register', 'PATCH /api/subtasks/st1']);
+      expect(requests[0].headers).toEqual({ 'x-awm-agent-secret': 'secret-id-one' });
+    });
+
+    both('parked by one side, woken and closed by the other while the board is down', async (a, b) => {
+      const home = newHome(session);
+      answer = board;
+      await lifecycle(b, home, start('one'));
+      await lifecycle(a, home, stop('one', 'AWM-Result: parked\nwaiting'));
+      const mapping = () => JSON.parse(text(home, 'sessions/s1.subagents/one.json'));
+      expect(mapping()).toHaveProperty('parkedAt');
+      await lifecycle(b, home, start('one'));
+      expect(mapping()).not.toHaveProperty('parkedAt');
+      answer = () => [503, {}];
+      await lifecycle(b, home, stop('one', 'AWM-Result: blocked'));
+      requests = [];
+      answer = board;
+      expect(await a.replay(home)).toBe('drained');
+      const bodies = requests.map((r) => JSON.parse(r.body));
+      expect(requests.map((r) => r.call)).toEqual([
+        `POST ${NOTES}`,
+        'PATCH /api/subtasks/st1',
+        'PATCH /api/subtasks/st1',
+      ]);
+      expect(bodies.map((x) => Object.keys(x)[0])).toEqual(['text', 'effort', 'status']);
+      expect(bodies[2]).toEqual({ status: 'blocked' });
+    });
+
+    both('a burst whose starts run on both sides at once: every call is claimed once', async (a, b) => {
+      const home = newHome(session);
+      answer = board;
+      const ids = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
+      const side = (i) => (i % 2 ? a : b);
+      await Promise.all(ids.map((id, i) => lifecycle(side(i), home, call(id, `AWM-Delegate: task=${id}`))));
+      const contexts = await Promise.all(ids.map((id, i) => lifecycle(side(i + (i > 2)), home, start(`s${id}`))));
+      for (const context of contexts) expect(context).toContain('several delegated subagents started at once');
+      const taken = ids.map((id) => JSON.parse(text(home, `sessions/s1.subagents/s${id}.json`)));
+      expect(taken.map((m) => m.taskId).sort()).toEqual(ids);
+      expect(taken.every((m) => m.ambiguous && m.delegated)).toBe(true);
+    });
+
+    const MARK = 'AWM-Delegate: task=t9';
+    it.each([
+      ['a step of the current task', [call('c1', 'Look around')], start('one')],
+      ['its own task', [call('c1', `${MARK} role=reviewer`)], start('one')],
+      ['a delegated step', [call('c1', `${MARK} subtask=st9 role=implementer`)], start('one')],
+      ['one of two delegates', [call('c1', MARK), call('c2', `${MARK} subtask=st9`)], start('one')],
+      ['a guess next to a delegate', [call('c1', 'Look around'), call('c2', MARK)], start('one')],
+      ['a delegate type without a call', [], start('one', 'awm:implementer')],
+      ['inbox-digest', [], start('one', 'awm:inbox-digest')],
+      ['reviewer', [], start('one', 'awm:reviewer')],
+      ['board-review', [], start('one', 'awm:board-review')],
+      ['test-runner', [], start('one', 'awm:test-runner')],
+      ['a type without tools', [], start('one', 'claude-code-guide')],
+      ['a refused registration', [], start('one'), () => [403, {}]],
+    ])('both sides say, send and save the same: %s', async (_name, calls, input, register) => {
+      answer = (seen) => (register && seen.call.endsWith('/register') ? register() : board(seen));
+      const sides = [];
+      for (const side of [node, rust]) {
+        const home = newHome(session);
+        requests = [];
+        for (const c of calls) await lifecycle(side, home, c);
+        const out = await lifecycle(side, home, input);
+        const files = tree(join(home, 'sessions'), 0);
+        const masked = JSON.stringify({ out, requests, files })
+          .replaceAll(home, '<home>')
+          .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<at>');
+        sides.push(JSON.parse(masked));
+      }
+      expect(sides[1]).toEqual(sides[0]);
+    });
+  });
 });

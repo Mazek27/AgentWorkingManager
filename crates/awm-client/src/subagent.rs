@@ -196,7 +196,7 @@ fn dirname(p: &str) -> &str {
 }
 
 /// `id.replace(/^agent-/i, '')`.
-fn without_agent_prefix(id: &str) -> &str {
+pub(crate) fn without_agent_prefix(id: &str) -> &str {
     match id.split_at_checked(6) {
         Some((head, rest)) if head.eq_ignore_ascii_case("agent-") => rest,
         _ => id,
@@ -210,7 +210,7 @@ fn is_file_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 
-fn text_of<'a>(input: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text_of<'a>(input: &'a Value, key: &str) -> &'a str {
     input[key].as_str().unwrap_or("")
 }
 
