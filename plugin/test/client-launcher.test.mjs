@@ -83,6 +83,16 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
     expect(readdirSync(cached)).toEqual([FILE]);
   });
 
+  it('install downloads without running the client, and tells the user when it cannot', () => {
+    expect(message((curl('', 6), run('install')))).toMatch(/curl error 6/);
+    curl(CLIENT);
+    for (let i = 0; i < 2; i++) {
+      const r = run('install', '--awm-source=init');
+      expect([r.stdout, r.stderr, r.status]).toEqual(['', '', 0]);
+    }
+    expect(run('stop').stdout).toBe('ran stop\nhook json');
+  });
+
   it('refuses a download with another checksum and leaves nothing behind', () => {
     curl(`${CLIENT}# changed\n`);
     expect(message(run('session-start'))).toMatch(/does not match its pinned checksum/);

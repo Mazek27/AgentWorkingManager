@@ -1,14 +1,14 @@
 #!/bin/sh
 # Runs the plugin's native client, `awm-client <args>`, on a machine without Node (Linux, macOS, Git Bash on Windows;
 # awm.ps1 is the same for PowerShell: change both). manifest.txt pins the release and the SHA-256 of each binary.
-# Only `session-start` downloads. Without a usable binary every hook exits 0, so none blocks the session; a skill
+# Only `session-start` and `install` (this alone, for `awm init --hooks` sets without session-start) download. Without a usable binary every hook exits 0, so none blocks the session; a skill
 # command (awm-*) exits 2: 0 would say that it did its work.
 here=${0%/*}
 
 off() {
   # session-start: the user sees systemMessage. $1 must need no JSON escaping.
   case $cmd in
-    session-start) printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1" ;;
+    session-start | install) printf '{"systemMessage":"AWM hooks are off: %s"}\n' "$1" ;;
     awm-status) ;; # the statusline: always exit 0, no noise
     awm-*)
       printf 'awm: %s did not run: %s\n' "$cmd" "$1" >&2
@@ -53,7 +53,10 @@ dir=${AWM_HOME:-${HOME:-}/.awm}/client/$tag
 bin=$dir/$file
 
 if ! verified "$bin"; then
-  [ "$cmd" = session-start ] || off "the AWM client is not installed; a new Claude Code session downloads it."
+  case $cmd in
+    session-start | install) ;;
+    *) off "the AWM client is not installed; a new Claude Code session downloads it." ;;
+  esac
   command -v sha256sum >/dev/null || command -v shasum >/dev/null ||
     off "sha256sum or shasum is needed to check the AWM client."
   command -v curl >/dev/null || off "curl is needed to download the AWM client."
@@ -72,6 +75,7 @@ if ! verified "$bin"; then
   trap - EXIT HUP INT TERM
 fi
 
+[ "$cmd" != install ] || exit 0
 # The binary is outside the plugin; skills and the statusline run without this variable.
 : "${CLAUDE_PLUGIN_ROOT:=$(cd "$here/.." && pwd)}"
 export CLAUDE_PLUGIN_ROOT

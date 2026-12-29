@@ -100,16 +100,20 @@ hook). The deploy scripts build the same binary into the `awm:local` image (root
 
 ## Plugin client
 
-`awm-client` (`crates/awm-client`) is a second, small binary that will replace the plugin's Node scripts step by step
-(AWM-912). **No hook uses it yet**: `hooks.json` still runs `node`.
+`awm-client` (`crates/awm-client`) is a second, small binary that replaces the plugin's Node scripts step by step
+(AWM-912). It runs every hook except `push-gate` and `test-result`, which still need `node`, as do the skill scripts and
+the statusline.
 
 - `plugin/client/awm.sh` (Linux, macOS, Git Bash) and `plugin/client/awm.ps1` (PowerShell) start it: `awm.sh <args>`
   runs `awm-client <args>` with the same stdin and exit code.
 - `plugin/client/manifest.txt` pins the release tag and the SHA-256 of each file. The binary lives in
   `~/.awm/client/<tag>/` (`$AWM_HOME/client/<tag>/`) and is checked against the pinned sum on every start.
-- Only `session-start` downloads (HTTPS, `curl`, at most 8 s). When there is no usable binary, `session-start` shows the
+- Only `session-start` downloads (HTTPS, `curl`, at most 8 s), and `awm.sh install`, which does nothing else: `awm init
+  --hooks` adds it on SessionStart when the chosen set has no `session-start`. When there is no usable binary, both show the
   user why ("AWM hooks are off: ..."); every other call exits 0 at once, with the reason on stderr.
 - Needed on the machine: `curl`, and `sha256sum` or `shasum`. macOS and Git for Windows ship them.
+- After a plugin update in a running session (`/reload-plugins`) with a new client release, the hooks are off until the
+  next `session-start` (a new or resumed session, `/clear`) has downloaded it.
 
 Claude Code runs a hook command in `sh`, in Git Bash on Windows, or in PowerShell on Windows without Git Bash. One
 command string that works in all three (in sh the PowerShell half is a comment; in PowerShell the sh half is a string

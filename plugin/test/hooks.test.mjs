@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { clientHook } from '../../scripts/check-consistency.mjs';
 import {
   AGENT_STALE_AFTER_MS,
   ApiError,
@@ -65,7 +66,6 @@ import {
   versionChanges,
   versionsLine,
 } from '../hooks/scripts/lib.mjs';
-import { clientHook } from '../../scripts/check-consistency.mjs';
 import { argv } from './helpers/command.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');

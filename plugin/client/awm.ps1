@@ -5,7 +5,7 @@ $cmd = "$($args[0])"
 $file = 'awm-client-windows-x86_64.exe'
 
 function Off($why) {
-  if ($cmd -eq 'session-start') { [Console]::Out.WriteLine('{"systemMessage":"AWM hooks are off: ' + $why + '"}') }
+  if ($cmd -in 'session-start', 'install') { [Console]::Out.WriteLine('{"systemMessage":"AWM hooks are off: ' + $why + '"}') }
   elseif ($cmd -eq 'awm-status') { }
   elseif ($cmd -like 'awm-*') { [Console]::Error.WriteLine("awm: $cmd did not run: $why"); exit 2 }
   else { [Console]::Error.WriteLine("awm: hooks are off: $why") }
@@ -30,7 +30,7 @@ try {
   $bin = Join-Path $dir $file
 
   if (-not (Verified $bin)) {
-    if ($cmd -ne 'session-start') { Off 'the AWM client is not installed; a new Claude Code session downloads it.' }
+    if ($cmd -notin 'session-start', 'install') { Off 'the AWM client is not installed; a new Claude Code session downloads it.' }
     # curl.exe is part of Windows 10 (1803) and later; plain `curl` is an alias of Invoke-WebRequest in 5.1.
     if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { Off 'curl is needed to download the AWM client.' }
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -54,6 +54,7 @@ try {
 
 $ErrorActionPreference = 'Continue' # in 5.1 a native program's stderr must not end the script
 [Console]::OutputEncoding = $OutputEncoding = New-Object Text.UTF8Encoding $false
+if ($cmd -eq 'install') { exit 0 }
 if (-not $env:CLAUDE_PLUGIN_ROOT) { $env:CLAUDE_PLUGIN_ROOT = Split-Path $PSScriptRoot }
 & $bin @args
 exit $LASTEXITCODE

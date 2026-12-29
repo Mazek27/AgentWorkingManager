@@ -13,6 +13,8 @@ pub type Settings = Map<String, Value>;
 pub const HOOK_SET_NAMES: [&str; 3] = ["stop", "pretool", "all"];
 /// Marker appended to every command `awm init` writes; how its entries are found again.
 pub const AWM_HOOK_MARKER: &str = "--awm-source=init";
+/// `client/awm.sh install`: downloads the native client and runs nothing.
+const INSTALL: &str = "install.mjs";
 pub const STATUSLINE_SCRIPT: &str = "statusline/awm-status.mjs";
 pub const AWM_PERMISSION_RULES: [&str; 2] = ["mcp__plugin_awm_awm__*", "mcp__awm__*"];
 pub const PROJECT_SETTINGS_FILE: &str = ".claude/settings.json";
@@ -330,20 +332,29 @@ pub fn hook_entries(
     template: &[HookTemplate],
     url: Option<&str>,
 ) -> Vec<HookEntry> {
-    template
-        .iter()
-        .map(|t| HookEntry {
-            event: t.event.clone(),
-            matcher: t.matcher.clone(),
-            command: if t.client {
-                build_client_command(plugin_dir, &t.script, url)
-            } else {
-                build_hook_command(plugin_dir, &t.script, url)
-            },
-            timeout: t.timeout.clone(),
-            continue_on_failure: t.client,
-        })
-        .collect()
+    // Only session-start fetches the native client: a set without it gets an entry that does just that. It is no hook
+    // of the template, so `installed_awm_scripts` leaves it out.
+    let install = template.iter().any(|t| t.client)
+        && !template.iter().any(|t| t.script == "session-start.mjs");
+    let install = install.then(|| HookEntry {
+        event: "SessionStart".into(),
+        matcher: None,
+        command: build_client_command(plugin_dir, INSTALL, url),
+        timeout: Some(20.into()),
+        continue_on_failure: true,
+    });
+    let entries = template.iter().map(|t| HookEntry {
+        event: t.event.clone(),
+        matcher: t.matcher.clone(),
+        command: if t.client {
+            build_client_command(plugin_dir, &t.script, url)
+        } else {
+            build_hook_command(plugin_dir, &t.script, url)
+        },
+        timeout: t.timeout.clone(),
+        continue_on_failure: t.client,
+    });
+    install.into_iter().chain(entries).collect()
 }
 
 fn is_awm_handler(h: &Value) -> bool {
@@ -371,7 +382,7 @@ pub fn installed_awm_scripts(settings: &Settings) -> Vec<String> {
                 if let Some(m) = INSTALLED_SCRIPT_RE.captures(&command) {
                     let name = m.get(1).or(m.get(2)).map_or("", |n| n.as_str());
                     let name = format!("{name}.mjs");
-                    if !out.contains(&name) {
+                    if name != INSTALL && !out.contains(&name) {
                         out.push(name);
                     }
                 }

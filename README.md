@@ -18,7 +18,7 @@ AWM is a local task board for Claude Code agents. Agents talk to it over MCP (HT
 
 ## Requirements
 
-- Node.js >= 20 and pnpm 10+ (`npm i -g pnpm`): the web UI, the plugin and the scripts
+- Node.js >= 20 and pnpm 10+ (`npm i -g pnpm`): the web UI, parts of the plugin and the scripts
 - Rust (the toolchain pinned in `rust-toolchain.toml`) with a C compiler, or Docker: the server. `node scripts/cargo.mjs` uses a native `cargo` when a C compiler exists and the `awm-rust:dev` Docker image (`scripts/rust-dev.Dockerfile`) otherwise.
 - PostgreSQL 17, the only database: its own install ([docs/INSTALL-NATIVE.md](docs/INSTALL-NATIVE.md#postgresql-17)) or the compose service ([docs/DEPLOY.md](docs/DEPLOY.md#postgresql)). `awm serve` and every command that opens the database need `AWM_DATABASE_URL`.
 
@@ -448,11 +448,11 @@ The manual alternative to the plugin writes a project-scoped `.mcp.json` and a p
    - with `--hooks`: AWM entries in `.claude/settings.local.json` (merged; other settings and hooks are kept), e.g.
 
      ```json
-     { "hooks": { "Stop": [ { "hooks": [ { "type": "command", "timeout": 10,
-         "command": "node \"C:/path/AgentWorkingManager/plugin/hooks/scripts/stop-reminder.mjs\" --awm-source=init" } ] } ] } }
+     { "hooks": { "PreToolUse": [ { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "timeout": 10,
+         "command": "node \"C:/path/AgentWorkingManager/plugin/hooks/scripts/push-gate.mjs\" --awm-source=init" } ] } ] } }
      ```
 
-     They run the same scripts as the plugin, straight from this checkout (generated from `plugin/hooks/hooks.json`), so script changes apply immediately; the `--awm-source=init` suffix marks them as AWM's (re-runs replace them, `--hooks none` / `--remove` delete them). A non-default `--url` adds `--awm-url=<origin>` for the hooks' REST calls. The file is machine-specific (absolute paths): keep it out of git (init warns when `.gitignore` does not mention it). Using both the plugin and init hooks is safe: duplicate runs of the same hook are deduplicated (`AWM_DEDUPE_MS`, see [plugin/README.md](plugin/README.md#installed-via-awm-init---hooks)). New hooks load in a new Claude Code session.
+     They are generated from `plugin/hooks/hooks.json` and run from this checkout: the Node scripts directly, the other hooks through `plugin/client/awm.sh` (the native client that `plugin/client/manifest.txt` pins); the `--awm-source=init` argument marks them as AWM's (re-runs replace them, `--hooks none` / `--remove` delete them). A non-default `--url` adds `--awm-url=<origin>` for the hooks' REST calls. The file is machine-specific (absolute paths): keep it out of git (init warns when `.gitignore` does not mention it). Using both the plugin and init hooks is safe: duplicate runs of the same hook are deduplicated (`AWM_DEDUPE_MS`, see [plugin/README.md](plugin/README.md#installed-via-awm-init---hooks)). New hooks load in a new Claude Code session.
 
    - with `--statusline`: a project-local `statusLine` entry in `.claude/settings.local.json` that runs the plugin's `statusline/awm-status.mjs` from this checkout (`AWM ▸ <task> · 3/7 · ?1 · stale in 12 min`, empty when the server is down). It overrides a statusLine in `.claude/settings.json` or `~/.claude/settings.json`; a statusLine that is not AWM's (no `--awm-source=init` marker) is never replaced, init warns instead. `--statusline none`, `--remove` delete it, `--check` reports it. See [plugin/README.md](plugin/README.md#statusline).
 
