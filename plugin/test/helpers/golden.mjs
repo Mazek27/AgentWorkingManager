@@ -2,12 +2,13 @@
 // test/golden/<test file>.json. Not re-recorded to make the client pass: a deliberate difference is asserted in the
 // test, a deliberate change of a text is edited in the file by hand.
 // `golden()` gives the next recorded answer of the running test. `vars` names what differs from run to run
-// (`{'<tmp>': dir}`): a placeholder in the file, the value of this run in the answer. The plugin's version is one.
+// (`{'<tmp>': dir}`): a placeholder in the file, the value of this run in the answer. The plugin's folder and version are two.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterAll, beforeEach, expect } from 'vitest';
 
 const VERSION = JSON.parse(readFileSync(join(import.meta.dirname, '../../.claude-plugin/plugin.json'), 'utf8')).version;
+const PLUGIN = join(import.meta.dirname, '../..');
 const RECORD = !!process.env.AWM_RECORD;
 
 let file;
@@ -34,7 +35,7 @@ export function golden(vars = {}, run = undefined) {
   counts.set(test, n + 1);
   const key = `${test} #${n}`;
   // Longest first: a directory inside another one keeps its own name.
-  const pairs = Object.entries({ ...vars, '<plugin-version>': VERSION })
+  const pairs = Object.entries({ ...vars, '<plugin>': PLUGIN, '<plugin-version>': VERSION })
     .filter(([, real]) => real)
     .map(([name, real]) => [`@@${name}@@`, real]) // `<url>` alone is also in usage texts
     .sort((a, b) => b[1].length - a[1].length);
