@@ -36,6 +36,11 @@ pub fn set_awm_url(url: &str) {
     let _ = AWM_URL.set(url.to_owned());
 }
 
+/// The url of `set_awm_url`, which a child process inherits as `AWM_URL`.
+pub fn awm_url() -> Option<&'static str> {
+    AWM_URL.get().map(String::as_str)
+}
+
 /// The board's origin: `--awm-url=` > `AWM_URL` > `AWM_MCP_URL` > `http://127.0.0.1:4000`, without `/mcp`.
 pub fn base_url() -> String {
     let raw = [

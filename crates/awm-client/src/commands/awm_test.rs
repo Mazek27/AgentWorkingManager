@@ -613,7 +613,6 @@ pub fn run() -> ExitCode {
     let mut envs: Vec<(&str, String)> = Vec::new();
     if let Some(url) = args.get("awm-url") {
         env::set_awm_url(url);
-        envs.push(("AWM_URL", url.to_owned()));
     }
     let cwd = match args.get("cwd") {
         Some(cwd) => cwd.to_owned(),

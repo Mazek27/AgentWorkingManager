@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as parsers from '../hooks/scripts/test-parsers.mjs';
 import * as awmTest from '../scripts/awm-test.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
+import { makeRepo } from './helpers/git-repo.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ?? '';
 
@@ -282,7 +283,10 @@ async function both(script, args, { stdin = '', state, routes = {} } = {}) {
       req.on('end', () => {
         const agent = req.headers['x-awm-agent-id'];
         requests.push({ method: req.method, url: req.url, agent, body: body && JSON.parse(body) });
-        res.end(JSON.stringify(routes[req.url.split('?')[0]] ?? {}));
+        const reply = routes[req.url.split('?')[0]] ?? {};
+        const [status, json] = Array.isArray(reply) ? reply : [200, reply];
+        res.writeHead(status);
+        res.end(JSON.stringify(json));
       });
     });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -293,7 +297,7 @@ async function both(script, args, { stdin = '', state, routes = {} } = {}) {
     }
     const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AWM_')));
     const board = `http://127.0.0.1:${server.address().port}`;
-    const child = spawn(exe, [...prefix, ...args.map((a) => (a === 'BOARD' ? board : a))], {
+    const child = spawn(exe, [...prefix, ...args.map((a) => a.replace(/^BOARD/, board))], {
       cwd: home,
       env: {
         ...clean,
@@ -404,4 +408,73 @@ describe.skipIf(!BIN)('test-result and awm-test: client and Node do the same', (
     expect(rust.requests[0].body.total).toBe(node.requests[0].body.total);
     expect(rust.requests[0].body.total).toBeGreaterThan(0);
   }, 30_000);
+});
+
+/** The run times in the details, and the board's address in a message, differ between the two runs. */
+const steadyGate = (r) =>
+  JSON.parse(
+    JSON.stringify(r)
+      .replace(/ in \d+ s\b/g, ' in N s')
+      .replace(/127\.0\.0\.1:\d+/g, 'BOARD'),
+  );
+
+describe.skipIf(!BIN)('awm-gate: client and Node do the same', () => {
+  const GATES = { enabled: true, mode: 'warn', baseBranch: 'main', commandTimeoutSec: 60 };
+  let repo;
+  beforeAll(() => {
+    repo = makeRepo();
+    repo.write('a.txt', 'base\n');
+    repo.commit('2026-01-01T00:00:00Z', 'base');
+    repo.run('branch', '-M', 'main');
+    repo.run('checkout', '-q', '-b', 'feat');
+    repo.write('b.txt', '1\n2\n3\n');
+    repo.commit('2026-01-02T00:00:00Z', 'work');
+  });
+  afterAll(() => rmSync(repo.base, { recursive: true, force: true }));
+
+  const inherited = 'case $AWM_URL in */mcp) echo ok;; *) exit 1;; esac';
+  it.each([
+    ['all pass', { buildCommand: 'echo built', testCommand: 'echo "      Tests  2 passed (2)"', maxLines: 100 }, [], 0],
+    ['failed build', { buildCommand: 'echo é😀; exit 2', testCommand: 'true', maxLines: 1 }, [], 3],
+    ['failed test', { testCommand: "printf 'x%.0s' $(seq 5000); echo; exit 1" }, ['--agent', 'a1'], 3],
+    ['timeout', { testCommand: 'echo wait; sleep 9', commandTimeoutSec: 1 }, [], 3],
+    ['gates off', { enabled: false }, [], 0],
+    ['no base', { baseBranch: 'nope' }, [], 2],
+    ['nothing configured', {}, ['--step', 'push'], 0],
+    ['no record', { testCommand: 'false' }, ['--no-record'], 3],
+    ['--awm-url reaches the command', { testCommand: inherited }, ['--awm-url', 'BOARD/mcp'], 0],
+  ])(
+    '%s',
+    async (_name, gates, args, code) => {
+      const routes = {
+        '/api/tasks/t1': { id: 't1', projectId: 'p1' },
+        '/api/projects/p1': { id: 'p1', name: 'P', gates: { ...GATES, ...gates } },
+      };
+      const [node, rust] = await both('scripts/awm-gate.mjs', ['--task', 't1', '--cwd', repo.repo, ...args], {
+        routes,
+      });
+      expect(node.code).toBe(code);
+      expect(steadyGate(rust)).toEqual(steadyGate(node));
+    },
+    30_000,
+  );
+
+  it.each([
+    ['record POST answering 500', ['--task', 't1'], 2],
+    ['not a repository', ['--task', 't1', '--cwd', tmpdir()], 1],
+    ['no task', [], 1],
+    ['extra argument', ['--task', 't1', 'x'], 1],
+    ['bad step', ['--task', 't1', '--step', 'nope'], 1],
+    ['unknown flag', ['--task', 't1', '--nope'], 1],
+  ])('%s', async (_name, args, code) => {
+    const routes = {
+      '/api/tasks/t1': { id: 't1', projectId: 'p1' },
+      '/api/projects/p1': { id: 'p1', gates: { ...GATES, maxFiles: 9 } },
+      '/api/tasks/t1/gate-check': [500, { error: 'boom' }],
+    };
+    const cwd = args.includes('--cwd') ? [] : ['--cwd', repo.repo];
+    const [node, rust] = await both('scripts/awm-gate.mjs', [...cwd, ...args], { routes });
+    expect(node.code).toBe(code);
+    expect(steadyGate(rust)).toEqual(steadyGate(node));
+  });
 });

@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
+mod awm_gate;
 pub mod awm_test;
 mod capture_state;
 mod interrupted;
@@ -28,6 +29,7 @@ type Command = (&'static str, fn() -> ExitCode);
 
 /// `--commands` prints the names; the plugin tests ask.
 pub const COMMANDS: &[Command] = &[
+    ("awm-gate", awm_gate::run),
     ("awm-test", awm_test::run),
     ("capture-state", capture_state::run),
     ("interrupted", interrupted::run),

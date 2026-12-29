@@ -183,6 +183,13 @@ pub fn fetch_task_activity(id: &str) -> Result<Value, api::Error> {
     )
 }
 
+/// `--awm-url` sets `process.env.AWM_URL` in a script, so what it runs sees it.
+fn inherit_awm_url(shell: &mut std::process::Command) {
+    if let Some(url) = env::awm_url() {
+        shell.env("AWM_URL", url);
+    }
+}
+
 /// `spawn(command, { shell: true })`, and the name Node gives the shell.
 pub fn shell(command: &str) -> (std::process::Command, String) {
     #[cfg(windows)]
@@ -201,6 +208,7 @@ pub fn shell(command: &str) -> (std::process::Command, String) {
         } else {
             shell.args(["-c", command]);
         }
+        inherit_awm_url(&mut shell);
         (shell, file)
     }
     #[cfg(not(windows))]
@@ -212,6 +220,7 @@ pub fn shell(command: &str) -> (std::process::Command, String) {
         };
         let mut shell = std::process::Command::new(file);
         shell.args(["-c", command]);
+        inherit_awm_url(&mut shell);
         (shell, file.to_owned())
     }
 }
