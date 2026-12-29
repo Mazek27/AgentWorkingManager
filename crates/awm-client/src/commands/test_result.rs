@@ -257,7 +257,12 @@ pub fn run() -> ExitCode {
         let mask = Redactor::new(agent_id, &known);
         let mut safe = run.clone();
         for name in &mut safe.failures {
-            *name = mask.redact_name(name);
+            // A compile failure is a line of any program, not the name of a test.
+            *name = if name.starts_with("build failed: ") {
+                mask.redact(name)
+            } else {
+                mask.redact_name(name)
+            };
         }
         let note = format_note(&safe);
         let rest = note.find('\n').map_or("", |i| &note[i..]);

@@ -11,9 +11,9 @@ import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
 
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
 const env = { AWM_AGENT_ID: 'ag1', AWM_AGENT_SECRET: 'Wkr5agentSecret', AWM_TOKEN: 'Api7boardToken' };
-const secrets = [env.AWM_AGENT_SECRET, env.AWM_TOKEN, 'abc7FlagValue', 'hunterHunter2'];
+const secrets = [env.AWM_AGENT_SECRET, env.AWM_TOKEN, 'abcFlagValue', 'hunterHunter2'];
 // The limits below cut through the agent's secret: a value behind a name is masked also when it is cut.
-const leaky = `${env.AWM_AGENT_SECRET} ${env.AWM_TOKEN} --token abc7FlagValue password=hunterHunter2`;
+const leaky = `${env.AWM_AGENT_SECRET} ${env.AWM_TOKEN} --token abcFlagValue password=hunterHunter2`;
 const safe = '*** *** --token *** password=***';
 
 describe.skipIf(!BIN)('masked for the board', () => {
@@ -96,7 +96,7 @@ describe.skipIf(!BIN)('masked for the board', () => {
       `import { writeFileSync } from 'node:fs';
       writeFileSync(process.env.AWM_TEST_REPORT_FILE, ${JSON.stringify(JSON.stringify(report))});${says(leaky)}`,
     );
-    const flags = ['--token', 'abc7FlagValue', 'password=hunterHunter2', env.AWM_TOKEN, 'x'.repeat(1000)];
+    const flags = ['--token', 'abcFlagValue', 'password=hunterHunter2', env.AWM_TOKEN, 'x'.repeat(1000)];
     const { body, local } = await sent(['awm-test', 'test', '--task', 't1', '--', 'node', file, ...flags]);
     expect(local).toContain(leaky);
     expect(body.command).toContain('--token *** password=*** *** xxx');
@@ -109,9 +109,18 @@ describe.skipIf(!BIN)('masked for the board', () => {
     expect(body.retriedPass).toEqual([{ file: 'a.test.ts', name: body.failures[0].name }]);
   });
 
-  it('awm-test: names keep the words after a secret-like name and lose real tokens', async () => {
+  it('awm-test: names keep plain words after `auth: `, nothing that can be a secret', async () => {
     const token = `ghp_${'a1B2c3'.repeat(6)}`;
-    const names = ['auth: rejects a', 'auth: rejects b', `sends ${token} with ${env.AWM_TOKEN}`];
+    const cases = {
+      'auth: rejects x': 'auth: rejects x',
+      'auth: accepts y': 'auth: accepts y',
+      [`sends ${token} with ${env.AWM_TOKEN}`]: 'sends *** with ***',
+      'password=hunterHunter2 as weak': 'password=*** as weak',
+      'password: hunter2': 'password: ***',
+      'Authorization: Basic dTpw': 'Authorization: ***',
+    };
+    const loose = ["'password=hunterHunter2' as weak", '{"password":"hunterHunter2","user":"x"} is refused'];
+    const names = [...Object.keys(cases), ...loose];
     const assertionResults = names.map((fullName) => ({ fullName, status: 'failed', failureMessages: [] }));
     const report = { testResults: [{ name: join(dir, 'a.test.ts'), status: 'failed', assertionResults }] };
     const file = script(
@@ -120,8 +129,15 @@ describe.skipIf(!BIN)('masked for the board', () => {
       writeFileSync(process.env.AWM_TEST_REPORT_FILE, ${JSON.stringify(JSON.stringify(report))});process.exitCode = 1;`,
     );
     const args = ['awm-test', 'test', '--task', 't1', '--', 'node', file, 'vitest'];
-    const { body } = await sent(args, { absent: [token, env.AWM_TOKEN] });
-    expect(body.failures.map((f) => f.name)).toEqual(['auth: rejects a', 'auth: rejects b', 'sends *** with ***']);
+    const { body } = await sent(args, { absent: [token, env.AWM_TOKEN, 'hunterHunter2', 'dTpw'] });
+    const sentNames = body.failures.map((f) => f.name);
+    expect(sentNames.slice(0, 6)).toEqual(Object.values(cases));
+    for (const name of sentNames.slice(6)) expect(name).toContain('password');
+
+    requests = [];
+    const line = script('line.mjs', says('error: auth: rejects x\n'));
+    const check = await sent(['awm-test', 'check', '--task', 't1', '--', 'node', line]);
+    expect(check.body.failures[0].name).toBe('auth: *** x');
   });
 
   it('awm-test: the lines of a check and the end of any other output', async () => {
@@ -146,11 +162,11 @@ describe.skipIf(!BIN)('masked for the board', () => {
       run('branch', '-M', 'main');
       // The last 4000 characters start inside the first value.
       const file = script('build.mjs', says(`password=hunterHunter2 ${'z '.repeat(1950)}${leaky}\n`));
-      const buildCommand = `node "${file}" --token abc7Fla`;
+      const buildCommand = `node "${file}" --token abcFlag`;
       const gates = { enabled: true, mode: 'warn', baseBranch: 'main', buildCommand, commandTimeoutSec: 60 };
       routes['/api/tasks/t1'] = { id: 't1', projectId: 'p1', subtasks: [] };
       routes['/api/projects/p1'] = { id: 'p1', name: 'P', gates };
-      const absent = secrets.filter((s) => s !== 'abc7FlagValue'); // its start is in `commands`
+      const absent = secrets.filter((s) => s !== 'abcFlagValue'); // its start is in `commands`
       const { body, local } = await sent(['awm-gate', '--task', 't1', '--cwd', repo], { absent });
       expect(body.commands.build).toBe(buildCommand);
       expect(local).toContain(leaky);

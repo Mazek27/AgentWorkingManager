@@ -185,10 +185,11 @@ fn parse_check_output(output: &str, mask: &Redactor) -> Vec<Failure> {
     let line = re(r"^\s*error:\s*(DOT+?)\s*$");
     scan(output, |raw| {
         let m = line.captures(raw)?;
+        let error = mask.redact(&m[1]);
         Some(Failure {
             file: None,
-            name: js::clip(&mask.redact_name(&m[1]), 200),
-            message: Some(js::clip(&mask.redact(&m[1]), MESSAGE_MAX)),
+            name: js::clip(&error, 200),
+            message: Some(js::clip(&error, MESSAGE_MAX)),
         })
     })
 }
@@ -299,6 +300,11 @@ fn build_check(run: &Finished) -> Value {
             message: (!tail.is_empty()).then_some(tail),
         }];
     }
+    // The names of a check or lint run are lines of any program: only those of tests may keep words.
+    let mask_name = |name: &str| match run.kind {
+        "test" => run.mask.redact_name(name),
+        _ => run.mask.redact(name),
+    };
     let failures: Vec<Value> = failures
         .into_iter()
         .take(MAX_ITEMS)
@@ -308,16 +314,15 @@ fn build_check(run: &Finished) -> Value {
             } else {
                 &f.name
             };
-            f.name = js::clip(&run.mask.redact_name(name), NAME_MAX);
-            f.file = f.file.map(|file| run.mask.redact_name(&file));
+            f.name = js::clip(&mask_name(name), NAME_MAX);
+            f.file = f.file.map(|file| run.mask.redact(&file));
             failure_json(f)
         })
         .collect();
     // The same mask: the board knows a flaky test by its file and name.
     for test in &mut retried {
-        for key in ["file", "name"] {
-            test[key] = run.mask.redact_name(&js::string(&test[key])).into();
-        }
+        test["file"] = run.mask.redact(&js::string(&test["file"])).into();
+        test["name"] = mask_name(&js::string(&test["name"])).into();
     }
     let mut body = Map::new();
     let mut put = |key: &str, value: Value| body.insert(key.to_owned(), value);
