@@ -22,5 +22,6 @@ pub mod state;
 pub mod steps;
 pub mod subagent;
 pub mod text;
+pub mod toast;
 pub mod transcript;
 pub mod version;
