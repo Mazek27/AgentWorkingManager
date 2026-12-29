@@ -4,7 +4,6 @@ use serde_json::Value;
 
 use crate::js;
 use crate::text::AGENT_STALE_AFTER_MS;
-use crate::toast::one_line;
 
 const TITLE_MAX: usize = 40;
 const MIN_MS: f64 = 60_000.0;
@@ -14,7 +13,7 @@ fn flatten(v: &Value) -> String {
     if v.is_null() {
         String::new()
     } else {
-        one_line(&js::string(v))
+        js::flat(&js::string(v).replace(char::is_control, " "))
     }
 }
 

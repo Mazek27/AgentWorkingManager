@@ -3,24 +3,7 @@
 
 use std::process::ExitCode;
 
-/// A script's name without `.mjs` and what runs it.
-type Command = (&'static str, fn() -> ExitCode);
-
-/// The ported commands (one line each), printed by `--commands`; the plugin tests ask.
-const COMMANDS: &[Command] = &[
-    ("awm-delegate", awm_client::commands::awm_delegate::run),
-    ("awm-doc", awm_client::commands::awm_doc::run),
-    ("awm-handoff", awm_client::commands::awm_handoff::run),
-    ("awm-notify", awm_client::commands::awm_notify::run),
-    (
-        "awm-orchestrate",
-        awm_client::commands::awm_orchestrate::run,
-    ),
-    ("awm-resume", awm_client::commands::awm_resume::run),
-    ("awm-review", awm_client::commands::awm_review::run),
-    ("awm-status", awm_client::commands::awm_status::run),
-    ("awm-tasks", awm_client::commands::awm_tasks::run),
-];
+use awm_client::commands::COMMANDS;
 
 fn main() -> ExitCode {
     // args_os: a non-UTF-8 argument must not panic.

@@ -1,11 +1,29 @@
-//! The skill commands: `plugin/scripts/<name>.mjs` is `<name>` with `-` as `_`, each with `pub fn run() -> ExitCode`.
+//! The commands of `awm-client`, one module each: `<name>.mjs` is `<name>` with `-` as `_`, with `pub fn run() -> ExitCode`.
 
-pub mod awm_delegate;
-pub mod awm_doc;
-pub mod awm_handoff;
-pub mod awm_notify;
-pub mod awm_orchestrate;
-pub mod awm_resume;
-pub mod awm_review;
-pub mod awm_status;
-pub mod awm_tasks;
+use std::process::ExitCode;
+
+mod awm_delegate;
+mod awm_doc;
+mod awm_handoff;
+mod awm_notify;
+mod awm_orchestrate;
+mod awm_resume;
+mod awm_review;
+mod awm_status;
+mod awm_tasks;
+
+/// Name (the script's without `.mjs`) and entry point.
+type Command = (&'static str, fn() -> ExitCode);
+
+/// `--commands` prints the names; the plugin tests ask.
+pub const COMMANDS: &[Command] = &[
+    ("awm-delegate", awm_delegate::run),
+    ("awm-doc", awm_doc::run),
+    ("awm-handoff", awm_handoff::run),
+    ("awm-notify", awm_notify::run),
+    ("awm-orchestrate", awm_orchestrate::run),
+    ("awm-resume", awm_resume::run),
+    ("awm-review", awm_review::run),
+    ("awm-status", awm_status::run),
+    ("awm-tasks", awm_tasks::run),
+];
