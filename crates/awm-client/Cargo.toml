@@ -1,7 +1,7 @@
 [package]
 name = "awm-client"
 # Released on its own as `client-v<version>` (docs/INSTALL-NATIVE.md "Plugin client"); not the workspace version.
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -18,6 +18,9 @@ ring = "0.17"
 # ureq's `rustls` feature, which pulls in aws-lc.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# Only for `signals.rs` (a current-thread runtime in the commands that wait). Not `workspace = true`, which would add the
+# server's features; keep the version of the workspace.
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "signal", "time"] }
 
 [dev-dependencies]
 rcgen.workspace = true

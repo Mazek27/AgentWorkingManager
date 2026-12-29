@@ -1,8 +1,9 @@
 #!/bin/sh
 # Runs the plugin's native client, `awm-client <args>`, on a machine without Node (Linux, macOS, Git Bash on Windows;
 # awm.ps1 is the same for PowerShell: change both). manifest.txt pins the release and the SHA-256 of each binary.
-# Only `session-start` and `install` (this alone, for `awm init --hooks` sets without session-start) download. Without a usable binary every hook exits 0, so none blocks the session; a skill
-# command (awm-*) exits 2: 0 would say that it did its work.
+# Only `session-start` and `install` (this alone, for `awm init --hooks` sets without session-start) download. Without a
+# usable binary every hook exits 0, so none blocks the session; a skill command (awm-*) exits 2: 0 would say that it did
+# its work.
 here=${0%/*}
 
 off() {

@@ -4,8 +4,11 @@
 
 mod api;
 mod board;
+mod doc;
+mod lock;
 mod outbox;
 mod pure;
+mod review;
 mod scripts;
 mod state;
 mod stop;
@@ -31,6 +34,9 @@ fn main() {
         board::call,
         outbox::call,
         scripts::call,
+        review::call,
+        doc::call,
+        lock::call,
         stop::call,
     ];
     let outcome = areas
