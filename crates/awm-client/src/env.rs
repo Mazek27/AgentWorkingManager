@@ -28,12 +28,24 @@ pub fn arg_value(name: &str) -> String {
         .unwrap_or_default()
 }
 
+static URL_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// `process.env.AWM_URL = url`, which a script does for `--awm-url <url>` (`set_var` is unsafe).
+pub fn override_url(url: &str) {
+    let _ = URL_OVERRIDE.set(url.to_owned());
+}
+
 /// The board's origin: `--awm-url=` > `AWM_URL` > `AWM_MCP_URL` > `http://127.0.0.1:4000`, without `/mcp`.
 pub fn base_url() -> String {
-    let raw = [arg_value("awm-url"), var("AWM_URL"), var("AWM_MCP_URL")]
-        .into_iter()
-        .find(|v| !v.is_empty())
-        .unwrap_or_else(|| "http://127.0.0.1:4000".to_owned());
+    let over = URL_OVERRIDE.get().cloned();
+    let raw = [
+        arg_value("awm-url"),
+        over.unwrap_or_else(|| var("AWM_URL")),
+        var("AWM_MCP_URL"),
+    ]
+    .into_iter()
+    .find(|v| !v.is_empty())
+    .unwrap_or_else(|| "http://127.0.0.1:4000".to_owned());
     let url = js::trim(&raw).trim_end_matches('/');
     url.strip_suffix("/mcp").unwrap_or(url).to_owned()
 }

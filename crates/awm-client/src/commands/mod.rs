@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
+pub mod awm_test;
 mod capture_state;
 mod interrupted;
 mod notify;
@@ -17,6 +18,7 @@ mod session_end;
 mod session_start;
 mod stop_reminder;
 mod subagent_lifecycle;
+mod test_result;
 mod todo_sync;
 mod tool_trace;
 mod tool_trace_start;
@@ -26,6 +28,7 @@ type Command = (&'static str, fn() -> ExitCode);
 
 /// `--commands` prints the names; the plugin tests ask.
 pub const COMMANDS: &[Command] = &[
+    ("awm-test", awm_test::run),
     ("capture-state", capture_state::run),
     ("interrupted", interrupted::run),
     ("notify", notify::run),
@@ -39,6 +42,7 @@ pub const COMMANDS: &[Command] = &[
     ("session-start", session_start::run),
     ("stop-reminder", stop_reminder::run),
     ("subagent-lifecycle", subagent_lifecycle::run),
+    ("test-result", test_result::run),
     ("todo-sync", todo_sync::run),
     ("tool-trace", tool_trace::run),
     ("tool-trace-start", tool_trace_start::run),

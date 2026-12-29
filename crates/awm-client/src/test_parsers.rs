@@ -305,7 +305,7 @@ fn parse_jest(text: &str) -> Option<TestRun> {
 /// pytest: `=== 3 failed, 120 passed, 2 skipped in 4.56s ===` (also -q without `=`); failures `FAILED <nodeid>`.
 fn parse_pytest(text: &str) -> Option<TestRun> {
     let re = regex!(
-        r"(?m)(?:^|[=\s])((?:\d+ (?:failed|passed|skipped|errors?|xfailed|xpassed|deselected|warnings?|rerun)(?:, )?)+) in (\d+(?:\.\d+)?)s\b"
+        r"(?m)(?:^|[\s=])((?:\d+ (?:failed|passed|skipped|errors?|xfailed|xpassed|deselected|warnings?|rerun)(?:, )?)+) in (\d+(?:\.\d+)?)s\b"
     );
     let mut r = TestRun::new("pytest", "tests");
     let mut found = false;
