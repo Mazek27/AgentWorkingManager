@@ -410,8 +410,8 @@ describe('awm-delegate skill', () => {
 
   it('documents the roles, the script, the marker, the launch and the handoff read; no protocol number', () => {
     for (const role of AGENT_ROLES) expect(text).toContain(`\`${role}\``);
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-delegate.mjs" brief --task <taskId> [--subtask <subtaskId>] --role <role>');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-delegate brief --task <taskId> [--subtask <subtaskId>] --role <role>');
     expect(text).toContain('AWM-Delegate: task=<taskId> subtask=<subtaskId> role=<role>');
     expect(text).toContain('create_task');
     expect(text).toContain('add_subtasks');

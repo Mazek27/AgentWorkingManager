@@ -123,6 +123,16 @@ fn pure(name: &str, a: &[Value]) -> Option<Value> {
             assert_eq!(t.to_string(), s(0));
             json!({"projectId": t.project_id, "agentId": t.agent_id, "name": t.name})
         }),
+        "formatLeaseToken" => {
+            let o = arg(0);
+            lock::LeaseToken {
+                project_id: text(&o["projectId"]),
+                agent_id: text(&o["agentId"]),
+                name: text(&o["name"]),
+            }
+            .to_string()
+            .into()
+        }
         "describeLeaseHolder" => lock::describe_lease_holder(&arg(0)).into(),
         "describeLeaseQueue" => lock::describe_lease_queue(&arg(0)).into(),
         "describeLeaseBusy" => lock::describe_lease_busy(&arg(0), &arg(1), n(2)).into(),

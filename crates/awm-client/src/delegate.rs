@@ -6,7 +6,7 @@ use crate::js;
 use crate::subagent::{AGENT_ROLES, delegate_marker, normalize_role};
 
 /// The subtask models the board knows.
-const SUBTASK_MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
+pub const SUBTASK_MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 
 /// Fixed rules of every brief.
 pub const AGENT_RULES: &str = "Tools: unless loaded, load them with ONE ToolSearch before your first call: `select:Monitor` plus claim_task, get_task, add_subtasks, update_subtask, add_note, add_links, ask_human, wait_for_answer, update_criterion, update_task, release_task, each AWM name with the prefix your deferred list shows (`mcp__plugin_awm_awm__` or `mcp__awm__`).\n\

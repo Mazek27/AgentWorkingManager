@@ -6,6 +6,7 @@ mod api;
 mod board;
 mod doc;
 mod lock;
+mod orchestrate;
 mod outbox;
 mod pure;
 mod review;
@@ -38,6 +39,7 @@ fn main() {
         review::call,
         doc::call,
         lock::call,
+        orchestrate::call,
         stop::call,
         tests::call,
     ];

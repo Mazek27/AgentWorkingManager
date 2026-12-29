@@ -569,8 +569,8 @@ describe('awm-handoff skill', () => {
 
   it('documents the arguments, the script location rule and the finish paths; no protocol number', () => {
     expect(text).toContain('[taskId] [--yes] [--base <ref>]');
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-handoff.mjs');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-handoff');
     expect(text).toContain('dodConfirmed');
     expect(text).toContain('release_task');
     expect(text).toContain('--yes');

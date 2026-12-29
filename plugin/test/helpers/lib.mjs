@@ -7,6 +7,16 @@ export const AGENT_STALE_AFTER_MS = constants.AGENT_STALE_AFTER_MS;
 export const NOTES_SHORT_MAX = constants.NOTES_SHORT_MAX;
 export const PROTOCOL_VERSION = constants.PROTOCOL_VERSION;
 export const DOC_SCRIPT_PATH = constants.DOC_SCRIPT_PATH;
+export const DEFAULT_BATCH = null;
+export const LEVELS = Object.fromEntries(
+  (constants.LEVELS ?? []).map(([level, model, maxLines]) => [level, { model, maxLines: maxLines ?? Infinity }]),
+);
+export const LIMITS = constants.LIMITS;
+export const NESTED_MIN_MINUTES = constants.NESTED_MIN_MINUTES;
+export const NESTED_MIN_SUBTASKS = constants.NESTED_MIN_SUBTASKS;
+export const OPUS_WARN_LIMIT = constants.OPUS_WARN_LIMIT;
+export const REPO_BRIEF_MAX_CHARS = constants.REPO_BRIEF_MAX_CHARS;
+export const SUBTASK_MODELS = constants.SUBTASK_MODELS;
 export const HOOK_SWITCHES = constants.HOOK_SWITCHES;
 export const EMPTY_TREE = constants.EMPTY_TREE;
 export const REVIEW_MODELS = constants.REVIEW_MODELS;
@@ -199,3 +209,108 @@ export const commandVerb = (...args) => probe('commandVerb', ...args);
 export const traceRecord = (...args) => probe('traceRecord', ...args);
 export const startRecord = (...args) => probe('startRecord', ...args);
 export const isDue = (...args) => probe('isDue', ...args);
+
+export const normalizeRole = (...args) => probe('normalizeRole', ...args);
+export const delegateMarker = (...args) => probe('delegateMarker', ...args);
+export const parseDelegateMarker = (...args) => probe('parseDelegateMarker', ...args);
+export const buildBrief = (...args) => probe('buildBrief', ...args);
+export const pickSubtask = (...args) => probe('pickSubtask', ...args);
+export const isDelegateMarkerLine = (...args) => probe('isDelegateMarkerLine', ...args);
+export const buildHandoffDraft = (...args) => probe('buildHandoffDraft', ...args);
+/** The probe takes the sizes of the existing files in place of `exists`. */
+export function pickFilesToOpen(task, { exists, limit }) {
+  const sizes = {};
+  JSON.stringify(task, (_key, v) => {
+    if (typeof v !== 'string') return v;
+    const path = v
+      .trim()
+      .replaceAll('\\', '/')
+      .replace(/^(\.\/)+/, '');
+    const info = exists(path);
+    if (info) sizes[path] = info.size ?? 0;
+    return v;
+  });
+  return probe('pickFilesToOpen', task, sizes, limit);
+}
+export const nextStep = (...args) => probe('nextStep', ...args);
+export const latestSessionTask = (...args) => probe('latestSessionTask', ...args);
+export const renderResume = (...args) => probe('renderResume', ...args);
+export const parseWorktrees = (...args) => probe('parseWorktrees', ...args);
+export const buildRecovery = (...args) => probe('buildRecovery', ...args);
+export const renderRecovery = (...args) => probe('renderRecovery', ...args);
+export const orphanedTasks = (...args) => probe('orphanedTasks', ...args);
+export const dirtyWorktrees = (...args) => probe('dirtyWorktrees', ...args);
+export const levelFor = (...args) => probe('levelFor', ...args);
+export const findingTitle = (...args) => probe('findingTitle', ...args);
+export const parseReviewTitle = (...args) => probe('parseReviewTitle', ...args);
+export const normalizeSummary = (...args) => probe('normalizeSummary', ...args);
+export const isDuplicate = (...args) => probe('isDuplicate', ...args);
+export const validateFindings = (...args) => probe('validateFindings', ...args);
+export const scenarioNote = (...args) => probe('scenarioNote', ...args);
+export const computeVerdict = (...args) => probe('computeVerdict', ...args);
+export const planApply = (...args) => probe('planApply', ...args);
+export const othersNote = (...args) => probe('othersNote', ...args);
+export const parseTaskIds = (...args) => probe('parseTaskIds', ...args);
+export const positiveInt = (...args) => probe('positiveInt', ...args);
+export const findMilestone = (...args) => probe('findMilestone', ...args);
+export const groupOf = (...args) => probe('groupOf', ...args);
+export const kindDecision = (...args) => probe('kindDecision', ...args);
+export const applyOpusGuard = (...args) => probe('applyOpusGuard', ...args);
+export const planWave = (...args) => probe('planWave', ...args);
+export const questionAge = (...args) => probe('questionAge', ...args);
+export const scopeQuestions = (...args) => probe('scopeQuestions', ...args);
+export const renderStatus = (...args) => probe('renderStatus', ...args);
+export const buildPrompt = (...args) => probe('buildPrompt', ...args);
+export const briefSkeleton = (...args) => probe('briefSkeleton', ...args);
+export const parseState = (...args) => probe('parseState', ...args);
+export const mergeState = (...args) => probe('mergeState', ...args);
+export const classifyResume = (...args) => probe('classifyResume', ...args);
+export const agentKindOf = (task, override) => kindDecision(task, override).kind;
+export const renderWaveResume = (state, rows) => probe('renderResume.wave', state, rows);
+
+// lock.rs answers through `lockAll` ([[name, args], ...]).
+const lock = (name, ...args) => probe('lockAll', [[name, args]])[0];
+const lockConstants = PROBE ? lock('constants') : {};
+export const DEFAULT_LOCK = lockConstants.DEFAULT_LOCK;
+export const DEFAULT_TTL_SEC = lockConstants.DEFAULT_TTL_SEC;
+export const DEFAULT_WAIT_SEC = lockConstants.DEFAULT_WAIT_SEC;
+export const QUEUE_STALE_SEC = lockConstants.QUEUE_STALE_SEC;
+export const DEFAULT_PARK_SEC = lockConstants.DEFAULT_PARK_SEC;
+export const MAX_PARK_SEC = lockConstants.MAX_PARK_SEC;
+export const HOLDER_SCRIPT = lockConstants.HOLDER_SCRIPT;
+export const lockPaths = (...args) => lock('lockPaths', ...args);
+export const ticketName = (...args) => lock('ticketName', ...args);
+export const formatTicket = (...args) => lock('formatTicket', ...args);
+export const parseTicket = (...args) => lock('parseTicket', ...args);
+export const onlyParkedAhead = (...args) => lock('onlyParkedAhead', ...args);
+export const mayTry = (...args) => lock('mayTry', ...args);
+export const cleanOwner = (...args) => lock('cleanOwner', ...args);
+export const holderArgs = ({ waiterPid = '', ...options }) =>
+  lock('holderArgs', {
+    waitSec: DEFAULT_WAIT_SEC,
+    ttlSec: DEFAULT_TTL_SEC,
+    owner: '',
+    waiterPid: String(waiterPid),
+    ...options,
+  });
+export const parseOwner = (...args) => lock('parseOwner', ...args);
+export const describeQueue = (...args) => lock('describeQueue', ...args);
+export const formatAge = (...args) => lock('formatAge', ...args);
+export const clampLeaseTtl = (...args) => lock('clampLeaseTtl', ...args);
+export const parseLeaseToken = (...args) => lock('parseLeaseToken', ...args);
+export const formatLeaseToken = (...args) => lock('formatLeaseToken', ...args);
+export const describeLeaseHolder = (...args) => lock('describeLeaseHolder', ...args);
+export const describeLeaseQueue = (...args) => lock('describeLeaseQueue', ...args);
+export const describeLeaseBusy = (...args) => lock('describeLeaseBusy', ...args);
+export const renewRetryMs = (...args) => lock('renewRetryMs', ...args);
+export const describeOwner = (o) =>
+  lock(
+    'describeOwner',
+    o
+      ? Object.entries(o)
+          .map(([k, v]) => `${k}=${v}`)
+          .join('\n')
+      : '',
+  );
+export const TICKET_RE = { test: (name) => lock('isTicketName', name) };
+export const ticketState = (ticket, { now, mtimeMs }) => lock('ticketState', ticket, now, mtimeMs); // the probe: pid 1 lives

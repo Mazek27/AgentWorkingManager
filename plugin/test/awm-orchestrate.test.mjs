@@ -31,7 +31,7 @@ import {
   planWave,
   positiveInt,
   questionAge,
-  renderResume,
+  renderWaveResume as renderResume,
   renderStatus,
   scopeQuestions,
 } from './helpers/lib.mjs';
@@ -223,8 +223,8 @@ describe('helpers', () => {
     expect(() => positiveInt('0', 'max', 15)).toThrow(/--max must be/);
     expect(() => positiveInt('x', 'batch', 8)).toThrow(/--batch must be/);
     const ms = [{ id: 'm1', name: 'Features One' }];
-    expect(findMilestone(ms, 'features one')).toBe(ms[0]);
-    expect(findMilestone(ms, 'm1')).toBe(ms[0]);
+    expect(findMilestone(ms, 'features one')).toEqual(ms[0]);
+    expect(findMilestone(ms, 'm1')).toEqual(ms[0]);
     expect(findMilestone(ms, 'nope')).toBeUndefined();
   });
 
@@ -1046,17 +1046,17 @@ describe('awm-orchestrate skill', () => {
   });
 
   it('documents the script, the launch rules, the lock, the loop and the consolidation; no protocol number', () => {
-    expect(text).toContain('awm-orchestrate.mjs" brief');
-    expect(text).toContain('awm-orchestrate.mjs" status');
-    expect(text).toContain('awm-orchestrate.mjs" next');
-    expect(text).toContain('awm-doc.mjs');
+    expect(text).toContain('awm-orchestrate brief');
+    expect(text).toContain('awm-orchestrate status');
+    expect(text).toContain('awm-orchestrate next');
+    expect(text).toContain('client/awm.sh');
     expect(text).toContain('`awm:orchestrator`');
     expect(text).toContain('isolation: "worktree"');
     expect(text).toContain('all free slots in one message');
     expect(text).not.toContain('at most 8');
     expect(text).toContain('64');
     expect(text).toContain('flock');
-    expect(text).toContain('awm-lock.mjs');
+    expect(text).toContain('awm-lock');
     expect(text).toContain('never delete that file');
     expect(text).toContain('noclobber');
     expect(text).toContain('release --token');
@@ -1098,7 +1098,7 @@ describe('plugin manifests list awm-orchestrate', () => {
     expect(pluginJson).toContain('awm-orchestrate');
     expect(marketplace).toContain('awm-orchestrate');
     expect(readme).toContain('/awm:awm-orchestrate');
-    expect(readme).toContain('awm-orchestrate.mjs');
-    expect(readme).toContain('`awm-lock.mjs`');
+    expect(readme).toContain('awm-orchestrate');
+    expect(readme).toContain('`awm-lock`');
   });
 });

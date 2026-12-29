@@ -1100,8 +1100,8 @@ describe('awm-review skill', () => {
     expect(text).toContain('Commit your work first');
     expect(text).toContain('reviewGate');
     expect(text).toContain('run the review again to record a passing verdict');
-    expect(text).toContain('awm-doc.mjs');
-    expect(text).toContain('awm-review.mjs');
+    expect(text).toContain('client/awm.sh');
+    expect(text).toContain('awm-review');
     expect(text).toContain('scope');
     expect(text).toContain('apply');
     expect(text).toContain('existingReview');

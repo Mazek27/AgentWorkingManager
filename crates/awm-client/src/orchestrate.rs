@@ -14,10 +14,10 @@ use crate::text::priority_rank;
 
 pub const DEFAULT_MAX: i64 = 15;
 pub const HARNESS_SUBAGENT_CAP: i64 = 64;
-const OPUS_WARN_LIMIT: usize = 5;
+pub const OPUS_WARN_LIMIT: usize = 5;
 pub const AGENT_KINDS: [&str; 3] = ["auto", "flat", "nested"];
-const NESTED_MIN_SUBTASKS: f64 = 3.0;
-const NESTED_MIN_MINUTES: f64 = 480.0;
+pub const NESTED_MIN_SUBTASKS: f64 = 3.0;
+pub const NESTED_MIN_MINUTES: f64 = 480.0;
 const DEFAULT_LEASE: &str = "merge-deploy";
 pub const DEPLOY_MODES: [&str; 2] = ["ticket", "batch"];
 pub const STATE_FILE: &str = "wave-state.json";

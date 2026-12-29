@@ -333,9 +333,9 @@ describe('awm-ask skill', () => {
     expect(text).toContain('timeoutSec: 50');
     expect(text).toContain('cancel_question');
     expect(text).toContain('get_task');
-    expect(text).toContain('awm-doc.mjs');
+    expect(text).toContain('client/awm.sh');
     // The question text never goes on a command line: the script reads it from the board by id.
-    expect(text).toContain('awm-notify.mjs" --task <taskId> --question <questionId>');
+    expect(text).toContain('awm-notify --task <taskId> --question <questionId>');
     expect(text).not.toContain('--message="');
     expect(text).not.toContain('--title=');
     expect(text).not.toMatch(/awm-notify\.mjs"? --title/);
