@@ -354,6 +354,15 @@ describe.skipIf(!PROBE || process.platform === 'win32')('runCommandGate', () => 
       await same('outputTail', gates.outputTail, text);
   }, 60_000);
 
+  it('the test gate starts with the parsed summary, also after a failure and a timeout', async () => {
+    const summary =
+      'echo " Test Files  2 passed (2)"; echo "      Tests  1 failed | 40 passed (41)"; echo "   Duration  1.50s"';
+    expect((await both(summary, {}, 'test')).detail).toMatch(/^tests: 40 passed, 1 failed .*; exit 0 in /);
+    expect((await both(summary)).detail).toMatch(/^exit 0 in /);
+    await both(`${summary}; exit 1`, {}, 'test');
+    expect((await both(`${summary}; sleep 9`, { timeoutSec: 1 }, 'test')).detail).toMatch(/; timed out after 1 s$/);
+  }, 30_000);
+
   it('only the last 256 KiB count', async () => {
     // Blank lines beyond the buffer push the text out of it.
     expect((await both(node('process.stdout.write("gone" + "\\n".repeat(270000))'))).output).toBe('');
