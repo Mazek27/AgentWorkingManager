@@ -159,13 +159,12 @@ describe.skipIf(!BIN || !HAS_GIT || process.platform === 'win32')('push-gate thr
   });
 
   // By design: a hook never blocks because the client could not be installed.
-  it('no client: exit 0, the user is told the push went unchecked, the reason on stderr', async () => {
+  it('no client: exit 0, the user is told the push went unchecked and why', async () => {
     rmSync(join(home, 'client'), { recursive: true });
     const r = await run('git push');
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.stdout).systemMessage).toMatch(/^The AWM push gate did not check this command: /);
-    expect(r.stderr).toBe(
-      'awm: hooks are off: the AWM client is not installed; a new Claude Code session downloads it.\n',
+    expect(JSON.parse(r.stdout).systemMessage).toBe(
+      'The AWM push gate did not check this command: the AWM client is not installed; a new Claude Code session downloads it.',
     );
   });
 });
