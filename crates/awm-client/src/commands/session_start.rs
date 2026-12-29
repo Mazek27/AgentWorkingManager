@@ -809,7 +809,7 @@ fn session_start(input: &Value) -> Result<(), Error> {
         lines.push(review);
     }
     for line in [
-        text::gates_line(&gates, task_id, agent_id, &text::gate_script_path()),
+        text::gates_line(&gates, task_id, agent_id, &text::cli_line()),
         init_hook_timeout_line(&cwd, &root),
     ] {
         if !line.is_empty() {
@@ -829,7 +829,7 @@ fn session_start(input: &Value) -> Result<(), Error> {
     }
     lines.extend(text::protocol_lines(
         &agent_name(session_id),
-        &text::doc_script_path(),
+        &text::cli_line(),
     ));
 
     // User-visible one-liner; neutral (no "registered") when the server could not register the agent.

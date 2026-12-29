@@ -50,10 +50,8 @@ fn one(name: &str, args: &[Value]) -> Option<Option<Value>> {
             "OPEN_STATUSES": text::OPEN_STATUSES,
             "FINISHED_STATUSES": text::FINISHED_STATUSES,
             "PROTOCOL_VERSION": text::PROTOCOL_VERSION,
-            "DOC_SCRIPT_TEMPLATE": text::DOC_SCRIPT_TEMPLATE,
-            "GATE_SCRIPT_TEMPLATE": text::GATE_SCRIPT_TEMPLATE,
-            "DOC_SCRIPT_PATH": text::doc_script_path(),
-            "GATE_SCRIPT_PATH": text::gate_script_path(),
+            "CLI_TEMPLATE": text::CLI_TEMPLATE,
+            "CLI_LINE": text::cli_line(),
             "AGENT_STALE_AFTER_MS": text::AGENT_STALE_AFTER_MS,
             "NOTES_SHORT_MAX": text::NOTES_SHORT_MAX,
             "TEMPLATE_NAMES_MAX": text::TEMPLATE_NAMES_MAX,
@@ -112,12 +110,12 @@ fn one(name: &str, args: &[Value]) -> Option<Option<Value>> {
         "gatesLine" => {
             let o = arg(1);
             let get = |k: &str| o[k].as_str().unwrap_or_default().to_owned();
-            let script = o["script"].as_str().unwrap_or(text::GATE_SCRIPT_TEMPLATE);
-            text::gates_line(&arg(0), &get("taskId"), &get("agentId"), script).into()
+            let cli = o["cli"].as_str().unwrap_or(text::CLI_TEMPLATE);
+            text::gates_line(&arg(0), &get("taskId"), &get("agentId"), cli).into()
         }
         "inReviewLine" => text::in_review_line(&arg(0), max(1, 10)).into(),
         "dodLines" => text::dod_lines(&arg(0)).into(),
-        "protocolLines" => text::protocol_lines(s(0), &or(1, text::DOC_SCRIPT_TEMPLATE)).into(),
+        "protocolLines" => text::protocol_lines(s(0), &or(1, text::CLI_TEMPLATE)).into(),
         "protocolMismatchLine" => text::protocol_mismatch_line(proto(0), proto(1)).into(),
         "normalizeControl" => text::normalize_control(&arg(0)).unwrap_or_default(),
         "controlLine" => text::control_line(&arg(0)).into(),

@@ -541,7 +541,7 @@ describe('awm-resume.mjs usage', () => {
       const r = await runResume(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stdout).toBe('');
-      expect(r.stderr).toContain('usage: node awm-resume.mjs');
+      expect(r.stderr).toContain('usage: awm.sh awm-resume');
     }
     expect(requests).toEqual([]);
   });

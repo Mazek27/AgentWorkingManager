@@ -25,11 +25,11 @@ import {
   api,
   authToken,
   baseUrl,
+  CLI_LINE,
   canonicalRepoUrl,
   commitMarker,
   commitShaFrom,
   compareVersions,
-  DOC_SCRIPT_PATH,
   dodLines,
   effortOf,
   fieldsLine,
@@ -292,10 +292,10 @@ describe('priorityRank', () => {
 });
 
 describe('protocolLines (short form + awm://guide)', () => {
-  it('keeps at most 8 numbered rules under 3200 chars and points to awm://guide for priority, labels and WIP', () => {
+  it('keeps at most 8 numbered rules under 3300 chars and points to awm://guide for priority, labels and WIP', () => {
     const lines = protocolLines('claude-code');
     const text = lines.join('\n');
-    expect(text.length).toBeLessThan(3200);
+    expect(text.length).toBeLessThan(3300);
     expect(lines.filter((l) => /^\d+\. /.test(l))).toHaveLength(8);
     expect(text).toContain('claim_task the highest-priority ready task');
     expect(text).toMatch(/^More in the MCP resource awm:\/\/guide: .*priority, labels, WIP limit/m);
@@ -503,7 +503,7 @@ describe('session-start', () => {
   const cwd = 'C:\\work\\MyRepo';
   const meta = (protocolVersion) => () => [200, { name: 'awm', serverVersion: '0.1.0', protocolVersion }];
   const UPDATE_PLUGIN = 'update the plugin (/plugin → awm → update, then /reload-plugins)';
-  const REBUILD = 'redeploy the board with `node scripts/deploy.mjs` on its host';
+  const REBUILD = 'redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo)';
 
   it('lists open tasks of the project matching the cwd folder name', async () => {
     routes['GET /api/projects'] = () => [200, [{ id: 'p1', name: 'myrepo', rootPath: null }]];
@@ -1196,18 +1196,18 @@ describe('session-start', () => {
     expect(ctx).toContain(`Protocol v${PROTOCOL_VERSION} (AWM MCP tools):`);
     expect(ctx).toContain(`protocolVersion ${PROTOCOL_VERSION}; idempotent`);
     expect(ctx).toContain('relay protocolNotice to the user once');
-    expect(ctx.endsWith(protocolLines('claude-code-s1', DOC_SCRIPT_PATH).join('\n'))).toBe(true);
+    expect(ctx.endsWith(protocolLines('claude-code-s1', CLI_LINE).join('\n'))).toBe(true);
   });
 
-  it('protocol guide line sends long Markdown to documents with the absolute awm-doc.mjs path', async () => {
+  it('protocol guide line defines <awm> as this installation and sends long Markdown to documents', async () => {
     routes['GET /api/projects'] = () => [200, []];
     const { json } = await runHook('session-start.mjs', { session_id: 's1', cwd });
     const ctx = json.hookSpecificOutput.additionalContext;
     expect(ctx).toContain('Long Markdown (over ~2000 chars or a .md file) goes to attach_document');
-    expect(ctx).toContain(`node "${DOC_SCRIPT_PATH}" --agent <agentId> --task <taskId>`);
-    expect(existsSync(DOC_SCRIPT_PATH)).toBe(true);
-    expect(DOC_SCRIPT_PATH).not.toContain('\\');
-    expect(protocolLines('x').join('\n')).toContain('node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs"');
+    expect(ctx).toContain(`AWM command line (\`<awm>\` in skills and agents): ${CLI_LINE}; a file via <awm> awm-doc`);
+    expect(CLI_LINE).toMatch(/^sh "[^"\\]*\/client\/awm\.sh"$/);
+    expect(existsSync(CLI_LINE.slice(4, -1))).toBe(true);
+    expect(protocolLines('x').join('\n')).toContain('sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh"; a file via');
   });
 
   it('unreachable server still emits the single line (no meta line)', async () => {
@@ -4407,8 +4407,8 @@ describe('push-gate project gates', () => {
     serve(clean(), { ...GATES_ON, testCommand: 'pnpm test', commandTimeoutSec: 900 });
     const sha = head();
     const msg = out(await run('git push')).additionalContext;
-    expect(msg).toContain(`gate test: not run for HEAD ${sha.slice(0, 7)}; run node "`);
-    expect(msg).toMatch(/run node "[^"]*\/scripts\/awm-gate\.mjs" --task t1 --agent a1 \(Bash timeout >= 900 s\)\./);
+    expect(msg).toContain(`gate test: not run for HEAD ${sha.slice(0, 7)}; run sh "`);
+    expect(msg).toMatch(/run sh "[^"]*\/client\/awm\.sh" awm-gate --task t1 --agent a1 \(Bash timeout >= 900 s\)\./);
     expect(posts()[0].body.results).toEqual([
       { gate: 'test', status: 'fail', detail: `not run for HEAD ${sha.slice(0, 7)}` },
     ]);
@@ -4475,7 +4475,7 @@ describe('push-gate project gates', () => {
     };
     serve(clean({ gateCheck }), { ...GATES_ON, testCommand: 'pnpm test' });
     expect(out(await run('git push')).additionalContext).toContain(
-      'gate test: command changed since the check; run node "',
+      'gate test: command changed since the check; run sh "',
     );
     expect(posts()[0].body.results).toEqual([
       { gate: 'test', status: 'fail', detail: 'command changed since the check' },
@@ -4713,15 +4713,15 @@ describe('gatesLine', () => {
       buildCommand: 'pnpm build',
       testCommand: 'pnpm test',
     };
-    expect(gatesLine(gates, { taskId: 't1', agentId: 'a1', script: '/p/awm-gate.mjs' })).toBe(
+    expect(gatesLine(gates, { taskId: 't1', agentId: 'a1', cli: 'sh "/p/client/awm.sh"' })).toBe(
       'Gates (block) before git push, gh pr create, gh pr merge: max 600 lines, max 20 files, protected deploy/**, tests required, build `pnpm build`, tests `pnpm test`. ' +
-        'Run node "/p/awm-gate.mjs" --task t1 --agent a1 (Bash timeout >= 600 s) before pushing.',
+        'Run sh "/p/client/awm.sh" awm-gate --task t1 --agent a1 (Bash timeout >= 600 s) before pushing.',
     );
     expect(gatesLine({ ...GATES_ON, steps: ['push'] })).toBe(
-      'Gates (warn) before git push: no gate configured. Run node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <taskId> --agent <agentId> before pushing.',
+      'Gates (warn) before git push: no gate configured. Run sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh" awm-gate --task <taskId> --agent <agentId> before pushing.',
     );
     expect(gatesLine({ ...GATES_ON, review: { enabled: true, focus: 'security', steps: ['pr-merge'] } })).toBe(
-      'Gates (warn) before git push, gh pr create, gh pr merge: review (security, pr-merge). Run node "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs" --task <taskId> --agent <agentId> before pushing.',
+      'Gates (warn) before git push, gh pr create, gh pr merge: review (security, pr-merge). Run sh "${CLAUDE_PLUGIN_ROOT}/client/awm.sh" awm-gate --task <taskId> --agent <agentId> before pushing.',
     );
     expect(gatesLine({ ...GATES_ON, review: { enabled: false, focus: 'any', steps: ['pr-merge'] } })).toContain(
       'no gate configured',
@@ -4745,7 +4745,7 @@ describe('gatesLine', () => {
     const lines = json.hookSpecificOutput.additionalContext.split('\n');
     const line = lines.find((l) => l.startsWith('Gates ('));
     expect(line).toMatch(
-      /^Gates \(warn\) before git push, gh pr create, gh pr merge: max 600 lines\. Run node "[^"]*\/scripts\/awm-gate\.mjs" --task <taskId> --agent aNew before pushing\.$/,
+      /^Gates \(warn\) before git push, gh pr create, gh pr merge: max 600 lines\. Run sh "[^"]*\/client\/awm\.sh" awm-gate --task <taskId> --agent aNew before pushing\.$/,
     );
     expect(readState('gl1').gates).toEqual(gates);
 

@@ -3125,7 +3125,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-test: the first argument must be one of test, lint, typecheck, check\nusage: node awm-test.mjs <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]\n",
+      "stderr": "awm-test: the first argument must be one of test, lint, typecheck, check\nusage: awm.sh awm-test <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]\n",
       "stored": "",
       "requests": []
     }
@@ -3411,7 +3411,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-gate: not inside a git repository\nusage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stderr": "awm-gate: not inside a git repository\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
       "stored": "",
       "requests": []
     }
@@ -3420,7 +3420,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-gate: --task is required\nusage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stderr": "awm-gate: --task is required\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
       "stored": "",
       "requests": []
     }
@@ -3429,7 +3429,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-gate: unexpected argument x\nusage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stderr": "awm-gate: unexpected argument x\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
       "stored": "",
       "requests": []
     }
@@ -3438,7 +3438,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-gate: --step must be one of push, pr-create, pr-merge, manual\nusage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stderr": "awm-gate: --step must be one of push, pr-create, pr-merge, manual\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
       "stored": "",
       "requests": []
     }
@@ -3447,7 +3447,7 @@
     "value": {
       "code": 1,
       "stdout": "",
-      "stderr": "awm-gate: unknown argument --nope\nusage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
+      "stderr": "awm-gate: unknown argument --nope\nusage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]\n",
       "stored": "",
       "requests": []
     }

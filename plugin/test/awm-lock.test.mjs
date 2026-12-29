@@ -363,7 +363,7 @@ describe.skipIf(!hasFlock)('awm-lock.mjs', () => {
     ]) {
       const r = await run(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.stderr).toContain('usage: node awm-lock.mjs acquire');
+      expect(r.stderr).toContain('usage: awm.sh awm-lock acquire');
     }
   });
 

@@ -501,14 +501,14 @@ describe('awm-handoff.mjs', () => {
     expect(bad.code).toBe(1);
     expect(bad.stdout).toBe('');
     expect(bad.stderr).toContain('awm-handoff:');
-    expect(bad.stderr).toContain('usage: node awm-handoff.mjs');
+    expect(bad.stderr).toContain('usage: awm.sh awm-handoff');
   });
 
   it('exit 1 without --task (nothing requested)', async () => {
     const r = await runHandoff([]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('awm-handoff: --task is required');
-    expect(r.stderr).toContain('usage: node awm-handoff.mjs --task <taskId>');
+    expect(r.stderr).toContain('usage: awm.sh awm-handoff --task <taskId>');
     expect(requests).toHaveLength(0);
   });
 

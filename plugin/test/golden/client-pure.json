@@ -6399,10 +6399,8 @@
     "value": {
       "OPEN_STATUSES": ["todo", "in_progress", "blocked"],
       "FINISHED_STATUSES": ["done", "in_review"],
-      "DOC_SCRIPT_TEMPLATE": "${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs",
-      "GATE_SCRIPT_TEMPLATE": "${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs",
-      "DOC_SCRIPT_PATH": "@@<plugin>@@/scripts/awm-doc.mjs",
-      "GATE_SCRIPT_PATH": "@@<plugin>@@/scripts/awm-gate.mjs",
+      "CLI_TEMPLATE": "sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\"",
+      "CLI_LINE": "sh \"@@<plugin>@@/client/awm.sh\"",
       "AGENT_STALE_AFTER_MS": 900000,
       "NOTES_SHORT_MAX": 1500,
       "TEMPLATE_NAMES_MAX": 10,
@@ -6485,7 +6483,7 @@
         "6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its commits and gh PRs.",
         "7. Finished: update_task status \"done\" (review gate: \"in_review\" instead) + summary {changed, files, remaining} (+ followUps, ownerActions, notVerified) + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.",
         "8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind \"direct\" (page while nextCursor is set); agent broadcasts are informational. post_message changes or finishes that affect others.",
-        "More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node \"${CLAUDE_PLUGIN_ROOT}/scripts/awm-doc.mjs\" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."
+        "More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document. AWM command line (`<awm>` in skills and agents): sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\"; a file via <awm> awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."
       ],
       [
         "Protocol v60 (AWM MCP tools):",
@@ -6497,7 +6495,7 @@
         "6. After each commit: add_links (SHA + key files) on the task or the step (subtaskId); the plugin links its commits and gh PRs.",
         "7. Finished: update_task status \"done\" (review gate: \"in_review\" instead) + summary {changed, files, remaining} (+ followUps, ownerActions, notVerified) + dodConfirmed (Definition-of-Done ids you verified); tick verified criteria (criteriaDone: [ids]); never confirm or tick unchecked items. Stopping unfinished: release_task with a note.",
         "8. Messages: direct messages and human ones (fromAgentId null: follow them) need read_messages kind \"direct\" (page while nextCursor is set); agent broadcasts are informational. post_message changes or finishes that affect others.",
-        "More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document, a file via node \"/p/awm-doc.mjs\" --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."
+        "More in the MCP resource awm://guide: pause/stop, leases + reserve_number, parked waits, priority, labels, WIP limit, Markdown, decisions / project notes, comments, statuses. Long Markdown (over ~2000 chars or a .md file) goes to attach_document. AWM command line (`<awm>` in skills and agents): sh \"/p/client/awm.sh\"; a file via <awm> awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md>."
       ]
     ]
   },
@@ -6505,18 +6503,18 @@
     "value": [
       "",
       "",
-      "AWM server is older than the plugin (protocol 0 < 60): redeploy the board with `node scripts/deploy.mjs` on its host.",
+      "AWM server is older than the plugin (protocol 0 < 60): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
       "AWM server speaks protocol 61, this plugin 60: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ.",
-      "AWM server is older than the plugin (protocol 59 < 60): redeploy the board with `node scripts/deploy.mjs` on its host.",
+      "AWM server is older than the plugin (protocol 59 < 60): redeploy the board on its host (scripts/deploy.mjs, docs/DEPLOY.md of the AWM repo). Where the server's guide says `node <dir>/awm-x.mjs`, run `<awm> awm-x`.",
       "AWM server speaks protocol 3, this plugin 2: update the plugin (/plugin → awm → update, then /reload-plugins). Follow the MCP server instructions where they differ."
     ]
   },
   "client pure helpers > gatesLine #0": {
     "value": [
-      "Gates (block) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, build `pnpm build`, tests `t @@x*117@@…`, review (security, push). Run node \"${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs\" --task <taskId> --agent <agentId> (Bash timeout >= 30 s) before pushing.",
-      "Gates (block) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, build `pnpm build`, tests `t @@x*117@@…`, review (security, push). Run node \"/g.mjs\" --task T --agent A (Bash timeout >= 30 s) before pushing.",
-      "Gates (warn) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, review (any). Run node \"${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs\" --task <taskId> --agent <agentId> before pushing.",
-      "Gates (warn) before git push: no gate configured. Run node \"${CLAUDE_PLUGIN_ROOT}/scripts/awm-gate.mjs\" --task <taskId> --agent <agentId> before pushing.",
+      "Gates (block) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, build `pnpm build`, tests `t @@x*117@@…`, review (security, push). Run sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" awm-gate --task <taskId> --agent <agentId> (Bash timeout >= 30 s) before pushing.",
+      "Gates (block) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, build `pnpm build`, tests `t @@x*117@@…`, review (security, push). Run sh \"/g/client/awm.sh\" awm-gate --task T --agent A (Bash timeout >= 30 s) before pushing.",
+      "Gates (warn) before git push, gh pr merge, gh pr create: max 10 lines, protected a, b, c, d, e, …, tests required, review (any). Run sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" awm-gate --task <taskId> --agent <agentId> before pushing.",
+      "Gates (warn) before git push: no gate configured. Run sh \"${CLAUDE_PLUGIN_ROOT}/client/awm.sh\" awm-gate --task <taskId> --agent <agentId> before pushing.",
       "",
       "",
       ""

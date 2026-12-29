@@ -698,7 +698,7 @@ describe('awm-review.mjs apply', () => {
     expect(r.stdout).toBe('');
     expect(r.stderr).toContain('awm-review:');
     expect(r.stderr).toContain('verdict');
-    expect(r.stderr).toContain('usage: node awm-review.mjs');
+    expect(r.stderr).toContain('usage: awm.sh awm-review');
     expect(requests).toHaveLength(0);
   });
 
@@ -1067,7 +1067,7 @@ describe('awm-review.mjs usage', () => {
   it('exit 1 without a subcommand or with an unknown one (nothing requested)', async () => {
     const none = await runReview([]);
     expect(none.code).toBe(1);
-    expect(none.stderr).toContain('usage: node awm-review.mjs');
+    expect(none.stderr).toContain('usage: awm.sh awm-review');
     const unknown = await runReview(['nope', '--task', 't1']);
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain('unknown subcommand nope');

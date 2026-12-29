@@ -3,7 +3,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -11,7 +11,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: unknown argument --nope\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: unknown argument --nope\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -19,7 +19,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --timeout needs a value\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --timeout needs a value\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -27,7 +27,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: unknown argument x\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: unknown argument x\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -35,7 +35,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -43,7 +43,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: give exactly one of --, --status-file, --until-task, --question\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -51,7 +51,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: no command after --\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: no command after --\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -59,7 +59,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -67,7 +67,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -75,7 +75,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -83,7 +83,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --timeout <seconds> is required\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -91,7 +91,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --pid needs --status-file\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --pid needs --status-file\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -99,7 +99,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --pid needs a process id\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --pid needs a process id\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -107,7 +107,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --pid needs a process id\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --pid needs a process id\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -115,7 +115,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --until-task and --status go together\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --until-task and --status go together\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -123,7 +123,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --until-task and --status go together\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --until-task and --status go together\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -131,7 +131,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: unknown status \"finished\" (todo, in_progress, blocked, in_review, done)\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: unknown status \"finished\" (todo, in_progress, blocked, in_review, done)\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },
@@ -139,7 +139,7 @@
     "value": {
       "code": 2,
       "stdout": "",
-      "stderr": "awm-wait: --question needs --task\nusage: awm-wait.mjs --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
+      "stderr": "awm-wait: --question needs --task\nusage: awm.sh awm-wait --timeout <sec> [--label <text>] [--resume <text>] [--agent <id>] [--task <id>] [--subtask <id>] <what>\n  <what>: -- <command> [args...]\n        | --status-file <path> [--pid <pid>]\n        | --until-task <id> --status <s,...>\n        | --question <id> --task <taskId>\n  --label and --resume are shown on the shared board: put no secrets in them.\n",
       "calls": []
     }
   },

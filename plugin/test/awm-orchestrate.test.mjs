@@ -275,9 +275,9 @@ describe('helpers', () => {
   it('briefSkeleton: the lock, merge, deploy from the worktree at origin/main, heartbeat and handoff', () => {
     const text = briefSkeleton({ scope: 'milestone "v1"', lock: '/tmp/l.lock', project: 'Demo' });
     expect(text).toContain('## Brief (task orchestrator, milestone "v1")');
-    expect(text).toContain('awm-lock.mjs" acquire --agent <your agentId> --task <taskId> --owner "<ticket>"');
-    expect(text).toContain('awm-lock.mjs" renew --agent <your agentId> --token <token>');
-    expect(text).toContain('awm-lock.mjs" release --agent <your agentId> --token <token>');
+    expect(text).toContain('awm.sh" awm-lock acquire --agent <your agentId> --task <taskId> --owner "<ticket>"');
+    expect(text).toContain('awm.sh" awm-lock renew --agent <your agentId> --token <token>');
+    expect(text).toContain('awm.sh" awm-lock release --agent <your agentId> --token <token>');
     expect(text).toContain('board lease `merge-deploy`');
     expect(text).toContain('acquire_lease');
     expect(text).toContain('reserve_number');
@@ -1016,7 +1016,7 @@ describe('awm-orchestrate.mjs', () => {
     ]) {
       const r = await runOrchestrate(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.stderr).toContain('usage: node awm-orchestrate.mjs status');
+      expect(r.stderr).toContain('usage: awm.sh awm-orchestrate status');
     }
     const unknownMs = await runOrchestrate(['status', '--milestone', 'nope', '--project', 'p1']);
     expect(unknownMs.code).toBe(1);

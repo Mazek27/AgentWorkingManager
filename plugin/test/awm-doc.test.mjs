@@ -164,7 +164,7 @@ describe('awm-doc.mjs', () => {
       const r = await runDoc(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stderr).toMatch(message);
-      expect(r.stderr).toContain('usage: node awm-doc.mjs');
+      expect(r.stderr).toContain('usage: awm.sh awm-doc');
       expect(r.stdout).toBe('');
     }
     expect(requests).toEqual([]);

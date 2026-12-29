@@ -600,7 +600,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: cannot read .: EISDIR\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: cannot read .: EISDIR\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -608,7 +608,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: cannot read missing: ENOENT\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: cannot read missing: ENOENT\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -616,7 +616,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: cannot read x.md/y: ENOTDIR\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: cannot read x.md/y: ENOTDIR\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -624,7 +624,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: cannot read -: ENOENT\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: cannot read -: ENOENT\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -632,7 +632,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: --file needs a value\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: --file needs a value\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -640,7 +640,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: --file needs a value\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: --file needs a value\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   },
@@ -648,7 +648,7 @@
     "value": {
       "code": 1,
       "out": "",
-      "err": "awm-doc: unknown argument x.md\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "err": "awm-doc: unknown argument x.md\nusage: awm.sh awm-doc --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
       "bodies": []
     }
   }

@@ -615,7 +615,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (gh pr merge) for task #t1 'Build \\\"żółć\\\" 😀': task #t1 is in_review: waiting for the human's approval; 1 open question(s) to the human; 1 subtask(s) still in_progress: 'T0'; 1 Definition-of-Done item(s) not confirmed: #d1; 1 acceptance criteria not ticked: 'C0'; gate size: 6 changed lines > 3 max (2 files); gate protectedPaths: touches protected paths: deploy/zażółć 😀.yml; gate testChange: no test file changed (patterns: **/*.test.*); gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gate: \\\"block\\\" in .claude/awm.json)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (gh pr merge) for task #t1 'Build \\\"żółć\\\" 😀': task #t1 is in_review: waiting for the human's approval; 1 open question(s) to the human; 1 subtask(s) still in_progress: 'T0'; 1 Definition-of-Done item(s) not confirmed: #d1; 1 acceptance criteria not ticked: 'C0'; gate size: 6 changed lines > 3 max (2 files); gate protectedPaths: touches protected paths: deploy/zażółć 😀.yml; gate testChange: no test file changed (patterns: **/*.test.*); gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gate: \\\"block\\\" in .claude/awm.json)\"}}"
         ]
       ],
       "requests": [
@@ -807,7 +807,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -868,7 +868,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -887,7 +887,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: ran on uncommitted changes; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: ran on uncommitted changes; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -906,7 +906,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: command changed since the check; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: command changed since the check; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -939,7 +939,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: failed at afdc5af: @@x*499@@😀; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: failed at afdc5af: @@x*499@@😀; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -972,7 +972,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -2086,7 +2086,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 600 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 600 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -2124,7 +2124,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -2333,7 +2333,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate size: 6 changed lines > 3 max (2 files); gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate size: 6 changed lines > 3 max (2 files); gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a1 (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [
@@ -2567,7 +2567,7 @@
       "out": [
         [
           0,
-          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate size: 6 changed lines > 3 max (2 files); gate test: not run for HEAD afdc5af; run node \\\"@@<plugin>@@/scripts/awm-gate.mjs\\\" --task t1 --agent a2.secret (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
+          "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"AWM gate (git push) for task #t1 'Build \\\"żółć\\\" 😀': gate size: 6 changed lines > 3 max (2 files); gate test: not run for HEAD afdc5af; run sh \\\"@@<plugin>@@/client/awm.sh\\\" awm-gate --task t1 --agent a2.secret (Bash timeout >= 91 s). (gates mode \\\"block\\\" in the project settings)\"}}"
         ]
       ],
       "requests": [

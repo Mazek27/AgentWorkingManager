@@ -16,7 +16,7 @@ use crate::park::{Mapping, Redactor, find_agent};
 use crate::secrets::agent_headers;
 use crate::{env, js};
 
-const USAGE: &str = "usage: node awm-test.mjs <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]";
+const USAGE: &str = "usage: awm.sh awm-test <test|lint|typecheck|check> --task <taskId> [--agent <agentId>] [--subtask <id>] [--cwd <dir>] [--awm-url <url>] [--no-report] [-- <command...>]";
 const KINDS: [&str; 4] = ["test", "lint", "typecheck", "check"];
 const MAX_ITEMS: usize = 200;
 const MESSAGE_MAX: usize = 2000;

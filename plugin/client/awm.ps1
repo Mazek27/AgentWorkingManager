@@ -61,5 +61,6 @@ $ErrorActionPreference = 'Continue' # in 5.1 a native program's stderr must not 
 [Console]::OutputEncoding = $OutputEncoding = New-Object Text.UTF8Encoding $false
 if ($cmd -eq 'install') { exit 0 }
 if (-not $env:CLAUDE_PLUGIN_ROOT) { $env:CLAUDE_PLUGIN_ROOT = Split-Path $PSScriptRoot }
+$env:AWM_LAUNCHER = 'ps1' # the command lines the client prints are for this launcher
 & $bin @args
 exit $LASTEXITCODE

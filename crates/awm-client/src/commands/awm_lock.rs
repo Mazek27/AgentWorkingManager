@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{Error, Request, api};
 use crate::cli::{Args, CliError, argv, err, out, parse_args};
-use crate::env::{awm_home, plugin_root, read_text, var};
+use crate::env::{awm_home, read_text, var};
 use crate::lock::*;
 use crate::need::{Need, lease_need};
 use crate::outbox::random_hex;
@@ -21,15 +21,15 @@ use crate::park::{Park, ParkRecord, collapse, find_agent, live_wait, park};
 use crate::proc::{detach, pid_alive, terminate_group};
 use crate::secrets::{agent_headers, plain_agent_id};
 use crate::state::read_names;
-use crate::text::template;
+use crate::text::{cli_line, template};
 use crate::{js, signals};
 
-const USAGE: &str = "usage: node awm-lock.mjs acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--if-needed] [--json]
-       node awm-lock.mjs need [--base <ref>] [--json]
-       node awm-lock.mjs renew --token <token> [--ttl <sec>] [--agent <agentId>] [--json]
-       node awm-lock.mjs hold --token <token> --pid <pid> [--agent <agentId>] [--json]
-       node awm-lock.mjs release --token <token> [--agent <agentId>] [--json]
-       node awm-lock.mjs status [--agent <agentId>] [--name <lease>] [--owner <label>] [--local] [--json]
+const USAGE: &str = "usage: awm.sh awm-lock acquire [--agent <agentId>] [--name <lease>] [--task <id|key>] [--owner <label>] [--wait <sec>] [--ttl <sec>] [--local] [--if-needed] [--json]
+       awm.sh awm-lock need [--base <ref>] [--json]
+       awm.sh awm-lock renew --token <token> [--ttl <sec>] [--agent <agentId>] [--json]
+       awm.sh awm-lock hold --token <token> --pid <pid> [--agent <agentId>] [--json]
+       awm.sh awm-lock release --token <token> [--agent <agentId>] [--json]
+       awm.sh awm-lock status [--agent <agentId>] [--name <lease>] [--owner <label>] [--local] [--json]
   lease mode: agent = --agent or env AWM_AGENT_ID, no --local (server lease --name, default merge-deploy).
   --wait up to 86400 s (above ~590 s run it as a background call). hold: lease tokens only, releases when <pid> exits.
   file mode otherwise: acquire also takes --lock <file> --park <sec>; release and status take --lock <file>.";
@@ -109,10 +109,6 @@ fn cwd_name() -> String {
     cwd.file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
-}
-
-fn script_path() -> String {
-    js::join(&[&plugin_root(), "scripts", "awm-lock.mjs"])
 }
 
 fn remove(path: &str) -> std::io::Result<()> {
@@ -406,7 +402,7 @@ fn acquire(args: &Args, lock: &str) -> Outcome {
         "owner": o.owner,
         "since": o.since,
         "ttl": ttl_sec,
-        "release": format!("node \"{}\" release --token {token} --lock \"{lock}\"", script_path()),
+        "release": format!("{} awm-lock release --token {token} --lock \"{lock}\"", cli_line()),
     }))
 }
 
@@ -768,7 +764,7 @@ fn lease_acquire(args: &Args, agent: &str) -> Outcome {
     });
     set(&mut out, "ttl", ttl);
     set(&mut out, "expiresAt", expires);
-    let release = format!("node \"{}\" release --token {token}", script_path());
+    let release = format!("{} awm-lock release --token {token}", cli_line());
     set(&mut out, "release", Some(release.into()));
     Ok(out)
 }

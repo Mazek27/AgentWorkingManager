@@ -12,7 +12,7 @@ use crate::gates::git_within;
 use crate::identity::{find_project, normalize_path, project_identity};
 use crate::{env, git, js, resume};
 
-const USAGE: &str = "usage: node awm-resume.mjs (--task <id> | --latest | --recover) [--json] [--cwd <dir>] [--awm-url <url>]";
+const USAGE: &str = "usage: awm.sh awm-resume (--task <id> | --latest | --recover) [--json] [--cwd <dir>] [--awm-url <url>]";
 const GIT_TIMEOUT_MS: u64 = 5000;
 
 fn is_sha(s: &str) -> bool {

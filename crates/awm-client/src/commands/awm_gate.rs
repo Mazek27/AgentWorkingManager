@@ -18,7 +18,7 @@ use crate::secrets::agent_headers;
 use crate::settings::read_repo_settings;
 use crate::{env, js};
 
-const USAGE: &str = "usage: node awm-gate.mjs --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]";
+const USAGE: &str = "usage: awm.sh awm-gate --task <taskId> [--agent <agentId>] [--step push|pr-create|pr-merge|manual] [--cwd <dir>] [--awm-url <url>] [--no-record]";
 const STEPS: [&str; 4] = ["push", "pr-create", "pr-merge", "manual"];
 const FETCH_TIMEOUT_MS: u64 = 10_000;
 /// GateResult.detail is capped at this by the shared schema.

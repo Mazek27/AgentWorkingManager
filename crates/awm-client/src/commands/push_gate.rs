@@ -22,7 +22,7 @@ use crate::secrets::agent_headers;
 use crate::settings::read_repo_settings;
 use crate::state::{load_state, save_state, spread};
 use crate::subagent::{session_actor, text_of};
-use crate::text::{GATE_STEP_LABELS, control_deny_reason, gate_script_path, template};
+use crate::text::{GATE_STEP_LABELS, cli_line, control_deny_reason, template};
 
 const MAX_TITLES: usize = 3;
 const GATE_TIMEOUT_MS: u64 = 2000;
@@ -379,8 +379,8 @@ fn gate_script_hint(gates: &Value, task_id: &str, agent_id: &str) -> String {
         format!(" --agent {agent_id}")
     };
     format!(
-        "run node \"{}\" --task {task_id}{agent} (Bash timeout >= {} s)",
-        gate_script_path(),
+        "run {} awm-gate --task {task_id}{agent} (Bash timeout >= {} s)",
+        cli_line(),
         js::string(&sec.into())
     )
 }

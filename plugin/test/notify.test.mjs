@@ -226,7 +226,7 @@ describe('awm-notify.mjs', () => {
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.stdout).toBe('');
       expect(r.stderr).toContain(
-        'usage: node awm-notify.mjs (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]',
+        'usage: awm.sh awm-notify (--task <id> --question <id> | --title <text> --message <text>) [--awm-url <url>]',
       );
     }
     expect(requests).toHaveLength(0);

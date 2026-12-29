@@ -380,7 +380,7 @@ describe('awm-delegate.mjs brief', () => {
     ]) {
       const r = await runDelegate(args);
       expect(r.code, args.join(' ')).toBe(1);
-      expect(r.stderr).toContain('usage: node awm-delegate.mjs brief');
+      expect(r.stderr).toContain('usage: awm.sh awm-delegate brief');
     }
     expect(requests).toHaveLength(0);
     const missing = await runDelegate(['brief', '--task', 'nope', '--role', 'other']);

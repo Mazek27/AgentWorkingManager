@@ -820,7 +820,7 @@ describe.skipIf(!PROBE)('park.rs', () => {
 // --- One lock, two clients ---
 
 // The command a `release` line names.
-const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'awm-lock.mjs');
+const LAUNCHER = join(import.meta.dirname, '..', 'client', 'awm.sh');
 const BIN = process.env.AWM_CLIENT_BIN ? resolve(process.env.AWM_CLIENT_BIN) : '';
 const RUST = [BIN, 'awm-lock'];
 const hasFlock = spawnSync('flock', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -872,7 +872,7 @@ describe.skipIf(!BIN)('several clients on one lock', () => {
       expect(took.code, took.stderr).toBe(0);
       const { token, ...shown } = JSON.parse(took.stdout);
       expect(Object.keys(shown)).toEqual(['held', 'mode', 'lock', 'pid', 'owner', 'since', 'ttl', 'release']);
-      expect(shown.release).toBe(`node "${SCRIPT}" release --token ${token} --lock "${lock}"`);
+      expect(shown.release).toBe(`sh "${LAUNCHER}" awm-lock release --token ${token} --lock "${lock}"`);
 
       const queue = () =>
         JSON.parse(spawnSync(b[0], [b[1], 'status', ...file, '--json'], { env, cwd: dir, encoding: 'utf8' }).stdout)

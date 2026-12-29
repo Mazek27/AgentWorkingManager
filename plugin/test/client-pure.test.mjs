@@ -257,7 +257,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
       'dodLines',
       one([[{ id: '1', text: 't' }, { id: 2, text: 'x' }, null, { id: '3', text: '' }], [], null]),
     );
-    await same('protocolLines', [['claude-code-1'], ['n', '/p/awm-doc.mjs']]);
+    await same('protocolLines', [['claude-code-1'], ['n', 'sh "/p/client/awm.sh"']]);
     await same('protocolMismatchLine', [[60], [60, 60], [0], [61], [59, 60], [3, 2]]);
   });
 
@@ -277,7 +277,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
     };
     await same('gatesLine', [
       [all],
-      [all, { taskId: 'T', agentId: 'A', script: '/g.mjs' }],
+      [all, { taskId: 'T', agentId: 'A', cli: 'sh "/g/client/awm.sh"' }],
       [{ ...all, review: { enabled: true }, mode: 'x', buildCommand: '  ', testCommand: 1 }],
       [{ enabled: true, steps: ['push'] }],
       [{ enabled: true, steps: [] }],
