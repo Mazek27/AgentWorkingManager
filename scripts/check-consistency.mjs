@@ -155,13 +155,25 @@ export function checkPluginVersions({ plugin, marketplace, pkg }, baseVersion) {
   return r;
 }
 
-// --- 4. hooks.json: every command is `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` and the script exists.
-export function checkHooks(hooksJson, scriptExists) {
+// --- 4. hooks.json: every command is `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` and the script exists, or
+// starts the native client in the form that sh and PowerShell both read, with a command the client has.
+export const clientHook = (name) =>
+  `set a \\'; exec sh "\${CLAUDE_PLUGIN_ROOT}/client/awm.sh" ${name}; #'; ` +
+  `powershell -NoProfile -ExecutionPolicy Bypass -File "\${CLAUDE_PLUGIN_ROOT}/client/awm.ps1" ${name}; exit $LASTEXITCODE`;
+export function checkHooks(hooksJson, scriptExists, clientCommands = []) {
   const r = res();
-  const commands = [];
-  for (const groups of Object.values(hooksJson?.hooks ?? {}))
-    for (const g of groups) for (const h of g.hooks ?? []) if (h.command !== undefined) commands.push(h.command);
-  for (const c of commands) {
+  const handlers = Object.values(hooksJson?.hooks ?? {})
+    .flat()
+    .flatMap((g) => g.hooks ?? [])
+    .filter((h) => h.command !== undefined);
+  for (const { command: c, onFailure } of handlers) {
+    const name = /client\/awm\.sh" ([a-z0-9-]+);/.exec(c)?.[1];
+    if (name && c === clientHook(name)) {
+      if (!clientCommands.includes(name)) r.errors.push(`hooks.json: awm-client has no command ${name}`);
+      // Without Git Bash any PreToolUse exit code other than 0 or 2 would block the tool.
+      if (onFailure !== 'continue') r.errors.push(`hooks.json: ${name} needs "onFailure": "continue"`);
+      continue;
+    }
     const m = /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/scripts\/([a-z0-9-]+)\.mjs"$/.exec(c);
     if (!m) r.errors.push(`hooks.json command has the wrong form: ${c}`);
     else if (!scriptExists(`${m[1]}.mjs`))
@@ -289,7 +301,11 @@ export async function run(root, { base = 'origin/main', useBase = true } = {}) {
       out.errors.push(`${file}: names a literal protocol / plugin version (${re}); describe it instead`);
 
   add(
-    checkHooks(JSON.parse(read('plugin/hooks/hooks.json')), (f) => existsSync(join(root, 'plugin/hooks/scripts', f))),
+    checkHooks(
+      JSON.parse(read('plugin/hooks/hooks.json')),
+      (f) => existsSync(join(root, 'plugin/hooks/scripts', f)),
+      Array.from(read('crates/awm-client/src/commands/mod.rs').matchAll(/\("([a-z0-9-]+)", /g), (m) => m[1]),
+    ),
   );
   const manifest = 'plugin/client/manifest.txt';
   // show() trims, so compare without the last newline

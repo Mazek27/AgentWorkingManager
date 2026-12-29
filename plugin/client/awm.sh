@@ -61,7 +61,7 @@ if ! verified "$bin"; then
   mkdir -p "$dir" && tmp=$(mktemp "$dir/.download.XXXXXX") || off "cannot write to the AWM folder (~/.awm/client)."
   trap 'rm -f "$tmp"' EXIT
   trap 'exit 0' HUP INT TERM
-  # The SessionStart hook has 10 s in all.
+  # The SessionStart hook has 20 s in all.
   curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 4 --max-time 8 -o "$tmp" \
     "https://github.com/Mazek27/AgentWorkingManager/releases/download/$tag/$file" </dev/null ||
     off "the AWM client could not be downloaded from github.com (curl error $?). The next session tries again."

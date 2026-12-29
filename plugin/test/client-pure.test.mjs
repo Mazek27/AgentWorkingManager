@@ -463,6 +463,7 @@ describe.skipIf(!PROBE)('client pure helpers', () => {
               { command: cmd('b.mjs', ' --awm-source=initx'), timeout: 1 },
               { command: cmd('b.mjs', ''), timeout: 1 },
               { command: cmd('b.mjs') },
+              { command: `exec sh "/p/client/awm.sh" b --awm-source=init ; #'`, timeout: 4 },
               { command: 5, timeout: 1 },
             ],
           },

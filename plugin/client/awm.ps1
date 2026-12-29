@@ -35,7 +35,7 @@ try {
     if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { Off 'curl is needed to download the AWM client.' }
     New-Item -ItemType Directory -Force $dir | Out-Null
     $tmp = Join-Path $dir ".download.$([guid]::NewGuid())"
-    # The SessionStart hook has 10 s in all.
+    # The SessionStart hook has 20 s in all.
     & curl.exe -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 4 --max-time 8 -o $tmp `
       "https://github.com/Mazek27/AgentWorkingManager/releases/download/$tag/$file"
     if ($LASTEXITCODE -ne 0) {
