@@ -15,6 +15,7 @@ mod posttool_links;
 mod precompact_note;
 mod pretool_reminder;
 mod prompt_context;
+mod push_gate;
 mod session_end;
 mod session_start;
 mod stop_reminder;
@@ -40,6 +41,7 @@ pub const COMMANDS: &[Command] = &[
     ("precompact-note", precompact_note::run),
     ("pretool-reminder", pretool_reminder::run),
     ("prompt-context", prompt_context::run),
+    ("push-gate", push_gate::run),
     ("session-end", session_end::run),
     ("session-start", session_start::run),
     ("stop-reminder", stop_reminder::run),
