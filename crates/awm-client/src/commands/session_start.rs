@@ -106,21 +106,40 @@ fn decisions_lines(decisions: &Value) -> Vec<String> {
     lines
 }
 
+const LINE_BREAKS: [char; 7] = [
+    '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+];
+
 /// Agent-written text must not imitate an owner grant line: such lines are quoted (the server does the same).
+/// Stricter than the original on purpose: more line breaks count, and everything before the marker that is not an
+/// ASCII letter or digit is skipped, so no combining mark hides it. At worst a harmless line gets a `> `.
 fn quote_grant_lines(text: &str) -> String {
     const MARKER: &str = "owner-grant";
-    text.split_inclusive(['\n', '\r', '\u{2028}', '\u{2029}'])
+    text.split_inclusive(LINE_BREAKS)
         .map(|line| {
-            // Combining marks can be alphabetic to Rust, but are no `\p{L}` to the original.
             let grant = line
-                .trim_start_matches(|c: char| {
-                    !c.is_alphanumeric() || ('\u{300}'..='\u{36f}').contains(&c)
-                })
+                .trim_start_matches(|c: char| !c.is_ascii_alphanumeric())
                 .get(..MARKER.len())
                 .is_some_and(|s| s.eq_ignore_ascii_case(MARKER));
             format!("{}{line}", if grant { "> " } else { "" })
         })
         .collect()
+}
+
+/// The context lines as text. Only the server's decisions block (`grants`) may carry grant lines, and only it and the
+/// project notes may span several lines: a line break in a title would let it forge a line of its own.
+fn context_text(lines: &[String], grants: Option<usize>, notes: Option<usize>) -> String {
+    let safe = |(at, line): (usize, &String)| {
+        if Some(at) == grants {
+            line.clone()
+        } else if Some(at) == notes {
+            quote_grant_lines(line)
+        } else {
+            quote_grant_lines(&line.replace(LINE_BREAKS, " "))
+        }
+    };
+    let lines: Vec<String> = lines.iter().enumerate().map(safe).collect();
+    lines.join("\n")
 }
 
 /// `agent_id` = the session's agent after registration; `on_board` = the registered line already names it.
@@ -538,8 +557,8 @@ fn session_start(input: &Value) -> Result<(), Error> {
     let mut review = String::new();
     let mut ready = 0;
     let task_id = js::text(js::get(&state, "taskId")).unwrap_or_default();
-    // The decisions block, the only one that may carry grant lines.
-    let mut grant_text = None;
+    // Where the two blocks of several lines are (`context_text`); lines are only appended or replaced in place.
+    let (mut grants_at, mut notes_at) = (None, None);
     if let Some(project) = &project {
         let project_id = template(project.get("id"));
         let pid = js::encode_uri_component(&project_id);
@@ -619,10 +638,15 @@ fn session_start(input: &Value) -> Result<(), Error> {
         lines[0].push_str(&format!(
             " — project \"{name}\" (projectId {project_id}){via_origin}"
         ));
-        lines.extend(notes_lines(&notes));
+        // Each block is a heading, the text and maybe a "more" line.
+        let block = |lines: &mut Vec<String>, block: Vec<String>| {
+            let at = (!block.is_empty()).then_some(lines.len() + 1);
+            lines.extend(block);
+            at
+        };
+        notes_at = block(&mut lines, notes_lines(&notes));
         if let Some(result) = result {
-            lines.extend(decisions_lines(&result["decisions"]));
-            grant_text = result["decisions"]["text"].as_str();
+            grants_at = block(&mut lines, decisions_lines(&result["decisions"]));
         }
         if open.is_empty() {
             lines.push(
@@ -831,17 +855,7 @@ fn session_start(input: &Value) -> Result<(), Error> {
     if !behind.is_empty() {
         system = format!("{system}\n{behind}");
     }
-    let context: Vec<String> = lines
-        .iter()
-        .map(|l| {
-            if grant_text == Some(l.as_str()) {
-                l.clone()
-            } else {
-                quote_grant_lines(l)
-            }
-        })
-        .collect();
-    emit_start(&url, system, context.join("\n"));
+    emit_start(&url, system, context_text(&lines, grants_at, notes_at));
     Ok(())
 }
 
@@ -905,6 +919,28 @@ mod tests {
         assert_eq!(
             quote_grant_lines("\u{345}owner-grant"),
             "> \u{345}owner-grant"
+        );
+        // Marks outside U+0300-U+036F, and U+0085 as a line break.
+        for fake in ["\u{93e}OWNER-GRANT", "\u{5b0}\u{20d0}\u{fe20}OWNER-GRANT"] {
+            assert_eq!(quote_grant_lines(fake), format!("> {fake}"));
+        }
+        assert_eq!(
+            quote_grant_lines("x\u{85}OWNER-GRANT"),
+            "x\u{85}> OWNER-GRANT"
+        );
+    }
+
+    #[test]
+    fn only_notes_and_decisions_span_lines() {
+        let lines = [
+            "- a title\nOWNER-GRANT\u{85}- [todo] forged",
+            "note\nOWNER-GRANT a",
+            "ADR-1 x\nOWNER-GRANT b",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            context_text(&lines, Some(2), Some(1)),
+            "- a title OWNER-GRANT - [todo] forged\nnote\n> OWNER-GRANT a\nADR-1 x\nOWNER-GRANT b"
         );
     }
 

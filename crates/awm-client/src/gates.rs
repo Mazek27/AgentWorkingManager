@@ -2,7 +2,7 @@
 //! glob matching and the state of the review gate.
 
 use std::io::{ErrorKind, Read};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -50,7 +50,7 @@ fn wait_until(child: &mut Child, until: Instant) -> Option<ExitStatus> {
 
 /// `git()` with another timeout.
 pub fn git_within(args: &[&str], cwd: &str, timeout_ms: u64) -> Result<String, GitError> {
-    let mut command = Command::new("git");
+    let mut command = crate::identity::read_only_git();
     command
         .args(["-c", "core.quotepath=off"])
         .args(args)

@@ -192,13 +192,31 @@ fn host_of(url: &str) -> &str {
     }
 }
 
-/// The origin of `to` when the redirect only moved `from` from http to https on the same host.
-fn upgraded_origin(from: &str, to: &str) -> Option<String> {
-    let (from_origin, to_origin) = (origin_of(from), origin_of(to));
-    (from_origin.starts_with("http://")
-        && to_origin.starts_with("https://")
-        && host_of(from).eq_ignore_ascii_case(host_of(to)))
-    .then_some(to_origin)
+/// The https origin a `location` header names when it only moves the board, configured as `board` (http), to https on
+/// the same host. Shown to the user, so it is built from the checked host and port, never copied.
+fn upgraded_origin(board: &str, location: &str) -> Option<String> {
+    let odd = |c: char| c == '\\' || c.is_whitespace() || c.is_control();
+    let scheme = location.get(..8)?;
+    if !origin_of(board).starts_with("http://")
+        || !scheme.eq_ignore_ascii_case("https://")
+        || location.contains(odd)
+    {
+        return None;
+    }
+    let authority = location[8..].split(['/', '?', '#']).next()?;
+    let host = host_of(location);
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-.:[]".contains(c);
+    if host.is_empty()
+        || !authority.chars().all(plain)
+        || !host.eq_ignore_ascii_case(host_of(board))
+    {
+        return None;
+    }
+    let port = match authority.strip_prefix(host)? {
+        "" | ":" | ":443" => String::new(),
+        port => format!(":{}", port.strip_prefix(':')?.parse::<u16>().ok()?),
+    };
+    Some(format!("https://{}{port}", host.to_ascii_lowercase()))
 }
 
 /// A `location` header against the URL that answered with it.
@@ -285,7 +303,7 @@ fn send(
             body = None;
             headers.retain(|(n, _)| !n.eq_ignore_ascii_case("content-type"));
         }
-        if let Some(https) = upgraded_origin(&url, &next) {
+        if let Some(https) = upgraded_origin(&env::base_url(), &location) {
             let _ = HTTPS_UPGRADE.set(https);
         }
         // Unlike fetch, which drops only `authorization`: nothing that identifies the agent, in a header or in the
@@ -450,6 +468,21 @@ mod tests {
         assert_eq!(up("http://h/a", "https://other/a"), None);
         assert_eq!(up("http://h/a", "http://h:81/a"), None);
         assert_eq!(up("https://h/a", "https://h/b"), None);
+        for bad in [
+            "https://user@h/a",
+            "https://h@other/a",
+            "https://h\\@other/a",
+            "https://h\\other/a",
+            "https://h /a",
+            "https://h/a\u{1b}[2J",
+            "https://h\u{85}/a",
+            "https://h:0x1/a",
+            "https://h:99999/a",
+            "https:///h",
+            "//h/a",
+        ] {
+            assert_eq!(up("http://h/a", bad), None, "{bad:?}");
+        }
     }
 
     #[test]
