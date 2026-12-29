@@ -1,16 +1,17 @@
 //! Runs a build or test command of the gates.
 
 use std::io::{ErrorKind, PipeReader, Read};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
-use regex_lite::Regex;
 use serde_json::{Value, json};
 
 use super::findings::DETAIL_MAX;
 use super::wait_until;
+use crate::cli;
 use crate::js;
+use crate::test_parsers::{format_summary, parse_test_output, strip_ansi};
 
 const OUTPUT_LINES: usize = 60;
 const OUTPUT_CHARS: usize = 4000;
@@ -19,15 +20,6 @@ const BUFFER_CHARS: usize = 256 * 1024;
 const DEFAULT_TIMEOUT_SEC: f64 = 600.0;
 /// From SIGTERM to SIGKILL, and from there to the answer in any case.
 const KILL_GRACE: Duration = Duration::from_secs(2);
-
-// TODO(AWM-916): replace with test_parsers::strip_ansi.
-fn strip_ansi(text: &str) -> String {
-    let ansi = Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-        .expect("a constant pattern");
-    ansi.replace_all(text, "")
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-}
 
 /// The last 60 lines / 4000 characters of `text`, without ANSI escapes and blank lines at the end.
 pub fn output_tail(text: &str) -> String {
@@ -97,29 +89,8 @@ fn collect(mut pipe: PipeReader) -> (Arc<Mutex<Output>>, mpsc::Receiver<()>) {
     (output, closed)
 }
 
-/// `command` in the shell Node's `shell: true` takes, as the leader of its own process group on POSIX.
-fn shell(command: &str) -> Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let mut shell = Command::new(std::env::var_os("ComSpec").unwrap_or("cmd.exe".into()));
-        shell
-            .raw_arg(format!("/d /s /c \"{command}\""))
-            .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        shell
-    }
-    #[cfg(not(windows))]
-    {
-        let mut shell = Command::new("/bin/sh");
-        shell.args(["-c", command]);
-        std::os::unix::process::CommandExt::process_group(&mut shell, 0);
-        shell
-    }
-}
-
 /// Node's text for a shell that did not start.
-fn spawn_error(e: &std::io::Error) -> String {
-    let shell = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
+fn spawn_error(shell: &str, e: &std::io::Error) -> String {
     match e.kind() {
         ErrorKind::NotFound => format!("spawn {shell} ENOENT"),
         ErrorKind::PermissionDenied => format!("spawn {shell} EACCES"),
@@ -161,8 +132,12 @@ pub fn run_command_gate(gate: &str, command: &str, cwd: &str, timeout_sec: Optio
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(DEFAULT_TIMEOUT_SEC);
     let started = Instant::now();
-    let answer = |status: &str, detail: String, buffer: &str| {
-        // TODO(AWM-916): for the `test` gate `<format_summary(parse_test_output(buffer))>; ` comes before the detail.
+    let answer = |status: &str, mut detail: String, buffer: &str| {
+        if gate == "test"
+            && let Some(run) = parse_test_output(buffer)
+        {
+            detail = format!("{}; {detail}", format_summary(&run));
+        }
         json!({
             "gate": gate,
             "status": status,
@@ -174,9 +149,14 @@ pub fn run_command_gate(gate: &str, command: &str, cwd: &str, timeout_sec: Optio
     if command.is_empty() {
         return not_started("The argument 'file' cannot be empty. Received ''");
     }
+    let (mut shell, shell_name) = cli::shell(command);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut shell, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut shell, 0x0800_0000); // CREATE_NO_WINDOW
     // One pipe for both, so the lines keep their order.
     let spawned = std::io::pipe().and_then(|(reader, writer)| {
-        let child = shell(command)
+        let child = shell
             .current_dir(cwd)
             .env("CI", "1")
             .stdin(Stdio::null())
@@ -187,8 +167,9 @@ pub fn run_command_gate(gate: &str, command: &str, cwd: &str, timeout_sec: Optio
     });
     let (mut child, reader) = match spawned {
         Ok(spawned) => spawned,
-        Err(e) => return not_started(&spawn_error(&e)),
+        Err(e) => return not_started(&spawn_error(&shell_name, &e)),
     };
+    drop(shell); // its copies of the pipe would keep the output open
     let (output, closed) = collect(reader);
 
     let mut is_closed = false;

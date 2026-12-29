@@ -3,7 +3,7 @@
 //! always the command's own (1 for bad usage).
 
 use std::io::{Read, Write};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{ExitCode, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
@@ -351,39 +351,6 @@ fn quote(token: &str) -> String {
     }
 }
 
-/// `spawn(command, { shell: true })`, and the name Node gives the shell.
-fn shell(command: &str) -> (Command, String) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let comspec = env::var("ComSpec");
-        let file = if comspec.is_empty() {
-            "cmd.exe".to_owned()
-        } else {
-            comspec
-        };
-        let name = file.rsplit('\\').next().unwrap_or_default();
-        let mut shell = Command::new(&file);
-        if name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("cmd.exe") {
-            shell.raw_arg(format!("/d /s /c \"{command}\""));
-        } else {
-            shell.args(["-c", command]);
-        }
-        (shell, file)
-    }
-    #[cfg(not(windows))]
-    {
-        let file = if cfg!(target_os = "android") {
-            "/system/bin/sh"
-        } else {
-            "/bin/sh"
-        };
-        let mut shell = Command::new(file);
-        shell.args(["-c", command]);
-        (shell, file.to_owned())
-    }
-}
-
 /// The last `keep` UTF-16 units.
 fn keep_tail(text: &mut String, keep: usize) {
     let mut units = 0;
@@ -443,7 +410,7 @@ fn pass_on(mut from: impl Read, mut to: impl Write, kept: &Mutex<String>) {
 
 /// Runs the command in a shell: `(exit code, output)`.
 fn run_command(command: &str, cwd: &str, envs: &[(&str, String)]) -> (i32, String) {
-    let (mut shell, file) = shell(command);
+    let (mut shell, file) = cli::shell(command);
     shell
         .current_dir(cwd)
         .envs(envs.iter().map(|(k, v)| (k, v)))

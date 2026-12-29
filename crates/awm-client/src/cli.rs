@@ -183,6 +183,39 @@ pub fn fetch_task_activity(id: &str) -> Result<Value, api::Error> {
     )
 }
 
+/// `spawn(command, { shell: true })`, and the name Node gives the shell.
+pub fn shell(command: &str) -> (std::process::Command, String) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let comspec = crate::env::var("ComSpec");
+        let file = if comspec.is_empty() {
+            "cmd.exe".to_owned()
+        } else {
+            comspec
+        };
+        let name = file.rsplit('\\').next().unwrap_or_default();
+        let mut shell = std::process::Command::new(&file);
+        if name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("cmd.exe") {
+            shell.raw_arg(format!("/d /s /c \"{command}\""));
+        } else {
+            shell.args(["-c", command]);
+        }
+        (shell, file)
+    }
+    #[cfg(not(windows))]
+    {
+        let file = if cfg!(target_os = "android") {
+            "/system/bin/sh"
+        } else {
+            "/bin/sh"
+        };
+        let mut shell = std::process::Command::new(file);
+        shell.args(["-c", command]);
+        (shell, file.to_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
