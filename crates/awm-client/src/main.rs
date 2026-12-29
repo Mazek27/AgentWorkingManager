@@ -3,11 +3,13 @@
 
 use std::process::ExitCode;
 
+use awm_client::commands;
+
 /// A script's name without `.mjs` and what runs it.
 type Command = (&'static str, fn() -> ExitCode);
 
 /// The ported commands (one line each), printed by `--commands`; the plugin tests ask.
-const COMMANDS: &[Command] = &[];
+const COMMANDS: &[Command] = &[("awm-lock", commands::awm_lock::run)];
 
 fn main() -> ExitCode {
     // args_os: a non-UTF-8 argument must not panic.
