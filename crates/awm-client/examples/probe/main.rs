@@ -6,7 +6,9 @@ mod api;
 mod board;
 mod outbox;
 mod pure;
+mod scripts;
 mod state;
+mod stop;
 
 use awm_client::js;
 use serde_json::{Value, json};
@@ -28,6 +30,8 @@ fn main() {
         api::call,
         board::call,
         outbox::call,
+        scripts::call,
+        stop::call,
     ];
     let outcome = areas
         .iter()

@@ -3,8 +3,7 @@
 
 use std::process::ExitCode;
 
-/// The ported commands (the script's name without `.mjs`), printed by `--commands`; the plugin tests ask.
-const COMMANDS: &[&str] = &[];
+use awm_client::commands::COMMANDS;
 
 fn main() -> ExitCode {
     // args_os: a non-UTF-8 argument must not panic.
@@ -15,12 +14,15 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("--commands") => {
-            for name in COMMANDS {
+            for (name, _) in COMMANDS {
                 println!("{name}");
             }
             ExitCode::SUCCESS
         }
-        _ => {
+        name => {
+            if let Some((_, run)) = COMMANDS.iter().find(|(n, _)| Some(*n) == name) {
+                return run();
+            }
             eprintln!("awm-client: unknown command {command:?}");
             // Never 2 here: Claude Code reads exit code 2 of a hook as "block the action".
             ExitCode::FAILURE

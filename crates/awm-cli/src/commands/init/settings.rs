@@ -13,6 +13,8 @@ pub type Settings = Map<String, Value>;
 pub const HOOK_SET_NAMES: [&str; 3] = ["stop", "pretool", "all"];
 /// Marker appended to every command `awm init` writes; how its entries are found again.
 pub const AWM_HOOK_MARKER: &str = "--awm-source=init";
+/// `client/awm.sh install`: downloads the native client and runs nothing.
+const INSTALL: &str = "install.mjs";
 pub const STATUSLINE_SCRIPT: &str = "statusline/awm-status.mjs";
 pub const AWM_PERMISSION_RULES: [&str; 2] = ["mcp__plugin_awm_awm__*", "mcp__awm__*"];
 pub const PROJECT_SETTINGS_FILE: &str = ".claude/settings.json";
@@ -22,8 +24,16 @@ pub const SETTINGS_FILE: &str = ".claude/settings.local.json";
 static TEMPLATE_COMMAND_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"^node "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/scripts/([A-Za-z0-9_-]+\.mjs)"$"#).unwrap()
 });
-static INSTALLED_SCRIPT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"/hooks/scripts/([A-Za-z0-9_-]+\.mjs)""#).unwrap());
+/// The native client's form, valid in sh and in PowerShell (docs/INSTALL-NATIVE.md "Plugin client").
+static TEMPLATE_CLIENT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r##"^set a \\'; exec sh "\$\{CLAUDE_PLUGIN_ROOT\}/client/awm\.sh" ([a-z0-9-]+); #'; powershell -NoProfile -ExecutionPolicy Bypass -File "\$\{CLAUDE_PLUGIN_ROOT\}/client/awm\.ps1" ([a-z0-9-]+); exit \$LASTEXITCODE$"##,
+    )
+    .unwrap()
+});
+static INSTALLED_SCRIPT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"/hooks/scripts/([A-Za-z0-9_-]+)\.mjs"|/client/awm\.sh" ([a-z0-9-]+)"#).unwrap()
+});
 static MARKER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|\s)--awm-source=init(?:\s|$)").unwrap());
 static URL_PLAIN_RE: LazyLock<Regex> =
@@ -135,7 +145,10 @@ pub fn parse_hook_sets(value: Option<&str>) -> Result<HooksOption, String> {
 pub struct HookTemplate {
     pub event: String,
     pub matcher: Option<String>,
+    /// `<name>.mjs`, also when the native client runs it.
     pub script: String,
+    /// Run by the native client (`client/awm.sh`) instead of Node.
+    pub client: bool,
     pub timeout: Option<Number>,
 }
 
@@ -146,6 +159,8 @@ pub struct HookEntry {
     pub matcher: Option<String>,
     pub command: String,
     pub timeout: Option<Number>,
+    /// `"onFailure": "continue"`: in PowerShell a PreToolUse exit code other than 0 or 2 would block the tool.
+    pub continue_on_failure: bool,
 }
 
 fn is_plugin_dir(dir: &Path) -> bool {
@@ -192,7 +207,8 @@ pub fn resolve_plugin_dir(
 }
 
 /// Parses `<plugin_dir>/hooks/hooks.json` into one [`HookTemplate`] per handler (template order). Every command
-/// must have the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"`.
+/// must have the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` or the native client's
+/// ([`TEMPLATE_CLIENT_RE`]).
 pub fn load_hook_template(plugin_dir: &Path) -> Result<Vec<HookTemplate>, String> {
     let file = plugin_dir.join("hooks").join("hooks.json");
     let shown = file.display();
@@ -222,14 +238,21 @@ pub fn load_hook_template(plugin_dir: &Path) -> Result<Vec<HookTemplate>, String
                     (Some("command"), Some(Value::String(c))) => c.as_str(),
                     _ => "",
                 };
-                let Some(m) = TEMPLATE_COMMAND_RE.captures(command) else {
+                let node = TEMPLATE_COMMAND_RE.captures(command);
+                let client = TEMPLATE_CLIENT_RE
+                    .captures(command)
+                    .filter(|m| m[1] == m[2]);
+                let Some(script) = node
+                    .map(|m| m[1].to_string())
+                    .or_else(|| client.as_ref().map(|m| format!("{}.mjs", &m[1])))
+                else {
                     let what = if command.is_empty() {
                         h.to_string()
                     } else {
                         command.to_string()
                     };
                     return Err(format!(
-                        "{shown}: hooks.{event} command not in the template form node \"${{CLAUDE_PLUGIN_ROOT}}/hooks/scripts/<name>.mjs\": {what}"
+                        "{shown}: hooks.{event} command not in the template form node \"${{CLAUDE_PLUGIN_ROOT}}/hooks/scripts/<name>.mjs\" or that of client/awm.sh: {what}"
                     ));
                 };
                 let timeout = match h.get("timeout") {
@@ -239,7 +262,8 @@ pub fn load_hook_template(plugin_dir: &Path) -> Result<Vec<HookTemplate>, String
                 out.push(HookTemplate {
                     event: event.clone(),
                     matcher: matcher.clone(),
-                    script: m[1].to_string(),
+                    script,
+                    client: client.is_some(),
                     timeout,
                 });
             }
@@ -284,6 +308,17 @@ pub fn awm_url_arg(url: Option<&str>) -> String {
     }
 }
 
+/// The native client's command. The space before each `;` keeps the marker a word of its own (`MARKER_RE`).
+// shortcut: a `'` in the plugin path breaks the PowerShell half, so such a path needs Git Bash on Windows.
+pub fn build_client_command(plugin_dir: &Path, script: &str, url: Option<&str>) -> String {
+    let dir = to_posix(&plugin_dir.display().to_string());
+    let name = script.trim_end_matches(".mjs");
+    let args = format!("{name} {AWM_HOOK_MARKER}{}", awm_url_arg(url));
+    format!(
+        "set a \\'; exec sh \"{dir}/client/awm.sh\" {args} ; #'; powershell -NoProfile -ExecutionPolicy Bypass -File \"{dir}/client/awm.ps1\" {args} ; exit $LASTEXITCODE"
+    )
+}
+
 pub fn build_hook_command(plugin_dir: &Path, script: &str, url: Option<&str>) -> String {
     format!(
         "node \"{}/hooks/scripts/{script}\" {AWM_HOOK_MARKER}{}",
@@ -297,15 +332,29 @@ pub fn hook_entries(
     template: &[HookTemplate],
     url: Option<&str>,
 ) -> Vec<HookEntry> {
-    template
-        .iter()
-        .map(|t| HookEntry {
-            event: t.event.clone(),
-            matcher: t.matcher.clone(),
-            command: build_hook_command(plugin_dir, &t.script, url),
-            timeout: t.timeout.clone(),
-        })
-        .collect()
+    // Only session-start fetches the native client: a set without it gets an entry that does just that. It is no hook
+    // of the template, so `installed_awm_scripts` leaves it out.
+    let install = template.iter().any(|t| t.client)
+        && !template.iter().any(|t| t.script == "session-start.mjs");
+    let install = install.then(|| HookEntry {
+        event: "SessionStart".into(),
+        matcher: None,
+        command: build_client_command(plugin_dir, INSTALL, url),
+        timeout: Some(20.into()),
+        continue_on_failure: true,
+    });
+    let entries = template.iter().map(|t| HookEntry {
+        event: t.event.clone(),
+        matcher: t.matcher.clone(),
+        command: if t.client {
+            build_client_command(plugin_dir, &t.script, url)
+        } else {
+            build_hook_command(plugin_dir, &t.script, url)
+        },
+        timeout: t.timeout.clone(),
+        continue_on_failure: t.client,
+    });
+    install.into_iter().chain(entries).collect()
 }
 
 fn is_awm_handler(h: &Value) -> bool {
@@ -331,8 +380,9 @@ pub fn installed_awm_scripts(settings: &Settings) -> Vec<String> {
             for h in handlers.iter().filter(|h| is_awm_handler(h)) {
                 let command = to_posix(h["command"].as_str().unwrap_or(""));
                 if let Some(m) = INSTALLED_SCRIPT_RE.captures(&command) {
-                    let name = m[1].to_string();
-                    if !out.contains(&name) {
+                    let name = m.get(1).or(m.get(2)).map_or("", |n| n.as_str());
+                    let name = format!("{name}.mjs");
+                    if name != INSTALL && !out.contains(&name) {
                         out.push(name);
                     }
                 }
@@ -426,6 +476,9 @@ pub fn upsert_awm_hooks(settings: &Settings, entries: &[HookEntry]) -> Result<Se
             let mut handler = Map::new();
             handler.insert("type".into(), "command".into());
             handler.insert("command".into(), Value::String(e.command.clone()));
+            if e.continue_on_failure {
+                handler.insert("onFailure".into(), "continue".into());
+            }
             if let Some(t) = &e.timeout {
                 handler.insert("timeout".into(), Value::Number(t.clone()));
             }
@@ -699,11 +752,20 @@ mod tests {
 
     #[test]
     fn upsert_then_remove_hooks_round_trip_and_keep_foreign_entries() {
+        let node = build_hook_command(Path::new("/p/plugin"), "stop-reminder.mjs", None);
+        let client = build_client_command(Path::new("/p/plugin"), "stop-reminder.mjs", None);
+        for (command, continue_on_failure) in [(node, false), (client, true)] {
+            hooks_round_trip(command, continue_on_failure);
+        }
+    }
+
+    fn hooks_round_trip(command: String, continue_on_failure: bool) {
         let entries = vec![HookEntry {
             event: "Stop".into(),
             matcher: None,
-            command: build_hook_command(Path::new("/p/plugin"), "stop-reminder.mjs", None),
+            command,
             timeout: Some(5.into()),
+            continue_on_failure,
         }];
         let base = obj(
             json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}]}, "env": {"A": "1"}}),

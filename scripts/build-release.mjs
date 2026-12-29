@@ -165,7 +165,7 @@ function buildClient() {
     copyFileSync(join(root, `target/client/${t}/client/awm-client${f.endsWith('.exe') ? '.exe' : ''}`), join(dir, f));
   checkContent(dir, names);
 
-  // It is downloaded within the 10 s SessionStart hook and started on every hook event.
+  // It is downloaded within the 20 s SessionStart hook and started on every hook event.
   const maxBytes = 4_000_000;
   const maxStartMs = 50;
   for (const f of names) {

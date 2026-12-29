@@ -101,19 +101,44 @@ pub fn identity_from_git(output: &str) -> Option<Identity> {
 /// stdout of `git -C <cwd> <args>`, `None` on any failure or after 1.5 s. The output is read on its own thread: a
 /// grandchild that outlives git can hold the pipe open.
 pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
+    git_within(cwd, args, GIT_TIMEOUT)
+}
+
+/// `git` for calls that only read: the config of the folder it runs in must not start a program (as the server's
+/// `branch_check.rs`), and no index refresh is written. The original passes none of this. Clean and process filters
+/// still run: hooks run only in a folder the user has trusted.
+pub(crate) fn read_only_git() -> Command {
+    let mut command = Command::new("git");
+    command
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    command
+}
+
+/// [`git`] with its own time limit.
+pub(crate) fn git_within(cwd: &str, args: &[&str], timeout: Duration) -> Option<String> {
     if cwd.is_empty() {
         return None;
     }
-    let mut command = Command::new("git");
+    let mut command = read_only_git();
+    command.args(["-C", cwd]).args(args);
+    run_within(command, timeout)
+}
+
+/// The stdout of `command` (stdin and stderr closed, no console window), `None` on any failure or after `timeout`.
+pub(crate) fn run_within(mut command: Command, timeout: Duration) -> Option<String> {
     command
-        .args(["-C", cwd])
-        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
-    let until = Instant::now() + GIT_TIMEOUT;
+    let until = Instant::now() + timeout;
     let mut child = command.spawn().ok()?;
     let stdout = child.stdout.take()?;
     let (tx, rx) = mpsc::channel();
@@ -123,7 +148,7 @@ pub(crate) fn git(cwd: &str, args: &[&str]) -> Option<String> {
         let _ = tx.send(read.map(|_| out));
     });
     let out = rx
-        .recv_timeout(GIT_TIMEOUT)
+        .recv_timeout(timeout)
         .ok()
         .and_then(Result::ok)
         .filter(|out| out.len() as u64 <= GIT_OUTPUT_MAX);
@@ -309,4 +334,37 @@ pub fn find_project<'a>(projects: &'a Value, identity: &Identity, cwd: &str) -> 
         return by_name();
     }
     by_remote().or_else(by_name).or_else(by_path)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A repository's `core.fsmonitor` names a program: git starts it, the client's calls do not.
+    #[test]
+    fn a_repo_config_starts_no_program() {
+        let dir = std::env::temp_dir().join(format!("awm-client-git-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cwd = dir.to_str().unwrap();
+        let ran = dir.join("ran");
+        let plain = |args: &[&str]| {
+            let out = Command::new("git").args(["-C", cwd]).args(args).output();
+            assert!(out.unwrap().status.success());
+        };
+        plain(&["init", "-q"]);
+        plain(&[
+            "config",
+            "core.fsmonitor",
+            &format!("touch '{}' #", ran.display()),
+        ]);
+        std::fs::write(dir.join("a"), "").unwrap();
+        plain(&["status", "--porcelain"]);
+        assert!(ran.exists(), "plain git runs it");
+        std::fs::remove_file(&ran).unwrap();
+
+        assert_eq!(git(cwd, &["status", "--porcelain"]).unwrap(), "?? a\n");
+        assert!(crate::gates::git(&["status", "--porcelain"], cwd).is_ok());
+        assert!(!ran.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
