@@ -10,9 +10,10 @@ use crate::api::{Request, api};
 use crate::cli::{self, CliError, fetch_project, fetch_task, parse_args, run_cli, usage};
 use crate::gates::{
     GATE_GIT_TIMEOUT_MS, GitError, diff_stats, gate_command, gate_commands, head_sha, is_dirty,
-    resolve_gate_base, run_command_gate, static_gate_results,
+    output_tail, resolve_gate_base, run_command_gate, static_gate_results,
 };
 use crate::git::repo_root;
+use crate::park::{Redactor, find_agent};
 use crate::secrets::agent_headers;
 use crate::settings::read_repo_settings;
 use crate::{env, js};
@@ -126,6 +127,10 @@ fn gate(argv: &[String], failed: &mut bool) -> Result<Value, CliError> {
 
     let mut results = static_gate_results(gates, &stats).map_err(CliError::Other)?;
     let mut outputs = Map::new();
+    // On purpose not in awm-gate.mjs: the board gets the outputs masked, and masked before they are cut. `commands` goes
+    // as it is: push-gate compares it with the project's.
+    let mut masked = Map::new();
+    let mask = Redactor::new(&agent_id, &find_agent(&agent_id));
     let commands_off = read_repo_settings(&top).get("gateCommands") == Some(&Value::Bool(false));
     let mut build_failed = false;
     for name in ["build", "test"] {
@@ -143,13 +148,15 @@ fn gate(argv: &[String], failed: &mut bool) -> Result<Value, CliError> {
         }
         cli::err(&format!("$ {command}\n"));
         let timeout = gates["commandTimeoutSec"].as_f64();
-        let r = run_command_gate(name, command, &top, timeout);
+        let (r, full) = run_command_gate(name, command, &top, timeout);
         let detail = js::clip(&js::string(&r["detail"]), DETAIL_MAX);
         results.push(json!({ "gate": name, "status": r["status"], "detail": detail }));
         if r["status"] == "fail" {
             build_failed |= name == "build";
             if let Some(output) = js::text(&r["output"]) {
                 outputs.insert(name.to_owned(), clip_tail(output, OUTPUT_MAX).into());
+                let safe = output_tail(&mask.redact_tail(&full));
+                masked.insert(name.to_owned(), clip_tail(&safe, OUTPUT_MAX).into());
             }
         }
     }
@@ -169,8 +176,8 @@ fn gate(argv: &[String], failed: &mut bool) -> Result<Value, CliError> {
         }
         put("results", results.clone().into());
         put("commands", gate_commands(gates));
-        if !outputs.is_empty() {
-            put("outputs", outputs.into());
+        if !masked.is_empty() {
+            put("outputs", masked.into());
         }
         let request = Request {
             body: Some(body.into()),

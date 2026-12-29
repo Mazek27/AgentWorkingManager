@@ -1,6 +1,6 @@
 //! `awm-test.mjs`: runs a test / lint / typecheck / check command, parses what failed (and which tests passed only on
 //! a retry) and reports it to the board (`POST /api/tasks/:id/checks`). A board error is a warning; the exit code is
-//! always the command's own (1 for bad usage).
+//! always the command's own (1 for bad usage). Unlike the script it masks secrets in what the board gets.
 
 use std::io::{Read, Write};
 use std::process::{ExitCode, Stdio};
@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{Request, api};
 use crate::cli::{self, Args, CliError, parse_args, usage};
+use crate::park::{Mapping, Redactor, find_agent};
 use crate::secrets::agent_headers;
 use crate::{env, js};
 
@@ -91,7 +92,7 @@ struct VitestRun {
 }
 
 /// The vitest JSON (the json reporter, or lib/vitest-reporter.mjs with `retryCount`); `None` = not that shape.
-fn parse_vitest_json(text: &str, cwd: &str) -> Option<VitestRun> {
+fn parse_vitest_json(text: &str, cwd: &str, mask: &Redactor) -> Option<VitestRun> {
     let data = js::parse(text)?;
     let mut run = VitestRun {
         total: 0,
@@ -123,7 +124,8 @@ fn parse_vitest_json(text: &str, cwd: &str) -> Option<VitestRun> {
                 run.failures.push(Failure {
                     file: rel.clone(),
                     name,
-                    message: (!message.is_empty()).then(|| js::clip(&message, MESSAGE_MAX)),
+                    message: (!message.is_empty())
+                        .then(|| js::clip(&mask.redact(&message), MESSAGE_MAX)),
                 });
             } else if status == "passed"
                 && (t["retryCount"].as_f64().is_some_and(|n| n > 0.0) || t["flaky"] == true)
@@ -138,7 +140,7 @@ fn parse_vitest_json(text: &str, cwd: &str) -> Option<VitestRun> {
             // The file failed without a failing test (import error, syntax error).
             let message = &file["message"];
             let message = if js::truthy(message) {
-                js::clip(&strip_ansi(&js::string(message)), MESSAGE_MAX)
+                js::clip(&mask.redact(&strip_ansi(&js::string(message))), MESSAGE_MAX)
             } else {
                 String::new()
             };
@@ -166,7 +168,7 @@ fn scan(output: &str, parse: impl Fn(&str) -> Option<Failure>) -> Vec<Failure> {
 }
 
 /// vitest text output: ` FAIL  file > suite > test` lines.
-fn parse_vitest_text(output: &str) -> Vec<Failure> {
+fn parse_vitest_text(output: &str, _: &Redactor) -> Vec<Failure> {
     let line = re(r"^\s*FAIL\s+(\S+?)(?:\s+>\s+(DOT+?))?(?:\s+\d+ms)?\s*$");
     scan(output, |raw| {
         let m = line.captures(raw)?;
@@ -179,20 +181,21 @@ fn parse_vitest_text(output: &str) -> Vec<Failure> {
 }
 
 /// `pnpm check` (scripts/check-consistency.mjs): `error: ...` lines.
-fn parse_check_output(output: &str) -> Vec<Failure> {
+fn parse_check_output(output: &str, mask: &Redactor) -> Vec<Failure> {
     let line = re(r"^\s*error:\s*(DOT+?)\s*$");
     scan(output, |raw| {
         let m = line.captures(raw)?;
+        let error = mask.redact(&m[1]);
         Some(Failure {
             file: None,
-            name: js::clip(&m[1], 200),
-            message: Some(js::clip(&m[1], MESSAGE_MAX)),
+            name: js::clip(&error, 200),
+            message: Some(js::clip(&error, MESSAGE_MAX)),
         })
     })
 }
 
 /// Biome diagnostics: `path/file.ts:12:3 lint/style/useConst ━━━` (also format, assist, parse).
-fn parse_biome_output(output: &str) -> Vec<Failure> {
+fn parse_biome_output(output: &str, _: &Redactor) -> Vec<Failure> {
     let line =
         re(r"^\s*(\S+?):(\d+):(\d+)\s+((?:lint|format|assist|parse|organizeImports|check)\S*)");
     scan(output, |raw| {
@@ -206,7 +209,7 @@ fn parse_biome_output(output: &str) -> Vec<Failure> {
 }
 
 /// tsc: `file(12,3): error TS2322: msg` and the pretty form `file:12:3 - error TS2322: msg`.
-fn parse_tsc_output(output: &str) -> Vec<Failure> {
+fn parse_tsc_output(output: &str, mask: &Redactor) -> Vec<Failure> {
     let plain = re(r"^\s*(DOT+?)\((\d+),(\d+)\):\s*error\s+(TS\d+):\s*(DOT*)$");
     let pretty = re(r"^\s*(DOT+?):(\d+):(\d+)\s+-\s+error\s+(TS\d+):\s*(DOT*)$");
     scan(output, |raw| {
@@ -214,15 +217,15 @@ fn parse_tsc_output(output: &str) -> Vec<Failure> {
         Some(Failure {
             file: Some(m[1].to_owned()),
             name: format!("{} {}:{}:{}", &m[4], &m[1], &m[2], &m[3]),
-            message: Some(js::clip(&m[5], MESSAGE_MAX)),
+            message: Some(js::clip(&mask.redact(&m[5]), MESSAGE_MAX)),
         })
     })
 }
 
-type Parser = fn(&str) -> Vec<Failure>;
+type Parser = fn(&str, &Redactor) -> Vec<Failure>;
 
 /// Failures of a run from its text output (first parser of the kind that finds something).
-fn parse_text_failures(kind: &str, output: &str, cwd: &str) -> Vec<Failure> {
+fn parse_text_failures(kind: &str, output: &str, cwd: &str, mask: &Redactor) -> Vec<Failure> {
     let parsers: &[Parser] = match kind {
         "check" => &[parse_check_output, parse_biome_output, parse_tsc_output],
         "lint" => &[parse_biome_output, parse_check_output, parse_tsc_output],
@@ -230,7 +233,7 @@ fn parse_text_failures(kind: &str, output: &str, cwd: &str) -> Vec<Failure> {
         _ => &[parse_vitest_text, parse_tsc_output],
     };
     for parse in parsers {
-        let mut found = parse(output);
+        let mut found = parse(output, mask);
         if !found.is_empty() {
             for f in &mut found {
                 if let Some(file) = f.file.take() {
@@ -252,6 +255,8 @@ struct Finished<'a> {
     cwd: &'a str,
     reporter_json: Option<&'a str>,
     subtask_id: Option<&'a str>,
+    /// On purpose not in awm-test.mjs: every text of the check is masked, and before it is clipped.
+    mask: &'a Redactor,
 }
 
 fn failure_json(f: Failure) -> Value {
@@ -272,18 +277,18 @@ fn build_check(run: &Finished) -> Value {
     let parsed = run
         .reporter_json
         .filter(|_| run.kind == "test")
-        .and_then(|j| parse_vitest_json(j, run.cwd));
-    let (mut failures, retried, total) = match parsed {
+        .and_then(|j| parse_vitest_json(j, run.cwd, run.mask));
+    let (mut failures, mut retried, total) = match parsed {
         Some(p) => (p.failures, p.retried, Some(p.total)),
         None if !passed => (
-            parse_text_failures(run.kind, run.output, run.cwd),
+            parse_text_failures(run.kind, run.output, run.cwd, run.mask),
             Vec::new(),
             None,
         ),
         None => (Vec::new(), Vec::new(), None),
     };
     if !passed && failures.is_empty() {
-        let text = strip_ansi(run.output);
+        let text = run.mask.redact_tail(&strip_ansi(run.output));
         let lines: Vec<&str> = js::trim(&text).split('\n').collect();
         let tail = js::clip(
             &lines[lines.len().saturating_sub(20)..].join("\n"),
@@ -304,10 +309,17 @@ fn build_check(run: &Finished) -> Value {
             } else {
                 &f.name
             };
-            f.name = js::clip(name, NAME_MAX);
+            f.name = js::clip(&run.mask.redact(name), NAME_MAX);
+            f.file = f.file.map(|file| run.mask.redact(&file));
             failure_json(f)
         })
         .collect();
+    // The same mask: the board knows a flaky test by its file and name.
+    for test in &mut retried {
+        for key in ["file", "name"] {
+            test[key] = run.mask.redact(&js::string(&test[key])).into();
+        }
+    }
     let mut body = Map::new();
     let mut put = |key: &str, value: Value| body.insert(key.to_owned(), value);
     if let Some(id) = run.subtask_id {
@@ -315,7 +327,10 @@ fn build_check(run: &Finished) -> Value {
     }
     put("kind", run.kind.into());
     put("status", if passed { "passed" } else { "failed" }.into());
-    put("command", js::clip(run.command, COMMAND_MAX).into());
+    put(
+        "command",
+        js::clip(&run.mask.redact(run.command), COMMAND_MAX).into(),
+    );
     put("durationMs", run.duration_ms.into());
     if let Some(total) = total {
         put("total", total.into());
@@ -550,6 +565,7 @@ pub fn probe(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
         let list = args.get(i).and_then(Value::as_array);
         list.into_iter().flatten().map(js::string).collect()
     };
+    let mask = Redactor::new("", &Mapping::default());
     let failures = |found: Vec<Failure>| found.into_iter().map(failure_json).collect();
     Some(Ok(match name {
         "relFile" => json!(rel_file(s(0), s(1))),
@@ -558,16 +574,16 @@ pub fn probe(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
                 Value::String(s) => s.clone(),
                 v => js::stringify(v),
             };
-            parse_vitest_json(&text, s(1)).map_or(Value::Null, |r| {
+            parse_vitest_json(&text, s(1), &mask).map_or(Value::Null, |r| {
                 let found: Value = failures(r.failures);
                 json!({ "total": r.total, "failures": found, "retriedPass": r.retried })
             })
         }
-        "parseVitestText" => failures(parse_vitest_text(s(0))),
-        "parseCheckOutput" => failures(parse_check_output(s(0))),
-        "parseBiomeOutput" => failures(parse_biome_output(s(0))),
-        "parseTscOutput" => failures(parse_tsc_output(s(0))),
-        "parseTextFailures" => failures(parse_text_failures(s(0), s(1), s(2))),
+        "parseVitestText" => failures(parse_vitest_text(s(0), &mask)),
+        "parseCheckOutput" => failures(parse_check_output(s(0), &mask)),
+        "parseBiomeOutput" => failures(parse_biome_output(s(0), &mask)),
+        "parseTscOutput" => failures(parse_tsc_output(s(0), &mask)),
+        "parseTextFailures" => failures(parse_text_failures(s(0), s(1), s(2), &mask)),
         "buildCheck" => {
             let o = &args[0];
             build_check(&Finished {
@@ -579,6 +595,7 @@ pub fn probe(name: &str, args: &[Value]) -> Option<Result<Value, String>> {
                 cwd: o["cwd"].as_str().unwrap_or_default(),
                 reporter_json: o["reporterJson"].as_str().filter(|j| !j.is_empty()),
                 subtask_id: o["subtaskId"].as_str().filter(|s| !s.is_empty()),
+                mask: &mask,
             })
         }
         "withReporter" => {
@@ -661,6 +678,7 @@ pub fn run() -> ExitCode {
         cwd: &cwd,
         reporter_json: reporter_json.as_deref().filter(|j| !j.is_empty()),
         subtask_id: args.get("subtask"),
+        mask: &Redactor::new(&agent_id, &find_agent(&agent_id)),
     });
     let count = |key: &str| body[key].as_array().map_or(0, Vec::len);
     let parts = [

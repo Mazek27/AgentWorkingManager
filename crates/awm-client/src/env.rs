@@ -44,8 +44,9 @@ pub fn awm_url() -> Option<&'static str> {
 /// The board's origin: `--awm-url=` > `AWM_URL` > `AWM_MCP_URL` > `http://127.0.0.1:4000`, without `/mcp`.
 pub fn base_url() -> String {
     let raw = [
+        AWM_URL.get().cloned().unwrap_or_default(),
         arg_value("awm-url"),
-        AWM_URL.get().cloned().unwrap_or_else(|| var("AWM_URL")),
+        var("AWM_URL"),
         var("AWM_MCP_URL"),
     ]
     .into_iter()

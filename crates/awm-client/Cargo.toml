@@ -22,10 +22,6 @@ ureq = { version = "3", default-features = false, features = ["rustls-no-provide
 # server's features; keep the version of the workspace.
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "signal", "time"] }
 
-# Signals to the process group of a build or test command; std has no stable call for it.
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1", default-features = false, features = ["process", "std"] }
-
 [dev-dependencies]
 rcgen.workspace = true
 

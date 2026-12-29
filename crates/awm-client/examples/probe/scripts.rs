@@ -81,7 +81,7 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
         "runCommandGate" => {
             let o = arg(2);
             let cwd = o["cwd"].as_str().unwrap_or(".");
-            Ok(Some(gates::run_command_gate(s(0), s(1), cwd, o["timeoutSec"].as_f64())))
+            Ok(Some(gates::run_command_gate(s(0), s(1), cwd, o["timeoutSec"].as_f64()).0))
         }
         "repoRoot" => Ok(Some(git::repo_root(s(0)).into())),
         "claimTime" => Ok(Some(git::claim_time(&arg(0), &arg(1)))),

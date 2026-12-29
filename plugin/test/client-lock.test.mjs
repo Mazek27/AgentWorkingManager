@@ -607,10 +607,18 @@ describe.skipIf(!PROBE)('park.mjs', () => {
     };
     for (let i = 0; i < 20_000; i++)
       texts.push(Array.from({ length: 2 + random(14) }, () => parts[random(parts.length)]).join(''));
+    // Long ones, each of a few parts only, so that chains of names grow long.
+    const long = [];
+    for (let i = 0; i < 300; i++) {
+      const few = Array.from({ length: 2 + random(6) }, () => parts[random(parts.length)]);
+      long.push(Array.from({ length: 1500 }, () => few[random(few.length)]).join(''));
+    }
 
     const masked = [];
-    for (let i = 0; i < texts.length; i += 2000) {
-      const chunk = texts.slice(i, i + 2000);
+    const chunks = [];
+    for (let i = 0; i < texts.length; i += 2000) chunks.push(texts.slice(i, i + 2000));
+    for (let i = 0; i < long.length; i += 4) chunks.push(long.slice(i, i + 4)); // the limit of one argument
+    for (const chunk of chunks) {
       const { node, rust } = await both('redactAll', ['', {}, chunk]);
       chunk.forEach((t, j) => {
         if (rust.value[j] !== node.value[j]) expect(rust.value[j], JSON.stringify(t)).toBe(node.value[j]);
@@ -656,6 +664,23 @@ describe.skipIf(!PROBE)('park.mjs', () => {
       '--key = ',
       'key = ',
       'bearer ',
+      'bearer = ',
+      'bearer: x: ',
+      'bearer = --',
+      '--key:= ',
+      '--key "key": ',
+      '--key = [{(x = ',
+      '--key ::::= ',
+      'key : "',
+      'key\\\\',
+      'key = "a" ',
+      '://a@',
+      '://@',
+      'authorization ',
+      'authorization: ',
+      'authorization:\n',
+      '-----BEGIN -----END ',
+      '-----BEGIN -----END -----',
       '=',
       ':',
       '\\',
@@ -664,13 +689,15 @@ describe.skipIf(!PROBE)('park.mjs', () => {
       'x: ',
       '"x": ',
     ];
-    const start = Date.now();
     for (const u of units) {
-      // the slowest one: every match reads the rest of the text
-      const long = u.repeat(Math.ceil((u === '--key = ' ? 4000 : 25_000) / u.length));
-      await same('redactAll', ['', {}, [long, `authorization --key ${long}`]]);
+      const long = u.repeat(Math.ceil(25_000 / u.length));
+      for (const text of [long, `authorization --key ${long}`, `${long}--`]) {
+        await same('redactAll', ['', {}, [text]]);
+        const start = performance.now();
+        await viaRust('redactAll', ['', {}, [text]]);
+        expect(performance.now() - start, u).toBeLessThan(1000); // a debug build, the start of the process included
+      }
     }
-    expect(Date.now() - start).toBeLessThan(60_000); // a debug build
   }, 90_000);
 
   it('findAgent: the best mapping and every secret', async () => {
