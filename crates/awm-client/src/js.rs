@@ -3,7 +3,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde_json::{Number, Value};
+use serde_json::{Map, Number, Value};
 
 /// `Date.now()`.
 pub fn now_ms() -> i64 {
@@ -180,10 +180,22 @@ fn normalize(v: &Value) -> Value {
         Value::Number(n) => Value::Number(js_number(n)),
         Value::Array(a) => Value::Array(a.iter().map(normalize).collect()),
         Value::Object(o) => {
-            Value::Object(o.iter().map(|(k, v)| (k.clone(), normalize(v))).collect())
+            let mut entries: Vec<_> = o.iter().collect();
+            // JavaScript lists integer-like keys first, ascending; the sort is stable.
+            entries.sort_by_key(|(k, _)| array_index(k).unwrap_or(u32::MAX));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k.clone(), normalize(v)))
+                    .collect(),
+            )
         }
         _ => v.clone(),
     }
+}
+
+fn array_index(key: &str) -> Option<u32> {
+    key.parse().ok().filter(|n: &u32| n.to_string() == key)
 }
 
 fn js_number(n: &Number) -> Number {
@@ -209,6 +221,40 @@ pub fn truthy(v: &Value) -> bool {
 /// `typeof v === 'string' && v ? v : null`.
 pub fn text(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.is_empty())
+}
+
+/// `map[key]`, `Null` when absent.
+pub fn get<'a>(map: &'a Map<String, Value>, key: &str) -> &'a Value {
+    static NULL: Value = Value::Null;
+    map.get(key).unwrap_or(&NULL)
+}
+
+/// `String(v)`.
+pub fn string(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a
+            .iter()
+            .map(|v| {
+                if v.is_null() {
+                    String::new()
+                } else {
+                    string(v)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
+        _ => stringify(v),
+    }
+}
+
+/// The value when `Number.isInteger(v)` (`5.0` included).
+pub fn integer(v: &Value) -> Option<i64> {
+    match v {
+        Value::Number(n) => js_number(n).as_i64(),
+        _ => None,
+    }
 }
 
 /// `\s` of a JavaScript regular expression, also what `trim()` strips.
@@ -348,6 +394,14 @@ mod tests {
             Some(json!({"t":"\\ud83d \u{fffd}…","ok":"😀"}))
         );
         assert_eq!(parse("{\"t\":"), None);
+    }
+
+    #[test]
+    fn integer_keys_come_first() {
+        assert_eq!(
+            stringify(&json!({"b":1,"10":{"x":1,"0":2},"2":3,"01":4,"4294967295":5})),
+            r#"{"2":3,"10":{"0":2,"x":1},"b":1,"01":4,"4294967295":5}"#
+        );
     }
 
     #[test]
