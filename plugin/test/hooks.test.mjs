@@ -127,7 +127,7 @@ function runHook(name, payload, { url = fakeUrl, env = {}, args = [], cwd } = {}
         AWM_DEDUPE_MS: '0',
         // Never the real Claude Code config / plugin: the running plugin is this checkout's plugin/.
         CLAUDE_CONFIG_DIR: join(awmHome, 'claude'),
-        CLAUDE_PLUGIN_ROOT: '',
+        CLAUDE_PLUGIN_ROOT: join(SCRIPTS, '..', '..'),
         ...env,
       },
       cwd,
