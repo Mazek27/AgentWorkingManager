@@ -719,6 +719,15 @@ describe('awm init --hooks timeouts below the plugin hooks.json (push-gate 5 s -
     },
   });
 
+  it('knows a hook of the native client under the same name', () => {
+    const client = (args, timeout) => ({
+      hooks: { Stop: [{ hooks: [{ command: `exec sh "/p/client/awm.sh" stop-reminder${args}; #'`, timeout }] }] },
+    });
+    const want = [{ script: 'stop-reminder.mjs', timeout: 5, expected: 20 }];
+    expect(lowInitHookTimeouts(local(10), client('', 20))).toEqual(want);
+    expect(lowInitHookTimeouts(client(' --awm-source=init ', 5), client('', 20))).toEqual(want);
+  });
+
   it('lists only marker entries with a timeout below the template one', () => {
     expect(lowInitHookTimeouts(local(5), template)).toEqual([{ script: 'push-gate.mjs', timeout: 5, expected: 10 }]);
     expect(lowInitHookTimeouts(local(10), template)).toEqual([]);

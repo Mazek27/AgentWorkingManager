@@ -203,7 +203,10 @@ fn make_queue_dir(dir: &str) -> std::io::Result<()> {
 
 /// Writes a file that must not exist yet: never through a link that another user planted.
 fn write_new(path: &str, text: &str) -> std::io::Result<()> {
-    let mut file = fs::File::options().write(true).create_new(true).open(path)?;
+    let mut file = fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
     file.write_all(text.as_bytes())
 }
 

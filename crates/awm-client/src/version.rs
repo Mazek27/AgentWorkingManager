@@ -175,8 +175,9 @@ fn handler_timeouts(settings: &Value, init_only: bool) -> Vec<(String, Value)> {
         let s = r"\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
         re(&format!(r"(?:^|[{s}])--awm-source=init(?:[{s}]|$)"))
     });
-    static SCRIPT: LazyLock<Regex> =
-        LazyLock::new(|| re(r#"/hooks/scripts/([0-9A-Za-z_-]+\.mjs)""#));
+    static SCRIPT: LazyLock<Regex> = LazyLock::new(|| {
+        re(r#"/hooks/scripts/([0-9A-Za-z_-]+)\.mjs"|/client/awm\.sh" ([0-9a-z-]+)"#)
+    });
     let mut out: Vec<(String, Value)> = Vec::new();
     let events = settings["hooks"].as_object().into_iter().flatten();
     let groups = events.flat_map(|(_, g)| g.as_array().into_iter().flatten());
@@ -191,10 +192,12 @@ fn handler_timeouts(settings: &Value, init_only: bool) -> Vec<(String, Value)> {
         let Some(m) = SCRIPT.captures(&command) else {
             continue;
         };
-        match out.iter_mut().find(|(s, _)| *s == m[1]) {
+        let script = m.get(1).or(m.get(2)).map_or("", |n| n.as_str());
+        let script = format!("{script}.mjs");
+        match out.iter_mut().find(|(s, _)| *s == script) {
             Some((_, t)) if timeout.as_f64() < t.as_f64() => *t = timeout.clone(),
             Some(_) => {}
-            None => out.push((m[1].to_owned(), timeout.clone())),
+            None => out.push((script, timeout.clone())),
         }
     }
     out

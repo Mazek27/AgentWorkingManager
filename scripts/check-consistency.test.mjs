@@ -12,6 +12,7 @@ import {
   checkPluginVersions,
   checkProtocol,
   checkProtocolTexts,
+  clientHook,
   hashLines,
 } from './check-consistency.mjs';
 
@@ -141,6 +142,16 @@ test('hooks: wrong command forms are errors', () => {
       checkHooks(hk(c), () => true),
       /wrong form/,
     );
+});
+test('hooks: the native client form needs a command of the client and onFailure', () => {
+  const client = (command, onFailure) => ({ hooks: { Stop: [{ hooks: [{ type: 'command', command, onFailure }] }] } });
+  const check = (...a) => checkHooks(client(...a), () => false, ['stop-reminder']);
+  const cmd = clientHook('stop-reminder');
+  assert.deepEqual(check(cmd, 'continue').errors, []);
+  has(check(cmd), /onFailure/);
+  has(check(clientHook('other'), 'continue'), /no command other/);
+  has(check(cmd.replace(/stop-reminder(?=; exit)/, 'other'), 'continue'), /wrong form/);
+  has(check(`${cmd} x`, 'continue'), /wrong form/);
 });
 test('hooks: missing script is an error', () => {
   has(

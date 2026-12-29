@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { clientHook } from '../../scripts/check-consistency.mjs';
 import {
   commandVerb,
   durationOf,
@@ -81,10 +82,10 @@ describe('hooks.json', () => {
   it('runs tool-trace.mjs on every PostToolUse / PostToolUseFailure in the template form', () => {
     const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
     for (const event of ['PostToolUse', 'PostToolUseFailure']) {
-      const groups = json.hooks[event].filter((g) => g.hooks.some((h) => h.command.includes('tool-trace.mjs')));
+      const groups = json.hooks[event].filter((g) => g.hooks.some((h) => h.command === clientHook('tool-trace')));
       expect(groups.map((g) => g.matcher)).toEqual(['.*']);
       expect(groups[0].hooks).toEqual([
-        { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/tool-trace.mjs"', timeout: 5 },
+        { type: 'command', command: clientHook('tool-trace'), onFailure: 'continue', timeout: 5 },
       ]);
     }
     expect(existsSync(join(SCRIPTS, 'tool-trace.mjs'))).toBe(true);
@@ -157,10 +158,12 @@ describe('running calls', () => {
 
   it('runs tool-trace-start.mjs on every PreToolUse in the template form', () => {
     const json = JSON.parse(readFileSync(join(SCRIPTS, '..', 'hooks.json'), 'utf8'));
-    const groups = json.hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes('tool-trace-start.mjs')));
+    const groups = json.hooks.PreToolUse.filter((g) =>
+      g.hooks.some((h) => h.command === clientHook('tool-trace-start')),
+    );
     expect(groups.map((g) => g.matcher)).toEqual(['.*']);
     expect(groups[0].hooks).toEqual([
-      { type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/tool-trace-start.mjs"', timeout: 3 },
+      { type: 'command', command: clientHook('tool-trace-start'), onFailure: 'continue', timeout: 3 },
     ]);
   });
 

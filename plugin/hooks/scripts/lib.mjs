@@ -1588,7 +1588,8 @@ export function pluginRoot() {
 // Hooks installed by `awm init --hooks` (<cwd>/.claude/settings.local.json, `--awm-source=init` marker)
 
 const INIT_MARKER_RE = /(?:^|\s)--awm-source=init(?:\s|$)/;
-const HOOK_SCRIPT_RE = /\/hooks\/scripts\/([\w-]+\.mjs)"/;
+// Run by Node, or by the native client (client/awm.sh) under the same name.
+const HOOK_SCRIPT_RE = /\/hooks\/scripts\/([\w-]+)\.mjs"|\/client\/awm\.sh" ([a-z0-9-]+)/;
 const plainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 /** `{ <script>: <timeout s> }` of the handlers in a hooks.json-shaped object (`{hooks: {<event>: [{hooks: [...]}]}}`). */
@@ -1603,7 +1604,8 @@ function handlerTimeouts(settings, { initOnly }) {
         if (!plainObject(h) || typeof h.command !== 'string' || typeof h.timeout !== 'number') continue;
         if (initOnly && !INIT_MARKER_RE.test(h.command)) continue;
         const m = HOOK_SCRIPT_RE.exec(h.command.replace(/\\/g, '/'));
-        if (m) out[m[1]] = Math.min(out[m[1]] ?? Infinity, h.timeout);
+        const script = m && `${m[1] ?? m[2]}.mjs`;
+        if (m) out[script] = Math.min(out[script] ?? Infinity, h.timeout);
       }
     }
   }

@@ -11,6 +11,7 @@ mod pure;
 mod review;
 mod scripts;
 mod state;
+mod stop;
 
 use awm_client::js;
 use serde_json::{Value, json};
@@ -36,6 +37,7 @@ fn main() {
         review::call,
         doc::call,
         lock::call,
+        stop::call,
     ];
     let outcome = areas
         .iter()

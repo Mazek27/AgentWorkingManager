@@ -9,7 +9,7 @@ Connects Claude Code to a running [AgentWorkingManager](../README.md) server and
 
 ## Install
 
-Requirements: Node.js >= 20 on `PATH` (hooks run `node`), and the AWM server running (`pnpm serve` in the AWM repo).
+Requirements: `curl` (the hooks run in a small native client that the first session downloads from GitHub Releases, see "Plugin client" in `docs/INSTALL-NATIVE.md`), Node.js >= 20 on `PATH` for what still runs `node` (the `push-gate` and `test-result` hooks, the skill scripts, the statusline), and the AWM server running (`pnpm serve` in the AWM repo).
 
 ```bash
 # register the AWM repo as a local marketplace (the directory containing .claude-plugin/marketplace.json)
@@ -27,6 +27,8 @@ The plugin's MCP tools appear as `mcp__plugin_awm_awm__<tool>`. If the project w
 The server also exposes read-only MCP resources `awm://project/<projectId>/tasks` and `awm://task/<taskId>` (same JSON as `list_tasks` / `get_task`). Type `@` in Claude Code to attach a project's task list or an open task to your prompt; the list is a snapshot, refreshed on `/mcp` reconnect (or a new session). Writes still go through the tools.
 
 ## Hooks
+
+All but `push-gate.mjs` and `test-result.mjs` run as commands of the native client (`client/awm.sh <name>`, `crates/awm-client`); the script named here is its Node original, kept until AWM-918. Change both.
 
 | Event | Script | Behaviour |
 |---|---|---|
@@ -148,7 +150,7 @@ Exit codes: 0 all gates passed or skipped (or gates off); 1 usage error; 2 serve
 
 ### Installed via `awm init --hooks`
 
-Projects set up with `awm init` (instead of the plugin) can get the same hooks: `awm init <repo> --hooks [stop|pretool|all|none]` writes entries into `<repo>/.claude/settings.local.json` that run these scripts from the AWM checkout, generated from `hooks/hooks.json` (the single template: every command must keep the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"`; `${CLAUDE_PLUGIN_ROOT}` is replaced by the absolute plugin path). Each command ends with `--awm-source=init` (how `awm init` recognises its own entries) and, for a non-default `--url`, `--awm-url=<origin>` (the hooks' REST base URL, taking precedence over `AWM_URL`). Sets: `stop` (default; `capture-state` + `stop-reminder`), `pretool` (`capture-state` + `pretool-reminder` + `push-gate` + `posttool-links` + `test-result`), `all` (every entry of `hooks.json`), `none` (remove them). Re-running `awm init` refreshes installed entries (new paths, timeouts); `awm init --remove` removes them. Having both the plugin and init hooks is safe (see Dedupe); point both at the same checkout. See the root README.
+Projects set up with `awm init` (instead of the plugin) can get the same hooks: `awm init <repo> --hooks [stop|pretool|all|none]` writes entries into `<repo>/.claude/settings.local.json` that run these scripts from the AWM checkout, generated from `hooks/hooks.json` (the single template: every command must keep the form `node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/<name>.mjs"` or that of `client/awm.sh`, see "Plugin client" in `docs/INSTALL-NATIVE.md`; `${CLAUDE_PLUGIN_ROOT}` is replaced by the absolute plugin path). Each command ends with `--awm-source=init` (how `awm init` recognises its own entries) and, for a non-default `--url`, `--awm-url=<origin>` (the hooks' REST base URL, taking precedence over `AWM_URL`). Sets: `stop` (default; `capture-state` + `stop-reminder`), `pretool` (`capture-state` + `pretool-reminder` + `push-gate` + `posttool-links` + `test-result`), `all` (every entry of `hooks.json`), `none` (remove them). Re-running `awm init` refreshes installed entries (new paths, timeouts); `awm init --remove` removes them. Having both the plugin and init hooks is safe (see Dedupe); point both at the same checkout. See the root README.
 
 ## Skills
 

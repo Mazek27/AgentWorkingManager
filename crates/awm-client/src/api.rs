@@ -3,7 +3,7 @@
 //! call, no body size limit.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -21,6 +21,13 @@ static SERVER_RESPONDED: AtomicBool = AtomicBool::new(false);
 
 pub fn server_responded() -> bool {
     SERVER_RESPONDED.load(Ordering::Relaxed)
+}
+
+/// The https origin a request of this run was redirected to from http on the same host.
+static HTTPS_UPGRADE: OnceLock<String> = OnceLock::new();
+
+pub fn https_upgrade() -> Option<&'static str> {
+    HTTPS_UPGRADE.get().map(String::as_str)
 }
 
 /// What `init` of the JavaScript `api()` carried besides the method.
@@ -174,6 +181,44 @@ fn origin_of(url: &str) -> String {
     origin.strip_suffix(default).unwrap_or(&origin).to_owned()
 }
 
+fn host_of(url: &str) -> &str {
+    let authority = split_url(url).map_or("", |(o, _)| o);
+    let authority = authority.split_once("://").map_or("", |(_, a)| a);
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    match host.rfind(':') {
+        // Not a colon inside a `[...]` IPv6 address.
+        Some(at) if !host[at..].contains(']') => &host[..at],
+        _ => host,
+    }
+}
+
+/// The https origin a `location` header names when it only moves the board, configured as `board` (http), to https on
+/// the same host. Shown to the user, so it is built from the checked host and port, never copied.
+fn upgraded_origin(board: &str, location: &str) -> Option<String> {
+    let odd = |c: char| c == '\\' || c.is_whitespace() || c.is_control();
+    let scheme = location.get(..8)?;
+    if !origin_of(board).starts_with("http://")
+        || !scheme.eq_ignore_ascii_case("https://")
+        || location.contains(odd)
+    {
+        return None;
+    }
+    let authority = location[8..].split(['/', '?', '#']).next()?;
+    let host = host_of(location);
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-.:[]".contains(c);
+    if host.is_empty()
+        || !authority.chars().all(plain)
+        || !host.eq_ignore_ascii_case(host_of(board))
+    {
+        return None;
+    }
+    let port = match authority.strip_prefix(host)? {
+        "" | ":" | ":443" => String::new(),
+        port => format!(":{}", port.strip_prefix(':')?.parse::<u16>().ok()?),
+    };
+    Some(format!("https://{}{port}", host.to_ascii_lowercase()))
+}
+
 /// A `location` header against the URL that answered with it.
 // shortcut: `.` / `..` segments of a relative location are sent as they are; the board never writes one.
 fn resolve(base: &str, location: &str) -> Option<String> {
@@ -257,6 +302,9 @@ fn send(
             method = "GET".to_owned();
             body = None;
             headers.retain(|(n, _)| !n.eq_ignore_ascii_case("content-type"));
+        }
+        if let Some(https) = upgraded_origin(&env::base_url(), &location) {
+            let _ = HTTPS_UPGRADE.set(https);
         }
         // Unlike fetch, which drops only `authorization`: nothing that identifies the agent, in a header or in the
         // body, goes to another host.
@@ -407,6 +455,34 @@ mod tests {
         assert_eq!(resolve(base, "?r").unwrap(), "http://h:1/a/b?r");
         assert_eq!(origin_of("HTTP://H:80/x"), origin_of("http://h/y"));
         assert_eq!(encode_url("localhost:4000/x"), None);
+    }
+
+    #[test]
+    fn only_a_move_to_https_of_the_same_host_is_an_upgrade() {
+        let up = |from, to| upgraded_origin(from, to);
+        assert_eq!(up("http://h:4000/a", "https://H/a").unwrap(), "https://h");
+        assert_eq!(
+            up("http://[::1]:4000/a", "https://[::1]:8443/b").unwrap(),
+            "https://[::1]:8443"
+        );
+        assert_eq!(up("http://h/a", "https://other/a"), None);
+        assert_eq!(up("http://h/a", "http://h:81/a"), None);
+        assert_eq!(up("https://h/a", "https://h/b"), None);
+        for bad in [
+            "https://user@h/a",
+            "https://h@other/a",
+            "https://h\\@other/a",
+            "https://h\\other/a",
+            "https://h /a",
+            "https://h/a\u{1b}[2J",
+            "https://h\u{85}/a",
+            "https://h:0x1/a",
+            "https://h:99999/a",
+            "https:///h",
+            "//h/a",
+        ] {
+            assert_eq!(up("http://h/a", bad), None, "{bad:?}");
+        }
     }
 
     #[test]

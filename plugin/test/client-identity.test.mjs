@@ -8,8 +8,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PROBE } from './helpers/client-probe.mjs';
 import { both } from './helpers/client-state.mjs';
 
+// Deliberate difference: the client's read-only git calls let the repo's config start no program and write no index.
+const GIT_GUARD = [/-c\|core\.fsmonitor=false\|-c\|core\.hooksPath=\/dev\/null\|/g, /^GIT_OPTIONAL_LOCKS=0\n/gm];
+
 async function same(calls, opts) {
   const { node, rust } = await both(typeof calls === 'function' ? calls : () => calls, opts);
+  if (rust.files.log) {
+    for (const guard of GIT_GUARD) {
+      expect(rust.files.log).toMatch(guard);
+      expect(node.files.log).not.toMatch(guard);
+      rust.files.log = rust.files.log.replace(guard, '');
+    }
+  }
   expect(rust).toEqual(node);
   expect(node.results.filter((r) => 'error' in r)).toEqual([]);
   return { values: node.results.map((r) => r.value), files: node.files };
