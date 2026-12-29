@@ -1,6 +1,6 @@
 // The Rust client's plumbing of the skill commands (gates.rs, git.rs) answers like gates.mjs and scripts/lib/git.mjs.
 // Rust answers are compared with Node's on the same repository; skipped without AWM_CLIENT_PROBE.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -512,16 +512,19 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
   }, 120_000);
 
   it('a time limit per call', async () => {
-    const t = { timeoutMs: 1 };
-    // No git answers within 1 ms.
+    const t = { timeoutMs: 50 };
+    const bin = mkdtempSync(join(tmpdir(), 'awm-slow-git-'));
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\nexec sleep 5\n', { mode: 0o755 });
+    const slow = { env: { PATH: `${bin}:${process.env.PATH}` } };
     for (const [name, args] of [
       ['headSha', [r.repo, t]],
       ['isDirty', [r.repo, t]],
       ['diffStats', [r.repo, shas[0], t]],
       ['aheadCount', [r.repo, shas[0], t]],
     ])
-      expect((await viaRust(name, args)).error, name).toMatch(/^git \S+ timed out$/);
-    expect(await viaRust('resolveGateBase', [r.repo, shas[0], t])).toEqual({ value: null });
+      expect((await viaRust(name, args, slow)).error, name).toMatch(/^git \S+ timed out$/);
+    expect(await viaRust('resolveGateBase', [r.repo, shas[0], t], slow)).toEqual({ value: null });
+    rmSync(bin, { recursive: true });
   });
 
   it('resolveBase: every source', async () => {
