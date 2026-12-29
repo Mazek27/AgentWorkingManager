@@ -128,6 +128,24 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
     expect(downloads()).toBe(false);
   });
 
+  it('a skill command with no client fails: exit 0 would say it did its work; the statusline stays silent', () => {
+    const r = run('awm-lock', 'need');
+    expect([r.status, r.stdout]).toEqual([2, '']);
+    expect(r.stderr).toMatch(/^awm: awm-lock did not run: /);
+    const status = run('awm-status');
+    expect([status.status, status.stdout, status.stderr]).toEqual([0, '', '']);
+    expect(downloads()).toBe(false);
+  });
+
+  it('tells the client its plugin folder, unless Claude Code already did', () => {
+    const client = '#!/bin/sh\necho "$CLAUDE_PLUGIN_ROOT"\n';
+    writeFileSync(join(root, 'client/manifest.txt'), `tag client-v9.9.9\n${sha(client)}  ${FILE}\n`);
+    curl(client);
+    expect(run('session-start').stdout).toBe(`${root}\n`);
+    env.CLAUDE_PLUGIN_ROOT = '/plugin';
+    expect(run('awm-lock').stdout).toBe('/plugin\n');
+  });
+
   it('names an unsupported platform; Git Bash uses the Windows file', () => {
     uname('FreeBSD', 'amd64');
     expect(message(run('session-start'))).toMatch(/no AWM client for this platform \(FreeBSD x86_64\)/);

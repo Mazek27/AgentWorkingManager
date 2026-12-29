@@ -1,10 +1,15 @@
 //! The hook library of the AWM plugin (`plugin/hooks/scripts/lib.mjs`, `settings.mjs`, `outbox.mjs`) in Rust. Until the
 //! last script is ported (AWM-918) Node and Rust hooks run side by side on the same `~/.awm` files: keep formats, locks
-//! and texts equal. The `plugin/test/client-*.test.mjs` tests compare the two through `examples/probe`.
+//! and texts equal. `commands` holds the skill commands (`plugin/scripts/*.mjs`), one module each, on top of `cli`, `git` and
+//! `gates`. The `plugin/test/client-*.test.mjs` tests compare the two through `examples/probe`.
 
 pub mod agents;
 pub mod api;
+pub mod cli;
+pub mod commands;
 pub mod env;
+pub mod gates;
+pub mod git;
 pub mod git_command;
 pub mod hook;
 pub mod identity;
