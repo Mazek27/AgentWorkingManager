@@ -9,10 +9,13 @@ type Command = (&'static str, fn() -> ExitCode);
 /// The ported commands (one line each), printed by `--commands`; the plugin tests ask.
 const COMMANDS: &[Command] = &[
     ("awm-delegate", awm_client::commands::awm_delegate::run),
+    ("awm-handoff", awm_client::commands::awm_handoff::run),
     (
         "awm-orchestrate",
         awm_client::commands::awm_orchestrate::run,
     ),
+    ("awm-resume", awm_client::commands::awm_resume::run),
+    ("awm-review", awm_client::commands::awm_review::run),
     ("awm-tasks", awm_client::commands::awm_tasks::run),
 ];
 
