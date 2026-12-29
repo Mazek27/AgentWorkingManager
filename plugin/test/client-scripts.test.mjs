@@ -1,24 +1,21 @@
-// The Rust client's plumbing of the skill commands (gates.rs, git.rs) answers like gates.mjs and scripts/lib/git.mjs.
+// The Rust client's plumbing of the skill commands (gates.rs, git.rs) answers like the Node originals did.
+// Recorded from the Node originals into test/golden (helpers/golden.mjs); not re-recorded to make the client pass.
 // Rust answers are compared with Node's on the same repository; skipped without AWM_CLIENT_PROBE.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as gates from '../hooks/scripts/gates.mjs';
-import * as git from '../scripts/lib/git.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+import { golden } from './helpers/golden.mjs';
 
-async function same(name, fn, ...args) {
-  let node;
-  try {
-    // Copies: values that come from two JSON answers are never the same object.
-    node = { value: await fn(...args.map((a) => structuredClone(a))) };
-  } catch (err) {
-    node = { error: err.message };
-  }
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+// What differs from run to run in the recorded answers.
+const dirs = {};
+async function same(name, ...args) {
+  const node = await golden(dirs);
   const rust = await viaRust(name, args);
-  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual(JSON.parse(JSON.stringify(node)));
+  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual(node);
   return node;
 }
 
@@ -91,8 +88,8 @@ describe.skipIf(!PROBE)('gates', () => {
       '{,docs/}*.md',
       '',
     ];
-    for (const glob of globs) for (const path of paths) await same('matchesAny', gates.matchesAny, path, [glob]);
-    await same('matchesAny', gates.matchesAny, 'a.md', [1, '', null, '*.md']);
+    for (const glob of globs) for (const path of paths) await same('matchesAny', path, [glob]);
+    await same('matchesAny', 'a.md', [1, '', null, '*.md']);
   }, 60_000);
 
   it('reviewGateState and openReviewSubtasks', async () => {
@@ -107,9 +104,9 @@ describe.skipIf(!PROBE)('gates', () => {
           [0, null, true],
           [2, null, false],
         ])
-          await same('reviewGateState', gates.reviewGateState, review, record, ...tail);
+          await same('reviewGateState', review, record, ...tail);
     for (const model of [1, ['opus'], {}, '', false])
-      await same('reviewGateState', gates.reviewGateState, { model }, { ...ok, model }, 0, 'abc', false);
+      await same('reviewGateState', { model }, { ...ok, model }, 0, 'abc', false);
     const subtasks = [
       { title: 'review: a', status: 'todo' },
       { title: 'review: b', status: 'done' },
@@ -117,8 +114,8 @@ describe.skipIf(!PROBE)('gates', () => {
       { title: 'reviews', status: 'todo' },
       null,
     ];
-    await same('openReviewSubtasks', gates.openReviewSubtasks, { subtasks });
-    await same('openReviewSubtasks', gates.openReviewSubtasks, null);
+    await same('openReviewSubtasks', { subtasks });
+    await same('openReviewSubtasks', null);
   }, 60_000);
 });
 
@@ -129,7 +126,7 @@ const JUNK = [undefined, null, 0, -1, 1.5, '3', 'x', '', ' ', true, false, [], {
 
 describe.skipIf(!PROBE)('gate rules', () => {
   const file = (path, added = 1, deleted = 0, binary = false) => ({ path, added, deleted, binary });
-  const stats = (gate, files) => same('staticGateResults', gates.staticGateResults, gate, files);
+  const stats = (gate, files) => same('staticGateResults', gate, files);
   const files = [
     file('src/a.ts', 9, 3),
     file('README.md', 2),
@@ -174,13 +171,7 @@ describe.skipIf(!PROBE)('gate rules', () => {
       { maxLines: 1, ignorePaths: broken },
       { requireTestChange: true, testPathPatterns: broken },
     ]) {
-      const [node, rust] = await Promise.all([
-        (async () => gates.staticGateResults(config, files))().then(
-          (value) => ({ value }),
-          () => 'threw',
-        ),
-        viaRust('staticGateResults', [config, files]),
-      ]);
+      const [node, rust] = await Promise.all([golden(dirs), viaRust('staticGateResults', [config, files])]);
       expect('error' in rust ? 'threw' : rust, JSON.stringify(config)).toEqual(node);
       await stats(config, []);
     }
@@ -192,8 +183,8 @@ describe.skipIf(!PROBE)('gate rules', () => {
         await stats({ maxLines: 5, requireTestChange: true, [key]: junk }, files);
       await stats({ requireTestChange: junk }, files);
       await stats(junk, files);
-      await same('gateCommands', gates.gateCommands, junk);
-      await same('gateCommands', gates.gateCommands, { buildCommand: junk, testCommand: ' t\u00a0' });
+      await same('gateCommands', junk);
+      await same('gateCommands', { buildCommand: junk, testCommand: ' t\u00a0' });
       const both = { buildCommand: 'b', testCommand: 't' };
       const results = [{ gate: 'build', status: 'fail', detail: junk }, junk, { gate: 'test', status: junk }];
       for (const check of [
@@ -205,10 +196,10 @@ describe.skipIf(!PROBE)('gate rules', () => {
         { sha: SHA, results, commands: { build: junk, test: 't ' } },
         { sha: SHA, results, dirty: junk },
       ]) {
-        await same('commandGateFindings', gates.commandGateFindings, both, check, SHA);
-        await same('ranWithOtherCommand', gates.ranWithOtherCommand, check, 'build', 'b');
+        await same('commandGateFindings', both, check, SHA);
+        await same('ranWithOtherCommand', check, 'build', 'b');
       }
-      await same('commandGateFindings', gates.commandGateFindings, junk, null, SHA);
+      await same('commandGateFindings', junk, null, SHA);
       const on = { enabled: true, steps: ['push'], model: 'opus' };
       const pass = { verdict: 'pass', sha: SHA, model: 'opus' };
       const opts = { sha: SHA, dirty: false, kind: 'push', ahead: 1 };
@@ -227,13 +218,7 @@ describe.skipIf(!PROBE)('gate rules', () => {
         [on, { ...pass, dirty: junk }],
         [on, { ...pass, verdict: junk }],
       ])
-        await same(
-          'reviewGateFindings',
-          gates.reviewGateFindings,
-          { review: gate },
-          { gateCheck: { review: record } },
-          opts,
-        );
+        await same('reviewGateFindings', { review: gate }, { gateCheck: { review: record } }, opts);
     }
   }, 120_000);
 
@@ -256,9 +241,9 @@ describe.skipIf(!PROBE)('gate rules', () => {
         { sha: SHA, results: results.slice(0, 2), commands: { build: 'make', test: null } },
       ])
         for (const sha of [SHA, SHA.toUpperCase(), 'c'.repeat(64), ''])
-          await same('commandGateFindings', gates.commandGateFindings, gate, check, sha);
-    await same('gateFindingLines', gates.gateFindingLines, results);
-    await same('gateFindingLines', gates.gateFindingLines, []);
+          await same('commandGateFindings', gate, check, sha);
+    await same('gateFindingLines', results);
+    await same('gateFindingLines', []);
   }, 60_000);
 
   it('reviewGateFindings: every state', async () => {
@@ -285,7 +270,7 @@ describe.skipIf(!PROBE)('gate rules', () => {
             for (const kind of ['push', 'pr-merge']) {
               const config = { review: { enabled: true, steps: ['pr-merge'], model } };
               const task = { gateCheck: { review }, subtasks };
-              const { value } = await same('reviewGateFindings', gates.reviewGateFindings, config, task, {
+              const { value } = await same('reviewGateFindings', config, task, {
                 ...opts,
                 kind,
               });
@@ -299,6 +284,7 @@ describe.skipIf(!PROBE || process.platform === 'win32')('runCommandGate', () => 
   let dir;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'awm-gate-run-'));
+    dirs['<run>'] = dir;
   });
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
@@ -316,7 +302,7 @@ describe.skipIf(!PROBE || process.platform === 'win32')('runCommandGate', () => 
   const steady = (r) => ({ ...r, detail: r.detail.replace(/ in \d+ s$/, ' in N s') });
   const both = async (command, opts = {}, gate = 'build') => {
     const args = [gate, command, { cwd: dir, timeoutSec: 30, ...opts }];
-    const [want, got] = await Promise.all([gates.runCommandGate(...args), viaRust('runCommandGate', args)]);
+    const [want, got] = await Promise.all([golden(dirs), viaRust('runCommandGate', args)]);
     expect(steady(got.value), command).toEqual(steady(want));
     return got.value;
   };
@@ -351,7 +337,7 @@ describe.skipIf(!PROBE || process.platform === 'win32')('runCommandGate', () => 
     await both("printf '\\305'; sleep 0.3; printf '\\274 \\377 \\360\\237'");
     await both("printf '\\033[1;31mred\\033[0m\\r\\n\\033]8;;x\\007l\\rk \\n\\n\\n'");
     for (const text of ['', ' \n\n', 'x'.repeat(5000), `${'l\n'.repeat(80)}\u00a0\n`, '\x1b[2Ka\r\r\nb'])
-      await same('outputTail', gates.outputTail, text);
+      await same('outputTail', text);
   }, 60_000);
 
   it('the test gate starts with the parsed summary, also after a failure and a timeout', async () => {
@@ -410,8 +396,10 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
 
   beforeAll(() => {
     empty = makeRepo();
+    dirs['<empty>'] = empty.base;
     empty.write('new.txt', 'x\n');
     r = makeRepo();
+    dirs['<repo>'] = r.base;
     r.write('a.txt', 'one\n');
     r.write('dir with space/zażółć.txt', 'x\n');
     r.write('bin', '\0\x01');
@@ -435,24 +423,25 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
   it('answers and errors of every helper, also without commits and outside a repository', async () => {
     const outside = join(r.base, 'nope');
     for (const cwd of [r.repo, join(r.repo, 'dir with space'), empty.repo, r.base, outside]) {
-      await same('headSha', gates.headSha, cwd);
-      await same('isDirty', gates.isDirty, cwd);
-      await same('repoRoot', git.repoRoot, cwd);
-      await same('uncommittedFiles', git.uncommittedFiles, cwd);
-      await same('unpushedCommits', git.unpushedCommits, cwd);
-      for (const base of [shas[0], git.EMPTY_TREE, '-x', 'deadbeef']) {
-        await same('diffFiles', git.diffFiles, cwd, base);
-        await same('commitsSince', git.commitsSince, cwd, base);
+      await same('headSha', cwd);
+      await same('isDirty', cwd);
+      await same('repoRoot', cwd);
+      await same('uncommittedFiles', cwd);
+      await same('unpushedCommits', cwd);
+      for (const base of [shas[0], EMPTY_TREE, '-x', 'deadbeef']) {
+        await same('diffFiles', cwd, base);
+        await same('commitsSince', cwd, base);
       }
     }
-    await same('commitsSince', git.commitsSince, r.repo, git.EMPTY_TREE, 2);
+    await same('commitsSince', r.repo, EMPTY_TREE, 2);
     r.run('remote', 'add', 'origin', r.base);
     r.run('update-ref', 'refs/remotes/origin/main', shas[1]);
-    expect((await same('unpushedCommits', git.unpushedCommits, r.repo)).value).toHaveLength(1);
+    expect((await same('unpushedCommits', r.repo)).value).toHaveLength(1);
   }, 60_000);
 
   it('resolveGateBase, diffStats, aheadCount: branches, detached, shallow, odd names and refs', async () => {
     const g = makeRepo();
+    dirs['<g>'] = g.base;
     try {
       g.run('checkout', '-q', '-b', 'trunk');
       g.write('a.txt', 'a\n');
@@ -480,15 +469,15 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
           'v1',
           first,
         ])
-          seen.push((await same('resolveGateBase', gates.resolveGateBase, cwd, base)).value?.ref);
+          seen.push((await same('resolveGateBase', cwd, base)).value?.ref);
         for (const base of ['trunk', ' trunk ', first, 'HEAD', 'nope', '-x', '', 'origin/main']) {
-          await same('diffStats', gates.diffStats, cwd, base);
-          await same('aheadCount', gates.aheadCount, cwd, base);
+          await same('diffStats', cwd, base);
+          await same('aheadCount', cwd, base);
         }
         return new Set(seen);
       };
       await check(g.repo);
-      expect((await same('diffStats', gates.diffStats, g.repo, 'trunk')).value).toHaveLength(6);
+      expect((await same('diffStats', g.repo, 'trunk')).value).toHaveLength(6);
       g.run('tag', 'v1');
       g.run('update-ref', 'refs/remotes/origin/main', first);
       expect(await check(g.repo)).toContain('origin/main');
@@ -500,7 +489,7 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
       g.run('checkout', '-q', '--orphan', 'alone');
       g.commit('2026-01-03T10:00:00Z', 'no merge base');
       await check(g.repo);
-      expect(await same('diffStats', gates.diffStats, g.repo, 'trunk')).toHaveProperty('error');
+      expect(await same('diffStats', g.repo, 'trunk')).toHaveProperty('error');
       g.run('clone', '-q', '--depth', '1', '--no-single-branch', `file://${g.repo}`, join(g.base, 'shallow'));
       await check(join(g.base, 'shallow'));
       await check(g.base);
@@ -535,7 +524,7 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
       for (const argBase of [undefined, '', 'HEAD~1', 'nope', '--output=x'])
         for (const since of [undefined, 'x', '2025-01-01', '2026-01-02T10:00:00.900Z', '2026-02-01T00:00:00.000Z'])
           for (const linkedCommits of [[], [c3], [c2, c3], [side, c3], [missing, 'zz', null, c2.slice(0, 12)], [c1]]) {
-            const out = await same('resolveBase', git.resolveBase, { cwd, argBase, since, linkedCommits });
+            const out = await same('resolveBase', { cwd, argBase, since, linkedCommits });
             seen.add(out.value?.source ?? 'error');
           }
     expect([...seen].sort()).toEqual(['arg', 'claim', 'error', 'linked', 'root']);
@@ -552,10 +541,10 @@ describe.skipIf(!PROBE || !HAS_GIT)('git', () => {
     ];
     for (const assignedAgentId of ['a1', 'a2', 'a3', null])
       for (const activity of [rows, rows.slice(0, 1), [], null])
-        await same('claimTime', git.claimTime, { assignedAgentId, createdAt: '2026-01-01' }, activity);
+        await same('claimTime', { assignedAgentId, createdAt: '2026-01-01' }, activity);
     const task = { commits: ['a', 'b'], subtasks: [{ commits: ['b', 'c'] }, {}] };
-    await same('linkedCommitsOf', git.linkedCommitsOf, task);
-    await same('linkedCommitsOf', git.linkedCommitsOf, {});
-    await same('parseNumstatZ', git.parseNumstatZ, '1\t0\ta\tb\0-\t-\timg\0\0garbage\0\t1\ty\0');
+    await same('linkedCommitsOf', task);
+    await same('linkedCommitsOf', {});
+    await same('parseNumstatZ', '1\t0\ta\tb\0-\t-\timg\0\0garbage\0\t1\ty\0');
   }, 60_000);
 });

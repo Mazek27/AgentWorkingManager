@@ -1,22 +1,23 @@
-// review.rs, handoff.rs and resume.rs answer like scripts/lib/review.mjs, handoff.mjs and resume.mjs, which the
-// awm-review / awm-handoff / awm-resume tests reach by import only. Skipped without AWM_CLIENT_PROBE.
+// review.rs, handoff.rs and resume.rs answer like the Node originals did.
+// Recorded from the Node originals into test/golden (helpers/golden.mjs); not re-recorded to make the client pass.
+// Skipped without AWM_CLIENT_PROBE.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import * as handoff from '../scripts/lib/handoff.mjs';
-import * as resume from '../scripts/lib/resume.mjs';
-import * as review from '../scripts/lib/review.mjs';
 import { PROBE, viaRust } from './helpers/client-probe.mjs';
 import { HAS_GIT, makeRepo } from './helpers/git-repo.mjs';
+import { golden } from './helpers/golden.mjs';
 
 // A string cut inside a surrogate pair: Node writes U+FFFD to a pipe, as the Rust client does.
 const piped = (v) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'string' ? x.toWellFormed() : x)));
 
-async function same(name, fn, ...args) {
-  const node = fn(...args);
+// What differs from run to run in the recorded answers.
+const dirs = {};
+async function same(name, ...args) {
+  const node = await golden(dirs);
   const rust = await viaRust(name, args);
-  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual(piped({ value: node }));
+  expect(rust, `${name}(${JSON.stringify(args)})`).toEqual({ value: node });
   return node;
 }
 
@@ -40,18 +41,17 @@ const titles = [
 
 describe.skipIf(!PROBE)('review', () => {
   it('levels, titles and duplicates', async () => {
-    for (const lines of [0, 200, 201, 1000, 1001]) await same('levelFor', review.levelFor, lines);
-    for (const o of ['low', 'high', 'bogus', 'toString']) await same('levelFor', review.levelFor, 500, o);
+    for (const lines of [0, 200, 201, 1000, 1001]) await same('levelFor', lines);
+    for (const o of ['low', 'high', 'bogus', 'toString']) await same('levelFor', 500, o);
     for (const f of [
       finding(),
       finding({ line: undefined, summary: '  two\n\n lines\t\u00a0here ' }),
       finding({ line: 3.5 }),
       finding({ file: `ł/${emoji}.ts`, summary: emoji.slice(0, 200) }),
     ])
-      await same('findingTitle', review.findingTitle, f);
-    for (const t of titles) await same('parseReviewTitle', review.parseReviewTitle, t);
-    for (const s of ['  Null  DEREF\nwhen ΣΟΦΟΣ empty.;:! ', 'a . ;', '...'])
-      await same('normalizeSummary', review.normalizeSummary, s);
+      await same('findingTitle', f);
+    for (const t of titles) await same('parseReviewTitle', t);
+    for (const s of ['  Null  DEREF\nwhen ΣΟΦΟΣ empty.;:! ', 'a . ;', '...']) await same('normalizeSummary', s);
     const base = { file: 'src\\a.ts', line: 10, summary: 'Null deref' };
     for (const other of [
       { file: 'src/a.ts', line: 13, summary: 'else' },
@@ -60,7 +60,7 @@ describe.skipIf(!PROBE)('review', () => {
       { file: 'src/a.ts', summary: 'else' },
       { file: 'src/b.ts', line: 10, summary: 'Null deref' },
     ])
-      await same('isDuplicate', review.isDuplicate, base, other);
+      await same('isDuplicate', base, other);
   }, 60_000);
 
   it('validateFindings, scenarioNote and computeVerdict', async () => {
@@ -82,10 +82,9 @@ describe.skipIf(!PROBE)('review', () => {
       null,
       [],
     ];
-    for (const doc of [{ findings: items }, items, { findings: 1 }, null, 'x', {}])
-      await same('validateFindings', review.validateFindings, doc);
+    for (const doc of [{ findings: items }, items, { findings: 1 }, null, 'x', {}]) await same('validateFindings', doc);
     for (const f of [{}, { severity: 'low' }, { scenario: 's' }, { severity: 'low', scenario: 's' }])
-      await same('scenarioNote', review.scenarioNote, f);
+      await same('scenarioNote', f);
     const lists = [
       [],
       [finding({ severity: 'low' }), finding({ verdict: 'uncertain', severity: 'high' })],
@@ -93,8 +92,7 @@ describe.skipIf(!PROBE)('review', () => {
       [finding({ severity: 'high' })],
     ];
     for (const list of lists)
-      for (const max of ['none', 'low', 'medium', 'high', 'bogus'])
-        await same('computeVerdict', review.computeVerdict, list, max, 2);
+      for (const max of ['none', 'low', 'medium', 'high', 'bogus']) await same('computeVerdict', list, max, 2);
   }, 60_000);
 
   it('planApply: existing, hand-made, clipped and batch duplicates', async () => {
@@ -103,7 +101,7 @@ describe.skipIf(!PROBE)('review', () => {
       { id: 's1', title: 'review: src/a.ts:10 Null deref', status: 'done', notes: '  ' },
       { id: 's2', title: 'review: dir with space/a.ts:3 boom', status: 'todo', notes: 'has' },
       { id: 's3', title: 'review: src/gone.ts:1 x', deletedAt: 'x' },
-      { id: 's4', title: review.findingTitle(long), status: 'todo' },
+      { id: 's4', title: await golden(dirs), status: 'todo' },
       { title: 'review: src/near.ts:20 hand made' },
       { id: 's6' },
       null,
@@ -119,8 +117,8 @@ describe.skipIf(!PROBE)('review', () => {
       finding({ file: 'src/new.ts', line: 2, summary: 'second' }),
       finding({ verdict: 'uncertain' }),
     ];
-    await same('planApply', review.planApply, findings, subtasks);
-    await same('planApply', review.planApply, findings, null);
+    await same('planApply', findings, subtasks);
+    await same('planApply', findings, null);
   }, 60_000);
 
   it('othersNote, also over the note limit', async () => {
@@ -134,7 +132,7 @@ describe.skipIf(!PROBE)('review', () => {
       { level: 'high', others: others.slice(0, 2), createdCount: 1 },
       { others },
     ])
-      await same('othersNote', review.othersNote, o);
+      await same('othersNote', o);
   }, 60_000);
 });
 
@@ -154,8 +152,8 @@ describe.skipIf(!PROBE)('handoff', () => {
       { tool: 'W', status: 'error', at },
     ];
     for (const since of [null, at, '2026-01-03T00:00:00.000Z', 'nonsense', ''])
-      await same('frictionFromCalls', handoff.frictionFromCalls, calls, since);
-    await same('frictionFromCalls', handoff.frictionFromCalls, null, null);
+      await same('frictionFromCalls', calls, since);
+    await same('frictionFromCalls', null, null);
   }, 60_000);
 
   it('buildHandoffDraft: full, empty and capped', async () => {
@@ -173,8 +171,8 @@ describe.skipIf(!PROBE)('handoff', () => {
       unpushed: null,
       toolCalls: [],
     };
-    await same('buildHandoffDraft', handoff.buildHandoffDraft, empty);
-    await same('buildHandoffDraft', handoff.buildHandoffDraft, {
+    await same('buildHandoffDraft', empty);
+    await same('buildHandoffDraft', {
       ...empty,
       task: {
         id: 't1',
@@ -209,6 +207,7 @@ describe.skipIf(!PROBE)('resume', () => {
   let dir;
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'awm resume ł-'));
+    dirs['<tmp>'] = dir;
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -227,11 +226,11 @@ describe.skipIf(!PROBE)('resume', () => {
     Object.assign(sizes, { 'big.ts': 262145, 'edge.ts': 262144 });
     const exists = (p) => (Object.hasOwn(sizes, p) ? { size: sizes[p] } : false);
     for (const limit of [undefined, 2]) {
-      const node = resume.pickFilesToOpen(task, { exists, limit });
+      const node = await golden(dirs);
       expect(await viaRust('pickFilesToOpen', [task, sizes, limit])).toEqual({ value: node });
     }
     for (const list of [task.subtasks, [{ status: 'done' }], [{ status: 'todo', id: 'a' }], null])
-      await same('nextStep', resume.nextStep, list);
+      await same('nextStep', list);
   }, 60_000);
 
   it('latestSessionTask', async () => {
@@ -250,12 +249,12 @@ describe.skipIf(!PROBE)('resume', () => {
       [dir, 'none'],
       [join(dir, 'missing'), 'proj'],
     ])
-      await same('latestSessionTask', resume.latestSessionTask, d, name);
+      await same('latestSessionTask', d, name);
   }, 60_000);
 
   it('renderResume: every section', async () => {
     const empty = { task: {}, files: { open: [], rest: [] }, commits: [], commitsTotal: 0, picked: null };
-    await same('renderResume', resume.renderResume, empty);
+    await same('renderResume', empty);
     const task = {
       id: 't1',
       title: 'Zaż\n  gęślą',
@@ -282,7 +281,7 @@ describe.skipIf(!PROBE)('resume', () => {
         { status: 'cancelled', question: 'no' },
       ],
     };
-    await same('renderResume', resume.renderResume, {
+    await same('renderResume', {
       task,
       picked: { updatedAt: 'u', agentName: null },
       files: { open: ['a'], rest: ['b', 'c'] },
@@ -293,14 +292,14 @@ describe.skipIf(!PROBE)('resume', () => {
       ],
       commitsTotal: 12,
     });
-    await same('renderResume', resume.renderResume, { ...empty, task: { ...task, summary: {}, assignedAgent: {} } });
+    await same('renderResume', { ...empty, task: { ...task, summary: {}, assignedAgent: {} } });
   }, 60_000);
 
   it('recovery: parse, rules and Markdown', async () => {
     const porcelain =
       'worktree /a b\nHEAD 1\nbranch refs/heads/feat/t1\n\nworktree /bare\nbare\n\n\nworktree /d\r\ndetached\r\n\r\nworktree /p\nprunable gone\n';
-    await same('parseWorktrees', resume.parseWorktrees, porcelain);
-    await same('parseWorktrees', resume.parseWorktrees, '');
+    await same('parseWorktrees', porcelain);
+    await same('parseWorktrees', '');
     const tasks = [
       { id: 't1', title: ' A\n b ', status: 'in_progress', orphaned: true, assignedAgent: { name: 'n' } },
       { status: 'in_progress', orphaned: true },
@@ -313,14 +312,10 @@ describe.skipIf(!PROBE)('resume', () => {
       { path: '/w4', branch: 'x', dirty: 0 },
       { path: '/w5', branch: 'x', dirty: null },
     ];
-    const rec = resume.buildRecovery(tasks, '/x', () => worktrees);
-    expect(await viaRust('buildRecovery', [tasks, worktrees])).toEqual({ value: JSON.parse(JSON.stringify(rec)) });
-    await same('renderRecovery', resume.renderRecovery, rec);
-    await same(
-      'renderRecovery',
-      resume.renderRecovery,
-      resume.buildRecovery(null, '/x', () => []),
-    );
+    const rec = await golden(dirs);
+    expect(await viaRust('buildRecovery', [tasks, worktrees])).toEqual({ value: rec });
+    await same('renderRecovery', rec);
+    await same('renderRecovery', await golden(dirs));
   }, 60_000);
 
   it.skipIf(!HAS_GIT)(
@@ -333,7 +328,7 @@ describe.skipIf(!PROBE)('resume', () => {
       r.run('worktree', 'add', '-q', '-b', 'gone', join(r.base, 'gone'));
       writeFileSync(join(r.base, 'wt', 'new ł.txt'), 'x\n');
       rmSync(join(r.base, 'gone'), { recursive: true });
-      for (const cwd of [r.repo, dir]) await same('inspectWorktrees', resume.inspectWorktrees, cwd);
+      for (const cwd of [r.repo, dir]) await same('inspectWorktrees', cwd);
     },
     60_000,
   );

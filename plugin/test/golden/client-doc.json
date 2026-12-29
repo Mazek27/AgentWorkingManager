@@ -1,0 +1,655 @@
+{
+  "toast > toastText and toastCommand on every platform #0": { "value": { "title": "", "body": "" } },
+  "toast > toastText and toastCommand on every platform #1": {
+    "value": {
+      "command": "notify-send",
+      "args": ["--app-name=AWM", "--", "", "end"],
+      "env": { "AWM_TOAST_TITLE": "", "AWM_TOAST_BODY": "end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #2": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": { "AWM_TOAST_TITLE": "", "AWM_TOAST_BODY": "end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #3": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": { "AWM_TOAST_TITLE": "", "AWM_TOAST_BODY": "end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #4": { "value": null },
+  "toast > toastText and toastCommand on every platform #5": {
+    "value": { "title": "a b c [31m", "body": "a b c [31m" }
+  },
+  "toast > toastText and toastCommand on every platform #6": {
+    "value": {
+      "command": "notify-send",
+      "args": ["--app-name=AWM", "--", "a b c [31m", "a b c [31m end"],
+      "env": { "AWM_TOAST_TITLE": "a b c [31m", "AWM_TOAST_BODY": "a b c [31m end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #7": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": { "AWM_TOAST_TITLE": "a b c [31m", "AWM_TOAST_BODY": "a b c [31m end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #8": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": { "AWM_TOAST_TITLE": "a b c [31m", "AWM_TOAST_BODY": "a b c [31m end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #9": { "value": null },
+  "toast > toastText and toastCommand on every platform #10": { "value": { "title": "a b", "body": "a b" } },
+  "toast > toastText and toastCommand on every platform #11": {
+    "value": {
+      "command": "notify-send",
+      "args": ["--app-name=AWM", "--", "a b", "a b end"],
+      "env": { "AWM_TOAST_TITLE": "a b", "AWM_TOAST_BODY": "a b end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #12": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": { "AWM_TOAST_TITLE": "a b", "AWM_TOAST_BODY": "a b end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #13": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": { "AWM_TOAST_TITLE": "a b", "AWM_TOAST_BODY": "a b end" }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #14": { "value": null },
+  "toast > toastText and toastCommand on every platform #15": {
+    "value": {
+      "title": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć",
+      "body": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #16": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć",
+        "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć",
+        "AWM_TOAST_BODY": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #17": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć",
+        "AWM_TOAST_BODY": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #18": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć",
+        "AWM_TOAST_BODY": "-t \"q\" $(rm -rf /) `x`; & | <tag> zażółć end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #19": { "value": null },
+  "toast > toastText and toastCommand on every platform #20": {
+    "value": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #21": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #22": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #23": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #24": { "value": null },
+  "toast > toastText and toastCommand on every platform #25": {
+    "value": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #26": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #27": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #28": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #29": { "value": null },
+  "toast > toastText and toastCommand on every platform #30": {
+    "value": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #31": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #32": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #33": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #34": { "value": null },
+  "toast > toastText and toastCommand on every platform #35": {
+    "value": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #36": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #37": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #38": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀 end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #39": { "value": null },
+  "toast > toastText and toastCommand on every platform #40": {
+    "value": {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y…",
+      "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyy"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #41": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y…",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyy end"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyy end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #42": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyy end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #43": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y…",
+        "AWM_TOAST_BODY": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyy end"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #44": { "value": null },
+  "toast > toastText and toastCommand on every platform #45": {
+    "value": {
+      "title": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+      "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #46": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+        "AWM_TOAST_BODY": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #47": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+        "AWM_TOAST_BODY": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #48": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+        "AWM_TOAST_BODY": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #49": { "value": null },
+  "toast > toastText and toastCommand on every platform #50": {
+    "value": {
+      "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+      "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+    }
+  },
+  "toast > toastText and toastCommand on every platform #51": {
+    "value": {
+      "command": "notify-send",
+      "args": [
+        "--app-name=AWM",
+        "--",
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+        "AWM_TOAST_BODY": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #52": {
+    "value": {
+      "command": "osascript",
+      "args": [
+        "-e",
+        "display notification (system attribute \"AWM_TOAST_BODY\") with title (system attribute \"AWM_TOAST_TITLE\")"
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+        "AWM_TOAST_BODY": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #53": {
+    "value": {
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        "JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwB0AG8AcAAnADsACgBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIALAAgAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzACwAIABDAG8AbgB0AGUAbgB0AFQAeQBwAGUAIAA9ACAAVwBpAG4AZABvAHcAcwBSAHUAbgB0AGkAbQBlAF0AIAA+ACAAJABuAHUAbABsADsACgAkAHgAPQBbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAE0AYQBuAGEAZwBlAHIAXQA6ADoARwBlAHQAVABlAG0AcABsAGEAdABlAEMAbwBuAHQAZQBuAHQAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AFQAZQBtAHAAbABhAHQAZQBUAHkAcABlAF0AOgA6AFQAbwBhAHMAdABUAGUAeAB0ADAAMgApADsACgAkAG4APQAkAHgALgBHAGUAdABFAGwAZQBtAGUAbgB0AHMAQgB5AFQAYQBnAE4AYQBtAGUAKAAnAHQAZQB4AHQAJwApADsACgAkAG4ALgBJAHQAZQBtACgAMAApAC4AQQBwAHAAZQBuAGQAQwBoAGkAbABkACgAJAB4AC4AQwByAGUAYQB0AGUAVABlAHgAdABOAG8AZABlACgAJABlAG4AdgA6AEEAVwBNAF8AVABPAEEAUwBUAF8AVABJAFQATABFACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKACQAbgAuAEkAdABlAG0AKAAxACkALgBBAHAAcABlAG4AZABDAGgAaQBsAGQAKAAkAHgALgBDAHIAZQBhAHQAZQBUAGUAeAB0AE4AbwBkAGUAKAAkAGUAbgB2ADoAQQBXAE0AXwBUAE8AQQBTAFQAXwBCAE8ARABZACkAKQAgAD4AIAAkAG4AdQBsAGwAOwAKAFsAVwBpAG4AZABvAHcAcwAuAFUASQAuAE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAHMALgBUAG8AYQBzAHQATgBvAHQAaQBmAGkAYwBhAHQAaQBvAG4ATQBhAG4AYQBnAGUAcgBdADoAOgBDAHIAZQBhAHQAZQBUAG8AYQBzAHQATgBvAHQAaQBmAGkAZQByACgAJwB7ADEAQQBDADEANABFADcANwAtADAAMgBFADcALQA0AEUANQBEAC0AQgA3ADQANAAtADIARQBCADEAQQBFADUAMQA5ADgAQgA3AH0AXABXAGkAbgBkAG8AdwBzAFAAbwB3AGUAcgBTAGgAZQBsAGwAXAB2ADEALgAwAFwAcABvAHcAZQByAHMAaABlAGwAbAAuAGUAeABlACcAKQAuAFMAaABvAHcAKABbAFcAaQBuAGQAbwB3AHMALgBVAEkALgBOAG8AdABpAGYAaQBjAGEAdABpAG8AbgBzAC4AVABvAGEAcwB0AE4AbwB0AGkAZgBpAGMAYQB0AGkAbwBuAF0AOgA6AG4AZQB3ACgAJAB4ACkAKQA="
+      ],
+      "env": {
+        "AWM_TOAST_TITLE": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+        "AWM_TOAST_BODY": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+      }
+    }
+  },
+  "toast > toastText and toastCommand on every platform #54": { "value": null },
+  "formatSegment > every branch #0": { "value": "AWM ▸ no task" },
+  "formatSegment > every branch #1": { "value": "AWM > no task" },
+  "formatSegment > every branch #2": { "value": "AWM ▸ " },
+  "formatSegment > every branch #3": { "value": "AWM > " },
+  "formatSegment > every branch #4": { "value": "AWM ▸ T · 3/7 · ?2 · stale in 11 min" },
+  "formatSegment > every branch #5": { "value": "AWM > T | 3/7 | ?2 | stale in 11 min" },
+  "formatSegment > every branch #6": {
+    "value": "AWM ▸ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · 3/7 · ?2 · stale in 11 min"
+  },
+  "formatSegment > every branch #7": {
+    "value": "AWM > xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... | 3/7 | ?2 | stale in 11 min"
+  },
+  "formatSegment > every branch #8": {
+    "value": "AWM ▸ 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀… · 3/7 · ?2 · stale in 11 min"
+  },
+  "formatSegment > every branch #9": {
+    "value": "AWM > 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀... | 3/7 | ?2 | stale in 11 min"
+  },
+  "formatSegment > every branch #10": { "value": "AWM ▸  · 0/2 · stale in 11 min" },
+  "formatSegment > every branch #11": { "value": "AWM >  | 0/2 | stale in 11 min" },
+  "formatSegment > every branch #12": { "value": "AWM ▸ T · ?2" },
+  "formatSegment > every branch #13": { "value": "AWM > T | ?2" },
+  "formatSegment > every branch #14": { "value": "AWM ▸ T · 3/7 · ?2 · held by co dex 1" },
+  "formatSegment > every branch #15": { "value": "AWM > T | 3/7 | ?2 | held by co dex 1" },
+  "formatSegment > every branch #16": { "value": "AWM ▸ T · 3/7 · ?2 · stale" },
+  "formatSegment > every branch #17": { "value": "AWM > T | 3/7 | ?2 | stale" },
+  "formatSegment > every branch #18": { "value": "AWM ▸ T · 3/7 · ?2 · stale" },
+  "formatSegment > every branch #19": { "value": "AWM > T | 3/7 | ?2 | stale" },
+  "formatSegment > every branch #20": { "value": "AWM ▸ T · 3/7 · ?2 · stale" },
+  "formatSegment > every branch #21": { "value": "AWM > T | 3/7 | ?2 | stale" },
+  "awm-doc > sends the same bytes and prints the same output and errors #0": {
+    "value": {
+      "code": 0,
+      "out": "{\"documentId\":\"d1\",\"name\":\"n\",\"unchanged\":false}\n",
+      "err": "",
+      "bodies": [
+        [
+          "/api/tasks/AWM%201%2F%C5%82/documents",
+          "application/json",
+          "7b226e616d65223a226120c5822e6d64222c22636f6e74656e74223a22efbbbf2320c58220f09f98805c725c6e5c745c22715c22205c5c20e280a85c75303031625c725c6e5c725c6e222c227375627461736b4964223a227331227d"
+        ]
+      ]
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #1": {
+    "value": {
+      "code": 0,
+      "out": "{\"documentId\":\"d1\",\"name\":\"n\",\"unchanged\":false}\n",
+      "err": "",
+      "bodies": [
+        [
+          "/api/tasks/AWM%201%2F%C5%82/documents",
+          "application/json",
+          "7b226e616d65223a222d2d6f6464222c22636f6e74656e74223a2261efbfbd62efbfbdefbfbdefbfbdefbfbdefbfbdefbfbd227d"
+        ]
+      ]
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #2": {
+    "value": {
+      "code": 0,
+      "out": "{}\n",
+      "err": "",
+      "bodies": [["/api/tasks/AWM%201%2F%C5%82/notes", "application/json", "7b2274657874223a2278227d"]]
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #3": {
+    "value": {
+      "code": 0,
+      "out": "{\"entryId\":null}\n",
+      "err": "",
+      "bodies": [
+        [
+          "/api/tasks/AWM%201%2F%C5%82/notes",
+          "application/json",
+          "7b2274657874223a22efbbbf2320c58220f09f98805c725c6e5c745c22715c22205c5c20e280a85c75303031625c725c6e5c725c6e227d"
+        ]
+      ]
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #4": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: cannot read .: EISDIR\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #5": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: cannot read missing: ENOENT\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #6": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: cannot read x.md/y: ENOTDIR\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #7": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: cannot read -: ENOENT\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #8": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: --file needs a value\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #9": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: --file needs a value\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  },
+  "awm-doc > sends the same bytes and prints the same output and errors #10": {
+    "value": {
+      "code": 1,
+      "out": "",
+      "err": "awm-doc: unknown argument x.md\nusage: node awm-doc.mjs --agent <agentId> --task <taskId> [--subtask <id>] --file <path.md> [--name <name.md>] [--as note] [--awm-url <url>]\n",
+      "bodies": []
+    }
+  }
+}
