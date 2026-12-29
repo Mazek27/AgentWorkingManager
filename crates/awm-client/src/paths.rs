@@ -154,7 +154,7 @@ fn is_absolute(path: &str) -> bool {
 }
 
 /// `path.relative(from, to)`, with `/` separators.
-fn relative(from: &str, to: &str) -> String {
+pub(crate) fn relative(from: &str, to: &str) -> String {
     let cwd = std::env::current_dir().unwrap_or_default();
     let resolve = |p: &str| {
         let full = if is_absolute(p) {

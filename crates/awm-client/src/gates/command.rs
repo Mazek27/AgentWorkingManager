@@ -104,11 +104,9 @@ fn spawn_error(shell: &str, e: &std::io::Error) -> String {
 fn kill_tree(child: &mut Child, force: bool) {
     #[cfg(unix)]
     {
-        use rustix::process::{Pid, Signal, kill_process, kill_process_group};
-        let signal = if force { Signal::KILL } else { Signal::TERM };
-        let pid = Pid::from_child(child);
-        if kill_process_group(pid, signal).is_err() {
-            let _ = kill_process(pid, signal);
+        let signal = if force { "KILL" } else { "TERM" };
+        if !crate::proc::signal_group(child.id(), signal) {
+            let _ = child.kill();
         }
     }
     #[cfg(not(unix))]
@@ -126,8 +124,14 @@ fn signal_name(status: ExitStatus) -> String {
 }
 
 /// Runs `command` in a shell in `cwd` with `CI=1`, at most `timeout_sec` (default 600) seconds, and until every process
-/// that holds its output has ended. `{gate, status: pass | fail, detail, output}`; whatever goes wrong is a `fail`.
-pub fn run_command_gate(gate: &str, command: &str, cwd: &str, timeout_sec: Option<f64>) -> Value {
+/// that holds its output has ended. `{gate, status: pass | fail, detail, output}`; whatever goes wrong is a `fail`. Also
+/// the output before `output_tail`, without ANSI escapes.
+pub fn run_command_gate(
+    gate: &str,
+    command: &str,
+    cwd: &str,
+    timeout_sec: Option<f64>,
+) -> (Value, String) {
     let limit = timeout_sec
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(DEFAULT_TIMEOUT_SEC);
@@ -138,12 +142,13 @@ pub fn run_command_gate(gate: &str, command: &str, cwd: &str, timeout_sec: Optio
         {
             detail = format!("{}; {detail}", format_summary(&run));
         }
-        json!({
+        let result = json!({
             "gate": gate,
             "status": status,
             "detail": js::clip(&detail, DETAIL_MAX),
             "output": output_tail(buffer),
-        })
+        });
+        (result, strip_ansi(buffer))
     };
     let not_started = |why: &str| answer("fail", format!("could not start: {why}"), "");
     if command.is_empty() {

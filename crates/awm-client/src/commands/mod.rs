@@ -4,8 +4,19 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
+mod awm_delegate;
+mod awm_doc;
 mod awm_gate;
+mod awm_handoff;
+mod awm_lock;
+mod awm_notify;
+mod awm_orchestrate;
+mod awm_resume;
+mod awm_review;
+mod awm_status;
+mod awm_tasks;
 pub mod awm_test;
+mod awm_wait;
 mod capture_state;
 mod interrupted;
 mod notify;
@@ -30,8 +41,19 @@ type Command = (&'static str, fn() -> ExitCode);
 
 /// `--commands` prints the names; the plugin tests ask.
 pub const COMMANDS: &[Command] = &[
+    ("awm-delegate", awm_delegate::run),
+    ("awm-doc", awm_doc::run),
     ("awm-gate", awm_gate::run),
+    ("awm-handoff", awm_handoff::run),
+    ("awm-lock", awm_lock::run),
+    ("awm-notify", awm_notify::run),
+    ("awm-orchestrate", awm_orchestrate::run),
+    ("awm-resume", awm_resume::run),
+    ("awm-review", awm_review::run),
+    ("awm-status", awm_status::run),
+    ("awm-tasks", awm_tasks::run),
     ("awm-test", awm_test::run),
+    ("awm-wait", awm_wait::run),
     ("capture-state", capture_state::run),
     ("interrupted", interrupted::run),
     ("notify", notify::run),

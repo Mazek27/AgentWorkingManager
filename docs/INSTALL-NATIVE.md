@@ -101,7 +101,10 @@ hook). The deploy scripts build the same binary into the `awm:local` image (root
 ## Plugin client
 
 `awm-client` (`crates/awm-client`) is a second, small binary that replaces the plugin's Node scripts step by step
-(AWM-912). It runs every hook; the skill scripts and the statusline still need `node`.
+(AWM-912). It runs every hook. It also has the skill commands (`awm-lock`, `awm-wait`, `awm-orchestrate`,
+`awm-delegate`, `awm-tasks`, `awm-review`, `awm-handoff`, `awm-resume`, `awm-doc`, `awm-notify`, `awm-gate`,
+`awm-test`) and the statusline (`awm-status`), but the skills and `awm init --statusline` still start their Node
+originals until AWM-918.
 
 - `plugin/client/awm.sh` (Linux, macOS, Git Bash) and `plugin/client/awm.ps1` (PowerShell) start it: `awm.sh <args>`
   runs `awm-client <args>` with the same stdin and exit code.
@@ -109,7 +112,11 @@ hook). The deploy scripts build the same binary into the `awm:local` image (root
   `~/.awm/client/<tag>/` (`$AWM_HOME/client/<tag>/`) and is checked against the pinned sum on every start.
 - Only `session-start` downloads (HTTPS, `curl`, at most 8 s), and `awm.sh install`, which does nothing else: `awm init
   --hooks` adds it on SessionStart when the chosen set has no `session-start`. When there is no usable binary, both show the
-  user why ("AWM hooks are off: ..."); every other call exits 0 at once, with the reason on stderr.
+  user why ("AWM hooks are off: ..."); every other hook exits 0 at once, with the reason on stderr. A skill command
+  (`awm-*`) then exits 2 with the reason: exit 0 would say that it did its work (`awm-lock need`: "no lease needed").
+  `awm-status` exits 0 and prints nothing.
+- The launcher sets `CLAUDE_PLUGIN_ROOT` to its own plugin folder when it is not set: skills and the statusline run
+  without it, and the binary lives outside the plugin.
 - Needed on the machine: `curl`, and `sha256sum` or `shasum`. macOS and Git for Windows ship them.
 - After a plugin update in a running session (`/reload-plugins`) with a new client release, the hooks are off until the
   next `session-start` (a new or resumed session, `/clear`) has downloaded it.
@@ -141,11 +148,17 @@ exits with anything but 0 or 2.
 
 - Tests start a script through `plugin/test/helpers/command.mjs` (`argv(SCRIPT, ...args)`), not `process.execPath`. With
   `AWM_CLIENT_BIN=<awm-client binary>` the same tests run against the binary for every command that `awm-client
-  --commands` lists (`COMMANDS` in `crates/awm-client/src/main.rs`), and against Node for the others.
+  --commands` lists (`COMMANDS` in `crates/awm-client/src/commands/mod.rs`), and against Node for the others.
 - On purpose not as in Node: the client's outbox files are 0600 and a new `~/.awm` is 0700; on a redirect to another
   origin it sends only `accept` and `content-type`, and refuses the redirect when the request still has a body.
   `http` to `https` on the same host is another origin too: when the board redirects like that, `session-start` tells
   the user to put the `https` address in `AWM_MCP_URL` (until then writes stay in the outbox).
+- The same for the skill commands: `awm-lock need` answers "cannot tell" (exit 2) for a `numberedLinePatterns` regex
+  with lookaround, backreferences or `\p`; the lock file's queue directory is 0700 and refused when it is a link, and
+  its files are only created, never written through a link; git runs without the repository's `core.fsmonitor` and
+  hooks path.
+- `awm-test`, `awm-gate` and `test-result` mask secrets in the output, failure names and commands they send to the board
+  (what they print stays as it is), and a gate command killed by any signal fails (Node passes one without a name).
 
 ### Releases
 

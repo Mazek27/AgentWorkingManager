@@ -13,6 +13,7 @@ use crate::env::debug;
 use crate::hook::{self, emit};
 use crate::js;
 use crate::outbox::send_or_queue;
+use crate::park::{Mapping, Redactor};
 use crate::settings::read_repo_settings;
 use crate::state::{load_state, load_subtask_timers, save_state};
 use crate::subagent::{Actor, light_agent_type, session_actor, text_of};
@@ -242,7 +243,23 @@ pub fn run() -> ExitCode {
             fetch(&format!("/api/tasks/{}", js::encode_uri_component(task_id)))
         };
         let subtask = target_subtask(&actor, task.as_ref(), session_id, &state);
-        let note = format_note(&run);
+        // On purpose not in test-result.mjs: the names of failed tests are masked for the board, before `format_note`
+        // clips them. The rest of the note is counts.
+        let agent_id = actor.agent_id.as_deref().unwrap_or_default();
+        let known = Mapping {
+            session_id: Some(session_id.to_owned()),
+            secrets: js::text(js::get(&state, "agentSecret"))
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            ..Mapping::default()
+        };
+        let mask = Redactor::new(agent_id, &known);
+        let mut safe = run.clone();
+        for name in &mut safe.failures {
+            *name = mask.redact(name);
+        }
+        let note = format_note(&safe);
         let rest = note.find('\n').map_or("", |i| &note[i..]);
         let warning = if red_after_green {
             format!("{RED_AFTER_GREEN}\n")
@@ -258,7 +275,7 @@ pub fn run() -> ExitCode {
             "POST",
             &format!("/api/tasks/{}/notes", js::encode_uri_component(task_id)),
             body,
-            actor.agent_id.as_deref().unwrap_or_default(),
+            agent_id,
             session_id,
         ) {
             debug(format_args!("test-result: note not sent: {e}"));
