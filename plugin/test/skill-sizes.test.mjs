@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { PROTOCOL_VERSION } from '../hooks/scripts/lib.mjs';
+import { PROTOCOL_VERSION } from './helpers/lib.mjs';
 
 const SKILLS = join(dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const size = (name) => readFileSync(join(SKILLS, name, 'SKILL.md')).length;
@@ -31,7 +31,7 @@ describe('skill size budgets', () => {
 describe('awm-ship skill', () => {
   it('names the lease script, the gate script and the number re-check', () => {
     const text = readFileSync(join(SKILLS, 'awm-ship', 'SKILL.md'), 'utf8');
-    for (const s of ['awm-lock.mjs', 'awm-gate.mjs', 'acquire_lease', 'reserve_number', 'gh pr merge'])
+    for (const s of ['awm-lock', 'awm-gate', 'acquire_lease', 'reserve_number', 'gh pr merge'])
       expect(text, s).toContain(s);
     expect(readFileSync(join(SKILLS, 'awm-handoff', 'SKILL.md'), 'utf8')).toContain('/awm:awm-ship');
   });

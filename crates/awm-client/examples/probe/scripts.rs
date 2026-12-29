@@ -23,6 +23,12 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
     let known = Known::default();
     Some(match name {
         "matchesAny" => gates::matches_any(s(0), &list(1)).map(|b| Some(b.into())),
+        "isFullSha" => Ok(Some(gates::is_full_sha(s(0)).into())),
+        "reviewState" => {
+            let open = arg(1).as_u64().unwrap_or_default() as usize;
+            let state = gates::review_state(&arg(0), open, arg(2).as_str(), arg(3) == true);
+            Ok(Some(state.into()))
+        }
         "openReviewSubtasks" => Ok(Some(gates::open_review_subtasks(&arg(0)).into())),
         "reviewGateState" => {
             let open = arg(2).as_u64().unwrap_or_default() as usize;

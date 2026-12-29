@@ -10,7 +10,7 @@ import {
   parseCompileFailure,
   parseTestOutput,
   stripAnsi,
-} from '../hooks/scripts/test-parsers.mjs';
+} from './helpers/lib.mjs';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'test-output');
 const fixture = (name) => readFileSync(join(FIXTURES, name), 'utf8');

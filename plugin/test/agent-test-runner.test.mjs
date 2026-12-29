@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { lightAgentType } from '../hooks/scripts/agent-types.mjs';
+import { lightAgentType } from './helpers/lib.mjs';
 
 const file = join(dirname(fileURLToPath(import.meta.url)), '..', 'agents', 'test-runner.md');
 const text = readFileSync(file, 'utf8');

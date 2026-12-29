@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BOARD_REVIEW_AGENT_TYPE, lightAgentType } from '../hooks/scripts/agent-types.mjs';
+import { BOARD_REVIEW_AGENT_TYPE, lightAgentType } from './helpers/lib.mjs';
 
 const text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'agents', 'board-review.md'), 'utf8');
 const [, front, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);

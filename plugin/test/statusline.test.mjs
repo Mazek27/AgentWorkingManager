@@ -7,9 +7,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_STALE_AFTER_MS } from '../hooks/scripts/lib.mjs';
-import { formatSegment } from '../statusline/format.mjs';
 import { argv } from './helpers/command.mjs';
+import { AGENT_STALE_AFTER_MS, formatSegment } from './helpers/lib.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(PLUGIN, 'statusline', 'awm-status.mjs');

@@ -40,7 +40,7 @@ describe('agents/reviewer.md', () => {
       expect(text).toContain(s);
     }
     expect(text).toContain(
-      'awm-review.mjs" apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --focus <focus> --model <model> --findings "<file>"',
+      '<awm> awm-review apply --task <taskId> --agent <agentId> --level <level> --base-sha <sha> --focus <focus> --model <model> --findings "<file>"',
     );
     expect(text).toContain("<<'EOF'");
     expect(text).toContain('UTF8Encoding $false');

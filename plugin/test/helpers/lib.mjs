@@ -7,6 +7,19 @@ export const AGENT_STALE_AFTER_MS = constants.AGENT_STALE_AFTER_MS;
 export const NOTES_SHORT_MAX = constants.NOTES_SHORT_MAX;
 export const PROTOCOL_VERSION = constants.PROTOCOL_VERSION;
 export const DOC_SCRIPT_PATH = constants.DOC_SCRIPT_PATH;
+export const HOOK_SWITCHES = constants.HOOK_SWITCHES;
+export const EMPTY_TREE = constants.EMPTY_TREE;
+export const REVIEW_MODELS = constants.REVIEW_MODELS;
+export const DIRTY_THRESHOLD = constants.DIRTY_THRESHOLD;
+export const HARNESS_SUBAGENT_CAP = constants.HARNESS_SUBAGENT_CAP;
+export const DEFAULT_MAX = constants.DEFAULT_MAX;
+export const AGENT_RULES = constants.AGENT_RULES;
+export const AGENT_ROLES = constants.AGENT_ROLES;
+export const BOARD_REVIEW_AGENT_TYPE = constants.BOARD_REVIEW_AGENT_TYPE;
+export const INBOX_DIGEST_AGENT_TYPE = constants.INBOX_DIGEST_AGENT_TYPE;
+export const TOOLLESS_AGENT_TYPES = constants.TOOLLESS_AGENT_TYPES;
+export const LIGHT_AGENT_TYPES = constants.LIGHT_AGENT_TYPES;
+export const ANCESTOR_HEARTBEAT_MS = constants.ANCESTOR_HEARTBEAT_MS;
 
 export const agentName = (...args) => probe('agentName', ...args);
 export const authToken = (...args) => probe('authToken', ...args);
@@ -64,3 +77,92 @@ export async function api(path, init) {
   if (out.status) throw new ApiError(out.error, out.status, out.retryAfter);
   throw new Error(out.error);
 }
+
+export const lightAgentType = (...args) => probe('lightAgentType', ...args);
+export const isToollessAgentType = (...args) => probe('isToollessAgentType', ...args);
+export const sameAgentType = (...args) => probe('sameAgentType', ...args);
+export const inboxAdvice = (...args) => probe('inboxAdvice', ...args);
+export const findTaskKeys = (...args) => probe('findTaskKeys', ...args);
+export const findConflict = (...args) => probe('findConflict', ...args);
+export const reservationsLine = (...args) => probe('reservationsLine', ...args);
+export const normalizePathPattern = (...args) => probe('normalizePathPattern', ...args);
+export const pathMatchesPattern = (...args) => probe('pathMatchesPattern', ...args);
+export const detectRunner = (...args) => probe('detectRunner', ...args);
+export const stripAnsi = (...args) => probe('stripAnsi', ...args);
+export const parseTestOutput = (...args) => probe('parseTestOutput', ...args);
+export const parseCompileFailure = (...args) => probe('parseCompileFailure', ...args);
+export const formatSummary = (...args) => probe('formatSummary', ...args);
+export const formatNote = (...args) => probe('formatNote', ...args);
+export const isGreen = (...args) => probe('isGreen', ...args);
+export const summarize = (...args) => probe('summarize', ...args);
+export const digest = (...args) => probe('digest', ...args);
+export const fileList = (...args) => probe('fileList', ...args);
+export const toastText = (...args) => probe('toastText', ...args);
+export const toastCommand = (...args) => probe('toastCommand', ...args);
+export const formatSegment = (...args) => probe('formatSegment', ...args);
+export const readRepoSettings = (...args) => probe('readRepoSettings', ...args);
+export const validProjectName = (...args) => probe('validProjectName', ...args);
+export const validateSettings = (...args) => probe('validateSettings', ...args);
+export const loadSettings = (...args) => probe('loadSettings', ...args);
+export const settingsWarnings = (...args) => probe('settingsWarnings', ...args);
+export const inboxDigestMin = (...args) => probe('inboxDigestMin', ...args);
+export const hookEnabled = (...args) => probe('hookEnabled', ...args);
+export const pickAutoClaimTask = (...args) => probe('pickAutoClaimTask', ...args);
+export const autoClaimLine = (...args) => probe('autoClaimLine', ...args);
+export const matchesAny = (...args) => probe('matchesAny', ...args);
+export const openReviewSubtasks = (...args) => probe('openReviewSubtasks', ...args);
+export const reviewState = (...args) => probe('reviewState', ...args);
+export const gateCommands = (...args) => probe('gateCommands', ...args);
+export const ranWithOtherCommand = (...args) => probe('ranWithOtherCommand', ...args);
+export const gateFindingLines = (...args) => probe('gateFindingLines', ...args);
+export const commandGateFindings = (...args) => probe('commandGateFindings', ...args);
+export const staticGateResults = (...args) => probe('staticGateResults', ...args);
+export const outputTail = (...args) => probe('outputTail', ...args);
+export const runCommandGate = (...args) => probe('runCommandGate', ...args);
+export const lowInitHookTimeouts = (...args) => probe('lowInitHookTimeouts', ...args);
+export const initHookTimeoutLine = (...args) => probe('initHookTimeoutLine', ...args);
+export const outputText = (...args) => probe('outputText', ...args);
+export const loadState = (...args) => probe('loadState', ...args);
+export const saveState = (...args) => probe('saveState', ...args);
+export const statePath = (...args) => probe('statePath', ...args);
+export const saveSubagent = (...args) => probe('saveSubagent', ...args);
+export const saveSubagentCredential = (...args) => probe('saveSubagentCredential', ...args);
+export const plainAgentId = (...args) => probe('plainAgentId', ...args);
+export const secretPatch = (...args) => probe('secretPatch', ...args);
+export const agentCredentialOf = (...args) => probe('agentCredentialOf', ...args);
+export const agentHeaders = (...args) => probe('agentHeaders', ...args);
+export const ancestorAgentIds = (...args) => probe('ancestorAgentIds', ...args);
+export const outboxPath = (...args) => probe('outboxPath', ...args);
+export const outboxFailedPath = (...args) => probe('outboxFailedPath', ...args);
+export const enqueue = (...args) => probe('enqueue', ...args);
+
+export const agentLiveness = (...args) => probeAsync('agentLiveness', ...args);
+export const heartbeatAncestors = (...args) => probeAsync('heartbeatAncestors', ...args);
+export const registerSession = (...args) => probeAsync('registerSession', ...args);
+export const ensureRegistered = (...args) => probeAsync('ensureRegistered', ...args);
+export const sendOrQueue = (...args) => probeAsync('sendOrQueue', ...args);
+
+export class GitError extends Error {}
+const gitCall =
+  (name) =>
+  (...args) => {
+    try {
+      return probe(name, ...args);
+    } catch (e) {
+      throw new GitError(e.message);
+    }
+  };
+export const headSha = gitCall('headSha');
+export const isDirty = gitCall('isDirty');
+export const diffStats = gitCall('diffStats');
+export const aheadCount = gitCall('aheadCount');
+export const resolveGateBase = gitCall('resolveGateBase');
+export const FULL_SHA_RE = { test: (sha) => probe('isFullSha', sha) };
+export const reviewGateFindings = (gates, task, opts) => probe('reviewGateFindings', gates, task, opts);
+
+export const normalizeControl = (...args) => probe('normalizeControl', ...args);
+export const cachedControl = (...args) => probe('cachedControl', ...args);
+export const controlDenyReason = (...args) => probe('controlDenyReason', ...args);
+export const controlLine = (...args) => probe('controlLine', ...args);
+export const isAwmTool = (...args) => probe('isAwmTool', ...args);
+export const readTurn = (...args) => probe('readTurn', ...args);

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { INBOX_DIGEST_AGENT_TYPE, lightAgentType } from '../hooks/scripts/agent-types.mjs';
+import { INBOX_DIGEST_AGENT_TYPE, lightAgentType } from './helpers/lib.mjs';
 
 const text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'agents', 'inbox-digest.md'), 'utf8');
 const [, front, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);

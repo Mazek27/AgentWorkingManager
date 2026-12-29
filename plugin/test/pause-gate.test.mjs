@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cachedControl, controlDenyReason, controlLine, isAwmTool, normalizeControl } from '../hooks/scripts/lib.mjs';
 import { argv } from './helpers/command.mjs';
+import { cachedControl, controlDenyReason, controlLine, isAwmTool, normalizeControl } from './helpers/lib.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'scripts');
 

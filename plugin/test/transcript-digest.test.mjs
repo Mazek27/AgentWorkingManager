@@ -3,8 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { digest, fileList } from '../hooks/scripts/lib/transcript-digest.mjs';
-import { readTurn } from '../hooks/scripts/lib.mjs';
+import { digest, fileList, readTurn } from './helpers/lib.mjs';
 
 /** One assistant transcript line with the given tool_use blocks, shaped like Claude Code writes them. */
 const toolLine = (blocks, over = {}) =>
