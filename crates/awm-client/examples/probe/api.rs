@@ -74,6 +74,12 @@ pub fn call(name: &str, args: &[Value]) -> Option<Outcome> {
                     "threadPanic" => std::thread::scope(|scope| {
                         scope.spawn(|| panic!("thread panicked"));
                     }),
+                    // Reaches the board when the payload names a `ping` path.
+                    "api" => {
+                        if let Some(path) = input["ping"].as_str() {
+                            let _ = api::api("GET", path, Default::default());
+                        }
+                    }
                     _ => hook::emit(input),
                 }
                 env::debug("body done");

@@ -11,11 +11,16 @@ const NOW = Date.parse('2026-03-01T12:00:00.000Z');
 const iso = (offset = 0) => new Date(NOW + offset).toISOString();
 const HEADERS = ['accept', 'authorization', 'content-type', 'x-awm-agent-id', 'x-awm-agent-secret'];
 const STARTED = Date.now();
-/** The time of this test run, wherever a function used the clock, and the name of the home as a project name. */
+/**
+ * The time of this test run, wherever a function used the clock, the name of the home as a project name, and the random
+ * ids and the modes (0600 in Rust, the umask in Node) of the outbox files.
+ */
 const maskNow = (v) =>
   JSON.parse(
     JSON.stringify(v)
       .replace(/awm-client-state-\w{6}/g, '<name>')
+      .replace(/(\\"id\\":\\")[0-9a-f]{16}/g, '$1<id>')
+      .replace(/("awm\/outbox[^"]*":")\d{3} /g, '$1')
       .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (at) => (Date.parse(at) >= STARTED ? '<now>' : at)),
   );
 
@@ -558,7 +563,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
       expect(r.seen[0].body).toBe('{"titles":["Subagent (Explore)"]}');
       expect(r.seen[1].files[SUB]).toContain('"subtaskId": "st1"');
       expect(Object.keys(r.seen[1].files)).toContain('awm/sessions/s1.subagents/sub1.step.lock');
-      routes['PATCH /api/subtasks/st1'] = [409, 'x'];
+      routes['PATCH /api/subtasks/st1'] = [500, 'x']; // queued in the outbox
       await same((home) => [['restoreStepSubtask', [input(home), sub]]], { files: { ...state(session), [SUB]: sub } });
     }, 120_000);
 
@@ -673,7 +678,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
     });
 
     it('flushSubtaskTimers closes every running timer, one after the other', async () => {
-      routes['PATCH /api/subtasks/a'] = [409, 'x'];
+      routes['PATCH /api/subtasks/a'] = [500, 'x']; // queued; the next write replays it first and queues behind it
       const timer = (subtaskId, at) => ({ subtaskId, startedAt: iso(at) });
       const timers = {
         'awm/sessions/s1.timers/b.json': timer('b', -1500),
@@ -689,7 +694,7 @@ describe.skipIf(!PROBE)('library functions that call the board', () => {
         ],
         { files: { ...files, ...timers } },
       );
-      expect(r.calls).toEqual(['PATCH /api/subtasks/a', 'PATCH /api/subtasks/b']);
+      expect(r.calls).toEqual(['PATCH /api/subtasks/a', 'PATCH /api/subtasks/a']);
       expect(value(r)).toBe(2);
     });
   });
