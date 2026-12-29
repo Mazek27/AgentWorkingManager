@@ -7,7 +7,14 @@ use std::process::ExitCode;
 type Command = (&'static str, fn() -> ExitCode);
 
 /// The ported commands (one line each), printed by `--commands`; the plugin tests ask.
-const COMMANDS: &[Command] = &[];
+const COMMANDS: &[Command] = &[
+    ("awm-delegate", awm_client::commands::awm_delegate::run),
+    (
+        "awm-orchestrate",
+        awm_client::commands::awm_orchestrate::run,
+    ),
+    ("awm-tasks", awm_client::commands::awm_tasks::run),
+];
 
 fn main() -> ExitCode {
     // args_os: a non-UTF-8 argument must not panic.
