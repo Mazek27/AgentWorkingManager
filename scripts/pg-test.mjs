@@ -45,7 +45,9 @@ async function startPostgres() {
     [
       ...['run', '-d', '--rm', '--name', name, '-p', '127.0.0.1::5432'],
       // The tmpfs sits on the image's VOLUME path, so no anonymous volume is created.
-      ...['--tmpfs', '/var/lib/postgresql/data:size=1g', '-e', 'POSTGRES_PASSWORD', IMAGE],
+      ...['--tmpfs', '/var/lib/postgresql/data:size=1g', '-e', 'POSTGRES_PASSWORD'],
+      // Each test logs in several times, and the 4096 hash rounds of a login took 80 % of the CPU time of a debug build.
+      ...['-e', 'POSTGRES_INITDB_ARGS=-c scram_iterations=1', IMAGE],
       ...['-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off', '-c', 'max_connections=300'],
     ],
     { ...process.env, POSTGRES_PASSWORD: password },

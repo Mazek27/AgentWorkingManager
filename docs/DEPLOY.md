@@ -52,7 +52,7 @@ rootless Docker every client looks like the gateway, so do not combine that vari
 - Image: multi-stage (the root `Dockerfile`): the web UI is built with pnpm on `node:22-bookworm-slim`, the
   `awm` binary (`crates/awm-cli`) on `rust:*-bookworm`; the runtime is `debian:bookworm-slim` with the binary,
   the built UI (`AWM_STATIC_DIR=/app/web`) and `curl` for the health check, and runs as user `awm` (uid 1000).
-  Entrypoint `awm` (so `docker run ... awm:local <command>` runs `awm <command>`), default command `serve`. Build uses pnpm store and cargo registry cache mounts
+  Entrypoint `awm` (so `docker run ... awm:local <command>` runs `awm <command>`), default command `serve`. Build uses pnpm store, cargo registry and cargo build cache mounts
   (`DOCKER_BUILDKIT=1` / BuildKit).
 
 ## PostgreSQL
@@ -174,8 +174,8 @@ pnpm k8s:deploy     # = skaffold run    (build + deploy once, leave running)
 pnpm k8s:delete     # = skaffold delete (Deployment + Service only)
 ```
 
-Every change triggers a full `docker build` (the web UI and the Rust binary must be compiled; the layer
-cache keeps the dependency layers, so a source-only change recompiles only the workspace crates; longer when
+Every change triggers a full `docker build` (the web UI and the Rust binary must be compiled; a BuildKit
+cache mount keeps `target/`, so a source change recompiles only the changed crates and those that depend on them; longer when
 `pnpm-lock.yaml` or `Cargo.lock` changes). If something else already
 forwards 4000, use `skaffold dev -p no-forward` to avoid a port clash. Images are tagged by content
 hash, so a rollout happens only when the build output actually changed.
