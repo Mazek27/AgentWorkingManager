@@ -147,6 +147,15 @@ async fn pg_backup_round_trip() {
                     .await
                     .unwrap();
             }
+
+            target.restore(&out).await.unwrap();
+            let analyzed: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stats WHERE schemaname = 'public' AND tablename = 'tasks')",
+            )
+            .fetch_one(&b)
+            .await
+            .unwrap();
+            assert!(analyzed, "a restored database has planner statistics");
         })
         .await;
     })
