@@ -13,6 +13,20 @@ pub async fn get(conn: &mut Conn, id: &str) -> R<Option<AgentsRow>> {
         .await
 }
 
+/// The agents `ids` (any order; unknown ids are left out).
+pub const BY_IDS_SQL: &str =
+    "SELECT * FROM agents WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))";
+
+pub async fn by_ids(conn: &mut Conn, ids: &[String]) -> R<Vec<AgentsRow>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    crate::query_as(BY_IDS_SQL)
+        .bind(super::task_queries::rollups::ids_json(ids))
+        .fetch_all(conn)
+        .await
+}
+
 pub async fn find_by_name(conn: &mut Conn, project_id: &str, name: &str) -> R<Option<AgentsRow>> {
     crate::query_as("SELECT * FROM agents WHERE project_id = ? AND name = ?")
         .bind(project_id)

@@ -9,6 +9,9 @@
 }
 
 :{$AWM_PORT} {
+	# zstd or gzip for JSON, JS, CSS and HTML of 512 bytes and more (Caddy's defaults); the server compresses nothing itself
+	encode
+
 	reverse_proxy awm-blue:{$AWM_PORT} awm-green:{$AWM_PORT} {
 		lb_policy first
 		lb_try_duration 15s

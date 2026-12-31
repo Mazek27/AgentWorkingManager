@@ -46,9 +46,10 @@ const steps =
       : [args];
 if (steps[0].length === 0) skip('usage: node scripts/cargo.mjs [--optional] <cargo args | @lint | @test>');
 
-// rustup keeps cargo in ~/.cargo/bin, which is often not on PATH.
-const cargoBin = join(homedir(), '.cargo', 'bin');
-const env = { ...process.env, PATH: `${process.env.PATH}${win ? ';' : ':'}${cargoBin}` };
+// rustup keeps cargo in ~/.cargo/bin, which is often not on PATH. First: a distribution's cargo ignores the version in
+// rust-toolchain.toml.
+const cargoBin = join(process.env.CARGO_HOME || join(homedir(), '.cargo'), 'bin');
+const env = { ...process.env, PATH: `${cargoBin}${win ? ';' : ':'}${process.env.PATH}` };
 
 // A linked git worktree builds into the main checkout's target/ (one 40 GB dir, not one per worktree); an explicit
 // CARGO_TARGET_DIR wins. Native cargo only: the Docker runner mounts just this checkout.

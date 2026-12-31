@@ -109,12 +109,14 @@ impl TasksService {
         }
         let pr_sources = crate::services::pr_status::pr_sources_of(&mut conn, id, &prs).await?;
         let pr_statuses = crate::services::pr_status::pr_statuses_of(&mut conn, &prs).await?;
-        let commit_meta = tq::commit_meta_of(&mut conn, &row.project_id, &shas).await?;
+        let commit_meta =
+            crate::services::commit_meta::commit_meta_of(&mut conn, &row.project_id, &shas).await?;
         let checks = tq::checks_of(&mut conn, id, tq::TASK_DETAIL_CHECKS_LIMIT).await?;
         let relations = tq::relation_refs(&mut conn, id).await?;
         let questions = tq::questions_of(&mut conn, id).await?;
         let (note_entries, note_entries_total) = tq::note_entries_for_detail(&mut conn, id).await?;
-        let (comments, comments_total) = tq::comments_for_detail(&mut conn, id).await?;
+        let (comments, comments_total) =
+            crate::services::comments::for_detail_on(&mut conn, id).await?;
         let documents = tq::documents_for_detail(&mut conn, id).await?;
         let actual = tq::actual_of_task(&mut conn, &row).await?;
         // One clock reading for minutes and source, as in Node: two readings disagree in the first millisecond.

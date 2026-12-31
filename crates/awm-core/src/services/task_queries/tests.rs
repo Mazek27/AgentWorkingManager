@@ -10,11 +10,13 @@ use crate::services::container::Services;
 use crate::services::context::{Actor, ServiceContext};
 use crate::services::tasks::{AddLinksOptions, GetTaskOptions, TasksService};
 use awm_db::Db;
-use awm_shared::model_a::{Agent, Project};
+use awm_shared::model_a::{Agent, CommitMetaSource, Project};
 use awm_shared::model_b::TaskDetail;
 use awm_shared::model_d::ServerEvent;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
+
+const COMMENTS_IN_DETAIL: i64 = awm_shared::model_b::COMMENTS_IN_DETAIL as i64;
 
 struct Fx {
     ctx: ServiceContext,

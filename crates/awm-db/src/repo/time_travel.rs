@@ -197,7 +197,7 @@ pub async fn project_labels(conn: &mut Conn, project_id: &str) -> R<Vec<(String,
 /// The agents of `ids_json` (a JSON array of ids).
 pub async fn agents_in(conn: &mut Conn, ids_json: &str) -> R<Vec<AgentsRow>> {
     crate::query_as(
-        "SELECT * FROM agents WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+        "SELECT * FROM agents WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(ids_json)
     .fetch_all(conn)
@@ -284,7 +284,7 @@ pub async fn task_labels_named(conn: &mut Conn, task_id: &str) -> R<Vec<(String,
 /// Removes the task's labels in `ids_json` (a JSON array of label ids).
 pub async fn delete_task_labels(conn: &mut Conn, task_id: &str, ids_json: &str) -> R<()> {
     crate::query(
-        "DELETE FROM task_labels WHERE task_id = ? AND label_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+        "DELETE FROM task_labels WHERE task_id = ? AND label_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(task_id)
     .bind(ids_json)
@@ -310,7 +310,7 @@ pub async fn insert_task_label(
 
 /// `(id, name)` of the labels in `ids_json` (a JSON array of label ids).
 pub async fn label_names(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
-    crate::query_as("SELECT id, name FROM labels WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))")
+    crate::query_as("SELECT id, name FROM labels WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))")
         .bind(ids_json)
         .fetch_all(conn)
         .await
@@ -327,7 +327,7 @@ pub async fn prerequisites(conn: &mut Conn, task_id: &str) -> R<Vec<String>> {
 /// Removes the task's dependency edges to the tasks in `ids_json` (a JSON array of task ids).
 pub async fn delete_prerequisites(conn: &mut Conn, task_id: &str, ids_json: &str) -> R<()> {
     crate::query(
-        "DELETE FROM task_dependencies WHERE task_id = ? AND depends_on_task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+        "DELETE FROM task_dependencies WHERE task_id = ? AND depends_on_task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(task_id)
     .bind(ids_json)

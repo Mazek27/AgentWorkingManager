@@ -182,8 +182,15 @@ pub async fn serve(app: &AppState, method: &Method, path: &str) -> Response {
         };
     };
     if let Some(file) = resolve(root, path).await
-        && let Some(r) = file_response(&file, head).await
+        && let Some(mut r) = file_response(&file, head).await
     {
+        // Vite puts a content hash in the names under /assets/: a changed file is another URL.
+        if path.starts_with("/assets/") {
+            r.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            );
+        }
         return r;
     }
     file_response(&root.join("index.html"), head)

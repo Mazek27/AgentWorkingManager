@@ -1,7 +1,7 @@
 // Needs Docker with the PostgreSQL image; skipped without them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -45,18 +45,24 @@ test('SIGTERM stops the command and removes the container', { skip }, async () =
   assertRemoved(r.name);
 });
 
-/** `node scripts/cargo.mjs <args>` with a cargo that only says whether it got a database, and exits 5. */
+/**
+ * `node scripts/cargo.mjs <args>` with a rustup cargo that only says whether it got a database, and exits 5. The cargo
+ * on PATH is a distribution's, which must not run: it ignores rust-toolchain.toml.
+ */
 function cargo(args, path = process.env.PATH) {
-  const bin = mkdtempSync(join(tmpdir(), 'awm-cargo-'));
+  const home = mkdtempSync(join(tmpdir(), 'awm-cargo-'));
+  const [rustup, distro] = [join(home, 'bin'), join(home, 'distro')];
   const fake = '#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "database: ${AWM_TEST_DATABASE_URL:-none}"\nexit 5\n';
-  for (const name of ['cargo', 'cc']) writeFileSync(join(bin, name), fake, { mode: 0o755 });
+  for (const dir of [rustup, distro]) mkdirSync(dir);
+  for (const name of ['cargo', 'cc']) writeFileSync(join(rustup, name), fake, { mode: 0o755 });
+  writeFileSync(join(distro, 'cargo'), '#!/bin/sh\necho distro cargo\n', { mode: 0o755 });
   const { AWM_TEST_DATABASE_URL: _, ...env } = process.env;
   const cargoScript = fileURLToPath(new URL('./cargo.mjs', import.meta.url));
   const r = spawnSync(process.execPath, [cargoScript, ...args], {
     encoding: 'utf8',
-    env: { ...env, PATH: `${bin}:${path}` },
+    env: { ...env, CARGO_HOME: home, PATH: `${distro}:${path}` },
   });
-  rmSync(bin, { recursive: true });
+  rmSync(home, { recursive: true });
   return r;
 }
 const noCargo = process.platform === 'win32' ? 'the fake cargo is a shell script' : false;

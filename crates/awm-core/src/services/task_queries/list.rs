@@ -5,7 +5,7 @@
 //! `dependentIds`, `tasksInProject`, `deletedTasksInProject`).
 //!
 //! Differences from Node: the grouped rollups of `queryTasks` run over the listed ids (Node: over the list's `where`),
-//! assignees and app types are read once per distinct id (Node: joined), and the `card` view is the full item minus
+//! assignees and app types are one read each for the whole list (Node: joined), and the `card` view is the full item minus
 //! `description` with the slim assignee (Node skips reading `description`).
 
 use crate::errors::AwmError;
@@ -201,24 +201,34 @@ pub(crate) async fn tasks_with_counts_in(
         .into_iter()
         .collect();
     let mut parks = AgentParksService::for_tasks(conn, &ids).await?;
-    // Assignees and app types: one read per distinct id (Node joins them).
-    let mut agents: HashMap<String, Option<Agent>> = HashMap::new();
-    let mut app_types: HashMap<String, Option<(String, String)>> = HashMap::new();
+    let agent_ids = distinct(rows.iter().map(|t| t.assigned_agent_id.as_ref()));
+    let mut agents: HashMap<String, Agent> = HashMap::new();
+    for a in awm_db::repo::agents::by_ids(conn, &agent_ids).await? {
+        agents.insert(a.id.clone(), agent_of(a));
+    }
+    let app_type_ids = distinct(rows.iter().map(|t| t.app_type_id.as_ref()).chain(
+        row_rollups.values().flat_map(|r| {
+            [
+                r.epic_app_type_id.as_ref(),
+                r.milestone_app_type_id.as_ref(),
+            ]
+        }),
+    ));
+    let mut app_types: HashMap<String, (String, String)> = HashMap::new();
+    if !app_type_ids.is_empty() {
+        for (id, name, color) in qrepo::app_type_refs(conn, &app_type_ids).await? {
+            app_types.insert(id, (name, color));
+        }
+    }
     let mut out = Vec::with_capacity(rows.len());
     for t in rows {
         let r = row_rollups
             .remove(&t.id)
             .ok_or_else(|| AwmError::Internal(format!("task row vanished: {}", t.id)))?;
-        let agent = match &t.assigned_agent_id {
-            Some(id) => {
-                if !agents.contains_key(id) {
-                    let a = awm_db::repo::agents::get(conn, id).await?.map(agent_of);
-                    agents.insert(id.clone(), a);
-                }
-                agents[id].clone()
-            }
-            None => None,
-        };
+        let agent = t
+            .assigned_agent_id
+            .as_ref()
+            .and_then(|id| agents.get(id).cloned());
         let orphaned = !NOT_ORPHANABLE_STATUSES.contains(&t.status.as_str())
             && agent.as_ref().is_some_and(|a| a.stale_at.is_some());
         // Own type, else the nearest typed epic's, else the milestone's; a type whose row is gone falls through.
@@ -229,11 +239,7 @@ pub(crate) async fn tasks_with_counts_in(
             (r.milestone_app_type_id.as_deref(), Some("milestone")),
         ] {
             let Some(id) = id else { continue };
-            if !app_types.contains_key(id) {
-                let a = qrepo::app_type_ref(conn, id).await?;
-                app_types.insert(id.to_string(), a);
-            }
-            if let Some((name, color)) = &app_types[id] {
+            if let Some((name, color)) = app_types.get(id) {
                 app_type = Some(TaskAppTypeRef {
                     id: id.to_string(),
                     name: name.clone(),
@@ -324,6 +330,12 @@ pub(crate) async fn tasks_with_counts_in(
         });
     }
     Ok(out)
+}
+
+/// The ids that are set, each once.
+fn distinct<'a>(ids: impl Iterator<Item = Option<&'a String>>) -> Vec<String> {
+    let set: HashSet<&String> = ids.flatten().collect();
+    set.into_iter().cloned().collect()
 }
 
 fn empty_counts() -> (SubtaskCounts, SubtaskModelCounts) {

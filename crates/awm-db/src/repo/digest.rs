@@ -303,7 +303,7 @@ pub async fn agents_named(
     names_json: &str,
 ) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT id, name FROM agents WHERE project_id = ? AND name IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+        "SELECT id, name FROM agents WHERE project_id = ? AND name = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(project_id)
     .bind(names_json)
@@ -352,7 +352,7 @@ pub async fn webhook_info(conn: &mut Conn, webhook_id: &str) -> R<Option<(String
 /// Ids of the users (of `ids_json`) that have an address and are not deactivated.
 pub async fn reachable_users(conn: &mut Conn, ids_json: &str) -> R<Vec<String>> {
     crate::query_scalar(
-        "SELECT id FROM users WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND email IS NOT NULL AND email != '' \
+        "SELECT id FROM users WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) AND email IS NOT NULL AND email != '' \
          AND deactivated_at IS NULL",
     )
     .bind(ids_json)

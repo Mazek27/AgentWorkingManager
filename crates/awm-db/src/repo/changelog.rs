@@ -37,7 +37,7 @@ pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>>
     // rowid as the tie-break of one millisecond
     crate::query_as(
         "SELECT id, project_id, task_id, subtask_id, agent_id, agent_name, type, payload::text, created_at, user_id, user_name \
-         FROM activity WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) AND subtask_id IS NULL \
+         FROM activity WHERE task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) AND subtask_id IS NULL \
          AND type IN ('task.created', 'task.status_changed', 'task.claimed', 'task.released', 'task.deleted') \
          ORDER BY created_at ASC, rowid ASC",
     )
@@ -49,7 +49,7 @@ pub async fn replay_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<ActivityRow>>
 /// `(task_id, effort JSON)` of the live subtasks with a measured effort.
 pub async fn effort_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT task_id, effort::text FROM subtasks WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
+        "SELECT task_id, effort::text FROM subtasks WHERE task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) \
          AND deleted_at IS NULL AND effort IS NOT NULL",
     )
     .bind(ids_json)
@@ -60,7 +60,7 @@ pub async fn effort_rows(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, Stri
 /// `(task_id, title)` of the done, live subtasks, board order.
 pub async fn done_subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT task_id, title FROM subtasks WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
+        "SELECT task_id, title FROM subtasks WHERE task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) \
          AND status = 'done' AND deleted_at IS NULL ORDER BY position ASC, created_at ASC, id ASC",
     )
     .bind(ids_json)
@@ -72,7 +72,7 @@ pub async fn done_subtasks(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, St
 pub async fn last_entries(conn: &mut Conn, ids_json: &str) -> R<Vec<(String, String)>> {
     // rowid as the tie-break of one millisecond
     crate::query_as(
-        "SELECT task_id, body FROM note_entries WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
+        "SELECT task_id, body FROM note_entries WHERE task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) \
          AND subtask_id IS NULL ORDER BY created_at ASC, rowid ASC",
     )
     .bind(ids_json)

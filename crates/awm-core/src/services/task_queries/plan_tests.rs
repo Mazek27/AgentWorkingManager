@@ -3,6 +3,8 @@
 //! rollups through `task_id` / `parent_id` / primary-key indexes; no table that grows with the tasks is read whole.
 
 use awm_db::Db;
+use awm_db::repo::agents::BY_IDS_SQL;
+use awm_db::repo::commit_meta::BY_HEADS_SQL;
 use awm_db::repo::task_fields::{Bind, SqlFrag, ValuesMode, field_values_sql, sort_key};
 use awm_db::repo::task_queries::{self as qrepo, Cursor, IdsOrNone, ListFilter, Order, rollups};
 use awm_db::repo::tasks::{INDEX_LABEL_IDS_SQL, INDEX_ROWS_SQL};
@@ -45,6 +47,8 @@ async fn db() -> Db<ServerEvent> {
          INSERT INTO pr_statuses (url, repo, number, state, checked_at, fetched_at) \
            SELECT t, 'r', i, 'merged', at, at FROM n;
          INSERT INTO task_field_values (task_id, field_id, updated_at) SELECT t, 'f' || i % 5, at FROM n;
+         INSERT INTO agents (id, name, project_id, registered_at, last_seen_at) SELECT t, t, p, at, at FROM n;
+         INSERT INTO commit_meta (project_id, sha, source, fetched_at) SELECT p, md5(t) || '00000000', 'plugin', at FROM n;
          RESET session_replication_role;
          ANALYZE",
     )
@@ -278,5 +282,37 @@ async fn query_tasks_rollups_search_by_task() {
         let p = plan(&db, LOOKUPS, &sql, &[Bind::Text(ids.clone())]).await;
         assert_no_scan(name, &p);
         assert_uses(name, &p, index);
+    }
+}
+
+#[tokio::test]
+async fn assignees_and_commit_metadata_are_looked_up_by_key() {
+    let db = db().await;
+    let ids = Bind::Text(rollups::ids_json(&["abcdef1".into(), "abcdef2".into()]));
+    let agents = plan(&db, LOOKUPS, BY_IDS_SQL, std::slice::from_ref(&ids)).await;
+    assert_uses("assignees", &agents, "agents_pkey");
+    let commits = plan(&db, LOOKUPS, BY_HEADS_SQL, &[ids, Bind::Text("p".into())]).await;
+    assert_uses("commit metadata", &commits, "commit_meta_pkey");
+    // The head is part of the index condition, not a filter over the project's rows.
+    assert!(
+        commits
+            .iter()
+            .any(|l| l.contains("Index Cond") && l.contains("sha >=")),
+        "{commits:?}"
+    );
+}
+
+/// With every planner method allowed: a list of ids the planner takes for 100 made it read the whole activity log for
+/// one task.
+#[tokio::test]
+async fn one_task_does_not_read_the_whole_activity_log() {
+    let db = db().await;
+    let id = Bind::Text(rollups::ids_json(&["t7".into()]));
+    for (name, sql) in [
+        ("time rows", rollups::TIME_ROWS_SQL),
+        ("auto resumes", rollups::AUTO_RESUMES_SQL),
+    ] {
+        let p = plan(&db, &[], sql, std::slice::from_ref(&id)).await;
+        assert_no_scan(name, &p);
     }
 }

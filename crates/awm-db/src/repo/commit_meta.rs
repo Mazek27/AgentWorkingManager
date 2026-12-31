@@ -81,21 +81,23 @@ pub async fn touch_github_fetched_at(
     .map(|_| ())
 }
 
-/// Rows of the project whose first 7 characters are one of `heads_json` (a JSON array of strings).
+/// [`by_heads`]: a range per head, so that the primary key (`sha` is `COLLATE "C"`) finds the rows; `~` sorts after
+/// every hex digit.
+pub const BY_HEADS_SQL: &str = "SELECT c.* FROM jsonb_array_elements_text(?::jsonb) AS h(head) \
+     JOIN commit_meta c ON c.project_id = ? AND c.sha >= h.head AND c.sha < h.head || '~' ORDER BY c.rowid";
+
+/// Rows of the project whose SHA starts with one of `heads_json` (a JSON array of distinct 7 character strings).
 pub async fn by_heads(
     conn: &mut Conn,
     project_id: &str,
     heads_json: &str,
 ) -> R<Vec<CommitMetaRow>> {
     // rowid = insertion order
-    crate::query_as(
-        "SELECT * FROM commit_meta WHERE project_id = ? AND substr(sha, 1, 7) IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
-         ORDER BY rowid",
-    )
-    .bind(project_id)
-    .bind(heads_json)
-    .fetch_all(conn)
-    .await
+    crate::query_as(BY_HEADS_SQL)
+        .bind(heads_json)
+        .bind(project_id)
+        .fetch_all(conn)
+        .await
 }
 
 /// The elements of the `jsonb` array `column` as `j`: the columns `value` (text) and `type` (`text` for a string).

@@ -220,7 +220,7 @@ impl LeasesService {
         let mut ids = ids;
         ids.sort();
         ids.dedup();
-        Ok(repo::agents_by_ids(conn, &ids)
+        Ok(awm_db::repo::agents::by_ids(conn, &ids)
             .await?
             .into_iter()
             .map(|a| (a.id.clone(), a))
