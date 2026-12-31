@@ -291,7 +291,7 @@ async fn assignees_and_commit_metadata_are_looked_up_by_key() {
     let ids = Bind::Text(rollups::ids_json(&["abcdef1".into(), "abcdef2".into()]));
     let agents = plan(&db, LOOKUPS, BY_IDS_SQL, std::slice::from_ref(&ids)).await;
     assert_uses("assignees", &agents, "agents_pkey");
-    let commits = plan(&db, LOOKUPS, BY_HEADS_SQL, &[ids, Bind::Text("p".into())]).await;
+    let commits = plan(&db, &[], BY_HEADS_SQL, &[ids, Bind::Text("p".into())]).await;
     assert_uses("commit metadata", &commits, "commit_meta_pkey");
     // The head is part of the index condition, not a filter over the project's rows.
     assert!(

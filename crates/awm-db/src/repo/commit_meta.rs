@@ -82,9 +82,9 @@ pub async fn touch_github_fetched_at(
 }
 
 /// [`by_heads`]: a range per head, so that the primary key (`sha` is `COLLATE "C"`) finds the rows; `~` sorts after
-/// every hex digit.
-pub const BY_HEADS_SQL: &str = "SELECT c.* FROM jsonb_array_elements_text(?::jsonb) AS h(head) \
-     JOIN commit_meta c ON c.project_id = ? AND c.sha >= h.head AND c.sha < h.head || '~' ORDER BY c.rowid";
+/// every hex digit. `OFFSET 0` keeps the planner from turning the lookups into a join that reads the whole project.
+pub const BY_HEADS_SQL: &str = "SELECT c.* FROM jsonb_array_elements_text(?::jsonb) AS h(head), LATERAL ( \
+     SELECT * FROM commit_meta WHERE project_id = ? AND sha >= h.head AND sha < h.head || '~' OFFSET 0) c ORDER BY c.rowid";
 
 /// Rows of the project whose SHA starts with one of `heads_json` (a JSON array of distinct 7 character strings).
 pub async fn by_heads(

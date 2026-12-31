@@ -139,6 +139,12 @@ impl PgBackup {
             None,
         )
         .await?;
+        // A dump holds no planner statistics, and autovacuum gathers them only after many writes. The data is in
+        // place either way: a failure here is not a failed restore.
+        if let Ok(mut conn) = PgConnection::connect(&self.url).await {
+            let _ = sqlx::raw_sql("ANALYZE").execute(&mut conn).await;
+            let _ = conn.close().await;
+        }
         Ok(())
     }
 
