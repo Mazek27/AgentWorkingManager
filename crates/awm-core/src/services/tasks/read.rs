@@ -61,91 +61,170 @@ impl TasksService {
         if row.deleted_at.is_some() && !opts.include_deleted {
             return Ok(None);
         }
-        let mut task = si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await?;
-        let subtasks = repo::subtasks_of(&mut conn, id)
-            .await?
-            .into_iter()
-            .map(si::to_subtask)
-            .collect::<Result<Vec<_>, _>>()?;
-        let criteria = repo::criteria_of(&mut conn, id)
-            .await?
-            .into_iter()
-            .map(|c| Criterion {
-                id: c.id,
-                task_id: c.task_id,
-                text: c.text,
-                done: c.done,
-                position: c.position,
-                created_at: c.created_at,
-                updated_at: c.updated_at,
-            })
-            .collect();
-        let blocked_by_tasks = repo::prerequisites(&mut conn, id, false)
-            .await?
-            .into_iter()
-            .map(task_ref)
-            .collect::<Result<Vec<_>, _>>()?;
-        let blocks = repo::dependents(&mut conn, id)
-            .await?
-            .into_iter()
-            .map(task_ref)
-            .collect::<Result<Vec<_>, _>>()?;
-        let children = repo::children(&mut conn, id)
-            .await?
-            .into_iter()
-            .map(task_ref)
-            .collect::<Result<Vec<_>, _>>()?;
-        let ancestors = si::ancestors_of(&mut conn, id).await?;
-        let auto_resume_attempts = repo::auto_resume_attempts(&mut conn, id).await?;
         let files: Vec<String> = parse_json!(&row.files)?;
         let commits: Vec<String> = parse_json!(&row.commits)?;
         let prs: Vec<String> = parse_json!(&row.prs)?;
-        // The task's and its subtasks' commits, first seen first.
-        let mut shas = commits.clone();
-        for s in subtasks.iter().flat_map(|s| &s.commits) {
-            if !shas.contains(s) {
-                shas.push(s.clone());
+        // About 45 reads. They are no snapshot, so the independent ones go side by side, each group on a connection of
+        // its own. No group waits for a second connection: a full pool delays them, it cannot lock them up.
+        let pool = self.ctx.db.pool();
+        let counts = async {
+            let mut conn = conn;
+            si::task_with_counts_in(&mut conn, &row, ValuesMode::All).await
+        };
+        let steps = async {
+            let mut conn = pool.acquire().await?;
+            let subtasks = repo::subtasks_of(&mut conn, id)
+                .await?
+                .into_iter()
+                .map(si::to_subtask)
+                .collect::<Result<Vec<_>, _>>()?;
+            // The task's and its subtasks' commits, first seen first.
+            let mut shas = commits.clone();
+            for s in subtasks.iter().flat_map(|s| &s.commits) {
+                if !shas.contains(s) {
+                    shas.push(s.clone());
+                }
             }
-        }
-        let pr_sources = crate::services::pr_status::pr_sources_of(&mut conn, id, &prs).await?;
-        let pr_statuses = crate::services::pr_status::pr_statuses_of(&mut conn, &prs).await?;
-        let commit_meta =
-            crate::services::commit_meta::commit_meta_of(&mut conn, &row.project_id, &shas).await?;
-        let checks = tq::checks_of(&mut conn, id, tq::TASK_DETAIL_CHECKS_LIMIT).await?;
-        let relations = tq::relation_refs(&mut conn, id).await?;
-        let questions = tq::questions_of(&mut conn, id).await?;
-        let (note_entries, note_entries_total) = tq::note_entries_for_detail(&mut conn, id).await?;
-        let (comments, comments_total) =
-            crate::services::comments::for_detail_on(&mut conn, id).await?;
-        let documents = tq::documents_for_detail(&mut conn, id).await?;
-        let actual = tq::actual_of_task(&mut conn, &row).await?;
+            let commit_meta =
+                crate::services::commit_meta::commit_meta_of(&mut conn, &row.project_id, &shas)
+                    .await?;
+            let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
+            let effort = tq::effort_totals(&subtasks, &self.prices);
+            let budget = task_budget_of(
+                &mut conn,
+                &row.project_id,
+                row.budget_usd,
+                effort.as_ref().and_then(|e| e.cost_usd.flatten()),
+            )
+            .await?;
+            let actual = tq::actual_of_task(&mut conn, &row).await?;
+            let auto_resume_attempts = repo::auto_resume_attempts(&mut conn, id).await?;
+            let parked = AgentParksService::for_task(&mut conn, id).await?;
+            Ok::<_, AwmError>((
+                subtasks,
+                commit_meta,
+                subtask_actual_minutes,
+                effort,
+                budget,
+                actual,
+                auto_resume_attempts,
+                parked,
+            ))
+        };
+        let refs = async {
+            let mut conn = pool.acquire().await?;
+            let criteria: Vec<Criterion> = repo::criteria_of(&mut conn, id)
+                .await?
+                .into_iter()
+                .map(|c| Criterion {
+                    id: c.id,
+                    task_id: c.task_id,
+                    text: c.text,
+                    done: c.done,
+                    position: c.position,
+                    created_at: c.created_at,
+                    updated_at: c.updated_at,
+                })
+                .collect();
+            let blocked_by_tasks = repo::prerequisites(&mut conn, id, false)
+                .await?
+                .into_iter()
+                .map(task_ref)
+                .collect::<Result<Vec<_>, _>>()?;
+            let blocks = repo::dependents(&mut conn, id)
+                .await?
+                .into_iter()
+                .map(task_ref)
+                .collect::<Result<Vec<_>, _>>()?;
+            let children = repo::children(&mut conn, id)
+                .await?
+                .into_iter()
+                .map(task_ref)
+                .collect::<Result<Vec<_>, _>>()?;
+            let ancestors = si::ancestors_of(&mut conn, id).await?;
+            let relations = tq::relation_refs(&mut conn, id).await?;
+            let pr_sources = crate::services::pr_status::pr_sources_of(&mut conn, id, &prs).await?;
+            let pr_statuses = crate::services::pr_status::pr_statuses_of(&mut conn, &prs).await?;
+            let checks = tq::checks_of(&mut conn, id, tq::TASK_DETAIL_CHECKS_LIMIT).await?;
+            Ok::<_, AwmError>((
+                criteria,
+                blocked_by_tasks,
+                blocks,
+                children,
+                ancestors,
+                relations,
+                pr_sources,
+                pr_statuses,
+                checks,
+            ))
+        };
+        let limit = opts.activity_limit.unwrap_or(TASK_DETAIL_ACTIVITY_LIMIT);
+        let texts = async {
+            let mut conn = pool.acquire().await?;
+            let questions = tq::questions_of(&mut conn, id).await?;
+            let notes = tq::note_entries_for_detail(&mut conn, id).await?;
+            let comments = crate::services::comments::for_detail_on(&mut conn, id).await?;
+            let documents = tq::documents_for_detail(&mut conn, id).await?;
+            let summary = tq::summary_of(&mut conn, id).await?;
+            let handoff_feedback =
+                current_handoff_feedback(&mut conn, id, current_user().map(|u| u.id).as_deref())
+                    .await?;
+            // `list_for_task` takes its own connection.
+            drop(conn);
+            let activity = if limit > 0 {
+                self.activity.list_for_task(id, limit, None).await?
+            } else {
+                Vec::new()
+            };
+            Ok::<_, AwmError>((
+                questions,
+                notes,
+                comments,
+                documents,
+                summary,
+                handoff_feedback,
+                activity,
+            ))
+        };
+        let (
+            mut task,
+            (
+                subtasks,
+                commit_meta,
+                subtask_actual_minutes,
+                effort,
+                budget,
+                actual,
+                auto_resume_attempts,
+                parked,
+            ),
+            (
+                criteria,
+                blocked_by_tasks,
+                blocks,
+                children,
+                ancestors,
+                relations,
+                pr_sources,
+                pr_statuses,
+                checks,
+            ),
+            (
+                questions,
+                (note_entries, note_entries_total),
+                (comments, comments_total),
+                documents,
+                summary,
+                handoff_feedback,
+                activity,
+            ),
+        ) = tokio::try_join!(counts, steps, refs, texts)?;
         // One clock reading for minutes and source, as in Node: two readings disagree in the first millisecond.
         task.actual_minutes = actual.as_ref().map(|(m, _)| *m);
         // The detail has its own field, sent even when zero.
         task.auto_resume_attempts = None;
         // Likewise `parked`: the detail's carries the resume text.
         task.parked = None;
-        let parked = AgentParksService::for_task(&mut conn, id).await?;
-        let subtask_actual_minutes = tq::subtask_actuals(&mut conn, id, &subtasks).await?;
-        let summary = tq::summary_of(&mut conn, id).await?;
-        let handoff_feedback =
-            current_handoff_feedback(&mut conn, id, current_user().map(|u| u.id).as_deref())
-                .await?;
-        let effort = tq::effort_totals(&subtasks, &self.prices);
-        let budget = task_budget_of(
-            &mut conn,
-            &row.project_id,
-            row.budget_usd,
-            effort.as_ref().and_then(|e| e.cost_usd.flatten()),
-        )
-        .await?;
-        drop(conn);
-        let limit = opts.activity_limit.unwrap_or(TASK_DETAIL_ACTIVITY_LIMIT);
-        let activity = if limit > 0 {
-            self.activity.list_for_task(id, limit, None).await?
-        } else {
-            Vec::new()
-        };
         Ok(Some(TaskDetail {
             notes: row.notes.clone(),
             summary,
