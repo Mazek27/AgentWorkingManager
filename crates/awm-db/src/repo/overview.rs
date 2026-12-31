@@ -60,7 +60,7 @@ pub async fn completed_since(conn: &mut Conn, since: &str) -> R<Vec<(String, Str
 /// `assignedAgentId`, for the tasks in `ids` (JSON array).
 pub async fn claimed_at(conn: &mut Conn, ids: &str) -> R<Vec<(String, String)>> {
     crate::query_as(
-        "SELECT task_id, max(created_at) FROM activity WHERE task_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb)) \
+        "SELECT task_id, max(created_at) FROM activity WHERE task_id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) \
            AND subtask_id IS NULL AND (type = 'task.claimed' OR (type = 'task.updated' \
            AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(payload->'changed') WHERE value = 'assignedAgentId'))) \
          GROUP BY task_id",

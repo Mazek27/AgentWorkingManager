@@ -2,7 +2,7 @@
 //! FIFO queue). The leader lease (`leader.rs`) uses the separate `leases` table and shares nothing with these.
 
 use crate::Conn;
-use crate::rows::{AgentsRow, ProjectLeaseWaitersRow, ProjectLeasesRow};
+use crate::rows::{ProjectLeaseWaitersRow, ProjectLeasesRow};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -35,18 +35,6 @@ pub async fn waiters(
     .await
 }
 
-pub async fn agents_by_ids(conn: &mut Conn, ids: &[String]) -> R<Vec<AgentsRow>> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    crate::query_as(
-        "SELECT * FROM agents WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
-    )
-    .bind(json_ids(ids))
-    .fetch_all(conn)
-    .await
-}
-
 /// `(task id, task key)` of the given tasks (`taskKeySql`).
 pub async fn task_keys(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, Option<String>)>> {
     if ids.is_empty() {
@@ -54,7 +42,7 @@ pub async fn task_keys(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, Option
     }
     crate::query_as(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number \
-         FROM tasks t WHERE t.id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+         FROM tasks t WHERE t.id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(json_ids(ids))
     .fetch_all(conn)
@@ -218,7 +206,7 @@ pub async fn delete_waiters(conn: &mut Conn, ids: &[String]) -> R<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    crate::query("DELETE FROM project_lease_waiters WHERE id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))")
+    crate::query("DELETE FROM project_lease_waiters WHERE id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))")
         .bind(json_ids(ids))
         .execute(conn)
         .await

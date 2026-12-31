@@ -1008,6 +1008,14 @@ async fn static_ui_with_spa_fallback_and_missing_build_page() {
         (r.text.as_str(), r.headers["content-type"].to_str().unwrap()),
         ("console.log(1)", "text/javascript; charset=utf-8")
     );
+    assert_eq!(
+        r.headers["cache-control"],
+        "public, max-age=31536000, immutable"
+    );
+    // The SPA answers for an asset of another release: caching that page would break the asset's URL for a year.
+    let r = f.get("/assets/gone.js").await;
+    assert_eq!(r.text, "<html>spa</html>");
+    assert!(!r.headers.contains_key("cache-control"));
     assert_eq!(f.get("/sw.js").await.headers["cache-control"], "no-cache");
     // Reserved paths are never the SPA.
     for uri in ["/api/nope", "/.well-known/x", "/mcp/x", "/__awm/x"] {

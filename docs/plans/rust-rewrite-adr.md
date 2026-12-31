@@ -104,7 +104,7 @@ Every area of `rust-parity-checklist.md` has a crate: REST, WebSocket, MCP, CLI 
 
 ## 3. Workspace layout and what each crate replaces
 
-`Cargo.toml` at the repository root with `[workspace] members = ["crates/*"]`, one `[workspace.dependencies]` table holding the versions above; the Cargo `rust-version` is the toolchain of `awm-rust:dev` (1.99.1) and stays the minimum that rmcp needs (1.88). No crate depends on a crate below it in the table.
+`Cargo.toml` at the repository root with `[workspace] members = ["crates/*"]`, one `[workspace.dependencies]` table holding the versions above; the toolchain is that of `awm-rust:dev` (1.99.1) and the Cargo `rust-version` the minimum that sqlx 0.9 needs (1.94). No crate depends on a crate below it in the table.
 
 | Crate | Replaces (Node) | Contents |
 |---|---|---|

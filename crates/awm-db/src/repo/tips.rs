@@ -64,7 +64,7 @@ pub async fn task_refs(
 ) -> R<Vec<(String, Option<String>, String, String)>> {
     crate::query_as(
         "SELECT t.id, (SELECT p.key FROM projects p WHERE p.id = t.project_id) || '-' || t.number, t.title, t.project_id \
-         FROM tasks t WHERE t.id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))",
+         FROM tasks t WHERE t.id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb)))",
     )
     .bind(ids_json)
     .fetch_all(conn)

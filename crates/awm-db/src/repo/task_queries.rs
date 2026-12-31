@@ -3,10 +3,7 @@
 //! same SQL Node's task-queries / forDetail functions use, so a later port of those services does not change rows.
 
 use crate::Conn;
-use crate::rows::{
-    ActivityRow, CommitMetaRow, NoteEntriesRow, PrStatusesRow, QuestionsRow, ReactionsRow,
-    TaskChecksRow, TaskCommentsRow, TaskPrSourcesRow,
-};
+use crate::rows::{ActivityRow, NoteEntriesRow, QuestionsRow, TaskChecksRow};
 
 type R<T> = Result<T, sqlx::Error>;
 
@@ -123,83 +120,6 @@ pub async fn dependency_handoff_rows(conn: &mut Conn, task_id: &str) -> R<Vec<Br
 
 // --- PRs and commits
 
-/// The cached status of one PR URL (`prStatusesOf`).
-pub async fn pr_status(conn: &mut Conn, url: &str) -> R<Option<PrStatusesRow>> {
-    crate::query_as("SELECT * FROM pr_statuses WHERE url = ?")
-        .bind(url)
-        .fetch_optional(conn)
-        .await
-}
-
-/// Link sources of the task's still linked PRs (rows without `removed_at`; `prSourcesOf`).
-pub async fn pr_sources(conn: &mut Conn, task_id: &str) -> R<Vec<TaskPrSourcesRow>> {
-    crate::query_as("SELECT * FROM task_pr_sources WHERE task_id = ? AND removed_at IS NULL")
-        .bind(task_id)
-        .fetch_all(conn)
-        .await
-}
-
-/// Commit metadata rows of the project whose SHA starts with `head` (7 chars; `commitMetaOf`).
-pub async fn commit_meta_by_head(
-    conn: &mut Conn,
-    project_id: &str,
-    head: &str,
-) -> R<Vec<CommitMetaRow>> {
-    crate::query_as(
-        "SELECT * FROM commit_meta WHERE project_id = ? AND substr(sha, 1, 7) = ? ORDER BY sha",
-    )
-    .bind(project_id)
-    .bind(head)
-    .fetch_all(conn)
-    .await
-}
-
-pub async fn commit_meta(conn: &mut Conn, project_id: &str, sha: &str) -> R<Option<CommitMetaRow>> {
-    crate::query_as("SELECT * FROM commit_meta WHERE project_id = ? AND sha = ?")
-        .bind(project_id)
-        .bind(sha)
-        .fetch_optional(conn)
-        .await
-}
-
-pub async fn insert_commit_meta(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
-    crate::query(
-        "INSERT INTO commit_meta (project_id, sha, subject, author, author_login, committed_at, source, fetched_at, \
-         error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(&r.project_id)
-    .bind(&r.sha)
-    .bind(&r.subject)
-    .bind(&r.author)
-    .bind(&r.author_login)
-    .bind(&r.committed_at)
-    .bind(&r.source)
-    .bind(&r.fetched_at)
-    .bind(&r.error)
-    .execute(conn)
-    .await
-    .map(|_| ())
-}
-
-pub async fn update_commit_meta(conn: &mut Conn, r: &CommitMetaRow) -> R<()> {
-    crate::query(
-        "UPDATE commit_meta SET subject = ?, author = ?, author_login = ?, committed_at = ?, source = ?, \
-         fetched_at = ?, error = ? WHERE project_id = ? AND sha = ?",
-    )
-    .bind(&r.subject)
-    .bind(&r.author)
-    .bind(&r.author_login)
-    .bind(&r.committed_at)
-    .bind(&r.source)
-    .bind(&r.fetched_at)
-    .bind(&r.error)
-    .bind(&r.project_id)
-    .bind(&r.sha)
-    .execute(conn)
-    .await
-    .map(|_| ())
-}
-
 // --- checks, relations, questions
 
 /// The task's checks, newest first, at most `limit` (`checksOf`).
@@ -309,54 +229,6 @@ pub async fn note_entries_total(conn: &mut Conn, task_id: &str) -> R<i64> {
     .await
 }
 
-/// The newest `limit` not-deleted comments of the task, newest first.
-pub async fn comments_page(conn: &mut Conn, task_id: &str, limit: i64) -> R<Vec<TaskCommentsRow>> {
-    // rowid breaks created_at ties
-    crate::query_as(
-        "SELECT * FROM task_comments WHERE task_id = ? AND deleted_at IS NULL \
-         ORDER BY created_at DESC, rowid DESC LIMIT ?",
-    )
-    .bind(task_id)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-}
-
-/// Number of not-deleted comments of the task.
-pub async fn comments_total(conn: &mut Conn, task_id: &str) -> R<i64> {
-    crate::query_scalar(
-        "SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND deleted_at IS NULL",
-    )
-    .bind(task_id)
-    .fetch_one(conn)
-    .await
-}
-
-/// `(target_kind, target_id, target_name)` mentions of a comment, in insertion order.
-pub async fn comment_mentions(
-    conn: &mut Conn,
-    comment_id: &str,
-) -> R<Vec<(String, String, String)>> {
-    // rowid = insertion order
-    crate::query_as(
-        "SELECT target_kind, target_id, target_name FROM comment_mentions WHERE comment_id = ? ORDER BY rowid",
-    )
-    .bind(comment_id)
-    .fetch_all(conn)
-    .await
-}
-
-/// The reactions on a comment, oldest first.
-pub async fn comment_reactions(conn: &mut Conn, comment_id: &str) -> R<Vec<ReactionsRow>> {
-    // rowid breaks created_at ties
-    crate::query_as(
-        "SELECT * FROM reactions WHERE target_kind = 'comment' AND target_id = ? ORDER BY created_at, rowid",
-    )
-    .bind(comment_id)
-    .fetch_all(conn)
-    .await
-}
-
 /// A document without its content.
 pub struct DocumentMetaRow {
     pub id: String,
@@ -444,12 +316,15 @@ pub async fn effort_seconds(conn: &mut Conn, task_id: &str) -> R<Option<f64>> {
 
 // --- app type inheritance
 
-/// `(name, color)` of an app type.
-pub async fn app_type_ref(conn: &mut Conn, id: &str) -> R<Option<(String, String)>> {
-    crate::query_as("SELECT name, color FROM app_types WHERE id = ?")
-        .bind(id)
-        .fetch_optional(conn)
-        .await
+/// `(id, name, color)` of the app types `ids`.
+pub async fn app_type_refs(conn: &mut Conn, ids: &[String]) -> R<Vec<(String, String, String)>> {
+    crate::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, name, color FROM app_types WHERE id {}",
+        rollups::IN_IDS
+    )))
+    .bind(rollups::ids_json(ids))
+    .fetch_all(conn)
+    .await
 }
 
 mod list;
