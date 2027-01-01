@@ -15,6 +15,7 @@
 //! The docker sandbox (`sandbox.ts`) is reached through the [`Sandbox`] seam; `DockerSandbox` (sandbox.rs) fills it.
 
 use super::api::WorkerApi;
+use super::child_env::{credentials, session_env, setup_env};
 use super::git::{
     ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, is_pr_of_origin, is_task_branch,
     worktree_path,
@@ -26,6 +27,7 @@ use super::prompt::{
 };
 use super::stream::{StreamEvent, StreamResult, StreamTracker, USAGE_LIMIT_RE, parse_usage_reset};
 use super::types::WorkerOptions;
+use awm_client::park::{Mapping, Redactor};
 use awm_shared::model_a::{AgentControl, Status};
 use awm_shared::model_b::TaskDetail;
 use awm_shared::model_c::{
@@ -538,9 +540,34 @@ pub async fn run_task<A: RunnerApi, G: WorkerGit>(
         active_ms: 0,
         last_output_patch: None,
         log_path: PathBuf::new(),
+        redactor: redactor(deps, slot, ctx),
     }
     .run()
     .await
+}
+
+/// Masks what the runner writes to the board, which everybody on its network can read: the secrets it knows and
+/// whatever looks like one.
+fn redactor<A: RunnerApi, G>(
+    deps: &RunnerDeps<A, G>,
+    slot: &Slot,
+    ctx: &RunTaskContext,
+) -> Redactor {
+    let known = [
+        slot.agent_secret.clone(),
+        deps.api.token().map(str::to_string),
+        ctx.gh_token.clone(),
+    ];
+    let secrets = known
+        .into_iter()
+        .flatten()
+        .chain(credentials(&deps.env))
+        .collect();
+    let mapping = Mapping {
+        secrets,
+        ..Default::default()
+    };
+    Redactor::new("", &mapping)
 }
 
 /// `$AWM_HOME/worker/logs` (AWM_HOME default `~/.awm`).
@@ -709,6 +736,8 @@ struct Attempt<'a, A, G> {
     active_ms: i64,
     last_output_patch: Option<i64>,
     log_path: PathBuf,
+    /// Before every cut: a cut secret no longer matches.
+    redactor: Redactor,
 }
 
 impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
@@ -763,7 +792,11 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         if let Err(e) = self
             .deps
             .api
-            .add_note(&self.slot.agent_id, &self.task.id, text)
+            .add_note(
+                &self.slot.agent_id,
+                &self.task.id,
+                &self.redactor.redact(text),
+            )
             .await
         {
             self.log(&format!("note failed: {e}"));
@@ -868,7 +901,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             let res = self.run_setup(setup).await;
             if res.code != Some(0) {
                 let code = res.code.map(|c| format!(" (exit {c})")).unwrap_or_default();
-                let why = tail(or(&res.stderr, &res.stdout), 5);
+                let why = tail(&self.redactor.redact_tail(or(&res.stderr, &res.stdout)), 5);
                 let msg = format!("setup \"{setup}\" failed{code}: {}", or(&why, "no output"));
                 return Ok(self.finish(WorkerOutcome::Failed, Some(msg), None).await);
             }
@@ -953,12 +986,8 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             let handed_off = matches!(current.status, Status::InReview | Status::Done);
             let mut incomplete: Option<String> = None;
             if handed_off {
-                if self.pr_url.is_none() {
-                    self.pr_url = current
-                        .prs
-                        .iter()
-                        .find(|u| !self.old_prs.contains(u))
-                        .cloned();
+                if self.pr_url.is_none() && opts.pr == "github" {
+                    self.pr_url = self.listed_pr(&current.prs).await;
                 }
                 let status = enum_str(&current.status);
                 // A continued branch and its PR are on origin from the start, so they prove nothing about this run.
@@ -1156,7 +1185,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 args,
                 ExecOptions {
                     cwd: Some(self.wt.clone()),
-                    env: Some(deps.env.clone()),
+                    env: Some(setup_env(&deps.env)),
                     timeout_ms: Some(self.config.setup_timeout_ms),
                     input: None,
                 },
@@ -1309,6 +1338,24 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .find_map(|r| r.error.filter(|e| !e.is_empty())))
     }
 
+    /// The task's pull request of this run. Anyone who reaches the board can list one, so GitHub has to confirm it: one
+    /// that cannot be read does not count.
+    async fn listed_pr(&self, prs: &[String]) -> Option<String> {
+        let origin = self.deps.git.origin_url(&self.ctx.opts.root).await;
+        for u in prs {
+            if !self.old_prs.contains(u)
+                && is_pr_of_origin(u, &origin)
+                && self
+                    .pr_state(u, &self.branch)
+                    .await
+                    .is_some_and(|state| !state.is_empty())
+            {
+                return Some(u.clone());
+            }
+        }
+        None
+    }
+
     /// `OPEN`, `CLOSED` or `MERGED`; empty when gh cannot tell or is not used (the PR then counts as open). None = the
     /// pull request is not from `branch` of this repository (a fork may use the same branch name).
     async fn pr_state(&self, url: &str, branch: &str) -> Option<String> {
@@ -1335,7 +1382,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         let view = serde_json::from_str::<Value>(&res.stdout).ok();
         let Some(view) = view.filter(|_| res.code == Some(0)) else {
             self.log(&format!(
-                "cannot read the state of {url}, taking it as open: {}",
+                "cannot read the state of {url}: {}",
                 tail(&res.stderr, 3)
             ));
             return Some(String::new());
@@ -1356,33 +1403,33 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             return e.clone();
         }
         let r = end.result.as_ref();
-        let stderr_tail = tail(&end.stderr, 5);
+        let stderr_tail = tail(&self.redactor.redact_tail(&end.stderr), 5);
+        let text = r.map_or(String::new(), |r| self.redactor.redact(&r.text));
         if let Some(r) = r.filter(|r| r.is_error) {
             return clip(&format!(
                 "claude {}: {}",
                 r.subtype.as_deref().unwrap_or("error"),
-                or(or(&r.text, &stderr_tail), "no output")
+                or(or(&text, &stderr_tail), "no output")
             ));
         }
         if let Some(code) = end.code.filter(|c| *c != 0) {
-            let text = r.map_or("", |r| r.text.as_str());
             return clip(&format!(
                 "claude exited with code {code}: {}",
-                or(or(&stderr_tail, text), "no output")
+                or(or(&stderr_tail, &text), "no output")
             ));
         }
-        let Some(r) = r else {
+        if r.is_none() {
             let suffix = if end.stderr.is_empty() {
                 String::new()
             } else {
                 format!(": {stderr_tail}")
             };
             return clip(&format!("claude exited without a result{suffix}"));
-        };
-        let suffix = if r.text.is_empty() {
+        }
+        let suffix = if text.is_empty() {
             String::new()
         } else {
-            format!(": {}", slice_utf16(r.text.trim(), 500))
+            format!(": {}", slice_utf16(text.trim(), 500))
         };
         clip(&format!(
             "the session ended without setting the task in_review{suffix}"
@@ -1408,7 +1455,13 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .or_else(|| parse_usage_reset(hit, now_secs))
             .map(|s| s * 1000)
             .unwrap_or(now + self.config.usage_limit_wait_ms);
-        Some((clip(&format!("usage limit: {}", tail(hit, 3))), until))
+        Some((
+            clip(&format!(
+                "usage limit: {}",
+                tail(&self.redactor.redact_tail(hit), 3)
+            )),
+            until,
+        ))
     }
 
     /// Phase `waiting` / `paused` with the clocks stopped: polls until the wait is over. A stop request or a
@@ -1529,6 +1582,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 }
             }
             StreamEvent::GatesRejected { excerpt } => {
+                let excerpt = clip_to(&self.redactor.redact(&excerpt), 500);
                 self.note(&format!(
                     "Worker {}: gates rejected push: {excerpt}",
                     self.slot.agent_name
@@ -1662,7 +1716,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             },
             &inv,
         );
-        let mut env = deps.env.clone();
+        let mut env = session_env(&deps.env);
         let secret = self.slot.agent_secret.as_deref().filter(|s| !s.is_empty());
         // The compound credential `<agentId>.<secret>` (CONTRACT "Agent credentials"): the session passes it as its agentId.
         env.insert(
@@ -1696,8 +1750,6 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             let path = env.get("PATH").cloned().unwrap_or_default();
             env.insert("PATH".into(), format!("{dir}{delim}{path}"));
         }
-        // The child is a top-level session of its own, even when the worker itself was started from a Claude session.
-        env.remove("CLAUDECODE");
         let (cmd, spawn_args, spawn_env, container) = match &sandbox {
             Some(sb) => {
                 // The image's own claude runs inside; `claude_bin` and the host PATH are irrelevant there.
@@ -1870,6 +1922,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         let ctx = self.ctx;
         let deps = self.deps;
         let opts = &ctx.opts;
+        let error = error.map(|e| self.redactor.redact(&e));
         let escalate = is_counted(outcome) && self.attempt >= opts.max_attempts;
         let mut patch = UpdateWorkerRunInput {
             outcome: Some(outcome),
@@ -2037,7 +2090,12 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                     "- attempt {} ({}): {}",
                     r.attempt,
                     r.outcome.as_ref().map(enum_str).unwrap_or_default(),
-                    clip_to(r.error.as_deref().unwrap_or("no error recorded"), 300)
+                    clip_to(
+                        &self
+                            .redactor
+                            .redact(r.error.as_deref().unwrap_or("no error recorded")),
+                        300
+                    )
                 )
             })
             .collect();

@@ -3,6 +3,7 @@
 //! `pick`, `preflight`, `prompt`, `stream`, `runner` and `sandbox`.
 
 mod api;
+mod child_env;
 mod git;
 mod loop_;
 mod options;

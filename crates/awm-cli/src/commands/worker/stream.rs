@@ -75,17 +75,6 @@ enum Pending {
     Wait,
 }
 
-const MAX_EXCERPT: usize = 500;
-
-fn excerpt(text: &str) -> String {
-    let t = text.trim();
-    if t.chars().count() > MAX_EXCERPT {
-        format!("{}…", t.chars().take(MAX_EXCERPT).collect::<String>())
-    } else {
-        t.to_string()
-    }
-}
-
 /// Text of a `tool_result` content (a string or `[{type:'text', text}]`).
 fn result_text(content: Option<&Value>) -> String {
     match content {
@@ -243,7 +232,7 @@ impl StreamTracker {
                 // The command may chain other steps (`git commit ... && git push`): their failure is no refusal.
                 if PUSH_REFUSED_RE.is_match(&text) || (failed && GATE_DENIED_RE.is_match(&text)) {
                     events.push(StreamEvent::GatesRejected {
-                        excerpt: excerpt(&text),
+                        excerpt: text.trim().to_string(),
                     });
                 } else if !failed && !PUSH_FAILED_RE.is_match(&text) {
                     events.push(phase(WorkerPhase::Push));
