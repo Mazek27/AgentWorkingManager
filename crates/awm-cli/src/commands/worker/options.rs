@@ -25,6 +25,7 @@ pub struct WorkerFlags {
     pub max_attempts: Option<String>,
     pub step_timeout: Option<String>,
     pub run_timeout: Option<String>,
+    pub question_timeout: Option<String>,
     pub poll: Option<String>,
     pub pr: Option<String>,
     pub setup: Option<String>,
@@ -58,6 +59,7 @@ impl WorkerFlags {
             "maxAttempts" => &self.max_attempts,
             "stepTimeout" => &self.step_timeout,
             "runTimeout" => &self.run_timeout,
+            "questionTimeout" => &self.question_timeout,
             "poll" => &self.poll,
             "pr" => &self.pr,
             "setup" => &self.setup,
@@ -76,7 +78,7 @@ impl WorkerFlags {
 }
 
 /// Keys read from `.claude/awm.json` `worker` (the switches are flags only).
-const SETTING_KEYS: [&str; 25] = [
+const SETTING_KEYS: [&str; 26] = [
     "project",
     "label",
     "root",
@@ -91,6 +93,7 @@ const SETTING_KEYS: [&str; 25] = [
     "maxAttempts",
     "stepTimeout",
     "runTimeout",
+    "questionTimeout",
     "poll",
     "pr",
     "setup",
@@ -350,6 +353,7 @@ pub fn parse_worker_options(
         max_attempts: int_of(&p("maxAttempts"), DEFAULT_MAX_ATTEMPTS, 1, 20)?,
         step_timeout_min: int_of(&p("stepTimeout"), DEFAULT_STEP_TIMEOUT_MIN, 1, big)?,
         run_timeout_min: int_of(&p("runTimeout"), DEFAULT_RUN_TIMEOUT_MIN, 1, big)?,
+        question_timeout_min: int_of(&p("questionTimeout"), DEFAULT_QUESTION_TIMEOUT_MIN, 1, big)?,
         poll_sec: int_of(&p("poll"), DEFAULT_POLL_SEC, 1, big)?,
         pr: one_of(&p("pr"), &PR_MODES, "github")?,
         setup: str_of(&p("setup"))?,
@@ -379,6 +383,7 @@ pub fn display_config(o: &WorkerOptions) -> Map<String, Value> {
     m.insert("maxTurns".into(), o.max_turns.into());
     m.insert("stepTimeoutMin".into(), o.step_timeout_min.into());
     m.insert("runTimeoutMin".into(), o.run_timeout_min.into());
+    m.insert("questionTimeoutMin".into(), o.question_timeout_min.into());
     m.insert("pollSec".into(), o.poll_sec.into());
     m.insert("pr".into(), o.pr.clone().into());
     m.insert("base".into(), o.base.clone().into());
@@ -436,6 +441,7 @@ mod tests {
                 max_attempts: 3,
                 step_timeout_min: 30,
                 run_timeout_min: 90,
+                question_timeout_min: 60,
                 poll_sec: 30,
                 pr: "github".into(),
                 setup: None,
@@ -541,6 +547,7 @@ mod tests {
         usage(f(|x| x.concurrency = s("1.5")));
         usage(f(|x| x.step_timeout = s("0")));
         usage(f(|x| x.run_timeout = s("x")));
+        usage(f(|x| x.question_timeout = s("0")));
         usage(f(|x| x.poll = s("-1")));
         usage(f(|x| x.max_budget_usd = s("0")));
         assert!(

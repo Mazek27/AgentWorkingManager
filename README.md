@@ -190,7 +190,7 @@ awm task link-commit [--rev <rev>]                        [--url <url>] [--token
 awm task import  <file> [--format awm-json|csv|trello] [--map ...] [--status-map ...] [--delimiter <char>] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm task migrate <url> <project> [--remote-token <t>] [--scope all|open|done] [--no-archived] [--no-documents] [--skip-duplicates] [--preserve-timestamps] [--map-assignees] [--dry-run]   [--project <name|id>] [--url <url>]
 awm status       [--json] [--verbose]                     [--project <name|id>] [--url <url>]
-awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--sandbox none|docker] [--sandbox-image <ref>] [--sandbox-network <name>] [--sandbox-proxy <url>] [--docker-bin <bin>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
+awm worker   [--project <name|id>] [--label <name>] [--root <dir>] [--base <branch>] [--concurrency <n>] [--model <m>] [--permission-mode <mode>] [--allowed-tools <l>] [--disallowed-tools <l>] [--max-turns <n>] [--max-budget-usd <usd>] [--max-attempts <n>] [--step-timeout <min>] [--run-timeout <min>] [--question-timeout <min>] [--poll <sec>] [--pr github|none] [--setup <cmd>] [--plugin-dir <dir>] [--sandbox none|docker] [--sandbox-image <ref>] [--sandbox-network <name>] [--sandbox-proxy <url>] [--docker-bin <bin>] [--once] [--dry-run] [--set-review-gate] [--url <url>] [--token <t>]
 awm --version
 (every task / status command also takes --token <t>)
 ```
@@ -283,9 +283,10 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--model <model>` | Claude model of the run, i.e. of the orchestrating session; each subtask runs on its own model |
 | `--permission-mode <mode>` | `auto` (default), `acceptEdits`, `default`, `plan`, `dontAsk`, `bypassPermissions` |
 | `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`); a list you set replaces these defaults, so repeat them |
-| `--max-turns <n>` / `--max-budget-usd <usd>` | per-run limits (200 turns / none) |
+| `--max-turns <n>` / `--max-budget-usd <usd>` | limits (200 turns per session / no budget per run); the budget covers the whole run: a resumed session gets what is left, and a run with nothing left ends `failed` instead of being resumed |
 | `--max-attempts <n>` | failed attempts before escalation (3) |
 | `--step-timeout <min>` / `--run-timeout <min>` | minutes without progress (a subtask status update or a commit) / minutes of work per run (30 / 90); time spent waiting for an answer or paused does not count |
+| `--question-timeout <min>` | minutes a run waits for your answer before it gives the task back (60) |
 | `--poll <sec>` | seconds between polls (30) |
 | `--pr <github\|none>` | open a pull request with `gh` (`github`) or only push the branch |
 | `--setup <cmd>` | shell command run in each new worktree before the agent |
@@ -299,7 +300,7 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 
 Permissions: the headless run uses Claude Code **auto mode** (`--permission-mode auto`, a classifier approves or blocks each action) by default. There is no tool allowlist by default; `--allowed-tools` narrows what may run without a prompt, and `--disallowed-tools` always wins. If your `claude` or model does not support `auto`, use `--permission-mode acceptEdits` (file edits only, other tools need an allowlist).
 
-Timeouts, retries and limits: a run that exceeds the step or run timeout, crashes or ends without a hand-off counts as a failed attempt; the task goes back to `todo` and is retried (a failure note is on the task). After `--max-attempts` failed attempts the task is **escalated**: set to `blocked` with the last worktree kept for debugging. When the agent asks a question (`ask_human`) the run waits and is resumed (`--resume`) with your answer. A Claude usage limit sleeps until the reset time and is not counted as an attempt.
+Timeouts, retries and limits: a run that exceeds the step or run timeout, crashes or ends without a hand-off counts as a failed attempt; the task goes back to `todo` and is retried (a failure note is on the task). After `--max-attempts` failed attempts the task is **escalated**: set to `blocked` with the last worktree kept for debugging. When the agent asks a question (`ask_human`) the run waits and is resumed (`--resume`) with your answer. Without an answer within `--question-timeout` minutes it gives the task back (run outcome `interrupted`, not counted as an attempt) and the slot takes other work; the question stays open, tasks with an open question are skipped, and once you answer, the next run continues the pushed branch. A Claude usage limit is not counted as an attempt either: no slot takes a task until the reset time (30 minutes when Claude gives none), and Pause and Stop still work meanwhile.
 
 Control from the board: on the Agents page, **Pause** parks a worker slot after its current step (the run is resumed later), **Stop** ends the run and the slot. SIGTERM / SIGINT (Ctrl+C) stop the child and requeue the task (run outcome `interrupted`, task back to `todo`); a second signal exits at once. Stream logs of every run are in `~/.awm/worker/logs/<taskId>-<attempt>.jsonl` (`$AWM_HOME/worker/logs`).
 

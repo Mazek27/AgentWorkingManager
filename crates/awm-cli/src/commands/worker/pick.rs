@@ -26,7 +26,21 @@ impl CandidateReason {
     }
 }
 
+/// None = not for this agent now. A task with an open question waits for its answer: a run could only ask again.
 pub fn candidate_reason(task: &TaskWithCounts, mine: &HashSet<String>) -> Option<CandidateReason> {
+    takeable(task, mine).filter(|_| task.open_questions == 0)
+}
+
+/// The refs of the tasks that only an open question keeps from being candidates.
+pub fn waiting_for_answer(tasks: &[TaskWithCounts], mine: &HashSet<String>) -> Vec<String> {
+    tasks
+        .iter()
+        .filter(|t| t.open_questions > 0 && takeable(t, mine).is_some())
+        .map(|t| t.key.clone().unwrap_or_else(|| t.id.clone()))
+        .collect()
+}
+
+fn takeable(task: &TaskWithCounts, mine: &HashSet<String>) -> Option<CandidateReason> {
     if !matches!(task.status, Status::Todo | Status::InProgress)
         || !task.is_ready
         || task.archived_at.is_some()
@@ -213,6 +227,17 @@ mod tests {
             ids(&pick_candidates(&tasks, &me())),
             ["mine", "free", "orphan"]
         );
+    }
+
+    #[test]
+    fn a_task_with_an_open_question_is_no_candidate_until_it_is_answered() {
+        let tasks = vec![
+            task("asked", json!({"openQuestions": 1})),
+            task("answered", json!({"openQuestions": 0})),
+            task("other", json!({"openQuestions": 1, "status": "blocked"})),
+        ];
+        assert_eq!(ids(&pick_candidates(&tasks, &me())), ["answered"]);
+        assert_eq!(waiting_for_answer(&tasks, &me()), ["asked"]);
     }
 
     #[test]
