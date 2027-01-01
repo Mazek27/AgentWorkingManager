@@ -304,6 +304,8 @@ Timeouts, retries and limits: a run that exceeds the step or run timeout, crashe
 
 Control from the board: on the Agents page, **Pause** parks a worker slot after its current step (the run is resumed later), **Stop** ends the run and the slot. SIGTERM / SIGINT (Ctrl+C) stop the child and requeue the task (run outcome `interrupted`, task back to `todo`); a second signal exits at once. Stream logs of every run are in `~/.awm/worker/logs/<taskId>-<attempt>.jsonl` (`$AWM_HOME/worker/logs`).
 
+To update an installed worker after a board deploy or a protocol bump, take five steps in this order: stop the worker; run `git pull` in the worker's clone; build `awm` with `node scripts/cargo.mjs build --release -p awm-cli`; replace the installed binary with the build output, `target/release/awm`; then start the worker again.
+
 **Security.** With the default `--sandbox none` the worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys, env vars). The git worktree isolates branches only, not the host: it is not a sandbox. `--sandbox docker` runs the Claude session and `--setup` in a disposable container instead (see "Sandbox (docker)"; it is not a full isolation either). Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
 
 ### Sandbox (docker)
