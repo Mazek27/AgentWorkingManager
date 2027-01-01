@@ -135,10 +135,11 @@ async fn task_id(app: &AppState, reference: &str) -> Result<String, ApiError> {
 
 async fn create(
     State(app): App,
-    ActingAgent(actor): ActingAgent,
+    ActingAgent(mut actor): ActingAgent,
     req: Request,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let mut input: CreateTaskInput = parse_body(req, validate_create_task_input).await?;
+    actor.agent_request |= input.agent_id.is_some();
     // The body may not assign an agent (UI); only a verified x-awm-agent-id header does.
     input.agent_id = actor.agent_id.clone();
     {

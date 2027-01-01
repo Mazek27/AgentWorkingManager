@@ -15,6 +15,7 @@ use crate::services::tasks::{
     AddLinksOptions, ArchiveDoneOptions, CreateOpts, GetTaskOptions, TasksService,
 };
 use crate::services::trash::{PurgeOptions, TrashService};
+use crate::services::workers::WorkersService;
 use crate::util::new_id;
 use awm_db::Db;
 use awm_shared::model_a::{Agent, Priority, Project};
@@ -615,6 +616,7 @@ impl Fx {
         RestoreOptions {
             backup_dir: Some(self.dir.join("backups")),
             pg: PgBackup::from_env(&env),
+            actor: ui(),
         }
     }
     fn tt(&self) -> Arc<TimeTravelService> {
@@ -2637,6 +2639,7 @@ async fn pg_pre_restore_copy_is_a_dump() {
         let opts = RestoreOptions {
             backup_dir: Some(dir.clone()),
             pg,
+            actor: ui(),
         };
         let path = PathBuf::from(tt.pre_restore_copy(opts).await.unwrap());
         let name = path.file_name().unwrap().to_str().unwrap();
@@ -2648,4 +2651,43 @@ async fn pg_pre_restore_copy_is_a_dump() {
         std::fs::remove_dir_all(dir).unwrap();
     })
     .await;
+}
+
+/// The marker label is the owner's approval (CONTRACT "Workers"): an agent's restore cannot put it back.
+#[tokio::test]
+async fn an_agents_restore_cannot_bring_a_marker_label_back() {
+    let f = fx().await;
+    let (agent, project) = f.register("l", "labels").await;
+    let pid = project.id.clone();
+    let marker = f
+        .services
+        .get::<LabelsService>()
+        .create(&pid, de!({"name": "ready-for-agent"}), &ui())
+        .await
+        .unwrap();
+    f.services
+        .get::<WorkersService>()
+        .register(de!({"project": "labels", "host": "h", "slot": 1, "version": "1", "label": "ready-for-agent"}))
+        .await
+        .unwrap();
+    let t = id(&f
+        .create(json!({"projectId": pid, "title": "T", "labelIds": [marker.id]}))
+        .await);
+    let at = moment().await;
+    f.up(&t, json!({"labelIds": []})).await;
+    let preview = f.tt().board(&pid, &at).await.unwrap();
+    let as_agent = RestoreOptions {
+        actor: Actor::agent(&agent.id),
+        ..f.options()
+    };
+    let m = conflict(
+        f.tt()
+            .restore(&pid, &at, &preview.restore.token, as_agent)
+            .await,
+    );
+    assert!(m.contains("marker label of a worker"), "{m}");
+    assert_eq!(f.get(&t).await["labels"], json!([]));
+    assert!(!f.dir.join("backups").exists(), "no backup copy either");
+    f.preview_and_restore(&pid, &at).await;
+    assert_eq!(f.get(&t).await["labels"][0]["id"], json!(marker.id));
 }

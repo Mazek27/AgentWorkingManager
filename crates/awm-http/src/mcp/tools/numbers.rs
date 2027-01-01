@@ -17,7 +17,7 @@ async fn reserve_number(c: ToolCtx, mut a: Args) -> ToolResult {
     let actor = Actor {
         agent_id: c.agent_id.clone(),
         via_mcp: true,
-        replayed: false,
+        ..Actor::default()
     };
     let r = c
         .services

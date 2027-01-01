@@ -11,7 +11,7 @@ use awm_core::services::agents::AgentsService;
 use awm_core::services::context::Actor;
 use axum::extract::{FromRequestParts, Request};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, header};
 use std::sync::Arc;
 
 pub const AGENT_HEADER: &str = "x-awm-agent-id";
@@ -63,23 +63,19 @@ pub fn names_agent(headers: &HeaderMap) -> bool {
 }
 
 /// `names_agent`, or any agent credential on the request (also the Bearer suffix, which carries no header).
-fn is_agent_request(req: &Request) -> bool {
-    names_agent(req.headers())
-        || !presented_from(
-            req.headers(),
-            req.extensions().get::<BearerAgentCredential>(),
-        )
-        .is_empty()
+fn is_agent_request(headers: &HeaderMap, extensions: &Extensions) -> bool {
+    names_agent(headers)
+        || !presented_from(headers, extensions.get::<BearerAgentCredential>()).is_empty()
 }
 
 /// The check for what only a human may do (CONTRACT "Human-only requests"): no agent identity, and the `Origin` every
 /// browser sends with a write (`origin_guard` has already refused a foreign one). A forged `Origin` passes.
 pub fn is_human_request(req: &Request) -> bool {
-    !is_agent_request(req) && req.headers().contains_key(header::ORIGIN)
+    !is_agent_request(req.headers(), req.extensions()) && req.headers().contains_key(header::ORIGIN)
 }
 
-/// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (`Actor::default()`); a known
-/// agent is verified. A request that also carries `x-awm-original-timestamp` (valid or not) is a replayed hook write:
+/// The acting agent from the `x-awm-agent-id` header: unknown or missing ids give the UI (no agent id, but
+/// `agent_request` when the request names an agent); a known agent is verified. A request that also carries `x-awm-original-timestamp` (valid or not) is a replayed hook write:
 /// `replayed`, so task and subtask writes do not refresh the agent's liveness.
 pub struct ActingAgent(pub Actor);
 
@@ -87,8 +83,12 @@ impl FromRequestParts<Arc<AppState>> for ActingAgent {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, app: &Arc<AppState>) -> Result<Self, ApiError> {
+        let ui = Actor {
+            agent_request: is_agent_request(&parts.headers, &parts.extensions),
+            ..Actor::default()
+        };
         let Some(id) = header_agent_id(&parts.headers) else {
-            return Ok(Self(Actor::default()));
+            return Ok(Self(ui));
         };
         if app
             .services
@@ -97,14 +97,14 @@ impl FromRequestParts<Arc<AppState>> for ActingAgent {
             .await?
             .is_none()
         {
-            return Ok(Self(Actor::default()));
+            return Ok(Self(ui));
         }
         verify_acting_agent(app, parts, &id).await?;
         let replayed = parts.headers.contains_key(ORIGINAL_TIMESTAMP_HEADER);
         Ok(Self(Actor {
             agent_id: Some(id),
-            via_mcp: false,
             replayed,
+            ..Actor::default()
         }))
     }
 }
@@ -121,6 +121,7 @@ mod tests {
                 .body(axum::body::Body::empty())
                 .unwrap()
         };
+        let is_agent_request = |r: &Request| is_agent_request(r.headers(), r.extensions());
         assert!(!is_agent_request(&req("x-other", "1")));
         assert!(!is_agent_request(&req(AGENT_HEADER, " ")));
         assert!(is_agent_request(&req(AGENT_HEADER, "unknown")));
