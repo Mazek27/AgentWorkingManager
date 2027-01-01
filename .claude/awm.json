@@ -13,5 +13,23 @@
     { "file": "crates/awm-shared/src/model_a.rs", "pattern": "PROTOCOL_VERSION" },
     { "file": "crates/awm-core/src/lib.rs", "pattern": "PROTOCOL_VERSION" },
     { "file": "crates/awm-client/src/text.rs", "pattern": "PROTOCOL_VERSION" }
-  ]
+  ],
+  "worker": {
+    "setup": "pnpm install --frozen-lockfile && pnpm --filter @awm/shared build",
+    "model": "sonnet",
+    "permissionMode": "auto",
+    "sandbox": "none",
+    "stepTimeout": 45,
+    "maxAttempts": 2,
+    "maxBudgetUsd": 3,
+    "disallowedTools": [
+      "Bash(gh pr merge:*)",
+      "Bash(node scripts/deploy.mjs:*)",
+      "Bash(gh api:*)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(docker save:*)",
+      "Bash(docker compose:*)"
+    ]
+  }
 }
