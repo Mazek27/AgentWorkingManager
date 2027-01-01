@@ -19,6 +19,7 @@ use super::runner::{
 use super::sandbox::{DockerSandbox, remove_sandbox_dir, sandbox_dir};
 use super::types::WorkerOptions;
 use crate::client::{CliContext, CliError, CommonOptions};
+use awm_client::park::{Mapping, Redactor};
 use awm_shared::model_a::{AWM_PROTOCOL_VERSION, AgentControl, Status};
 use awm_shared::model_b::AgentCredentialState;
 use awm_shared::model_c::{RegisterWorkerInput, RegisterWorkerResult, WorkerOutcome};
@@ -319,6 +320,7 @@ async fn run_one<G: WorkerGit>(
     let result = match (deps.run_task)(slot.clone(), task.clone(), ctx).await {
         Ok(r) => r,
         Err(msg) => {
+            let msg = Redactor::new("", &Mapping::default()).redact(&msg);
             (rd.log)(&format!("{}: run of {tref} failed: {msg}", slot.agent_name));
             let note = format!(
                 "awm worker {}: the run failed before it finished: {msg}",

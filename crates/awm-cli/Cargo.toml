@@ -11,6 +11,8 @@ name = "awm"
 path = "src/main.rs"
 
 [dependencies]
+# The masks and quoting of text that goes to or comes from the board.
+awm-client = { path = "../awm-client" }
 awm-core.workspace = true
 awm-db.workspace = true
 awm-http.workspace = true

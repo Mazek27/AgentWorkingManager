@@ -395,6 +395,7 @@ impl WorkerGit for FakeGit {
 
 struct FakeFs {
     registry: Option<String>,
+    settings: Vec<(&'static str, String)>,
     exists: bool,
 }
 impl WorkerFs for FakeFs {
@@ -402,6 +403,13 @@ impl WorkerFs for FakeFs {
         self.exists
     }
     fn read_text(&self, p: &Path) -> Option<String> {
+        if let Some((_, text)) = self
+            .settings
+            .iter()
+            .find(|(f, _)| p == Path::new(HOME).join(f))
+        {
+            return Some(text.clone());
+        }
         (p == installed_plugins_path(&HashMap::new(), Path::new(HOME)))
             .then(|| self.registry.clone())
             .flatten()
@@ -440,6 +448,8 @@ struct Setup {
     run_task: Option<RunTaskFn>,
     exec: Option<ExecHook>,
     registry: Option<Option<String>>,
+    /// Claude Code settings files: path (relative to HOME, or absolute) and text; `BOARD` = the test board's port.
+    settings: Vec<(&'static str, &'static str)>,
     env: Vec<(&'static str, &'static str)>,
     now: Option<i64>,
     /// The fake sleep moves the clock.
@@ -463,6 +473,11 @@ async fn fake(setup: Setup, tune: impl FnOnce(&Board, &FakeGit)) -> F {
     let git = FakeGit::default();
     tune(&board, &git);
     let url = serve(board.clone(), None).await;
+    let port = url.rsplit(':').next().unwrap();
+    let settings = setup.settings.iter();
+    let settings = settings
+        .map(|(p, t)| (*p, t.replace("BOARD", port)))
+        .collect();
     let env: HashMap<String, String> = setup
         .env
         .iter()
@@ -519,6 +534,7 @@ async fn fake(setup: Setup, tune: impl FnOnce(&Board, &FakeGit)) -> F {
         homedir: PathBuf::from(HOME),
         fs: Arc::new(FakeFs {
             registry: setup.registry.unwrap_or_else(|| Some(REGISTRY.to_string())),
+            settings,
             exists: true,
         }),
         sandbox: None,
@@ -1240,6 +1256,49 @@ async fn preflight_skips_gh_with_pr_none_and_uses_plugin_dir_instead_of_the_regi
     assert_eq!(*execs.lock().unwrap(), ["claude"]);
 }
 
+/// Claude Code's settings beat the board address the worker gives the session, so they must name the same board.
+#[tokio::test]
+async fn preflight_refuses_claude_settings_that_name_another_board() {
+    const USER: &str = ".claude/settings.json";
+    const OTHER: &str = r#"{"env": {"AWM_MCP_URL": "http://other.test:4000/mcp"}}"#;
+    const SAME: &str = r#"{"env": {"AWM_MCP_URL": "http://localhost:BOARD/mcp/"}}"#;
+    let project: &str = Box::leak(format!("{ROOT}/.claude/settings.json").into_boxed_str());
+    let with = |settings| Setup {
+        settings,
+        env: vec![("ANTHROPIC_API_KEY", "k"), ("GH_TOKEN", "t")],
+        ..Default::default()
+    };
+
+    let hooks = r#"{"env": {"AWM_URL": "http://other.test:4000"}}"#;
+    for settings in [
+        vec![(USER, OTHER)],
+        vec![(USER, hooks)],
+        vec![(USER, SAME), (project, OTHER)],
+    ] {
+        let f = fake(with(settings.clone()), |_, _| {}).await;
+        let m = failure(&f, &opts(|_| {})).await;
+        assert!(m.contains("http://other.test:4000"), "{settings:?}: {m}");
+        assert!(m.contains(f.deps.rd.api.base_url()), "{settings:?}: {m}");
+        assert!(m.contains(".claude/settings.json"), "{settings:?}: {m}");
+    }
+    // The project's settings beat the user's.
+    for settings in [
+        vec![(USER, SAME)],
+        vec![(USER, "{}")],
+        vec![(USER, OTHER), (project, SAME)],
+    ] {
+        let f = fake(with(settings.clone()), |_, _| {}).await;
+        assert!(pre(&f, &opts(|_| {})).await.is_ok(), "{settings:?}");
+    }
+    // The container does not see the user's settings.
+    let f = fake(with(vec![(USER, OTHER)]), |_, _| {}).await;
+    assert!(
+        pre(&f, &opts(|o| o.sandbox = Some("docker".into())))
+            .await
+            .is_ok()
+    );
+}
+
 #[tokio::test]
 async fn preflight_reports_a_root_that_is_not_a_git_repo() {
     let f = fake(Setup::default(), |_, g| {
@@ -1654,6 +1713,7 @@ async fn a_registration_failure_reports_stopped_for_the_slots_already_registered
         env: HashMap::new(),
         homedir: PathBuf::from(HOME),
         fs: Arc::new(FakeFs {
+            settings: vec![],
             registry: Some(REGISTRY.into()),
             exists: true,
         }),

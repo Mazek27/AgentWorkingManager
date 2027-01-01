@@ -261,7 +261,7 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node scripts/cargo.mj
 
 **Send back** a task from review with a comment and the next run continues the reviewed branch: it starts from `origin/<branch>` (your own pushes included), reads the comment on the board and pushes to the same branch and pull request. If you closed the pull request, it opens a new one from that branch; if you merged it or deleted the branch, it starts a new branch from `origin/<base>`. A run that was interrupted, stopped or hit a usage limit is continued the same way when its branch was pushed; a retry after a failed attempt starts fresh unless an earlier run was reviewed. Write change requests on the board: the agent is told to ignore pull request comments that are not the repository owner's. In worktree mode, do not keep the branch checked out in another worktree of the worker's repository: git then refuses the checkout and the run fails.
 
-The worker finds the board with `--url` or `AWM_URL` (else `http://127.0.0.1:4000`); it does not read `AWM_MCP_URL`.
+The worker finds the board with `--url` or `AWM_URL` (else `http://127.0.0.1:4000`); it does not read `AWM_MCP_URL`. The `env` of Claude Code's settings (`~/.claude/settings.json`, the project's `.claude/settings.json`) beats what the worker gives the session, so the worker refuses to start when `AWM_MCP_URL` or `AWM_URL` there names another board.
 
 Requirements: the marker label exists in the project, `claude` (logged in) and the AWM plugin (`awm@awm`, or `--plugin-dir <repo>/plugin`) are installed, the root is a git checkout with an `origin` remote, and for pull requests `gh auth login` was done. The worker checks all of this first and exits with code 2 and a message otherwise; `--dry-run` runs the checks, lists the candidate tasks and writes nothing. The project's review gate is not needed: the server holds a worker's tasks at In review and refuses its `done` either way, while other agents follow the project setting. An AWM server from before this rule needs the gate (the worker says so and exits with code 2).
 
@@ -275,7 +275,9 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 
 | Flag | Meaning (default) |
 |---|---|
-| `--project <name\|id>` | project (else `AWM_PROJECT`, else by `--root`) |
+| `--project <name\|id>` | project (else the top-level `project` of `.claude/awm.json`, else `AWM_PROJECT`, else by `--root`) |
+| `--url <url>` | AWM server URL (else `AWM_URL`, else `http://127.0.0.1:4000`, port from `AWM_PORT`) |
+| `--token <token>` | API token of a server that requires one (else `AWM_TOKEN`, else `~/.awm/token`) |
 | `--label <name>` | marker label (`ready-for-agent`) |
 | `--root <dir>` | repository the worktrees branch from (current directory) |
 | `--base <branch>` | base branch on origin (`main`) |
@@ -290,7 +292,7 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--poll <sec>` | seconds between polls (30) |
 | `--pr <github\|none>` | open a pull request with `gh` (`github`) or only push the branch |
 | `--setup <cmd>` | shell command run in each new worktree before the agent |
-| `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory, `claude` and `gh` binaries |
+| `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory (the installed `awm@awm` plugin), `claude` (`claude`) and `gh` (`gh`) binaries |
 | `--sandbox <none\|docker>` | where the Claude run and `--setup` execute: on the host (`none`) or in a container (`docker`, see "Sandbox (docker)"). Config `sandbox`, env `AWM_WORKER_SANDBOX` (`none`) |
 | `--sandbox-image <ref>` | image of the docker sandbox. Config `sandboxImage`, env `AWM_WORKER_SANDBOX_IMAGE` (`awm-worker:local`) |
 | `--sandbox-network <name>` | docker network of the sandbox; unset = the default bridge (no egress limit). Config `sandboxNetwork`, env `AWM_WORKER_SANDBOX_NETWORK` |
@@ -306,7 +308,11 @@ Control from the board: on the Agents page, **Pause** parks a worker slot after 
 
 To update an installed worker after a board deploy or a protocol bump, take five steps in this order: stop the worker; run `git pull` in the worker's clone; build `awm` with `node scripts/cargo.mjs build --release -p awm-cli`; replace the installed binary with the build output, `target/release/awm`; then start the worker again.
 
-**Security.** With the default `--sandbox none` the worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys, env vars). The git worktree isolates branches only, not the host: it is not a sandbox. `--sandbox docker` runs the Claude session and `--setup` in a disposable container instead (see "Sandbox (docker)"; it is not a full isolation either). Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
+**Security.** With the default `--sandbox none` the worker runs commands chosen by a model on your machine, with your user's files, network and credentials (git, `gh`, SSH keys). The git worktree isolates branches only, not the host: it is not a sandbox. `--sandbox docker` runs the Claude session and `--setup` in a disposable container instead (see "Sandbox (docker)"; it is not a full isolation either). Only label tasks you wrote or read yourself (task text is the prompt), keep `bypassPermissions` for a disposable VM or container, and prefer a dedicated low-privilege checkout and token. Review every pull request before merging; the worker cannot merge for you.
+
+**Environment.** With `--sandbox none` too, the session and `--setup` get an allowlist of the worker's variables, not all of them (`crates/awm-cli/src/commands/worker/child_env.rs`): the user, shell and locale, the login keyring, git, `gh`, node, cargo, docker, proxy and certificate settings and `GH_TOKEN` / `GITHUB_TOKEN`. Only the session also gets `CLAUDE_CONFIG_DIR`, the Claude credentials (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`) and the board variables the worker sets. Everything else stays with the worker. To give the session one more variable, put it in `env` of Claude Code's settings; for `--setup`, set it in the command (`. ~/.config/my.env && pnpm install`, so that a secret is not in the command itself).
+
+**Secrets on the board.** Run errors and task notes are masked before they are sent: the credentials the worker knows, and text that looks like one (tokens, `password=...`, a user in a URL). The stream logs on the worker's machine are not masked.
 
 ### Sandbox (docker)
 

@@ -3,13 +3,15 @@
 //! (the later ones need the project); the local checks (git, claude, plugin, gh) are collected into one message.
 
 use super::api::{WorkerApi, http_status};
+use super::child_env::session_env;
 use super::git::{ExecFn, ExecOptions, WorkerGit};
-use super::sandbox::resolve_gh_token;
+use super::sandbox::{resolve_gh_token, rewrite_loopback_url};
 use super::types::WorkerOptions;
 use crate::client::{CliContext, CliError};
 use crate::resolve::pick_project;
 use awm_shared::model_a::LabelWithCount;
 use awm_shared::model_b::ProjectWithCounts;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub struct PreflightResult {
@@ -56,20 +58,66 @@ fn fail<T>(message: String) -> Result<T, CliError> {
     Err(CliError::usage(message))
 }
 
-/// Path of Claude Code's plugin registry (`$CLAUDE_CONFIG_DIR` or `~/.claude`).
-pub fn installed_plugins_path(
-    env: &std::collections::HashMap<String, String>,
-    homedir: &Path,
-) -> PathBuf {
-    let base = match env
+/// Claude Code's configuration directory (`$CLAUDE_CONFIG_DIR` or `~/.claude`).
+fn claude_config_dir(env: &HashMap<String, String>, homedir: &Path) -> PathBuf {
+    match env
         .get("CLAUDE_CONFIG_DIR")
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
     {
         Some(d) => PathBuf::from(d),
         None => homedir.join(".claude"),
-    };
-    base.join("plugins").join("installed_plugins.json")
+    }
+}
+
+/// Path of Claude Code's plugin registry.
+pub fn installed_plugins_path(env: &HashMap<String, String>, homedir: &Path) -> PathBuf {
+    claude_config_dir(env, homedir)
+        .join("plugins")
+        .join("installed_plugins.json")
+}
+
+/// A board address without `/mcp`, in one spelling for all loopback hosts.
+fn board_of(url: &str) -> String {
+    let url = rewrite_loopback_url(url.trim()).0.to_lowercase();
+    let url = url.trim_end_matches('/');
+    url.strip_suffix("/mcp").unwrap_or(url).to_string()
+}
+
+/// The `env` of Claude Code's settings beats the environment the worker gives the session, which would then write to
+/// another board than the worker.
+fn board_mismatches<G: WorkerGit>(
+    opts: &WorkerOptions,
+    deps: &PreflightDeps<'_, G>,
+    home: &Path,
+) -> Vec<String> {
+    // Highest precedence first. The container has its own HOME, so no user settings.
+    let mut files = vec![opts.root.join(".claude").join("settings.json")];
+    if opts.sandbox != "docker" {
+        files.push(claude_config_dir(&deps.ctx.env, home).join("settings.json"));
+    }
+    let settings: Vec<(PathBuf, serde_json::Value)> = files
+        .into_iter()
+        .filter_map(|f| {
+            let text = deps.fs.read_text(&f)?;
+            Some((f, serde_json::from_str(&text).ok()?))
+        })
+        .collect();
+    let board = deps.api.base_url();
+    ["AWM_MCP_URL", "AWM_URL"]
+        .into_iter()
+        .filter_map(|name| {
+            let (file, url) = settings
+                .iter()
+                .find_map(|(f, v)| Some((f, v["env"][name].as_str()?)))?;
+            (board_of(url) != board_of(board)).then(|| {
+                format!(
+                    "{} sets {name} to {url}, but the worker uses the board {board}: the session would follow the settings file (change it, or pass --url)",
+                    file.display()
+                )
+            })
+        })
+        .collect()
 }
 
 fn awm_entry(text: &str) -> Option<serde_json::Value> {
@@ -119,11 +167,18 @@ fn first_line(res: &super::git::ExecResult) -> String {
     }
 }
 
-async fn run(exec: &ExecFn, bin: &str, args: &[&str]) -> super::git::ExecResult {
+/// `env`: the complete environment (None = the worker's).
+async fn run(
+    exec: &ExecFn,
+    bin: &str,
+    args: &[&str],
+    env: Option<HashMap<String, String>>,
+) -> super::git::ExecResult {
     exec(
         bin.to_string(),
         args.iter().map(|a| a.to_string()).collect(),
         ExecOptions {
+            env,
             timeout_ms: Some(30_000),
             ..Default::default()
         },
@@ -211,7 +266,8 @@ pub async fn preflight<G: WorkerGit>(
     if opts.sandbox == "docker" {
         (gh_token, git_objects) = sandbox_checks(opts, deps, &mut problems).await;
     } else {
-        let claude = run(deps.exec, &opts.claude_bin, &["--version"]).await;
+        let env = session_env(&deps.ctx.env);
+        let claude = run(deps.exec, &opts.claude_bin, &["--version"], Some(env)).await;
         if claude.code != Some(0) {
             let out = if claude.stderr.is_empty() {
                 &claude.stdout
@@ -234,6 +290,7 @@ pub async fn preflight<G: WorkerGit>(
         }
     }
     let home = deps.ctx.home_dir.clone().unwrap_or_default();
+    problems.extend(board_mismatches(opts, deps, &home));
     if let Some(dir) = &opts.plugin_dir {
         if !deps.fs.exists(dir) {
             problems.push(format!("--plugin-dir {} does not exist", dir.display()));
@@ -257,7 +314,13 @@ pub async fn preflight<G: WorkerGit>(
         }
     }
     if opts.pr == "github" && opts.sandbox != "docker" {
-        let gh = run(deps.exec, &opts.gh_bin, &["auth", "status"]).await;
+        let gh = run(
+            deps.exec,
+            &opts.gh_bin,
+            &["auth", "status"],
+            Some(session_env(&deps.ctx.env)),
+        )
+        .await;
         if gh.code != Some(0) {
             problems.push(format!(
                 "\"{} auth status\" failed: {} (run gh auth login, or pass --pr none)",
@@ -286,7 +349,7 @@ async fn sandbox_checks<G: WorkerGit>(
     deps: &PreflightDeps<'_, G>,
     problems: &mut Vec<String>,
 ) -> (Option<String>, Option<PathBuf>) {
-    let docker = run(deps.exec, &opts.docker_bin, &["version"]).await;
+    let docker = run(deps.exec, &opts.docker_bin, &["version"], None).await;
     if docker.code != Some(0) {
         problems.push(format!(
             "\"{} version\" failed: {} (is docker installed and running? pass --docker-bin)",
@@ -298,6 +361,7 @@ async fn sandbox_checks<G: WorkerGit>(
             deps.exec,
             &opts.docker_bin,
             &["image", "inspect", &opts.sandbox_image],
+            None,
         )
         .await;
         if image.code != Some(0) {
@@ -335,7 +399,6 @@ async fn sandbox_checks<G: WorkerGit>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     #[test]
     fn registry_path_follows_claude_config_dir_else_home() {
