@@ -11,10 +11,8 @@ use std::sync::LazyLock;
 
 static PR_URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s"'<>]+/pull/\d+"#).expect("regex"));
-static PUSH_FAILED_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)\[rejected\]|\[remote rejected\]|failed to push|^fatal:|^error:")
-        .expect("regex")
-});
+static PUSH_FAILED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^fatal:|^error:").expect("regex"));
 static UPDATE_SUBTASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|__)update_subtask$").expect("regex"));
 static WAIT_FOR_ANSWER_RE: LazyLock<Regex> =
@@ -23,9 +21,18 @@ static WAIT_FOR_ANSWER_RE: LazyLock<Regex> =
 static AWM_GATE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"awm-gate\.mjs|[/\\]awm\.(?:sh|ps1)["']?\s+awm-gate(?:[^\w-]|$)"#).expect("regex")
 });
+/// A push that was refused: by the remote, by a git hook or for missing rights.
+static PUSH_REFUSED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\[(?:remote )?rejected\]|failed to push|permission to \S+ denied|authentication failed|could not read (?:username|from remote)")
+        .expect("regex")
+});
+/// The plugin's gate denied the command.
+static GATE_DENIED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"AWM gate \(|push gate").expect("regex"));
 /// Matches a Claude usage / rate limit in a result text or stderr.
-pub static USAGE_LIMIT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)usage limit|rate limit|\b429\b").expect("regex"));
+pub static USAGE_LIMIT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)usage limit|rate limit|hit your .{0,40}limit|\b429\b").expect("regex")
+});
 
 /// The stream-json `result` event (last line of a run).
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +40,8 @@ pub struct StreamResult {
     pub is_error: bool,
     pub subtype: Option<String>,
     pub text: String,
+    /// HTTP status of the API error that ended the session.
+    pub api_error_status: Option<i64>,
     pub cost_usd: Option<f64>,
     pub turns: Option<f64>,
     pub session_id: Option<String>,
@@ -104,6 +113,9 @@ pub struct StreamTracker {
     pending: HashMap<String, Pending>,
     pub pr_url: Option<String>,
     pub result: Option<StreamResult>,
+    /// The usage limit in force: `resetsAt` (epoch seconds, 0 = not given) of the last `rate_limit_event`, when that
+    /// one was `rejected`.
+    pub limit_reset: Option<i64>,
     /// Tool calls seen (for the finish note when no result event came).
     pub tool_calls: u32,
 }
@@ -147,12 +159,19 @@ impl StreamTracker {
                     is_error: msg.get("is_error") == Some(&Value::Bool(true)),
                     subtype: s("subtype"),
                     text: s("result").unwrap_or_default(),
+                    api_error_status: msg.get("api_error_status").and_then(Value::as_i64),
                     cost_usd: n("total_cost_usd"),
                     turns: n("num_turns"),
                     session_id: s("session_id"),
                 };
                 self.result = Some(r.clone());
                 events.push(StreamEvent::Result(r));
+            }
+            (Some("rate_limit_event"), _) => {
+                let info = msg.get("rate_limit_info");
+                let get = |k: &str| info.and_then(|i| i.get(k));
+                self.limit_reset = (get("status").and_then(Value::as_str) == Some("rejected"))
+                    .then(|| get("resetsAt").and_then(Value::as_i64).unwrap_or(0));
             }
             _ => {}
         }
@@ -221,12 +240,12 @@ impl StreamTracker {
         match kind {
             Pending::Wait => events.push(StreamEvent::Wait { waiting: false }),
             Pending::Push => {
-                if failed || PUSH_FAILED_RE.is_match(&text) {
-                    let e = excerpt(&text);
+                // The command may chain other steps (`git commit ... && git push`): their failure is no refusal.
+                if PUSH_REFUSED_RE.is_match(&text) || (failed && GATE_DENIED_RE.is_match(&text)) {
                     events.push(StreamEvent::GatesRejected {
-                        excerpt: if e.is_empty() { "no output".into() } else { e },
+                        excerpt: excerpt(&text),
                     });
-                } else {
+                } else if !failed && !PUSH_FAILED_RE.is_match(&text) {
                     events.push(phase(WorkerPhase::Push));
                 }
             }
@@ -403,6 +422,39 @@ mod tests {
     }
 
     #[test]
+    fn only_a_gate_or_push_refusal_is_a_rejected_push() {
+        let push = "git commit -am x && git push -u origin awm/x";
+        let feed = |text: &str, is_error: bool| {
+            let mut t = StreamTracker::new();
+            t.feed(&bash("1", push));
+            t.feed(&result("1", json!(text), is_error))
+        };
+        for text in [
+            "Exit code 128\nAuthor identity unknown\n\nfatal: unable to auto-detect email address",
+            "Exit code 1\nnothing to commit, working tree clean",
+        ] {
+            assert!(feed(text, true).is_empty(), "{text}");
+        }
+        // `git push | tail` hides the exit code
+        assert!(feed("fatal: unable to access 'https://x/'", false).is_empty());
+        for text in [
+            "AWM gate (push) for task #T 'x': 1 open question(s) to the human.",
+            "Exit code 1\nhook failed\nerror: failed to push some refs to 'origin'",
+            "Exit code 128\nremote: Permission to o/r.git denied to u.",
+        ] {
+            assert!(
+                matches!(feed(text, true)[..], [StreamEvent::GatesRejected { .. }]),
+                "{text}"
+            );
+        }
+        // a commit subject that names the gate
+        assert_eq!(
+            feed("[awm/x abc] fix the push gate\nTo origin", false),
+            vec![phase(WorkerPhase::Push)]
+        );
+    }
+
+    #[test]
     fn wrapped_and_quoted_commands() {
         let mut t = StreamTracker::new();
         assert_eq!(
@@ -481,6 +533,7 @@ mod tests {
             is_error: false,
             subtype: Some("success".into()),
             text: "done".into(),
+            api_error_status: None,
             cost_usd: Some(1.25),
             turns: Some(7.0),
             session_id: Some("s1".into()),

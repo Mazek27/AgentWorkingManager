@@ -533,9 +533,8 @@ pub async fn run_task<A: RunnerApi, G: WorkerGit>(
         session_id: String::new(),
         phase: WorkerPhase::Claim,
         pr_url: None,
-        cost_usd: 0.0,
+        costs: HashMap::new(),
         turns: 0.0,
-        saw_cost: false,
         active_ms: 0,
         last_output_patch: None,
         log_path: PathBuf::new(),
@@ -655,6 +654,8 @@ struct SessionEnd {
     /// Why it was killed, or the spawn error.
     error: Option<String>,
     result: Option<StreamResult>,
+    /// `StreamTracker::limit_reset`.
+    limit_reset: Option<i64>,
 }
 
 /// Per-session watchdog state.
@@ -676,6 +677,8 @@ enum Waited {
     Ok,
     Stopped,
     Interrupted,
+    /// Nobody answered within `--question-timeout`.
+    Unanswered,
 }
 
 struct Attempt<'a, A, G> {
@@ -700,9 +703,9 @@ struct Attempt<'a, A, G> {
     session_id: String,
     phase: WorkerPhase,
     pr_url: Option<String>,
-    cost_usd: f64,
+    /// Highest `total_cost_usd` per session id: it is the running total of the conversation, resumes included.
+    costs: HashMap<String, f64>,
     turns: f64,
-    saw_cost: bool,
     active_ms: i64,
     last_output_patch: Option<i64>,
     log_path: PathBuf,
@@ -1011,12 +1014,30 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                     .finish(WorkerOutcome::UsageLimit, Some(error), Some(until))
                     .await);
             }
+            // Everything below resumes the session or fails the run.
+            if let Some(max) = opts.max_budget_usd.filter(|max| self.cost_usd() >= *max) {
+                let why = incomplete.unwrap_or_else(|| self.failure());
+                let msg = format!(
+                    "run budget spent (${:.2} of ${max:.2}): {why}",
+                    self.cost_usd()
+                );
+                return Ok(self.finish(WorkerOutcome::Failed, Some(msg), None).await);
+            }
             if current.open_questions > 0 && !handed_off {
                 match self
                     .wait_until(WorkerPhase::Waiting, WaitKind::Answer)
                     .await
                 {
                     Waited::Ok => {}
+                    Waited::Unanswered => {
+                        let msg = format!(
+                            "no answer for {} min; the question stays open",
+                            opts.question_timeout_min
+                        );
+                        return Ok(self
+                            .finish(WorkerOutcome::Interrupted, Some(msg), None)
+                            .await);
+                    }
                     w => return Ok(self.finish(waited_outcome(w), None, None).await),
                 }
                 next = (RESUME_ANSWERED.to_string(), true);
@@ -1044,6 +1065,16 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             let error = incomplete.unwrap_or_else(|| self.failure());
             return Ok(self.finish(WorkerOutcome::Failed, Some(error), None).await);
         }
+    }
+
+    fn cost_usd(&self) -> f64 {
+        self.costs.values().sum()
+    }
+
+    /// What is left of `--max-budget-usd`; None = no budget. Claude counts only its own process against the flag, so
+    /// every resume gets the rest.
+    fn budget_left(&self) -> Option<f64> {
+        Some(self.ctx.opts.max_budget_usd? - self.cost_usd())
     }
 
     fn git_objects(&self) -> PathBuf {
@@ -1361,23 +1392,27 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
     /// A usage limit in the last session: (error, epoch ms to sleep until).
     fn usage_limit(&self) -> Option<(String, i64)> {
         let end = self.last_end.as_ref()?;
-        let first = match &end.result {
-            Some(r) if r.is_error => r.text.as_str(),
-            Some(_) => "",
-            None => "",
-        };
+        let error = end.result.as_ref().filter(|r| r.is_error);
+        let first = error.map_or("", |r| r.text.as_str());
+        let signalled = error.is_some_and(|r| r.api_error_status == Some(429))
+            || (end.limit_reset.is_some() && (error.is_some() || end.result.is_none()));
         let hit = [first, end.stderr.as_str()]
             .into_iter()
-            .find(|t| USAGE_LIMIT_RE.is_match(t))?;
+            .find(|t| USAGE_LIMIT_RE.is_match(t))
+            .or_else(|| signalled.then(|| or(first, &end.stderr)))?;
         let now = self.now();
-        let until = parse_usage_reset(hit, now.div_euclid(1000))
+        let now_secs = now.div_euclid(1000);
+        let until = end
+            .limit_reset
+            .filter(|at| *at > now_secs)
+            .or_else(|| parse_usage_reset(hit, now_secs))
             .map(|s| s * 1000)
             .unwrap_or(now + self.config.usage_limit_wait_ms);
         Some((clip(&format!("usage limit: {}", tail(hit, 3))), until))
     }
 
     /// Phase `waiting` / `paused` with the clocks stopped: polls until the wait is over. A stop request or a
-    /// shutdown signal ends the wait.
+    /// shutdown signal ends the wait, and so does `--question-timeout` (not while paused).
     async fn wait_until(&mut self, phase: WorkerPhase, kind: WaitKind) -> Waited {
         let ctx = self.ctx;
         self.set_phase(phase, empty_patch()).await;
@@ -1391,6 +1426,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .wait_poll_ms
             .unwrap_or_else(|| (ctx.opts.poll_sec.max(0) as u64) * 1000);
         let mut signal = ctx.signal.clone();
+        let since = self.now();
         loop {
             tokio::select! {
                 _ = (self.deps.sleep)(poll_ms) => {}
@@ -1416,6 +1452,13 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             };
             match done {
                 Ok(true) => break,
+                Ok(false)
+                    if kind == WaitKind::Answer
+                        && !paused
+                        && self.now() - since >= ctx.opts.question_timeout_min * 60_000 =>
+                {
+                    return Waited::Unanswered;
+                }
                 Ok(false) => {}
                 Err(e) => self.log(&format!("{}: {e}", enum_str(&phase))),
             }
@@ -1494,8 +1537,9 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             }
             StreamEvent::Result(r) => {
                 if let Some(c) = r.cost_usd {
-                    self.cost_usd += c;
-                    self.saw_cost = true;
+                    let session = r.session_id.unwrap_or_else(|| self.session_id.clone());
+                    let total = self.costs.entry(session).or_default();
+                    *total = total.max(c);
                 }
                 if let Some(t) = r.turns {
                     self.turns += t;
@@ -1610,15 +1654,14 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             session_id: &self.session_id,
             resume,
         };
-        let args = if sandbox.is_some() {
-            let o = WorkerOptions {
+        let args = claude_args(
+            &WorkerOptions {
                 plugin_dir: plugin_dir.clone(),
+                max_budget_usd: self.budget_left(),
                 ..opts.clone()
-            };
-            claude_args(&o, &inv)
-        } else {
-            claude_args(opts, &inv)
-        };
+            },
+            &inv,
+        );
         let mut env = deps.env.clone();
         let secret = self.slot.agent_secret.as_deref().filter(|s| !s.is_empty());
         // The compound credential `<agentId>.<secret>` (CONTRACT "Agent credentials"): the session passes it as its agentId.
@@ -1752,6 +1795,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                     stderr: String::new(),
                     error: Some(format!("cannot start {cmd}: {e}")),
                     result: None,
+                    limit_reset: None,
                 };
             }
         };
@@ -1812,6 +1856,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             stderr: done.stderr,
             error,
             result: tracker.result,
+            limit_reset: tracker.limit_reset,
         }
     }
 
@@ -1861,11 +1906,11 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         if let Some(e) = &error {
             parts.push(format!("Error: {}", clip_to(e, 500)));
         }
-        if self.saw_cost || self.turns != 0.0 {
-            let cost = if self.saw_cost {
-                format!("${:.2}", self.cost_usd)
-            } else {
+        if !self.costs.is_empty() || self.turns != 0.0 {
+            let cost = if self.costs.is_empty() {
                 "n/a".into()
+            } else {
+                format!("${:.2}", self.cost_usd())
             };
             parts.push(format!("Cost: {cost}, turns: {}.", js_num(self.turns)));
         }
@@ -1929,7 +1974,9 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
     fn release_note(&self, outcome: WorkerOutcome, error: Option<&str>, escalated: bool) -> String {
         let who = format!("awm worker {}", self.slot.agent_name);
         match outcome {
-            WorkerOutcome::Interrupted => format!("{who}: worker shut down; requeued"),
+            WorkerOutcome::Interrupted => {
+                format!("{who}: {}; requeued", error.unwrap_or("worker shut down"))
+            }
             WorkerOutcome::Stopped => {
                 let reason = (self.ctx.control)()
                     .and_then(|c| c.stop_reason)

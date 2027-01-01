@@ -10,7 +10,7 @@
 use super::api::{WorkerApi, http_status};
 use super::git::{Git, WorkerGit, node_exec, resolve, worktree_task_id};
 use super::options::display_config;
-use super::pick::{candidate_reason, claim_next, pick_candidates};
+use super::pick::{candidate_reason, claim_next, pick_candidates, waiting_for_answer};
 use super::preflight::{PreflightDeps, PreflightResult, RealFs, preflight};
 use super::runner::{
     BoxFut, RunTaskContext, RunTaskResult, RunnerConfig, RunnerDeps, RunnerTask, Slot, aborted,
@@ -68,6 +68,8 @@ struct Shared {
     signal_name: Mutex<Option<String>>,
     /// Set when a slot asked the whole worker to wind down (no new work; running tasks finish).
     wind_down: Mutex<Option<String>>,
+    /// Epoch ms until which no slot takes a task: the slots share one Claude account and its usage limit.
+    limited_until: Mutex<i64>,
     gh_token: Option<String>,
     git_objects: Option<PathBuf>,
 }
@@ -235,6 +237,9 @@ async fn dry_run<G: WorkerGit>(
             t.title
         ));
     }
+    for t in waiting_for_answer(&tasks, &mine) {
+        lines.push(format!("  {t} skipped: open question"));
+    }
     if !pre.project.project.review_required {
         lines.push(
             "(review gate off: --set-review-gate turns it on when the worker starts)".to_string(),
@@ -366,6 +371,7 @@ async fn slot_loop<G: WorkerGit>(deps: &LoopDeps<G>, shared: &Shared, st: &SlotS
     let poll_ms = u64::try_from(opts.poll_sec.max(0)).unwrap_or(0) * 1000;
     let fail = if opts.once { Some(1) } else { None };
     let (mut paused_shown, mut idle_shown) = (false, false);
+    let (mut limit_shown, mut asked_shown) = (0, Vec::new());
     loop {
         if *shared.abort.borrow() {
             let name = shared.signal_name.lock().unwrap().clone();
@@ -421,9 +427,34 @@ async fn slot_loop<G: WorkerGit>(deps: &LoopDeps<G>, shared: &Shared, st: &SlotS
         }
         paused_shown = false;
 
+        // One poll at a time, so a stop or a pause is seen during the limit.
+        let until = *shared.limited_until.lock().unwrap();
+        let left = u64::try_from(until - (rd.clock)()).unwrap_or(0);
+        if left > 0 {
+            if limit_shown != until {
+                log(&format!(
+                    "{}: usage limit, sleeping until {}",
+                    slot.agent_name,
+                    awm_core::leader::iso(until)
+                ));
+            }
+            limit_shown = until;
+            nap(deps, shared, left.min(poll_ms)).await;
+            continue;
+        }
+
         let claimed = match api.list_tasks(&slot.project_id, &slot.label_id).await {
             Ok(tasks) => {
                 let mine = HashSet::from([slot.agent_id.clone()]);
+                let asked = waiting_for_answer(&tasks, &mine);
+                if asked != asked_shown && !asked.is_empty() {
+                    log(&format!(
+                        "{}: skipped, open question: {}",
+                        slot.agent_name,
+                        asked.join(", ")
+                    ));
+                }
+                asked_shown = asked;
                 claim_next(
                     &**api,
                     &slot.agent_id,
@@ -485,15 +516,8 @@ async fn slot_loop<G: WorkerGit>(deps: &LoopDeps<G>, shared: &Shared, st: &SlotS
             };
         }
         if let Some(until) = result.sleep_until {
-            let ms = until - (rd.clock)();
-            if ms > 0 {
-                log(&format!(
-                    "{}: sleeping until {}",
-                    slot.agent_name,
-                    awm_core::leader::iso(until)
-                ));
-                nap(deps, shared, ms as u64).await;
-            }
+            let mut shared_until = shared.limited_until.lock().unwrap();
+            *shared_until = until.max(*shared_until);
         } else if result.outcome != WorkerOutcome::InReview {
             nap(deps, shared, poll_ms).await;
         }
@@ -580,6 +604,7 @@ pub async fn run_worker<G: WorkerGit>(
         abort,
         signal_name: Mutex::new(None),
         wind_down: Mutex::new(None),
+        limited_until: Mutex::new(0),
         gh_token: pre.gh_token.clone(),
         git_objects: pre.git_objects.clone(),
     };

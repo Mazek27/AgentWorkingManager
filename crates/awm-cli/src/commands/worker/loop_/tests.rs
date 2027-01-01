@@ -442,6 +442,8 @@ struct Setup {
     registry: Option<Option<String>>,
     env: Vec<(&'static str, &'static str)>,
     now: Option<i64>,
+    /// The fake sleep moves the clock.
+    sleep_passes: bool,
     ticks: Option<Ticks>,
     sig_tx: Option<SigTx>,
     exits: Option<Arc<Mutex<Vec<i32>>>>,
@@ -493,6 +495,7 @@ async fn fake(setup: Setup, tune: impl FnOnce(&Board, &FakeGit)) -> F {
     });
     let now = Arc::new(AtomicI64::new(setup.now.unwrap_or(T0)));
     let (l, s, t) = (logs.clone(), sleeps.clone(), ticks.clone());
+    let passing = setup.sleep_passes.then(|| now.clone());
     let rd = Arc::new(RunnerDeps {
         api,
         git,
@@ -501,7 +504,10 @@ async fn fake(setup: Setup, tune: impl FnOnce(&Board, &FakeGit)) -> F {
         clock: Arc::new(move || now.load(Ordering::SeqCst)),
         sleep: Arc::new(move |ms| {
             s.lock().unwrap().push(ms);
-            Box::pin(async {})
+            if let Some(now) = &passing {
+                now.fetch_add(ms as i64, Ordering::SeqCst);
+            }
+            Box::pin(tokio::task::yield_now())
         }),
         every: Arc::new(move |ms| {
             let (tx, rx) = mpsc::unbounded_channel();
@@ -901,7 +907,7 @@ async fn sigterm_aborts_the_signal_handed_to_run_task_and_a_second_signal_exits_
 async fn honours_sleep_until_and_exit_worker_from_the_runner() {
     let results = Arc::new(Mutex::new(VecDeque::from([
         RunTaskResult {
-            sleep_until: Some(T0 + 10 * 60_000),
+            sleep_until: Some(T0 + 70_000),
             ..result(WorkerOutcome::UsageLimit)
         },
         RunTaskResult {
@@ -916,6 +922,7 @@ async fn honours_sleep_until_and_exit_worker_from_the_runner() {
     let f = fake(
         Setup {
             run_task: Some(run_task),
+            sleep_passes: true,
             ..Default::default()
         },
         |b, _| {
@@ -924,11 +931,87 @@ async fn honours_sleep_until_and_exit_worker_from_the_runner() {
     )
     .await;
     assert_eq!(f.run(&opts(|_| {})).await, 0);
-    assert_eq!(f.sleeps(), [10 * 60_000]);
+    assert_eq!(f.sleeps(), [30_000, 30_000, 10_000]);
+    assert_eq!(f.log().matches("sleeping until").count(), 1);
     assert_eq!(
         f.stopped_reason("A1").as_deref(),
         Some("worker-box-1 asked the worker to exit (stopped)")
     );
+}
+
+/// The first run hits a usage limit that never resets here.
+fn limited() -> RunTaskFn {
+    Arc::new(|_, _, _| {
+        Box::pin(async {
+            Ok(RunTaskResult {
+                sleep_until: Some(T0 + 60 * 60_000),
+                ..result(WorkerOutcome::UsageLimit)
+            })
+        })
+    })
+}
+
+#[tokio::test]
+async fn a_stop_request_ends_the_usage_limit_sleep_within_one_poll() {
+    let f = fake(
+        Setup {
+            run_task: Some(limited()),
+            ..Default::default()
+        },
+        |b, _| {
+            *b.controls.lock().unwrap() = VecDeque::from([normal(), normal(), paused(), stop()]);
+            *b.tasks.lock().unwrap() = Some(tasks_of(vec![task("t1", json!({}))]));
+        },
+    )
+    .await;
+    assert_eq!(f.run(&opts(|_| {})).await, 0);
+    assert_eq!(f.sleeps(), [30_000, 30_000]);
+    assert!(f.log().contains("paused by Karol"));
+    assert_eq!(f.board.calls("POST", "/stop-ack").len(), 1);
+}
+
+#[tokio::test]
+async fn a_usage_limit_holds_every_slot_back() {
+    let f = fake(
+        Setup {
+            run_task: Some(limited()),
+            ..Default::default()
+        },
+        |b, _| {
+            // Only one slot finds a task and runs into the limit.
+            *b.tasks.lock().unwrap() = Some(Box::new(|n| match n {
+                0 => (200, json!([task("t1", json!({}))])),
+                _ => (200, json!([])),
+            }));
+            let mut c: VecDeque<_> = (0..12).map(|_| normal()).collect();
+            c.push_back(stop());
+            *b.controls.lock().unwrap() = c;
+        },
+    )
+    .await;
+    assert_eq!(f.run(&opts(|o| o.concurrency = Some("2".into()))).await, 0);
+    assert_eq!(f.seen().len(), 1);
+    for slot in ["worker-box-1", "worker-box-2"] {
+        assert!(
+            f.log().contains(&format!("{slot}: usage limit, sleeping")),
+            "{}",
+            f.log()
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_task_with_an_open_question_is_skipped_and_logged_once() {
+    let f = fake(Setup::default(), |b, _| {
+        *b.tasks.lock().unwrap() = Some(Box::new(|n| {
+            let open = i64::from(n < 2);
+            (200, json!([task("t1", json!({"openQuestions": open}))]))
+        }));
+    })
+    .await;
+    assert_eq!(f.run(&opts(|o| o.once = true)).await, 0);
+    assert_eq!(f.sleeps().len(), 2);
+    assert_eq!(f.log().matches("skipped, open question: t1").count(), 1);
 }
 
 // ---- --dry-run ----
