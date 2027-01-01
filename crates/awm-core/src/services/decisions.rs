@@ -68,11 +68,14 @@ fn collapse(text: &str) -> String {
 /// Start of a live grant's register_agent line. No other line can have it: those begin `ADR-<n> `.
 pub const GRANT_MARKER: &str = "OWNER-GRANT";
 
-const LINE_BREAKS: [char; 5] = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+const LINE_BREAKS: [char; 7] = [
+    '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+];
 
-/// Whether `line` could read as a grant line: the marker after any punctuation, spaces or invisible characters.
+/// Whether `line` could read as a grant line: the marker after anything but ASCII letters and digits
+/// (`char::is_alphanumeric` counts some combining marks, which would hide it). The client does the same.
 fn looks_like_grant(line: &str) -> bool {
-    line.trim_start_matches(|c: char| !c.is_alphanumeric())
+    line.trim_start_matches(|c: char| !c.is_ascii_alphanumeric())
         .get(..GRANT_MARKER.len())
         .is_some_and(|s| s.eq_ignore_ascii_case(GRANT_MARKER))
 }
