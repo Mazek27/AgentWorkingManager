@@ -1,6 +1,6 @@
 //! Git side of `awm worker` (`worker/git.ts`, plus the small `exec.ts` runner it needs): one worktree per task under
-//! `<root>/.claude/worktrees/awm-worker-<taskId>`, branch `awm/<task key ?? id>` (`-<attempt>` from the second
-//! attempt). All git commands of one process go through a mutex: slots share the main checkout's `.git`, and
+//! `<root>/.claude/worktrees/awm-worker-<taskId>`, branch `awm/<task key ?? id>` (`-<n>` from the task's second run),
+//! or the branch of an earlier run that the new one continues (the runner chooses). All git commands of one process go through a mutex: slots share the main checkout's `.git`, and
 //! concurrent `worktree add` / `fetch` calls race on its lock files.
 
 use std::collections::HashMap;
@@ -157,13 +157,10 @@ pub fn worktree_task_id(root: &Path, worktree: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
-pub fn branch_name(id: &str, key: Option<&str>, attempt: i64) -> String {
+/// The branch of a fresh start; `n` > 1 is appended (a later run of the task).
+pub fn branch_name(id: &str, key: Option<&str>, n: i64) -> String {
     let base = format!("awm/{}", key.filter(|k| !k.is_empty()).unwrap_or(id));
-    if attempt > 1 {
-        format!("{base}-{attempt}")
-    } else {
-        base
-    }
+    if n > 1 { format!("{base}-{n}") } else { base }
 }
 
 #[derive(Debug, Clone)]
@@ -217,20 +214,35 @@ pub trait WorkerGit {
     async fn origin_url(&self, dir: &Path) -> String;
     /// Whether `origin` has `branch` (asks the remote: `git ls-remote`).
     async fn remote_has_branch(&self, dir: &Path, branch: &str) -> R<bool>;
-    /// `git fetch origin <base>`, then a fresh worktree on `branch` at `origin/<base>` (an old worktree at `wt_path` is removed first).
-    async fn add_worktree(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()>;
+    /// Fetches `base` and `start` from origin, then a fresh worktree on `branch` at `origin/<start>` (an old worktree at
+    /// `wt_path` is removed first). `start` = `base` for a fresh branch, = `branch` to continue one that is on origin.
+    async fn add_worktree(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()>;
     /// `git worktree remove --force` (no-op when it is not a worktree any more), then prune.
     async fn remove_worktree(&self, root: &Path, wt_path: &Path) -> R<()>;
-    /// Docker sandbox: a `git clone --shared --no-checkout` of `root` at `wt_path` with origin set to root's origin and `branch` checked out.
-    async fn add_clone(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()>;
+    /// Docker sandbox: a `git clone --shared --no-checkout` of `root` at `wt_path` with origin set to root's origin and `branch` checked out at `origin/<start>` (see `add_worktree`).
+    async fn add_clone(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()>;
     /// Removes a clone made by `add_clone`.
     async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()>;
     /// Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not).
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf>;
     async fn prune(&self, root: &Path) -> R<()>;
     async fn list_worktrees(&self, root: &Path) -> R<Vec<WorktreeInfo>>;
-    /// Commits on HEAD of `dir` that `origin/<base>` does not have.
-    async fn ahead_count(&self, dir: &Path, base: &str) -> R<i64>;
+    /// Commits on HEAD of `dir` that `origin/<branch>` does not have.
+    async fn ahead_count(&self, dir: &Path, branch: &str) -> R<i64>;
 }
 
 /// [`WorkerGit`] over an [`ExecFn`] (`createGit`).
@@ -289,6 +301,18 @@ impl Git {
             ),
             result: res,
         })
+    }
+
+    async fn fetch(&self, root: &Path, start: &str, base: &str) -> R<()> {
+        self.run(root, &["fetch", "--quiet", "origin", base])
+            .await?;
+        if start != base {
+            // `+`: also take a branch that was force-pushed on origin.
+            let spec = format!("+refs/heads/{start}:refs/remotes/origin/{start}");
+            self.run(root, &["fetch", "--quiet", "origin", &spec])
+                .await?;
+        }
+        Ok(())
     }
 
     async fn is_worktree(&self, root: &Path, wt_path: &Path) -> R<bool> {
@@ -378,12 +402,18 @@ impl WorkerGit for Git {
         }
     }
 
-    async fn add_worktree(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()> {
-        self.run(root, &["fetch", "--quiet", "origin", base])
-            .await?;
+    async fn add_worktree(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()> {
+        self.fetch(root, start, base).await?;
         self.drop_worktree(root, wt_path).await?;
         self.run(root, &["worktree", "prune"]).await?;
-        let origin_base = format!("origin/{base}");
+        let origin_start = format!("origin/{start}");
         self.run(
             root,
             &[
@@ -393,29 +423,33 @@ impl WorkerGit for Git {
                 "-B",
                 branch,
                 &wt_path.to_string_lossy(),
-                &origin_base,
+                &origin_start,
             ],
         )
         .await?;
         Ok(())
     }
 
-    async fn add_clone(&self, root: &Path, wt_path: &Path, branch: &str, base: &str) -> R<()> {
+    async fn add_clone(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()> {
         let io_err = |e: std::io::Error| GitError {
             message: e.to_string(),
             result: ExecResult::default(),
         };
-        self.run(root, &["fetch", "--quiet", "origin", base])
-            .await?;
+        self.fetch(root, start, base).await?;
         self.drop_worktree(root, wt_path).await?;
         self.run(root, &["worktree", "prune"]).await?;
         let _ = std::fs::remove_dir_all(wt_path);
         if let Some(parent) = wt_path.parent() {
             std::fs::create_dir_all(parent).map_err(io_err)?;
         }
-        let remote_ref = format!("refs/remotes/origin/{base}");
-        let sha = self.run(root, &["rev-parse", &remote_ref]).await?;
-        let sha = sha.trim();
+        let remote_ref = |b: &str| format!("refs/remotes/origin/{b}");
         let origin = self
             .raw(root, &["remote", "get-url", "origin"])
             .await
@@ -439,7 +473,11 @@ impl WorkerGit for Git {
             self.run(wt_path, &["remote", "set-url", "origin", &origin])
                 .await?;
         }
-        self.run(wt_path, &["update-ref", &remote_ref, sha]).await?;
+        for b in [base, start] {
+            let sha = self.run(root, &["rev-parse", &remote_ref(b)]).await?;
+            self.run(wt_path, &["update-ref", &remote_ref(b), sha.trim()])
+                .await?;
+        }
         self.run(
             wt_path,
             &[
@@ -448,7 +486,7 @@ impl WorkerGit for Git {
                 "--no-track",
                 "-B",
                 branch,
-                &remote_ref,
+                &remote_ref(start),
             ],
         )
         .await?;
@@ -496,8 +534,8 @@ impl WorkerGit for Git {
         Ok(parse_worktree_list(&out))
     }
 
-    async fn ahead_count(&self, dir: &Path, base: &str) -> R<i64> {
-        let range = format!("origin/{base}..HEAD");
+    async fn ahead_count(&self, dir: &Path, branch: &str) -> R<i64> {
+        let range = format!("origin/{branch}..HEAD");
         let out = self.run(dir, &["rev-list", "--count", &range]).await?;
         Ok(out.trim().parse().unwrap_or(0))
     }
@@ -708,7 +746,7 @@ mod tests {
         let (_tmp, _origin, root) = fixture("add").await;
         let g = git();
         let wt = worktree_path(&root, "task1");
-        g.add_worktree(&root, &wt, "awm/task1", "main")
+        g.add_worktree(&root, &wt, "awm/task1", "main", "main")
             .await
             .unwrap();
         assert!(wt.join("README.md").exists());
@@ -741,7 +779,9 @@ mod tests {
         let (_tmp, origin, root) = fixture("clone").await;
         let g = git();
         let wt = worktree_path(&root, "clone1");
-        g.add_clone(&root, &wt, "awm/clone1", "main").await.unwrap();
+        g.add_clone(&root, &wt, "awm/clone1", "main", "main")
+            .await
+            .unwrap();
         assert!(wt.join("README.md").exists());
         assert_eq!(
             sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
@@ -775,7 +815,7 @@ mod tests {
         assert!(g.list_worker_dirs(&root).await.contains(&wt));
 
         std::fs::write(wt.join("stale.txt"), "x").unwrap();
-        g.add_clone(&root, &wt, "awm/clone1-2", "main")
+        g.add_clone(&root, &wt, "awm/clone1-2", "main", "main")
             .await
             .unwrap();
         assert!(!wt.join("stale.txt").exists());
@@ -787,6 +827,78 @@ mod tests {
         g.remove_clone(&root, &wt).await.unwrap();
         assert!(!wt.exists());
         assert!(!g.list_worker_dirs(&root).await.contains(&wt));
+    }
+
+    async fn commit(dir: &Path, file: &str) {
+        std::fs::write(dir.join(file), "x\n").unwrap();
+        sh(dir, &["add", "."]).await;
+        sh(dir, &["commit", "--quiet", "-m", file]).await;
+    }
+
+    /// Continues `awm/x` from origin in both checkout modes: its commits are there, also the ones another checkout
+    /// pushed or force-pushed, and the next push is a fast-forward.
+    async fn continues_a_pushed_branch(clone: bool) {
+        let (tmp, origin, root) = fixture(if clone { "cont-clone" } else { "cont-wt" }).await;
+        let g = git();
+        let wt = worktree_path(&root, "x");
+        let add = async |start: &str| {
+            if clone {
+                g.add_clone(&root, &wt, "awm/x", start, "main").await
+            } else {
+                g.add_worktree(&root, &wt, "awm/x", start, "main").await
+            }
+            .unwrap();
+        };
+        let push = ["push", "--quiet", "-u", "origin", "awm/x"];
+        add("main").await;
+        commit(&wt, "first.txt").await;
+        sh(&wt, &push).await;
+        if clone {
+            g.remove_clone(&root, &wt).await.unwrap();
+        } else {
+            g.remove_worktree(&root, &wt).await.unwrap();
+        }
+
+        let other = tmp.0.join("other");
+        sh(
+            &tmp.0,
+            &["clone", "--quiet", &origin.to_string_lossy(), "other"],
+        )
+        .await;
+        sh(&other, &["checkout", "--quiet", "awm/x"]).await;
+        commit(&other, "human.txt").await;
+        sh(&other, &push).await;
+
+        add("awm/x").await;
+        assert!(wt.join("first.txt").exists() && wt.join("human.txt").exists());
+        assert_eq!(
+            sh(&wt, &["rev-parse", "--abbrev-ref", "HEAD"]).await,
+            "awm/x"
+        );
+        assert_eq!(g.ahead_count(&wt, "main").await.unwrap(), 2);
+        assert_eq!(g.ahead_count(&wt, "awm/x").await.unwrap(), 0);
+        commit(&wt, "second.txt").await;
+        assert_eq!(g.ahead_count(&wt, "awm/x").await.unwrap(), 1);
+        sh(&wt, &push).await;
+        assert_eq!(g.ahead_count(&wt, "awm/x").await.unwrap(), 0);
+
+        sh(&other, &["commit", "--quiet", "--amend", "-m", "moved"]).await;
+        sh(&other, &["push", "--quiet", "--force", "origin", "awm/x"]).await;
+        add("awm/x").await;
+        assert_eq!(
+            sh(&wt, &["rev-parse", "HEAD"]).await,
+            sh(&other, &["rev-parse", "HEAD"]).await
+        );
+    }
+
+    #[tokio::test]
+    async fn add_worktree_continues_a_pushed_branch() {
+        continues_a_pushed_branch(false).await;
+    }
+
+    #[tokio::test]
+    async fn add_clone_continues_a_pushed_branch() {
+        continues_a_pushed_branch(true).await;
     }
 
     #[tokio::test]
@@ -812,7 +924,7 @@ mod tests {
         assert_eq!(g.objects_dir(&linked).await, Some(objects.clone()));
         // add_clone from a linked worktree borrows the common objects through alternates
         let wt = tmp.0.join("clone-from-linked");
-        g.add_clone(&linked, &wt, "awm/from-linked", "main")
+        g.add_clone(&linked, &wt, "awm/from-linked", "main", "main")
             .await
             .unwrap();
         let alternates = std::fs::read_to_string(wt.join(".git/objects/info/alternates")).unwrap();
@@ -835,11 +947,11 @@ mod tests {
         let (_tmp, _origin, root) = fixture("replace").await;
         let g = git();
         let wt = worktree_path(&root, "task2");
-        g.add_worktree(&root, &wt, "awm/task2", "main")
+        g.add_worktree(&root, &wt, "awm/task2", "main", "main")
             .await
             .unwrap();
         std::fs::write(wt.join("dirty.txt"), "uncommitted\n").unwrap();
-        g.add_worktree(&root, &wt, "awm/task2-2", "main")
+        g.add_worktree(&root, &wt, "awm/task2-2", "main", "main")
             .await
             .unwrap();
         assert_eq!(
@@ -867,7 +979,7 @@ mod tests {
         let (_tmp, _origin, root) = fixture("prune").await;
         let g = git();
         let wt = worktree_path(&root, "task3");
-        g.add_worktree(&root, &wt, "awm/task3", "main")
+        g.add_worktree(&root, &wt, "awm/task3", "main", "main")
             .await
             .unwrap();
         std::fs::remove_dir_all(&wt).unwrap();
@@ -890,6 +1002,7 @@ mod tests {
                 &root,
                 &worktree_path(&root, "task4"),
                 "awm/task4",
+                "no-such-base",
                 "no-such-base",
             )
             .await
@@ -914,7 +1027,7 @@ mod tests {
         for (i, p) in paths.iter().enumerate() {
             let (g, root, p) = (g.clone(), root.clone(), p.clone());
             tasks.push(tokio::spawn(async move {
-                g.add_worktree(&root, &p, &format!("awm/c{i}"), "main")
+                g.add_worktree(&root, &p, &format!("awm/c{i}"), "main", "main")
                     .await
             }));
         }
