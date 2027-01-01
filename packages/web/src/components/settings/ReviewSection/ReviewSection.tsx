@@ -31,7 +31,7 @@ export function ReviewSection({ project }: { project: Project }) {
           <span className="text-muted">
             {on
               ? 'On: done from an agent is rejected; tasks waiting for you are in the In review column and the Inbox "To review" tab.'
-              : 'Off: agents set their tasks to done themselves.'}
+              : 'Off: agents set their tasks to done themselves. Tasks of awm worker still wait for your review.'}
           </span>
         </span>
       </label>

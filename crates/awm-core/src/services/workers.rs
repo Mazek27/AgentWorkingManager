@@ -392,7 +392,8 @@ impl WorkersService {
             agent_id: reg.agent.id.clone(),
             agent_name: reg.agent.name.clone(),
             project_id: reg.project.id.clone(),
-            review_required: reg.project.review_required,
+            // A worker is under the review gate whatever the project says; a server without this rule sends the flag.
+            review_required: true,
             label_id,
             credentials: credential_fields(&reg.agent.id, reg.credential, reg.secret.as_deref()),
         })

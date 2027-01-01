@@ -80,6 +80,8 @@ use std::sync::Arc;
 pub const REVIEW_GATE_OFF_MESSAGE: &str = "This project has no review gate: in_review is not available; set status \"done\" instead (the gate is turned on in the project Settings)";
 /// 409 / isError for an agent setting `done` while the project requires review.
 pub const REVIEW_REQUIRED_MESSAGE: &str = "This project requires review: finish with status \"in_review\" (+ summary, dodConfirmed); a human approves it (done) or sends it back";
+/// 409 / isError for a worker (or its subagent) setting `done`, whatever the project's gate says.
+pub const WORKER_REVIEW_REQUIRED_MESSAGE: &str = "A worker's task requires review: finish with status \"in_review\" (+ summary, dodConfirmed); a human approves it (done) or sends it back";
 /// The readiness error of a create as in_progress: planning a waiting task needs no in_progress.
 pub(crate) const CREATE_NOT_READY_HINT: &str =
     "create it as todo (the default; any blockedBy is fine then) and claim it once isReady: true";
@@ -196,6 +198,42 @@ pub fn assert_review_gate(
         return Err(AwmError::Conflict(REVIEW_REQUIRED_MESSAGE.into()));
     }
     Ok(())
+}
+
+/// Whether `actor` is under the review gate although the project's gate may be off: a worker or a subagent of one
+/// (CONTRACT "Workers"). An MCP call without `agentId` counts as the task's assignee.
+pub(crate) async fn is_worker_actor(
+    conn: &mut Conn,
+    actor: &Actor,
+    assignee: Option<&str>,
+) -> Result<bool, AwmError> {
+    if !actor.is_agent() {
+        return Ok(false);
+    }
+    match actor.agent_id.as_deref().or(assignee) {
+        Some(id) => Ok(awm_db::repo::workers::is_worker_agent(conn, id).await?),
+        None => Ok(false),
+    }
+}
+
+/// [`assert_review_gate`] for the actor: workers are always under the gate, everyone else follows the project's.
+pub(crate) async fn assert_review_gate_in(
+    conn: &mut Conn,
+    review_required: bool,
+    to: Option<Status>,
+    actor: &Actor,
+    assignee: Option<&str>,
+) -> Result<(), AwmError> {
+    if !review_required
+        && to.is_some_and(is_dod_status)
+        && is_worker_actor(conn, actor, assignee).await?
+    {
+        return match to {
+            Some(Status::Done) => Err(AwmError::Conflict(WORKER_REVIEW_REQUIRED_MESSAGE.into())),
+            _ => Ok(()),
+        };
+    }
+    assert_review_gate(review_required, to, actor)
 }
 
 /// 409 / isError text for an agent finishing a task with unticked criteria while the project requires them.

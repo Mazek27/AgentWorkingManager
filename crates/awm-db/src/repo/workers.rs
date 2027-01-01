@@ -47,6 +47,19 @@ pub async fn worker(conn: &mut Conn, agent_id: &str) -> R<Option<WorkersRow>> {
         .await
 }
 
+/// Whether the agent is a worker slot (running or stopped) or a subagent, at any depth, of one.
+pub async fn is_worker_agent(conn: &mut Conn, agent_id: &str) -> R<bool> {
+    // UNION (not UNION ALL) also ends a corrupt parent cycle.
+    crate::query_scalar(
+        "WITH RECURSIVE up(id) AS (VALUES (? COLLATE \"C\") UNION \
+         SELECT a.parent_agent_id FROM agents a JOIN up ON a.id = up.id WHERE a.parent_agent_id IS NOT NULL) \
+         SELECT EXISTS (SELECT 1 FROM workers w JOIN up ON w.agent_id = up.id)",
+    )
+    .bind(agent_id)
+    .fetch_one(conn)
+    .await
+}
+
 /// Whether the slot agent `name` of the project is a worker whose process reported its exit.
 pub async fn is_stopped_slot(conn: &mut Conn, project_id: &str, name: &str) -> R<bool> {
     crate::query_scalar::<_, i64>(

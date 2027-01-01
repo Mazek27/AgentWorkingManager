@@ -1147,19 +1147,13 @@ async fn preflight_refuses_an_unknown_project_and_a_missing_label() {
 }
 
 #[tokio::test]
-async fn preflight_refuses_a_project_without_the_review_gate_unless_set_review_gate() {
+async fn preflight_passes_without_the_review_gate_and_sets_it_only_on_request() {
     let off = || Setup {
         project: Some(project(json!({"reviewRequired": false}))),
         ..Default::default()
     };
     let f = fake(off(), |_, _| {}).await;
-    let m = failure(&f, &opts(|_| {})).await;
-    assert!(
-        Regex::new(r"no review gate.*--set-review-gate")
-            .unwrap()
-            .is_match(&m),
-        "{m}"
-    );
+    assert!(!pre(&f, &opts(|_| {})).await.unwrap().review_gate_set);
     assert!(f.board.reqs().iter().all(|r| r.method != "PATCH"));
     let f = fake(off(), |_, _| {}).await;
     assert!(
@@ -1169,6 +1163,27 @@ async fn preflight_refuses_a_project_without_the_review_gate_unless_set_review_g
             .review_gate_set
     );
     assert_eq!(f.board.calls("PATCH", "/projects/P1").len(), 1);
+}
+
+#[tokio::test]
+async fn stops_on_a_server_that_needs_the_project_gate_for_in_review() {
+    let f = fake(
+        Setup {
+            project: Some(project(json!({"reviewRequired": false}))),
+            ..Default::default()
+        },
+        |b, _| {
+            *b.register.lock().unwrap() = Some(Box::new(|slot| {
+                registration(slot, json!({"reviewRequired": false}))
+            }));
+        },
+    )
+    .await;
+    let e = run_worker(&opts(|_| {}), &f.deps).await.unwrap_err();
+    assert_eq!(e.exit_code, 2);
+    assert!(e.message.contains("too old"), "{}", e.message);
+    assert_eq!(f.board.calls("POST", "/stopped").len(), 1);
+    assert!(f.board.calls("POST", "/claim").is_empty());
 }
 
 #[tokio::test]

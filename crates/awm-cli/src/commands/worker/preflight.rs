@@ -237,19 +237,12 @@ pub async fn preflight<G: WorkerGit>(
             opts.label
         ));
     };
-    // 5. Review gate: a worker stops at in_review, which only exists with the gate on.
+    // 5. Review gate: the worker does not need it (the server holds its tasks at in_review); the flag still sets it.
     let mut review_gate_set = false;
-    if !proj.project.review_required {
-        if !opts.set_review_gate {
-            return fail(format!(
-                "Project {proj_name} has no review gate: awm worker stops its tasks at in_review, so a human must approve them. Turn it on in Settings > Review gate, or pass --set-review-gate."
-            ));
-        }
-        if !opts.dry_run {
-            api.set_review_gate(&proj.project.id).await?;
-            review_gate_set = true;
-            (deps.log)(&format!("review gate turned on for project {proj_name}"));
-        }
+    if opts.set_review_gate && !proj.project.review_required && !opts.dry_run {
+        api.set_review_gate(&proj.project.id).await?;
+        review_gate_set = true;
+        (deps.log)(&format!("review gate turned on for project {proj_name}"));
     }
     // 6. Local checks, collected.
     let mut problems: Vec<String> = Vec::new();

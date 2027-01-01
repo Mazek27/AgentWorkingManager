@@ -114,7 +114,7 @@
       "credential": "<secret>",
       "labelId": "<id:5>",
       "projectId": "<id:4>",
-      "reviewRequired": false
+      "reviewRequired": true
     },
     "status": 200
   },
@@ -132,7 +132,7 @@
       "credential": "<secret>",
       "labelId": null,
       "projectId": "<id:4>",
-      "reviewRequired": false
+      "reviewRequired": true
     },
     "status": 200
   },
@@ -152,7 +152,7 @@
       "credential": "<secret>",
       "labelId": null,
       "projectId": "<id:8>",
-      "reviewRequired": false
+      "reviewRequired": true
     },
     "status": 200
   },

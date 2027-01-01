@@ -8,7 +8,8 @@
 use super::standins::{self as si};
 use super::{
     TasksService, assert_criteria_gate, assert_known_dod_ids, assert_label_count,
-    assert_review_gate, clip_utf16, dod_check_of, is_dod_status, mark_not_applicable, obj,
+    assert_review_gate_in, clip_utf16, dod_check_of, is_dod_status, is_worker_actor,
+    mark_not_applicable, obj,
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
@@ -566,7 +567,14 @@ impl TasksService {
         let status_changed = input.status.is_some_and(|s| s != cur_status);
         let project = si::project_in(conn, &cur.project_id).await?;
         if status_changed {
-            assert_review_gate(project.review_required, input.status, actor)?;
+            assert_review_gate_in(
+                conn,
+                project.review_required,
+                input.status,
+                actor,
+                cur.assigned_agent_id.as_deref(),
+            )
+            .await?;
             let criteria: Vec<(String, bool)> = repo::criteria_of(conn, id)
                 .await?
                 .into_iter()
@@ -586,6 +594,8 @@ impl TasksService {
         if (confirmed.is_some() || na.is_some())
             && !is_dod_status(input.status.unwrap_or(cur_status))
         {
+            let in_review = project.review_required
+                || is_worker_actor(conn, actor, cur.assigned_agent_id.as_deref()).await?;
             return Err(AwmError::Conflict(format!(
                 "{} only applies when the task is or becomes done{}",
                 if confirmed.is_some() {
@@ -593,11 +603,7 @@ impl TasksService {
                 } else {
                     "dodNotApplicable"
                 },
-                if project.review_required {
-                    " or in_review"
-                } else {
-                    ""
-                }
+                if in_review { " or in_review" } else { "" }
             )));
         }
         if let Some(n) = na

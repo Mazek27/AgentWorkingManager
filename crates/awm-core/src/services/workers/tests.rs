@@ -8,6 +8,7 @@ use crate::services::projects::ProjectIdentityInput;
 use crate::services::request_user::{RequestUser, run_as_user};
 use crate::services::tasks::{CreateOpts, TasksService};
 use awm_db::Db;
+use awm_shared::model_a::Status;
 use awm_shared::model_d::UserRole;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -276,7 +277,10 @@ async fn registers_the_slot_agent_and_records_worker_started() {
         .await
         .unwrap();
     assert_eq!(r.agent_name, "worker-build-box-1");
-    assert!(!r.review_required);
+    assert!(
+        r.review_required,
+        "a worker is under the gate with the project's off"
+    );
     assert!(r.label_id.is_some());
     let agent = f.agents.must_get(&r.agent_id).await.unwrap();
     assert_eq!(agent.name, "worker-build-box-1");
@@ -645,7 +649,7 @@ async fn starts_counting_fresh_after_an_escalated_run() {
 async fn starts_counting_fresh_after_the_task_was_sent_back_from_review() {
     let f = fx().await;
     let st = f.setup().await;
-    assert!(!f.workers.register(base()).await.unwrap().review_required);
+    assert!(f.workers.register(base()).await.unwrap().review_required);
     f.svc
         .get::<ProjectsService>()
         .update(
@@ -1538,4 +1542,110 @@ async fn an_agent_cannot_delete_or_rename_a_marker_label() {
         .unwrap();
     assert_eq!(renamed.name, "go");
     labels.delete(&l.id, &ui).await.unwrap();
+}
+
+// The review gate covers workers and their subagents with the project's gate off; other agents follow the project.
+#[tokio::test]
+async fn a_worker_and_its_subagents_finish_in_review_without_the_project_gate() {
+    let f = fx().await;
+    let st = f.setup().await;
+    let register = async |name: &str, parent: Option<&str>| {
+        f.agents
+            .register(
+                serde_json::from_value(
+                    json!({"name": name, "project": "demo", "parentAgentId": parent}),
+                )
+                .unwrap(),
+                RegisterOptions::default(),
+            )
+            .await
+            .unwrap()
+    };
+    let sub = register("sub", Some(&st.agent_id)).await;
+    let deep = register("deep", Some(&sub.agent.id)).await;
+    let plain = register("plain", None).await;
+    assert!(sub.review_required && deep.review_required);
+    assert!(!plain.review_required);
+
+    let to = async |id: &str, status: &str, actor: &Actor| {
+        f.tasks
+            .update(
+                id,
+                serde_json::from_value(json!({"status": status})).unwrap(),
+                actor,
+            )
+            .await
+            .map(|t| t.task.status)
+    };
+    let anonymous = Actor {
+        via_mcp: true,
+        ..Actor::default()
+    };
+    let workers = [
+        Actor::agent(&st.agent_id),
+        Actor::agent(&sub.agent.id),
+        Actor::agent(&deep.agent.id),
+        anonymous.clone(),
+    ];
+    for who in &workers {
+        let e = to(&st.task_id, "done", who).await.unwrap_err();
+        assert!(matches!(&e, AwmError::Conflict(m) if m.contains("requires review")));
+        assert_eq!(
+            to(&st.task_id, "in_review", who).await.unwrap(),
+            Status::InReview
+        );
+        let e = to(&st.task_id, "done", who).await.unwrap_err();
+        assert!(matches!(e, AwmError::Conflict(_)));
+        to(&st.task_id, "in_progress", &Actor::default())
+            .await
+            .unwrap();
+    }
+    // Also after the worker process has exited.
+    f.workers.stopped(&st.agent_id, "bye").await.unwrap();
+    assert!(to(&st.task_id, "done", &workers[0]).await.is_err());
+    // Create takes the same rule.
+    let create = async |status: &str, actor: &Actor| {
+        f.tasks
+            .create(
+                serde_json::from_value(
+                    json!({"projectId": st.project_id, "title": "x", "status": status}),
+                )
+                .unwrap(),
+                actor,
+                CreateOpts::default(),
+            )
+            .await
+    };
+    assert!(create("done", &workers[1]).await.is_err());
+    assert!(create("in_review", &workers[1]).await.is_ok());
+    // An interactive agent: as before.
+    let other = f.new_task(&st.project_id, "other").await;
+    let plain = Actor::agent(&plain.agent.id);
+    assert!(to(&other, "in_review", &plain).await.is_err());
+    assert_eq!(to(&other, "done", &plain).await.unwrap(), Status::Done);
+    // The worker's own task, still assigned to it and with the gate off: the person in the UI approves it from review
+    // or sets done directly, and an interactive agent with its own id follows the project flag.
+    for (from, who) in [
+        ("in_review", &Actor::default()),
+        ("in_progress", &Actor::default()),
+        ("in_review", &plain),
+    ] {
+        to(&st.task_id, "in_progress", &Actor::default())
+            .await
+            .unwrap();
+        if from == "in_review" {
+            to(&st.task_id, from, &workers[0]).await.unwrap();
+        }
+        let task = f
+            .tasks
+            .get(&st.task_id, Default::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            task.task.assigned_agent_id.as_deref(),
+            Some(st.agent_id.as_str())
+        );
+        assert_eq!(to(&st.task_id, "done", who).await.unwrap(), Status::Done);
+    }
 }
