@@ -190,6 +190,15 @@ fn inherit_awm_url(shell: &mut std::process::Command) {
     }
 }
 
+/// A root that the launcher set (marked with `AWM_OWN_PLUGIN_ROOT`) is for this client only, not for what it runs.
+fn hide_launcher_root(shell: &mut std::process::Command) {
+    let own = env::var("AWM_OWN_PLUGIN_ROOT");
+    if !own.is_empty() && own == env::plugin_root() {
+        shell.env_remove("CLAUDE_PLUGIN_ROOT");
+        shell.env_remove("AWM_OWN_PLUGIN_ROOT");
+    }
+}
+
 /// `spawn(command, { shell: true })`, and the name Node gives the shell.
 pub fn shell(command: &str) -> (std::process::Command, String) {
     #[cfg(windows)]
@@ -209,6 +218,7 @@ pub fn shell(command: &str) -> (std::process::Command, String) {
             shell.args(["-c", command]);
         }
         inherit_awm_url(&mut shell);
+        hide_launcher_root(&mut shell);
         (shell, file)
     }
     #[cfg(not(windows))]
@@ -221,6 +231,7 @@ pub fn shell(command: &str) -> (std::process::Command, String) {
         let mut shell = std::process::Command::new(file);
         shell.args(["-c", command]);
         inherit_awm_url(&mut shell);
+        hide_launcher_root(&mut shell);
         (shell, file.to_owned())
     }
 }

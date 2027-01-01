@@ -113,7 +113,7 @@ describe('cli', () => {
   // The tested command must not see the CLAUDE_PLUGIN_ROOT that awm.sh set; Claude Code's own stays.
   it.skipIf(process.platform === 'win32')('hides only the plugin root that the launcher set', () => {
     const seen = (own) =>
-      spawnSync(...argv(SCRIPT, 'check', '--no-report', '--', 'echo "[$CLAUDE_PLUGIN_ROOT$AWM_OWN_PLUGIN_ROOT]"'), {
+      spawnSync(...argv(SCRIPT, 'check', '--no-report', '--', 'echo', '[$CLAUDE_PLUGIN_ROOT$AWM_OWN_PLUGIN_ROOT]'), {
         encoding: 'utf8',
         env: { ...process.env, CLAUDE_PLUGIN_ROOT: '/plugin', AWM_OWN_PLUGIN_ROOT: own },
       }).stdout.trim();
