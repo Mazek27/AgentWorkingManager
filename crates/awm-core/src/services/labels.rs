@@ -42,7 +42,7 @@ pub(crate) async fn assert_no_marker_label(
     label_ids: &[&str],
     actor: &Actor,
 ) -> Result<(), AwmError> {
-    if label_ids.is_empty() || !actor.is_agent() {
+    if label_ids.is_empty() || !(actor.is_agent() || actor.agent_request) {
         return Ok(());
     }
     let ids = json!(label_ids).to_string();

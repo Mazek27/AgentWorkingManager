@@ -1292,3 +1292,40 @@ async fn assign_false_creates_unassigned_tasks_in_the_callers_project() {
         o.text
     );
 }
+
+/// CONTRACT "Workers": an MCP call is an agent's, also without `agentId`: it cannot add a worker's marker label.
+#[tokio::test]
+async fn a_call_without_an_agent_id_cannot_add_a_marker_label() {
+    let s = services().await;
+    let (_, project, tasks) = board(&s).await;
+    ok(
+        &s,
+        "set_label",
+        json!({"projectId": project, "name": "ready-for-agent"}),
+    )
+    .await;
+    s.get::<awm_core::services::workers::WorkersService>()
+        .register(
+            serde_json::from_value(json!({"project": project, "host": "h", "slot": 1, "version": "1", "label": "ready-for-agent"}))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    for (tool, args) in [
+        (
+            "create_task",
+            json!({"projectId": project, "title": "x", "labels": ["ready-for-agent"]}),
+        ),
+        (
+            "update_task",
+            json!({"taskId": tasks[0], "labels": ["ready-for-agent"]}),
+        ),
+    ] {
+        let o = call(&s, tool, args).await;
+        assert!(
+            o.error && o.text.contains("is the marker label of a worker"),
+            "{tool}: {}",
+            o.text
+        );
+    }
+}
