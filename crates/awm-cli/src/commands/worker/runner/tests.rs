@@ -754,6 +754,7 @@ async fn success_run_note_worktree_args_env_phases_in_review_no_release() {
         ("AWM_MCP_URL", "http://awm.test/mcp"),
         ("AWM_TOKEN", "tok"),
         ("AWM_WORKER_RUN", "R1"),
+        ("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "0"),
         ("PATH", "/bin"),
     ] {
         assert_eq!(sp.env.get(k).map(String::as_str), Some(v), "{k}");
