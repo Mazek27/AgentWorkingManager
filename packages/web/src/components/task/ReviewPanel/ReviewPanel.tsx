@@ -1,4 +1,4 @@
-import { type DodItem, openReviewSubtaskCount, type Project, RETURN_COMMENT_MAX } from '@awm/shared';
+import { type DodItem, openReviewSubtaskCount, type Project, parsePrUrl, RETURN_COMMENT_MAX } from '@awm/shared';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { useReturnTask, useUpdateTask } from '@/api/queries';
@@ -76,6 +76,7 @@ export function ReviewPanel({
     sendBack.mutate({ ...ids, comment: text }, { onSuccess: () => onResolved?.() });
   };
   const agent = task.assignedAgent?.name;
+  const prs = (task.prs ?? []).map(parsePrUrl).filter((pr) => pr !== null);
 
   return (
     <Card
@@ -92,6 +93,22 @@ export function ReviewPanel({
           back with a comment{agent ? ` (${agent} gets it as a message)` : ''}.
         </p>
       </div>
+      {prs.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm">
+          {prs.map(({ repo, number }) => (
+            <li key={`${repo}#${number}`} className="break-words">
+              <a
+                href={`https://github.com/${repo}/pull/${number}/files`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent hover:underline"
+              >
+                Files changed in {repo}#{number}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       <GateCheckSection
         check={task.gateCheck}
         project={project}

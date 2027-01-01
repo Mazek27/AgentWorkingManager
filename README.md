@@ -261,6 +261,8 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node scripts/cargo.mj
 
 **Send back** a task from review with a comment and the next run continues the reviewed branch: it starts from `origin/<branch>` (your own pushes included), reads the comment on the board and pushes to the same branch and pull request. If you closed the pull request, it opens a new one from that branch; if you merged it or deleted the branch, it starts a new branch from `origin/<base>`. A run that was interrupted, stopped or hit a usage limit is continued the same way when its branch was pushed; a retry after a failed attempt starts fresh unless an earlier run was reviewed. Write change requests on the board: the agent is told to ignore pull request comments that are not the repository owner's. In worktree mode, do not keep the branch checked out in another worktree of the worker's repository: git then refuses the checkout and the run fails.
 
+The worker finds the board with `--url` or `AWM_URL` (else `http://127.0.0.1:4000`); it does not read `AWM_MCP_URL`.
+
 Requirements: the project's **review gate** is on (`--set-review-gate` turns it on for you), the marker label exists in the project, `claude` (logged in) and the AWM plugin (`awm@awm`, or `--plugin-dir <repo>/plugin`) are installed, the root is a git checkout with an `origin` remote, and for pull requests `gh auth login` was done. The worker checks all of this first and exits with code 2 and a message otherwise; `--dry-run` runs the checks, lists the candidate tasks and writes nothing.
 
 ```bash
@@ -278,9 +280,9 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--root <dir>` | repository the worktrees branch from (current directory) |
 | `--base <branch>` | base branch on origin (`main`) |
 | `--concurrency <n>` | parallel slots 1-8 (1); each slot is its own agent `worker-<host>-<n>` |
-| `--model <model>` | Claude model of the run |
+| `--model <model>` | Claude model of the run, i.e. of the orchestrating session; each subtask runs on its own model |
 | `--permission-mode <mode>` | `auto` (default), `acceptEdits`, `default`, `plan`, `dontAsk`, `bypassPermissions` |
-| `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`) |
+| `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`); a list you set replaces these defaults, so repeat them |
 | `--max-turns <n>` / `--max-budget-usd <usd>` | per-run limits (200 turns / none) |
 | `--max-attempts <n>` | failed attempts before escalation (3) |
 | `--step-timeout <min>` / `--run-timeout <min>` | minutes without progress (a subtask status update or a commit) / minutes of work per run (30 / 90); time spent waiting for an answer or paused does not count |

@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::delegate::{interp, items};
 use crate::gates::git_within;
+use crate::quote::quote_block;
 use crate::review::copy;
 use crate::{env, js};
 
@@ -31,8 +32,20 @@ pub const DIRTY_THRESHOLD: i64 = 20;
 /// At most this many worktrees are inspected.
 pub const MAX_WORKTREES: usize = 8;
 
+/// Board text put inside a line of the digest: no line break of any kind is left to start a new line.
 fn one_line(v: &Value) -> String {
-    js::flat(&js::string(v))
+    js::flat(&js::string(v).replace('\u{85}', " "))
+}
+
+/// A path or a name as it is (spaces kept), without the characters that would start a new line.
+fn no_breaks(v: &Value) -> String {
+    let breaks = |c: char| c.is_control() || c == '\u{2028}' || c == '\u{2029}';
+    js::string(v).replace(breaks, " ")
+}
+
+/// Stored text of several lines, as a quote under the list item that names it.
+fn quoted_under(text: &str) -> String {
+    format!("  {}", quote_block(text).replace('\n', "\n  "))
 }
 
 /// A string that is more than whitespace.
@@ -175,7 +188,7 @@ fn handoff_section(summary: &Value) -> Vec<String> {
                 if f.is_null() {
                     String::new()
                 } else {
-                    js::string(f)
+                    one_line(f)
                 }
             })
             .collect::<Vec<_>>()
@@ -183,7 +196,8 @@ fn handoff_section(summary: &Value) -> Vec<String> {
     };
     for key in ["changed", "remaining"] {
         if js::truthy(&summary[key]) {
-            lines.push(format!("- {key}: {}", js::string(&summary[key])));
+            lines.push(format!("- {key}:"));
+            lines.push(quoted_under(&js::string(&summary[key])));
         }
     }
     let files = items(&summary["files"]);
@@ -220,12 +234,12 @@ fn subtasks_section(task: &Value) -> Vec<String> {
             Some("blocked") => "!",
             _ => " ",
         };
-        let note = has_text(&s["notes"]).map_or_else(String::new, |n| {
-            format!(" — {}", js::clip(&js::flat(n), SUBTASK_NOTE))
+        let note = has_text(&s["notes"]).map_or_else(String::new, |_| {
+            format!(" — {}", js::clip(&one_line(&s["notes"]), SUBTASK_NOTE))
         });
         lines.push(format!(
             "- [{mark}] {} #{}{note}",
-            js::flat(&interp(s, "title")),
+            one_line(&s["title"]),
             interp(s, "id")
         ));
     }
@@ -233,7 +247,7 @@ fn subtasks_section(task: &Value) -> Vec<String> {
     if !next.is_null() {
         lines.push(format!(
             "Next step: '{}' #{}",
-            js::flat(&interp(&next, "title")),
+            one_line(&next["title"]),
             interp(&next, "id")
         ));
     }
@@ -243,7 +257,7 @@ fn subtasks_section(task: &Value) -> Vec<String> {
 fn notes_section(task: &Value) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(notes) = has_text(&task["notes"]) {
-        lines.push(js::clip(js::trim(notes), TASK_NOTES));
+        lines.push(quote_block(&js::clip(js::trim(notes), TASK_NOTES)));
     }
     let entries = items(&task["noteEntries"]);
     if !entries.is_empty() {
@@ -260,21 +274,19 @@ fn notes_section(task: &Value) -> Vec<String> {
             if v.is_null() {
                 other.to_owned()
             } else {
-                js::string(v)
+                one_line(v)
             }
         };
         for e in shown {
-            let body = or(&e["body"], "");
-            let body = js::clip(js::trim(&body), NOTE_ENTRY)
-                .replace("\r\n", "\n")
-                .replace('\n', "\n  ");
+            let body = e["body"].as_str().unwrap_or_default();
+            let body = quoted_under(&js::clip(js::trim(body), NOTE_ENTRY));
             let scope = if js::truthy(&e["subtaskId"]) {
                 format!(" on subtask #{}", js::string(&e["subtaskId"]))
             } else {
                 String::new()
             };
             lines.push(format!(
-                "- {}{scope} ({}): {body}",
+                "- {}{scope} ({}):\n{body}",
                 or(&e["agentName"], "human"),
                 or(&e["createdAt"], "?")
             ));
@@ -339,17 +351,8 @@ fn commits_section(d: &Value) -> Vec<String> {
         if all.next().is_some() {
             shown.push("…");
         }
-        // A fence longer than any backtick run, so the output cannot close it.
-        let longest = shown
-            .iter()
-            .flat_map(|l| l.split(|c| c != '`'))
-            .map(str::len)
-            .max()
-            .unwrap_or(0);
-        let fence = "`".repeat(3.max(longest + 1));
-        lines.push(fence.clone());
-        lines.extend(shown.into_iter().map(str::to_owned));
-        lines.push(fence);
+        // Subjects, author names and paths are what others wrote.
+        lines.push(quote_block(&shown.join("\n")));
     }
     lines
 }
@@ -361,14 +364,14 @@ pub fn render_resume(d: &Value) -> String {
     let holder = if js::truthy(agent) {
         let stale = js::truthy(&agent["staleAt"]) || js::truthy(&task["orphaned"]);
         let state = if stale { "stale" } else { "live" };
-        format!("{} ({state})", interp(agent, "name"))
+        format!("{} ({state})", one_line(&agent["name"]))
     } else {
         "unassigned".to_owned()
     };
     let mut out = vec![format!(
         "# Resume #{} '{}' [{}]",
         interp(task, "id"),
-        js::flat(&interp(task, "title")),
+        one_line(&task["title"]),
         interp(task, "status")
     )];
     let picked = &d["picked"];
@@ -377,7 +380,7 @@ pub fn render_resume(d: &Value) -> String {
         let name = if name.is_null() {
             "unknown".to_owned()
         } else {
-            js::string(name)
+            one_line(name)
         };
         out.push(format!(
             "Picked from session state (last updated {}; agent {name}): confirm with the user.",
@@ -393,7 +396,7 @@ pub fn render_resume(d: &Value) -> String {
         let files = items(&d["files"][key]);
         if !files.is_empty() {
             out.push(format!("## {title} ({})", files.len()));
-            out.extend(files.iter().map(|f| format!("- {}", js::string(f))));
+            out.extend(files.iter().map(|f| format!("- {}", no_breaks(f))));
         }
     }
     out.extend(commits_section(d));
@@ -494,7 +497,7 @@ pub fn render_recovery(rec: &Value) -> String {
     let mut out = vec!["## Recovery".to_owned()];
     for t in orphaned {
         let who = if js::truthy(&t["agentName"]) {
-            format!(" (stale agent {})", js::string(&t["agentName"]))
+            format!(" (stale agent {})", one_line(&t["agentName"]))
         } else {
             String::new()
         };
@@ -508,11 +511,11 @@ pub fn render_recovery(rec: &Value) -> String {
         let branch = if w["branch"].is_null() {
             "detached".to_owned()
         } else {
-            js::string(&w["branch"])
+            no_breaks(&w["branch"])
         };
         out.push(format!(
             "- worktree {} [{branch}]: {} uncommitted file(s): commit the work (WIP commit on its branch) before anything else, then link it",
-            interp(w, "path"),
+            no_breaks(&w["path"]),
             interp(w, "dirty")
         ));
     }
