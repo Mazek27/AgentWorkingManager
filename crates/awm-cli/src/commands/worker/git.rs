@@ -706,7 +706,8 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn git_in_a_checkout_gets_no_hooks_and_no_other_variables() {
-        let seen: Arc<std::sync::Mutex<Vec<(Vec<String>, ExecOptions)>>> = Arc::default();
+        type Calls = Vec<(Vec<String>, ExecOptions)>;
+        let seen: Arc<std::sync::Mutex<Calls>> = Arc::default();
         let rec = seen.clone();
         let exec: ExecFn = Arc::new(move |_, args, opts| {
             rec.lock().unwrap().push((args, opts));
