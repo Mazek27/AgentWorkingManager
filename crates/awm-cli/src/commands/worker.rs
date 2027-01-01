@@ -116,7 +116,7 @@ pub struct WorkerArgs {
     /// run the checks, print the candidate tasks and exit (writes nothing)
     #[arg(long)]
     pub dry_run: bool,
-    /// turn the project's review gate on if it is off (as a human)
+    /// turn the project's review gate on for every agent if it is off (as a human); the worker does not need it
     #[arg(long)]
     pub set_review_gate: bool,
 }

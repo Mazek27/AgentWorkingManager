@@ -145,6 +145,8 @@ pub struct RegisterResult {
     /// Other live agents of the project (`AGENT_LIVE_WINDOW_MS`), newest-seen first.
     pub live_agents: Vec<AgentRef>,
     pub definition_of_done: Vec<DodItem>,
+    /// The project's review gate, or true for a worker and its subagents (CONTRACT "Review gate").
+    pub review_required: bool,
     pub protocol_version: i64,
     pub protocol_status: ProtocolStatus,
     /// What this registration did with the agent's secret (CONTRACT "Agent credentials").
@@ -298,7 +300,7 @@ pub fn register_agent_result(
         app_types: (!t.app_types.is_empty()).then(|| t.app_types.clone()),
         fields: (!t.fields.is_empty()).then(|| t.fields.clone()),
         definition_of_done: r.definition_of_done.clone(),
-        review_required: r.project.review_required,
+        review_required: r.review_required,
         require_criteria: r.project.require_criteria,
         tool_trace: r.project.tool_trace == Some(true),
         gates: r.project.gates.clone(),
@@ -817,13 +819,16 @@ impl AgentsService {
             .await?;
         self.set_last_emit(&agent.id);
         let since = iso_of_ms(now_ms() - AGENT_LIVE_WINDOW_MS as i64);
-        let live_agents = {
+        let (live_agents, review_required) = {
             let mut c = self.ctx.db.pool().acquire().await?;
-            repo::live_agents(&mut c, &project.id, &agent.id, &since)
+            let review = project.review_required
+                || awm_db::repo::workers::is_worker_agent(&mut c, &agent.id).await?;
+            let live = repo::live_agents(&mut c, &project.id, &agent.id, &since)
                 .await?
                 .into_iter()
                 .map(|(id, name)| AgentRef { id, name })
-                .collect()
+                .collect();
+            (live, review)
         };
         let hook = self
             .register_tail
@@ -840,6 +845,7 @@ impl AgentsService {
             project,
             tail,
             live_agents,
+            review_required,
             protocol_version: i64::from(crate::PROTOCOL_VERSION),
             protocol_status: status,
             credential,

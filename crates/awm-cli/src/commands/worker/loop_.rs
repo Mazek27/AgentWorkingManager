@@ -240,7 +240,7 @@ async fn dry_run<G: WorkerGit>(
     for t in waiting_for_answer(&tasks, &mine) {
         lines.push(format!("  {t} skipped: open question"));
     }
-    if !pre.project.project.review_required {
+    if opts.set_review_gate && !pre.project.project.review_required {
         lines.push(
             "(review gate off: --set-review-gate turns it on when the worker starts)".to_string(),
         );
@@ -663,6 +663,7 @@ pub async fn run_worker<G: WorkerGit>(
             }
         };
         let agent_secret = slot_secret(deps, &reg).await;
+        let review_required = reg.review_required;
         states.push(SlotState {
             slot: Slot {
                 slot: n,
@@ -674,6 +675,18 @@ pub async fn run_worker<G: WorkerGit>(
             },
             control: Arc::new(Mutex::new(None)),
         });
+        // An AWM server from before the worker rule: in_review still needs the project's gate there.
+        if !review_required {
+            let reasons = states
+                .iter()
+                .map(|s| (s.slot.agent_id.clone(), "no review gate".to_string()))
+                .collect();
+            stop_all(&reasons, &states).await;
+            return Err(CliError::usage(format!(
+                "Project {} has no review gate, and this AWM server is too old to hold a worker's tasks at in_review without it: update the server, turn the gate on in Settings > Review gate, or pass --set-review-gate.",
+                shared.project_name
+            )));
+        }
     }
     log(&format!(
         "awm worker {} on {}: project {}, label {}, {slot_count} slot{} ({}), root {}",

@@ -3,7 +3,7 @@
 use super::standins::{self as si, ProjectGate};
 use super::{
     CREATE_NOT_READY_HINT, TasksService, assert_criteria_gate, assert_label_count,
-    assert_review_gate, dod_check_of, is_dod_status, merge_criteria, obj,
+    assert_review_gate_in, dod_check_of, is_dod_status, merge_criteria, obj,
 };
 use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
@@ -721,7 +721,14 @@ impl TasksService {
         let this = self;
         let project = si::project_in(tx.conn(), &input.project_id).await?;
         if !opts.skip_review_gate {
-            assert_review_gate(project.review_required, input.task.status, actor)?;
+            assert_review_gate_in(
+                tx.conn(),
+                project.review_required,
+                input.task.status,
+                actor,
+                None,
+            )
+            .await?;
         }
         if let Some(parent) = &input.task.parent_id {
             Self::assert_parent(tx.conn(), None, &project.id, parent).await?;
@@ -898,7 +905,14 @@ impl TasksService {
         let project = si::project_in(tx.conn(), &input.project_id).await?;
         if !internal.as_ref().is_some_and(|i| i.skip_review_gate) {
             for item in &input.tasks {
-                assert_review_gate(project.review_required, item.task.status, &actor)?;
+                assert_review_gate_in(
+                    tx.conn(),
+                    project.review_required,
+                    item.task.status,
+                    &actor,
+                    None,
+                )
+                .await?;
             }
         }
         let mut position = Self::max_position(tx.conn(), &project.id).await?;
