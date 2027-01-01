@@ -9,6 +9,7 @@ use crate::errors::AwmError;
 use crate::services::activity::{RecordActivityInput, RecordActivityOptions};
 use crate::services::context::Actor;
 use crate::services::fields::FieldsService;
+use crate::services::labels::assert_no_marker_label;
 use crate::services::task_fields::{
     FieldCatalog, FieldChange, apply_field_changes, assert_required_fields, copy_field_values,
     decode_field_value, named_field_values, resolve_field_input, stored_field_values,
@@ -208,7 +209,8 @@ impl TasksService {
     /// Inserts one task at `position` with its subtasks (explicit ones, then the template's steps, then its
     /// verification steps) and records `task.created` + one `subtask.created` per subtask (`insertTask`); inside the
     /// caller's transaction. Dependencies, the readiness gate, the parent rules and `task.changed` are the caller's
-    /// job; `input.parent_id` is stored as given (create resolved and checked it).
+    /// job; `input.parent_id` is stored as given (create resolved and checked it). `actor` = who asks (its rights);
+    /// `actor_id` = the agent the activity names, which may come from the request body.
     #[allow(clippy::too_many_arguments)] // mirrors insertTask in tasks.ts
     pub(crate) async fn insert_task(
         &self,
@@ -216,6 +218,7 @@ impl TasksService {
         project: &ProjectGate,
         input: &CreateTaskFields,
         assignee: Option<&str>,
+        actor: &Actor,
         actor_id: Option<&str>,
         position: i64,
         opts: InsertOpts<'_>,
@@ -308,6 +311,8 @@ impl TasksService {
                 .filter(|(id, _)| !explicit_labels.iter().any(|(e, _)| e == id)),
         );
         assert_label_count(labels.len())?;
+        let added: Vec<&str> = labels.iter().map(|(id, _)| id.as_str()).collect();
+        assert_no_marker_label(conn, &project.id, &added, actor).await?;
         let criteria_texts = merge_criteria(
             input.criteria.as_deref().unwrap_or_default(),
             applied
@@ -730,6 +735,7 @@ impl TasksService {
                 &project,
                 &input.task,
                 input.agent_id.as_deref(),
+                actor,
                 actor_id.as_deref(),
                 position,
                 InsertOpts {
@@ -925,6 +931,7 @@ impl TasksService {
                     &project,
                     &fields,
                     input.agent_id.as_deref(),
+                    &actor,
                     actor_id.as_deref(),
                     position,
                     opts,

@@ -84,6 +84,23 @@ pub async fn upsert_worker(conn: &mut Conn, w: &WorkersRow) -> R<()> {
     .map(|_| ())
 }
 
+/// The names of those of `label_ids` (a JSON array) that a worker of the project, running or stopped, has as its
+/// marker label.
+pub async fn marker_label_names(
+    conn: &mut Conn,
+    project_id: &str,
+    label_ids: &str,
+) -> R<Vec<String>> {
+    crate::query_scalar(
+        "SELECT l.name FROM labels l WHERE l.id = ANY(ARRAY(SELECT jsonb_array_elements_text(?::jsonb))) \
+         AND EXISTS (SELECT 1 FROM workers w WHERE w.label_id = l.id AND w.project_id = ?) ORDER BY lower(l.name)",
+    )
+    .bind(label_ids)
+    .bind(project_id)
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn set_stopped(conn: &mut Conn, agent_id: &str, at: &str) -> R<()> {
     crate::query("UPDATE workers SET stopped_at = ? WHERE agent_id = ?")
         .bind(at)

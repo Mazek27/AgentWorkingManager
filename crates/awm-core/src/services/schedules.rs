@@ -16,6 +16,7 @@ use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use super::cron_due::{iso_ms, latest_run_up_to, next_cron_run_iso, parse_ms};
+use super::labels::assert_no_marker_label;
 use super::tasks::{CreateOpts, ScheduleRef, TasksService};
 use super::templates::TemplatesService;
 use crate::errors::AwmError;
@@ -245,14 +246,13 @@ async fn resolve_refs(
     Ok((template_id, milestone_id))
 }
 
-/// Each run's task gets the schedule's labels plus the template's (deduplicated union, see `tasks.create`), so a
-/// union over MAX_LABELS_PER_TASK would fail every run: reject it when the schedule is written instead.
-async fn assert_combined_label_count(
+/// The labels each run's task gets: the schedule's plus the template's (deduplicated union, see `tasks.create`).
+async fn run_label_ids(
     conn: &mut Conn,
     project_id: &str,
     label_ids: &[String],
     template_id: Option<&str>,
-) -> Result<(), AwmError> {
+) -> Result<HashSet<String>, AwmError> {
     let template = match template_id {
         Some(id) => TemplatesService::get_in(conn, id).await?,
         None => None,
@@ -265,13 +265,29 @@ async fn assert_combined_label_count(
         }
         None => Vec::new(),
     };
-    let union: HashSet<&String> = label_ids.iter().chain(&template_label_ids).collect();
-    if union.len() > MAX_LABELS_PER_TASK {
+    Ok(label_ids
+        .iter()
+        .cloned()
+        .chain(template_label_ids)
+        .collect())
+}
+
+/// Checked when the schedule is written: more than MAX_LABELS_PER_TASK would fail every run, and the automatic runs (no
+/// actor) would attach a worker's marker label an agent put there. `before` = the run labels the schedule already had.
+async fn assert_run_labels(
+    conn: &mut Conn,
+    project_id: &str,
+    labels: &HashSet<String>,
+    before: &HashSet<String>,
+    actor: &Actor,
+) -> Result<(), AwmError> {
+    if labels.len() > MAX_LABELS_PER_TASK {
         return Err(AwmError::Conflict(format!(
             "Too many labels (max {MAX_LABELS_PER_TASK}) including the template's"
         )));
     }
-    Ok(())
+    let added: Vec<&str> = labels.difference(before).map(String::as_str).collect();
+    assert_no_marker_label(conn, project_id, &added, actor).await
 }
 
 async fn must_have_project(conn: &mut Conn, project_id: &str) -> Result<(), AwmError> {
@@ -488,8 +504,9 @@ impl SchedulesService {
             input.labels.as_deref().unwrap_or_default(),
         )
         .await?;
-        assert_combined_label_count(tx.conn(), project_id, &label_ids, template_id.as_deref())
-            .await?;
+        let run_labels =
+            run_label_ids(tx.conn(), project_id, &label_ids, template_id.as_deref()).await?;
+        assert_run_labels(tx.conn(), project_id, &run_labels, &HashSet::new(), actor).await?;
         let ts = now();
         let timezone = canonical_time_zone(
             input
@@ -614,13 +631,10 @@ impl SchedulesService {
             return must_get_in(tx.conn(), id).await;
         }
         if changed.contains(&"labels") || changed.contains(&"template") {
-            assert_combined_label_count(
-                tx.conn(),
-                &cur.project_id,
-                &labels,
-                next.template_id.as_deref(),
-            )
-            .await?;
+            let (pid, conn) = (&cur.project_id, tx.conn());
+            let before = run_label_ids(conn, pid, &live, cur.template_id.as_deref()).await?;
+            let after = run_label_ids(conn, pid, &labels, next.template_id.as_deref()).await?;
+            assert_run_labels(conn, pid, &after, &before, actor).await?;
         }
         // Re-enabling, or an edit that may fix what made runs fail, starts the failure count afresh (so the next run is
         // not held back by the backoff; also after an auto-disable).

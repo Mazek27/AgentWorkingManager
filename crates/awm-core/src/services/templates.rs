@@ -14,6 +14,7 @@ use super::activity::{ActivityService, RecordActivityInput};
 use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
+use super::labels::assert_no_marker_label;
 use crate::errors::AwmError;
 use crate::util::{new_id, now};
 use awm_db::Conn;
@@ -618,6 +619,8 @@ impl TemplatesService {
             input.labels.as_deref().unwrap_or_default(),
         )
         .await?;
+        let added: Vec<&str> = label_ids.iter().map(String::as_str).collect();
+        assert_no_marker_label(tx.conn(), project_id, &added, actor).await?;
         let steps: Vec<TemplateStep> = input
             .subtasks
             .iter()
@@ -721,7 +724,14 @@ impl TemplatesService {
         let names = label_names_by_id(tx.conn(), &cur.project_id).await?;
         if let Some(labels) = &input.labels {
             let ids = label_ids_for(tx.conn(), &cur.project_id, labels).await?;
-            if !same_set(&ids, &live_label_ids(&cur, &names)) {
+            let live = live_label_ids(&cur, &names);
+            let added: Vec<&str> = ids
+                .iter()
+                .filter(|id| !live.contains(id))
+                .map(String::as_str)
+                .collect();
+            assert_no_marker_label(tx.conn(), &cur.project_id, &added, actor).await?;
+            if !same_set(&ids, &live) {
                 next.label_ids = to_json!(&ids)?;
                 changed.push("labels");
             }

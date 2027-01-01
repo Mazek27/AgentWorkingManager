@@ -198,16 +198,21 @@ async fn time_travel(
 /// `POST /api/projects/{id}/restore?at=`: body `{token}` from the preview; stale token / nothing to restore = 409.
 async fn restore(
     State(app): App,
+    ActingAgent(actor): ActingAgent,
     Path(id): Path<String>,
     RawQuery(q): RawQuery,
     req: Request,
 ) -> Result<Response, ApiError> {
     let at = at_query(q.as_deref())?;
     let input: RestoreBoardInput = parse_body(req, validate_restore_board_input).await?;
+    let opts = RestoreOptions {
+        actor,
+        ..Default::default()
+    };
     let out = app
         .services
         .get::<TimeTravelService>()
-        .restore(&id, &at, &input.token, RestoreOptions::default())
+        .restore(&id, &at, &input.token, opts)
         .await?;
     Ok(Json(out).into_response())
 }

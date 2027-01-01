@@ -19,6 +19,7 @@ use crate::services::checks::is_tests_green_item;
 use crate::services::context::Actor;
 use crate::services::fields::FieldsService;
 use crate::services::handoff_overflow::{cut_summary_text, handoff_document};
+use crate::services::labels::assert_no_marker_label;
 use crate::services::messages::PostOptions;
 use crate::services::note_versions::undo_data;
 use crate::services::ordering::{OrderedRow, before_index, old_positions, plan_move, renumber};
@@ -538,6 +539,8 @@ impl TasksService {
                 .filter(|c| !wanted.iter().any(|l| l.0 == c.0))
                 .cloned()
                 .collect();
+            let added: Vec<&str> = add.iter().map(|(id, _)| id.as_str()).collect();
+            assert_no_marker_label(conn, &cur.project_id, &added, actor).await?;
             if !add.is_empty() || !remove.is_empty() {
                 let mut before: Vec<String> = current.iter().map(|c| c.0.clone()).collect();
                 before.sort();
