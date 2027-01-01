@@ -37,6 +37,7 @@ import {
   gateCommand,
   gatesLine,
   ghPrMergeTarget,
+  ghPrMergeTargets,
   gitOriginUrl,
   heartbeat,
   identityFromGit,
@@ -4030,6 +4031,68 @@ describe('gateCommand', () => {
   ])('%s -> %s', (command, expected) => {
     expect(gateCommand(command)).toBe(expected);
   });
+
+  const commands = [
+    ['git push', 'push'],
+    ['gh pr create', 'pr-create'],
+    ['gh pr merge 5', 'pr-merge'],
+  ];
+  const forms = [
+    (c) => `bash -c "${c}"`,
+    (c) => `bash -lc '${c}'`,
+    (c) => `sh -c "${c}"`,
+    (c) => `/bin/bash -e -c "${c}"`,
+    (c) => `bash -o pipefail -c "${c}"`,
+    (c) => `bash -c "bash -c '${c}'"`,
+    (c) => `eval "${c}"`,
+    (c) => `pwsh -Command "${c}"`,
+    (c) => `bash <<EOF\n${c}\nEOF`,
+    (c) => `echo "$(${c})"`,
+    (c) => `echo "\`${c}\`"`,
+    (c) => `x=$(${c})`,
+    // An unquoted heredoc runs its substitutions; `<<<` is a here-string, so the next line is a command.
+    (c) => `cat <<EOF\n$(${c})\nEOF`,
+    (c) => `cat <<<EOF\n${c}\nEOF`,
+    // Wrappers.
+    (c) => `timeout 60 ${c}`,
+    (c) => `env A=1 ${c}`,
+    (c) => `xargs ${c}`,
+    (c) => `if true; then ${c}; fi`,
+  ];
+  // A backslash-newline (LF and CRLF) between any two of the command words.
+  const continued = commands.flatMap(([c, kind]) => {
+    const words = c.split(' ').filter((w) => w !== '5');
+    return ['\\\n', '\\\r\n'].flatMap((nl) =>
+      words
+        .slice(1)
+        .map((_, i) => [c.replace(`${words[i]} ${words[i + 1]}`, `${words[i]} ${nl}${words[i + 1]}`), kind]),
+    );
+  });
+  it.each([
+    ...forms.flatMap((form) => commands.map(([c, kind]) => [form(c), kind])),
+    ...continued,
+    ['gh pr -R a/b merge 5', 'pr-merge'],
+    ['gh -Ra/b pr merge 5', 'pr-merge'],
+    ['gh pr --repo=a/b merge 5', 'pr-merge'],
+    ['gh pr -R a/b create --fill', 'pr-create'],
+    ['gh -Ra/b pr create', 'pr-create'],
+    ['gh pr --repo a/b create', 'pr-create'],
+    ['git --git-dir /x/.git push', 'push'],
+    ['git --work-tree /x --git-dir /x/.git push', 'push'],
+    ['git --git-dir "/a b/.git" push', 'push'],
+    ['git --namespace n push', 'push'],
+    ['/usr/bin/git push', 'push'],
+    ['"/usr/bin/git" push', 'push'],
+    ['git.exe push', 'push'],
+    ['/usr/bin/gh pr create', 'pr-create'],
+    ['"gh" pr create', 'pr-create'],
+    ['/usr/bin/gh pr merge 5', 'pr-merge'],
+    ['"gh" pr merge 5', 'pr-merge'],
+    ['gh "pr" \'merge\' 5', 'pr-merge'],
+    ['gh pr new --fill', 'pr-create'],
+  ])('sees through shells, substitutions, options and paths: %j -> %s', (command, expected) => {
+    expect(gateCommand(command)).toBe(expected);
+  });
 });
 
 describe('push-gate', () => {
@@ -4084,6 +4147,18 @@ describe('push-gate', () => {
         `AWM gate (${label}) for task #t1 'Build plugin': 2 open question(s) to the human. Resolve these or tell the user why it is fine.`,
       );
     }
+  });
+
+  it('no current task: every merge of a chain is checked against the PRs of the task just finished', async () => {
+    serve({ ...clean(), openQuestions: 1, prs: ['https://github.com/o/r/pull/12'] });
+    const merged = async (command) => {
+      writeState('g1', { agentId: 'a1', lastFinishedTask: { id: 't1', at: minutesAgo(5) } });
+      return (await run(command)).stdout;
+    };
+    const alone = await merged('gh pr merge 12');
+    expect(alone).toContain('1 open question(s)');
+    expect(await merged('gh pr merge 2')).toBe('');
+    expect(await merged('gh pr merge 2 && gh pr merge 12')).toBe(alone);
   });
 
   it('in_progress subtasks: pr-create and pr-merge only, at most 3 titles', async () => {
@@ -5045,6 +5120,21 @@ describe('PR helpers', () => {
     expect(ghPrMergeTarget('gh pr view 3')).toBeNull();
   });
 
+  it('ghPrMergeTargets returns every merge of a command in order, [] when there is none', () => {
+    const t = (arg, repo = '', auto = false) => ({ arg, repo, auto });
+    const cases = [
+      ['gh pr merge 5 && gh pr merge 6', [t('5'), t('6')]],
+      ['bash -c "gh pr merge 5"; gh pr merge 6 --auto', [t('5'), t('6', '', true)]],
+      ['gh pr -R a/b merge 5', [t('5', 'a/b')]],
+      ['gh -Ra/b pr merge 5', [t('5', 'a/b')]],
+      ['gh pr merge "12"', [t('12')]],
+      ['gh pr merge "$PR"', [t('')]],
+      ['gh pr merge > out 9', [t('9')]],
+      ['gh pr view 3', []],
+    ];
+    for (const [command, expected] of cases) expect(ghPrMergeTargets(command), command).toEqual(expected);
+  });
+
   it('prUrlFrom takes the last PR URL; prNumberFrom also reads gh\'s "pull request OWNER/REPO#n"', () => {
     expect(prUrlFrom('Creating pull request\nhttps://github.com/o/r/pull/12\n')).toBe('https://github.com/o/r/pull/12');
     expect(prUrlFrom('https://github.com/o/r/pull/1 then https://github.com/o/r/pull/2')).toBe(
@@ -5152,6 +5242,23 @@ describe('posttool-links PR capture', () => {
     expect(res.json.hookSpecificOutput.additionalContext).toBe(
       `AWM: linked merged PR #12 and its merge commit ${MERGE_SHA.slice(0, 7)} to task #t1.`,
     );
+  });
+
+  it('two merges in one command: each is recorded, a failed one does not hide the other', async () => {
+    writeState('p5b', { agentId: 'a1', taskId: 't1' });
+    let notes = 0;
+    routes['POST /api/tasks/t1/links'] = () => [200, task()];
+    routes['POST /api/tasks/t1/notes'] = () => (notes++ ? [200, task()] : [400, { error: 'no' }]);
+    const env = fakeGh({ number: 12, url: PR, state: 'MERGED', mergeCommit: { oid: MERGE_SHA } });
+    const command = 'gh pr merge 11 && gh pr merge 13 --auto && gh pr merge 12';
+    const res = await runHook('posttool-links.mjs', payload('p5b', command, ''), { env });
+    expect(ghArgs()).toEqual(['pr', 'view', '12', '--json', FIELDS]);
+    expect(requests.map((r) => r.url.split('/').pop())).toEqual(['links', 'notes', 'links', 'notes']);
+    expect(res.json.hookSpecificOutput.additionalContext).toContain('linked merged PR #12');
+    // Without gh, a number in the output cannot be told apart.
+    requests.length = 0;
+    await runHook('posttool-links.mjs', payload('p5b', command, 'Merged pull request o/r#12'), { env: fakeGh(null) });
+    expect(requests).toEqual([]);
   });
 
   it('gh pr merge without an argument views the current branch (empty output), -R passed on as one argument', async () => {

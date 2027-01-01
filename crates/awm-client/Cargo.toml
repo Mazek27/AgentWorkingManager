@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+awm-shell.workspace = true
 # regex-lite, not regex: a fraction of its size. Its classes are ASCII-only (`js::is_space` for JavaScript's `\s`).
 regex-lite = "0.1"
 # float_roundtrip: a fraction in a state file must be written back with the same digits.
