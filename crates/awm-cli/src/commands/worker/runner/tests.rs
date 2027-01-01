@@ -2551,6 +2551,7 @@ async fn docker_saves_in_containers_or_keeps_the_clone() {
                 "rev-list",
                 "log",
                 "log",
+                "log",
                 "push"
             ]
         );
@@ -2654,13 +2655,37 @@ async fn work_with_credentials_in_its_content_is_not_pushed() {
         assert!(note.contains(file), "{name}: {note}");
         assert!(!note.contains("ghp_") && !note.contains("a1B2c3"), "{note}");
     }
-    // Too large to read whole: the file names decide, and the note says so.
-    let (note, pushed) = stopped_after(
-        "cred-large",
-        "head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 80 > big.txt",
-    )
-    .await;
-    assert!(pushed && note.contains("too large"), "{note}");
+}
+
+#[tokio::test]
+async fn work_that_cannot_be_checked_for_credentials_is_not_pushed() {
+    let token = format!("ghp_{}", "a1B2c3".repeat(6));
+    let merge = "git checkout -q -b side; echo a > a.txt; git add -A; git commit -qm side
+        git checkout -q awm/T1; echo b > b.txt; git add -A; git commit -qm own
+        git merge -q --no-commit side; printf 'a\\0b' > c.bin; git add -A; git commit -qm merge";
+    for (name, script, why) in [
+        (
+            "check-large",
+            "head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 80 > big.txt".to_string(),
+            "too large",
+        ),
+        (
+            "check-attributes",
+            format!("echo '*.txt -diff' > .gitattributes; echo {token} > a.txt"),
+            "`a.txt`",
+        ),
+        ("check-binary", "printf 'a\\0b' > a.bin".into(), "`a.bin`"),
+        ("check-merge", merge.into(), "`c.bin`"),
+        (
+            "check-message",
+            format!("git commit -q --allow-empty -m 'use {token}'"),
+            "commit message",
+        ),
+    ] {
+        let (note, pushed) = stopped_after(name, &script).await;
+        assert!(!pushed && note.contains(why), "{name}: {note}");
+        assert!(!note.contains("ghp_"), "{note}");
+    }
 }
 
 #[test]

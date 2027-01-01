@@ -659,40 +659,47 @@ fn no_secrets<'a>(mut paths: impl Iterator<Item = &'a str>) -> Result<(), String
     }
 }
 
-/// The files of a `git log -p -c -U0` whose added lines the redactor would change, without what it found.
-fn files_with_secrets(log: &str, redactor: &Redactor) -> Vec<String> {
-    // The start of a long log is cut off: until the next file header its lines have no name.
-    let mut name = "a large change".to_string();
+/// Whether the redactor would change `text`, or cannot read it (binary, another encoding).
+fn is_unsafe(text: &str, redactor: &Redactor) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    // The redactor reads 20,000 UTF-16 units at a time. The overlap keeps a secret at a border whole.
+    text.contains(['\0', char::REPLACEMENT_CHARACTER])
+        || (0..chars.len()).step_by(9_000).any(|i| {
+            let part: String = chars[i..chars.len().min(i + 10_000)].iter().collect();
+            redactor.redact(&part) != part
+        })
+}
+
+/// The files of a `git log -p -c -U0 --text` with added lines that `is_unsafe`.
+fn unsafe_files(log: &str, redactor: &Redactor) -> Vec<String> {
+    let mut name = "";
     // Columns before the text of a line: one per parent of the commit. 0 = in a file header.
-    let mut columns = usize::from(log.len() >= MAX_OUTPUT);
-    let mut added: BTreeMap<String, String> = BTreeMap::new();
+    let mut columns = 0;
+    let mut added: BTreeMap<&str, String> = BTreeMap::new();
     for line in log.split('\n') {
         if line.starts_with("diff --") {
             columns = 0;
+            // `diff --combined <path>` of a merge; else `+++` below has the name.
+            name = line.splitn(3, ' ').last().unwrap_or(line);
         } else if line.starts_with("@@") {
             columns = line.bytes().take_while(|b| *b == b'@').count() - 1;
         } else if columns == 0 {
             if let Some(n) = line.strip_prefix("+++ ") {
-                name = n.trim_end_matches('\t').to_string();
+                name = n.trim_end_matches('\t');
+            } else if line.starts_with("Binary files ") {
+                // Git ignores `--text` for a merge.
+                added.entry(name).or_default().push('\0');
             }
         } else if let Some((mark, text)) = line.split_at_checked(columns)
             && mark.contains('+')
         {
-            let all = added.entry(name.clone()).or_default();
+            let all = added.entry(name).or_default();
             all.push_str(text);
             all.push('\n');
         }
     }
-    // The redactor reads 20,000 UTF-16 units at a time. The overlap keeps a secret at a border whole.
-    let dirty = |text: &String| {
-        let chars: Vec<char> = text.chars().collect();
-        (0..chars.len()).step_by(9_000).any(|i| {
-            let part: String = chars[i..chars.len().min(i + 10_000)].iter().collect();
-            redactor.redact(&part) != part
-        })
-    };
-    added.retain(|_, text| dirty(text));
-    added.into_keys().collect()
+    added.retain(|_, text| is_unsafe(text, redactor));
+    added.into_keys().map(str::to_string).collect()
 }
 
 /// JS `String(n)` for the integral counts the stream reports.
@@ -2093,20 +2100,34 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             return Err("too many changed files".into());
         }
         no_secrets(files.split('\0').map(|p| p.trim_start_matches('\n')))?;
-        let patch = ["-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv"];
+        let patch = [
+            "-p",
+            "-U0",
+            "--text",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+        ];
         let prefix = ["--src-prefix=", "--dst-prefix="];
         let diff = self
             .save_git(until, &[&log[..], &patch, &prefix, &new].concat())
             .await?;
-        let found = files_with_secrets(&diff, &self.redactor);
-        if !found.is_empty() {
-            return Err(format!("possible credentials in `{}`", found.join("`, `")));
+        let messages = self
+            .save_git(until, &[&["log", "--format=%B"], &new[..]].concat())
+            .await?;
+        if diff.len().max(messages.len()) >= MAX_OUTPUT {
+            return Err("the change is too large to check for credentials".into());
         }
-        let unread = if diff.len() >= MAX_OUTPUT {
-            " The change is too large: not all of it was checked for credentials."
-        } else {
-            ""
-        };
+        if is_unsafe(&messages, &self.redactor) {
+            return Err("possible credentials in a commit message".into());
+        }
+        let found = unsafe_files(&diff, &self.redactor);
+        if !found.is_empty() {
+            return Err(format!(
+                "possible credentials, or content that cannot be checked, in `{}`",
+                found.join("`, `")
+            ));
+        }
         let spec = format!("HEAD:refs/heads/{branch}");
         self.save_git(until, &["push", "--quiet", "origin", &spec])
             .await?;
@@ -2116,7 +2137,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             ", the last one with the uncommitted changes"
         };
         Ok(Some(format!(
-            "Unfinished work: {count} commit(s){wip} pushed to `{branch}`; the next run continues from there.{unread}"
+            "Unfinished work: {count} commit(s){wip} pushed to `{branch}`; the next run continues from there."
         )))
     }
 

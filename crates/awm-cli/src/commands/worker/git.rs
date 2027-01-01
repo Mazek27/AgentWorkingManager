@@ -154,14 +154,6 @@ pub fn kept_path(root: &Path, task_id: &str, run_id: &str) -> PathBuf {
     worktrees_dir(root).join(format!("{KEPT_PREFIX}{task_id}-{run_id}"))
 }
 
-/// Whether `dir` is a checkout that a session had (`worktree_path`, `kept_path`).
-fn is_checkout(dir: &Path) -> bool {
-    dir.file_name().is_some_and(|n| {
-        let n = n.to_string_lossy();
-        n.starts_with(WORKTREE_PREFIX) || n.starts_with(KEPT_PREFIX)
-    })
-}
-
 /// Task id of a worker worktree path, else None.
 pub fn worktree_task_id(root: &Path, worktree: &Path) -> Option<String> {
     let dir = resolve(&worktrees_dir(root));
@@ -317,7 +309,8 @@ pub struct Git {
 
 impl Git {
     pub fn new(exec: ExecFn, env: HashMap<String, String>, git_bin: &str) -> Self {
-        let mut env = env;
+        // No more than `--setup` gets: a session can write git config that runs commands.
+        let mut env = setup_env(&env);
         env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
         Self {
             exec,
@@ -333,20 +326,14 @@ impl Git {
     }
 
     async fn unlocked(&self, cwd: &Path, args: &[&str], timeout_ms: u64) -> ExecResult {
-        // A session can write git config and hooks that run commands: no more environment than `--setup` has, no hooks.
-        let (env, no_hooks) = if is_checkout(cwd) {
-            let mut env = setup_env(&self.env);
-            env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
-            (env, &["-c", "core.hooksPath=/dev/null"][..])
-        } else {
-            (self.env.clone(), &[][..])
-        };
+        // A session can write hooks that would run here.
+        let no_hooks = ["-c", "core.hooksPath=/dev/null"];
         (self.exec)(
             self.git_bin.clone(),
             no_hooks.iter().chain(args).map(|a| a.to_string()).collect(),
             ExecOptions {
                 cwd: Some(cwd.to_path_buf()),
-                env: Some(env),
+                env: Some(self.env.clone()),
                 timeout_ms: Some(timeout_ms),
                 input: None,
             },
@@ -705,7 +692,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn git_in_a_checkout_gets_no_hooks_and_no_other_variables() {
+    async fn git_gets_no_hooks_and_no_other_variables() {
         type Calls = Vec<(Vec<String>, ExecOptions)>;
         let seen: Arc<std::sync::Mutex<Calls>> = Arc::default();
         let rec = seen.clone();
@@ -727,17 +714,14 @@ pub(super) mod tests {
         g.keep_dir(&wt, &kept_path(&tmp, "T1", "R1"), false)
             .await
             .unwrap();
+        let _ = g.prune(&tmp).await;
         let calls = std::mem::take(&mut *seen.lock().unwrap());
-        assert_eq!(calls.len(), 4);
+        assert_eq!(calls.len(), 5);
         for (args, opts) in calls {
             assert_eq!(args[..2], ["-c", "core.hooksPath=/dev/null"], "{args:?}");
             let env = opts.env.unwrap();
             assert!(env.contains_key("PATH") && !env.contains_key("DATABASE_URL"));
         }
-        g.prune(&tmp).await.unwrap_err();
-        let (args, opts) = seen.lock().unwrap()[0].clone();
-        assert_eq!(args, ["worktree", "prune"]);
-        assert!(opts.env.unwrap().contains_key("DATABASE_URL"));
     }
 
     #[test]
@@ -912,7 +896,15 @@ pub(super) mod tests {
         assert_eq!(
             *calls.lock().unwrap(),
             vec![(
-                vec!["remote".to_string(), "get-url".into(), "origin".into()],
+                [
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "remote",
+                    "get-url",
+                    "origin"
+                ]
+                .map(String::from)
+                .to_vec(),
                 Some(PathBuf::from("/some/dir"))
             )]
         );
