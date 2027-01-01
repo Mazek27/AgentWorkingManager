@@ -18,7 +18,6 @@
     "setup": "pnpm install --frozen-lockfile && pnpm --filter @awm/shared build",
     "model": "sonnet",
     "permissionMode": "auto",
-    "sandbox": "none",
     "stepTimeout": 45,
     "maxAttempts": 2,
     "maxBudgetUsd": 3,
