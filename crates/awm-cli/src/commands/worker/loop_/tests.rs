@@ -349,14 +349,28 @@ impl WorkerGit for FakeGit {
     async fn remote_has_branch(&self, _: &Path, _: &str) -> Result<bool, GitError> {
         Ok(self.0.lock().unwrap().remote_has_branch.unwrap_or(true))
     }
-    async fn add_worktree(&self, _: &Path, _: &Path, _: &str, _: &str) -> Result<(), GitError> {
+    async fn add_worktree(
+        &self,
+        _: &Path,
+        _: &Path,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), GitError> {
         Ok(())
     }
     async fn remove_worktree(&self, _: &Path, wt: &Path) -> Result<(), GitError> {
         self.0.lock().unwrap().removed_wt.push(base(wt));
         Ok(())
     }
-    async fn add_clone(&self, _: &Path, _: &Path, _: &str, _: &str) -> Result<(), GitError> {
+    async fn add_clone(
+        &self,
+        _: &Path,
+        _: &Path,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), GitError> {
         Ok(())
     }
     async fn remove_clone(&self, _: &Path, wt: &Path) -> Result<(), GitError> {

@@ -133,6 +133,9 @@ struct Rec {
     git: Vec<(&'static str, Vec<String>)>,
     add_worktree_error: Option<String>,
     ahead: i64,
+    /// Branches on origin before the session.
+    remote: Vec<String>,
+    runs_error: Option<String>,
     execs: Vec<(String, Vec<String>, ExecOptions)>,
     exec_results: VecDeque<ExecResult>,
     exec_fn: Option<ExecHook>,
@@ -191,7 +194,8 @@ impl RunnerApi for FakeApi {
         Ok(())
     }
     async fn runs_of(&self, _t: &str) -> Result<Vec<WorkerRun>, String> {
-        Ok(self.0.lock().unwrap().runs.clone())
+        let r = self.0.lock().unwrap();
+        r.runs_error.clone().map_or(Ok(r.runs.clone()), Err)
     }
     async fn stop_ack(&self, _a: &str, released: &[String]) -> Result<(), String> {
         self.0.lock().unwrap().stop_acks.push(released.to_vec());
@@ -226,18 +230,21 @@ impl WorkerGit for FakeGit {
     }
     async fn remote_has_branch(&self, dir: &Path, branch: &str) -> Result<bool, GitError> {
         self.rec("remote_has_branch", vec![s(dir), branch.into()]);
-        Ok(true)
+        let r = self.0.lock().unwrap();
+        // The session pushes its branch.
+        Ok(!r.children.is_empty() || r.remote.iter().any(|b| b == branch))
     }
     async fn add_worktree(
         &self,
         root: &Path,
         wt: &Path,
         branch: &str,
+        start: &str,
         base: &str,
     ) -> Result<(), GitError> {
         self.rec(
             "add_worktree",
-            vec![s(root), s(wt), branch.into(), base.into()],
+            vec![s(root), s(wt), branch.into(), start.into(), base.into()],
         );
         match self.0.lock().unwrap().add_worktree_error.take() {
             Some(message) => Err(GitError {
@@ -256,11 +263,12 @@ impl WorkerGit for FakeGit {
         root: &Path,
         wt: &Path,
         branch: &str,
+        start: &str,
         base: &str,
     ) -> Result<(), GitError> {
         self.rec(
             "add_clone",
-            vec![s(root), s(wt), branch.into(), base.into()],
+            vec![s(root), s(wt), branch.into(), start.into(), base.into()],
         );
         Ok(())
     }
@@ -353,6 +361,7 @@ struct Setup {
     attempt: Option<i64>,
     runs: Vec<WorkerRun>,
     ahead: i64,
+    remote: Vec<String>,
 }
 
 struct H {
@@ -422,6 +431,8 @@ impl H {
             git: vec![],
             add_worktree_error: None,
             ahead: setup.ahead,
+            remote: setup.remote,
+            runs_error: None,
             execs: vec![],
             exec_results: VecDeque::new(),
             exec_fn: None,
@@ -706,7 +717,13 @@ async fn success_run_note_worktree_args_env_phases_in_review_no_release() {
     );
     assert_eq!(
         h.git_calls("add_worktree"),
-        vec![vec![s(&root()), wt(), "awm/T1".into(), "main".into()]]
+        vec![vec![
+            s(&root()),
+            wt(),
+            "awm/T1".into(),
+            "main".into(),
+            "main".into()
+        ]]
     );
     let r = h.r();
     let sp = &r.spawns[0];
@@ -907,6 +924,252 @@ async fn retry_gets_the_previous_error_and_a_suffixed_branch() {
         json!({"outcome": "failed", "exitCode": 1, "error": "claude error_during_execution: nope"})
     );
     assert!(h.r().task_updates.is_empty());
+}
+
+const PR7: &str = "https://github.com/o/r/pull/7";
+
+/// An earlier run of T1, by another slot.
+fn earlier(attempt: i64, outcome: &str, branch: &str, pr: Option<&str>) -> WorkerRun {
+    run_json(json!({
+        "id": format!("E-{branch}-{outcome}"), "agentId": "A-other", "attempt": attempt, "outcome": outcome,
+        "branch": branch, "prUrl": pr,
+    }))
+}
+
+/// A task sent back from review: PR 7 on `awm/T1-2`, reviewed on the second attempt (the first one failed).
+fn sent_back() -> Setup {
+    Setup {
+        runs: vec![
+            earlier(2, "in_review", "awm/T1-2", Some(PR7)),
+            earlier(1, "failed", "awm/T1", None),
+        ],
+        remote: vec!["awm/T1".into(), "awm/T1-2".into()],
+        ..Default::default()
+    }
+}
+
+/// `gh pr view` answers `state`, containers that count commits print `ahead`.
+fn gh_says(h: &H, state: &'static str, ahead: &'static str) {
+    h.r().exec_fn = Some(Box::new(move |args: &[String]| ExecResult {
+        code: Some(0),
+        stdout: match args[0].as_str() {
+            "pr" => format!("{state}\n"),
+            "run" => format!("{ahead}\n"),
+            _ => String::new(),
+        },
+        stderr: String::new(),
+    }));
+}
+
+/// The session hands the task in; the board lists the earlier PR.
+fn hands_in(c: &FakeChild, rec: &Shared) {
+    let mut r = rec.lock().unwrap();
+    r.task.status = Status::InReview;
+    r.task.prs = vec![PR7.into()];
+    drop(r);
+    c.exit(Some(0), "");
+}
+
+/// `[branch, start]` of the checkout the run made.
+fn checkout(h: &H) -> [String; 2] {
+    let mut calls = h.git_calls("add_worktree");
+    calls.extend(h.git_calls("add_clone"));
+    assert_eq!(calls.len(), 1);
+    [calls[0][2].clone(), calls[0][3].clone()]
+}
+
+#[tokio::test]
+async fn a_send_back_continues_the_reviewed_branch_and_its_open_pr() {
+    let h = H::new(sent_back());
+    gh_says(&h, "OPEN", "0");
+    h.script(hands_in);
+    let res = h.go().await;
+    assert_eq!(checkout(&h), ["awm/T1-2", "awm/T1-2"]);
+    assert_eq!(res.outcome, WorkerOutcome::InReview);
+    assert_eq!(res.pr_url.as_deref(), Some(PR7));
+    let r = h.r();
+    assert_eq!(r.patches[0]["branch"], "awm/T1-2");
+    assert_eq!(r.patches[0]["prUrl"], PR7);
+    assert!(r.notes[0].contains("on `awm/T1-2` (continued from origin, "));
+    assert_eq!(r.execs[0].0, "gh");
+    assert_eq!(r.execs[0].1[..3], ["pr", "view", PR7]);
+    assert!(r.spawns[0].args[1].contains("the task came back"));
+}
+
+#[tokio::test]
+async fn docker_a_send_back_continues_the_reviewed_branch() {
+    let h = H::docker(sent_back());
+    gh_says(&h, "OPEN", "1");
+    h.script(hands_in);
+    h.script(|c, _| c.exit(Some(0), ""));
+    let res = h.go().await;
+    assert_eq!(checkout(&h), ["awm/T1-2", "awm/T1-2"]);
+    // The unpushed commit is counted in a container, against the branch.
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    let r = h.r();
+    let run = r.execs.iter().find(|(_, a, _)| a[0] == "run").unwrap();
+    assert_eq!(run.1.last().unwrap(), "origin/awm/T1-2..HEAD");
+}
+
+#[tokio::test]
+async fn a_continued_run_with_unpushed_commits_is_nudged_then_fails() {
+    let h = H::new(Setup {
+        ahead: 1,
+        ..sent_back()
+    });
+    gh_says(&h, "OPEN", "");
+    h.script(hands_in);
+    h.script(|c, _| c.exit(Some(0), ""));
+    let res = h.go().await;
+    assert_eq!(h.r().spawns.len(), 2);
+    let nudge = h.r().spawns[1].args[1].clone();
+    assert!(nudge.starts_with("Finish now"), "{nudge}");
+    assert!(!nudge.contains("gh pr create"), "{nudge}");
+    assert_eq!(
+        res.error.as_deref(),
+        Some("the task is in_review but 1 commit(s) are not pushed to awm/T1-2")
+    );
+}
+
+#[tokio::test]
+async fn a_merged_pr_starts_fresh_and_a_closed_one_continues_both_need_a_new_pr() {
+    for (state, want) in [
+        ("MERGED", ["awm/T1-3", "main"]),
+        ("CLOSED", ["awm/T1-2", "awm/T1-2"]),
+    ] {
+        let h = H::new(sent_back());
+        gh_says(&h, state, "");
+        h.script(hands_in);
+        h.script(|c, _| c.exit(Some(0), ""));
+        let res = h.go().await;
+        assert_eq!(checkout(&h), want, "{state}");
+        assert_eq!(
+            res.error.as_deref(),
+            Some("the task is in_review but no pull request was opened"),
+            "{state}"
+        );
+        assert!(h.r().spawns[1].args[1].contains("gh pr create"));
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_pr_state_counts_as_open() {
+    let h = H::new(sent_back());
+    h.r().exec_fn = Some(Box::new(|_: &[String]| ExecResult::default()));
+    h.script(hands_in);
+    let res = h.go().await;
+    assert_eq!(checkout(&h), ["awm/T1-2", "awm/T1-2"]);
+    assert_eq!(res.pr_url.as_deref(), Some(PR7));
+}
+
+/// The branch choice per run history (newest first), without `gh` (`--pr none`).
+#[tokio::test]
+async fn the_branch_follows_the_run_history() {
+    let reviewed = || earlier(1, "in_review", "awm/T1", Some(PR7));
+    type Case = (
+        &'static str,
+        i64,
+        Vec<WorkerRun>,
+        Vec<&'static str>,
+        [&'static str; 2],
+    );
+    let cases: Vec<Case> = vec![
+        ("first run", 1, vec![], vec![], ["awm/T1", "main"]),
+        (
+            "name taken on origin",
+            1,
+            vec![],
+            vec!["awm/T1"],
+            ["awm/T1-2", "main"],
+        ),
+        (
+            "failed attempt",
+            2,
+            vec![earlier(1, "failed", "awm/T1", Some(PR7))],
+            vec!["awm/T1"],
+            ["awm/T1-2", "main"],
+        ),
+        (
+            "failed attempt after a send-back",
+            2,
+            vec![earlier(1, "failed", "awm/T1", Some(PR7)), reviewed()],
+            vec!["awm/T1"],
+            ["awm/T1", "awm/T1"],
+        ),
+        (
+            "reviewed branch deleted",
+            1,
+            vec![reviewed()],
+            vec![],
+            ["awm/T1-2", "main"],
+        ),
+        (
+            "worker died after the PR",
+            2,
+            vec![earlier(1, "abandoned", "awm/T1", Some(PR7))],
+            vec!["awm/T1"],
+            ["awm/T1", "awm/T1"],
+        ),
+        (
+            "usage limit, pushed",
+            1,
+            vec![earlier(1, "usage_limit", "awm/T1", None)],
+            vec!["awm/T1"],
+            ["awm/T1", "awm/T1"],
+        ),
+        (
+            "interrupted, never pushed",
+            1,
+            vec![earlier(1, "interrupted", "awm/T1", None)],
+            vec![],
+            ["awm/T1-2", "main"],
+        ),
+        (
+            "stopped, then failed",
+            2,
+            vec![
+                earlier(1, "failed", "awm/T1", None),
+                earlier(1, "stopped", "awm/T1", None),
+            ],
+            vec!["awm/T1"],
+            ["awm/T1-3", "main"],
+        ),
+        (
+            "escalated and unblocked",
+            1,
+            vec![
+                earlier(2, "failed", "awm/T1-2", None),
+                earlier(1, "timeout", "awm/T1", None),
+            ],
+            vec!["awm/T1", "awm/T1-2"],
+            ["awm/T1-3", "main"],
+        ),
+    ];
+    for (name, attempt, runs, remote, want) in cases {
+        let mut h = H::new(Setup {
+            attempt: Some(attempt),
+            runs,
+            remote: remote.into_iter().map(String::from).collect(),
+            ..Default::default()
+        });
+        h.opts.pr = "none".into();
+        h.script(hands_in);
+        h.go().await;
+        assert_eq!(checkout(&h), want, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_run_history_fails_before_any_checkout() {
+    let h = H::new(Setup::default());
+    h.r().runs_error = Some("HTTP 500".into());
+    let res = h.go().await;
+    assert_eq!(
+        res.error.as_deref(),
+        Some("cannot choose the branch: HTTP 500")
+    );
+    assert!(h.git_calls("add_worktree").is_empty());
+    assert!(h.r().spawns.is_empty());
 }
 
 #[tokio::test]
@@ -1117,8 +1380,8 @@ async fn pr_none_counts_in_review_once_the_branch_is_on_origin() {
     });
     assert_eq!(h.go().await.outcome, WorkerOutcome::InReview);
     assert_eq!(
-        h.git_calls("remote_has_branch"),
-        vec![vec![wt(), "awm/T1".to_string()]]
+        h.git_calls("remote_has_branch").last(),
+        Some(&vec![wt(), "awm/T1".to_string()])
     );
 }
 
@@ -1341,12 +1604,18 @@ async fn docker_uses_a_clone_and_checks_the_remote_branch_from_root() {
     assert_eq!(res.outcome, WorkerOutcome::InReview);
     assert_eq!(
         h.git_calls("add_clone"),
-        vec![vec![s(&root()), wt(), "awm/T1".into(), "main".into()]]
+        vec![vec![
+            s(&root()),
+            wt(),
+            "awm/T1".into(),
+            "main".into(),
+            "main".into()
+        ]]
     );
     assert!(h.git_calls("add_worktree").is_empty());
     assert_eq!(
-        h.git_calls("remote_has_branch"),
-        vec![vec![s(&root()), "awm/T1".to_string()]]
+        h.git_calls("remote_has_branch").last(),
+        Some(&vec![s(&root()), "awm/T1".to_string()])
     );
     assert!(h.git_calls("ahead_count").is_empty());
 }
