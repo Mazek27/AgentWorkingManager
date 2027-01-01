@@ -13,7 +13,10 @@ use std::time::Duration;
 pub const WORKTREE_DIR: [&str; 2] = [".claude", "worktrees"];
 pub const WORKTREE_PREFIX: &str = "awm-worker-";
 
-const MAX_OUTPUT: usize = 1024 * 1024;
+/// Worktrees with work that could not be saved. Not `WORKTREE_PREFIX`: the worker never touches these again.
+const KEPT_PREFIX: &str = "awm-kept-";
+
+pub(super) const MAX_OUTPUT: usize = 1024 * 1024;
 const GIT_TIMEOUT_MS: u64 = 5 * 60_000;
 
 /// Result of a finished child process. `code` None = it could not start (stderr holds why), was killed or timed out.
@@ -143,6 +146,11 @@ fn worktrees_dir(root: &Path) -> PathBuf {
 
 pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
     worktrees_dir(root).join(format!("{WORKTREE_PREFIX}{task_id}"))
+}
+
+/// Where the worktree of a run goes when its unfinished work could not be saved.
+pub fn kept_path(root: &Path, task_id: &str, run_id: &str) -> PathBuf {
+    worktrees_dir(root).join(format!("{KEPT_PREFIX}{task_id}-{run_id}"))
 }
 
 /// Task id of a worker worktree path, else None.
@@ -280,6 +288,8 @@ pub trait WorkerGit {
     ) -> R<()>;
     /// Removes a clone made by `add_clone`.
     async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()>;
+    /// Moves a worktree (or a clone) to `dest`, out of the way of the next run of its task, and off its branch.
+    async fn keep_dir(&self, root: &Path, wt_path: &Path, dest: &Path, clone: bool) -> R<()>;
     /// Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not).
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf>;
     async fn prune(&self, root: &Path) -> R<()>;
@@ -310,13 +320,17 @@ impl Git {
 
     async fn raw(&self, cwd: &Path, args: &[&str]) -> ExecResult {
         let _guard = self.lock.lock().await;
+        self.unlocked(cwd, args, GIT_TIMEOUT_MS).await
+    }
+
+    async fn unlocked(&self, cwd: &Path, args: &[&str], timeout_ms: u64) -> ExecResult {
         (self.exec)(
             self.git_bin.clone(),
             args.iter().map(|a| a.to_string()).collect(),
             ExecOptions {
                 cwd: Some(cwd.to_path_buf()),
                 env: Some(self.env.clone()),
-                timeout_ms: Some(GIT_TIMEOUT_MS),
+                timeout_ms: Some(timeout_ms),
                 input: None,
             },
         )
@@ -543,6 +557,25 @@ impl WorkerGit for Git {
         Ok(())
     }
 
+    async fn keep_dir(&self, root: &Path, wt_path: &Path, dest: &Path, clone: bool) -> R<()> {
+        // Another slot's `worktree prune` must not run before the repair; a shutdown does not wait long for it.
+        let _guard = tokio::time::timeout(Duration::from_secs(5), self.lock.lock()).await;
+        std::fs::rename(wt_path, dest).map_err(|e| GitError {
+            message: e.to_string(),
+            result: ExecResult::default(),
+        })?;
+        // The host runs no git in a clone that a container had.
+        if !clone {
+            let path = dest.to_string_lossy();
+            self.unlocked(root, &["worktree", "repair", &path], 5_000)
+                .await;
+            // Detached: the next run may need the branch, and git allows it in one worktree only.
+            self.unlocked(dest, &["update-ref", "--no-deref", "HEAD", "HEAD"], 5_000)
+                .await;
+        }
+        Ok(())
+    }
+
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf> {
         let dir = worktrees_dir(root);
         let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -585,10 +618,10 @@ impl WorkerGit for Git {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    fn test_env() -> HashMap<String, String> {
+    pub fn test_env() -> HashMap<String, String> {
         let mut env: HashMap<String, String> = std::env::vars().collect();
         for (k, v) in [
             ("GIT_AUTHOR_NAME", "awm test"),
@@ -603,7 +636,7 @@ mod tests {
         env
     }
 
-    async fn sh(cwd: &Path, args: &[&str]) -> String {
+    pub async fn sh(cwd: &Path, args: &[&str]) -> String {
         let res = run_process(
             "git".into(),
             args.iter().map(|a| a.to_string()).collect(),
@@ -618,11 +651,11 @@ mod tests {
         res.stdout.trim().to_string()
     }
 
-    fn git() -> Git {
+    pub fn git() -> Git {
         Git::new(node_exec(), test_env(), "git")
     }
 
-    struct Tmp(PathBuf);
+    pub struct Tmp(PathBuf);
     impl Drop for Tmp {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
@@ -630,7 +663,7 @@ mod tests {
     }
 
     /// A repo with a bare origin (branch main pushed), like the Node `beforeAll`.
-    async fn fixture(name: &str) -> (Tmp, PathBuf, PathBuf) {
+    pub async fn fixture(name: &str) -> (Tmp, PathBuf, PathBuf) {
         let tmp =
             std::env::temp_dir().join(format!("awm-worker-git-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
