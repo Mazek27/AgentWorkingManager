@@ -45,6 +45,7 @@ describe('detectRunner', () => {
     ['git commit -m "pnpm test"', ''],
     ["echo 'go test'", ''],
     ['cat vitest.config.mjs', ''],
+    ['cat <<<EOF\nvitest\nEOF', 'vitest'],
     ['go build ./...', ''],
     ['cargo build', ''],
     ['', ''],

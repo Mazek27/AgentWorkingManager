@@ -17,6 +17,7 @@ awm-http = { path = "crates/awm-http" }
 awm-integrations = { path = "crates/awm-integrations" }
 awm-jobs = { path = "crates/awm-jobs" }
 awm-shared = { path = "crates/awm-shared" }
+awm-shell = { path = "crates/awm-shell" }
 awm-test-features = { path = "crates/awm-test-features" }
 
 # Network interfaces (getifaddrs / GetAdaptersAddresses) for the Host allowlist; `unsafe` is forbidden here.
