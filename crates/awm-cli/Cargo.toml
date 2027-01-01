@@ -29,6 +29,7 @@ chrono.workspace = true
 
 [dev-dependencies]
 awm-db = { workspace = true, features = ["pgtest"] }
+awm-test-features.workspace = true
 rcgen.workspace = true
 
 [lints]

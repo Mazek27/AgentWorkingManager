@@ -843,6 +843,7 @@ crates/           the server (Rust workspace)
   awm-db/           PostgreSQL (sqlx), migrations (src/migrations.rs + migrations-pg/<id>.sql)
   awm-http/         axum: REST routes, MCP server and tools, WebSocket, static UI, origin/host guards
   awm-integrations/ mail, Web Push, GitHub, webhooks
+  awm-test-features/ no code: equal dependency features in the tests of all server crates
   awm-jobs/         background jobs
   awm-shared/       wire types
   awm-client/       the plugin's native client, no server crates (docs/INSTALL-NATIVE.md "Plugin client")

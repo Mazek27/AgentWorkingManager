@@ -214,6 +214,7 @@ dependencies = [
  "awm-integrations",
  "awm-jobs",
  "awm-shared",
+ "awm-test-features",
  "axum",
  "chrono",
  "clap",
@@ -245,6 +246,7 @@ version = "0.1.0"
 dependencies = [
  "awm-db",
  "awm-shared",
+ "awm-test-features",
  "base64 0.22.1",
  "chrono",
  "getrandom 0.3.4",
@@ -263,7 +265,9 @@ dependencies = [
 name = "awm-db"
 version = "0.1.0"
 dependencies = [
+ "awm-db",
  "awm-shared",
+ "awm-test-features",
  "chrono",
  "percent-encoding",
  "serde_json",
@@ -281,6 +285,7 @@ dependencies = [
  "awm-db",
  "awm-integrations",
  "awm-shared",
+ "awm-test-features",
  "axum",
  "bytes",
  "chrono",
@@ -307,6 +312,7 @@ dependencies = [
  "awm-core",
  "awm-db",
  "awm-shared",
+ "awm-test-features",
  "axum",
  "base64 0.22.1",
  "chrono",
@@ -328,6 +334,7 @@ dependencies = [
  "awm-db",
  "awm-integrations",
  "awm-shared",
+ "awm-test-features",
  "chrono",
  "regex",
  "serde_json",
@@ -346,6 +353,42 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-normalization",
+]
+
+[[package]]
+name = "awm-test-features"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "block-buffer 0.12.2",
+ "byteorder",
+ "const-oid",
+ "crypto-common 0.2.2",
+ "ctutils",
+ "digest 0.11.3",
+ "form_urlencoded",
+ "futures-channel",
+ "futures-sink",
+ "futures-util",
+ "getrandom 0.4.4",
+ "hmac",
+ "hybrid-array",
+ "hyper",
+ "hyper-util",
+ "idna",
+ "rand 0.10.5",
+ "serde",
+ "serde_core",
+ "serde_json",
+ "sha2",
+ "smallvec",
+ "subtle",
+ "syn 3.0.10",
+ "sync_wrapper",
+ "thiserror",
+ "tokio",
+ "tower",
+ "zeroize",
 ]
 
 [[package]]
