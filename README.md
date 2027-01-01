@@ -336,7 +336,7 @@ The image has Node (the root Dockerfile's major), git, `gh`, `python3`, `make` a
 - Claude: `ANTHROPIC_API_KEY`, or `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` (preflight requires one of them). The Claude login of the host is not used.
 - GitHub (required with `--pr github`): `GH_TOKEN`, else `GITHUB_TOKEN`, else the output of `gh auth token`. The container's `gh` and git use it.
 - git over HTTPS: `github.com` URLs are rewritten to HTTPS and authenticated with that token (`gh auth git-credential`). No SSH keys reach the container; a repo that needs SSH for another host will not push from the container.
-- The board: the session variables the worker sets (`AWM_AGENT_ID`, `AWM_PROJECT_ID`, `AWM_AGENT_NAME`, `AWM_URL`, `AWM_MCP_URL`, `AWM_WORKER_RUN`, `AWM_TASK_ID`) and the board's `AWM_TOKEN` when there is one. Other `AWM_*` variables of the host are not passed.
+- The board: the session variables the worker sets (`AWM_AGENT_ID`, `AWM_PROJECT_ID`, `AWM_AGENT_NAME`, `AWM_URL`, `AWM_MCP_URL`, `AWM_WORKER_RUN`, `AWM_TASK_ID`), `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` (a delegated step longer than 10 minutes is not cut off) and the board's `AWM_TOKEN` when there is one. Other `AWM_*` variables of the host are not passed.
 
 **Network.** The default is the Docker bridge (`--sandbox-network` unset): the container can reach any host, so only the filesystem and the credential exposure are limited. To limit egress, use an internal network and an allowlisting proxy shipped in `deploy/`. Docker has no per-domain egress rules, so the proxy does the filtering:
 

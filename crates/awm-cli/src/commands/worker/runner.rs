@@ -904,6 +904,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             base: &opts.base,
             pr: &opts.pr,
             earlier: self.earlier.as_ref(),
+            label: &opts.label,
         });
         self.session_id = random_uuid();
         self.set_phase(
@@ -1639,6 +1640,8 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         env.insert("AWM_MCP_URL".into(), format!("{base_url}/mcp"));
         env.insert("AWM_WORKER_RUN".into(), self.run_id.clone());
         env.insert("AWM_TASK_ID".into(), self.task.id.clone());
+        // `claude -p` kills background subagents after 10 min by default; the step and run timeouts bound the run.
+        env.insert("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS".into(), "0".into());
         if let Some(t) = deps.api.token() {
             env.insert("AWM_TOKEN".into(), t.to_string());
         }

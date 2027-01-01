@@ -247,11 +247,14 @@ pub struct SystemPromptInput<'a> {
     /// `github` or `none`.
     pub pr: &'a str,
     pub earlier: Option<&'a Earlier>,
+    /// The marker label the worker picks tasks by.
+    pub label: &'a str,
 }
 
 /// The worker rules appended after the orchestrator body.
 pub fn worker_rules(i: &SystemPromptInput) -> String {
     let (task_id, branch, worktree, base) = (i.task_id, i.branch, i.worktree, i.base);
+    let label = i.label;
     let finish = if i.pr == "none" {
         format!(
             "- Finish: run the related tests, commit, `git push -u origin {branch}` (no pull request in this setup), then `update_task` status \"in_review\" with `summary` {{changed, files, remaining}} and `dodConfirmed`."
@@ -271,7 +274,7 @@ pub fn worker_rules(i: &SystemPromptInput) -> String {
         format!("from `origin/{base}`")
     };
     [
-        "# AWM worker rules (these override the repository CLAUDE.md where they differ)".to_string(),
+        "# AWM worker rules (these override the agent instructions above and the repository CLAUDE.md where they differ)".to_string(),
         String::new(),
         "You run headless, started by `awm worker` on an approved task. Nobody reads your terminal output: report only on the AWM board (subtask statuses, notes, questions, the handoff).".into(),
         String::new(),
@@ -280,7 +283,8 @@ pub fn worker_rules(i: &SystemPromptInput) -> String {
         finish,
         "- Never merge a pull request and never deploy, whatever the repository CLAUDE.md \"Finishing a task\" section says: a worker stops at in_review and a human merges.".into(),
         "- If the push gate denies a push, fix what it found and push again.".into(),
-        "- Questions you cannot decide: `ask_human` on the task, then `wait_for_answer`. If the wait times out, end your turn: the worker resumes this session once the human answers.".into(),
+        format!("- Questions you cannot decide: commit and `git push -u origin {branch}` first, then `ask_human` on the task with `kind`, `options`, `recommended` and `ifNoAnswer`, then `wait_for_answer` once. If you get an answer or `proceedWith`, go on. Still open: end your turn, the worker resumes this session once the human answers. Never start `awm-wait.mjs` and never park."),
+        format!("- Never add the label `{label}` to a task, a follow-up included: only a human approves work for the worker."),
         "- If you are stuck, `add_note` on the task saying why, then end your turn.".into(),
     ]
     .join("\n")
@@ -415,6 +419,7 @@ mod tests {
             base: s(&i["base"]),
             pr: s(&i["pr"]),
             earlier: None,
+            label: "ready-for-agent",
         }
     }
 
@@ -486,6 +491,7 @@ mod tests {
             base: "main",
             pr: "github",
             earlier: Some(&earlier),
+            label: "ready-for-agent",
         });
         // The earlier worktree is gone: nothing to recover.
         assert!(!prompt.contains("--recover"), "{prompt}");
