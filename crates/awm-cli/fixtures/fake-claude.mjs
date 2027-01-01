@@ -2,7 +2,7 @@
 // - success: commit, push, `gh pr create` (gh from PATH), PATCH the task to in_review over REST as AWM_AGENT_ID;
 // - hang: an init line, then no output until killed (timeouts, stop, shutdown);
 // - fail: an error result, exit 1;
-// - usage: a usage-limit error result, exit 1;
+// - usage: a rejected rate_limit_event and a usage-limit error result, exit 1;
 // - ask: a plain result on the first run (the test asked a question), `success` on `--resume`.
 // Every step prints the stream-json lines a real session would (tool_use + tool_result), so the runner's phase
 // detection sees them.
@@ -83,7 +83,9 @@ if (mode === 'success' || (mode === 'ask' && args.includes('--resume'))) {
   result('something broke', true);
   process.exit(1);
 } else if (mode === 'usage') {
-  result(`Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + 3600}`, true);
+  const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+  out({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt, rateLimitType: 'five_hour' } });
+  result("You've hit your session limit · resets 3:45pm", true);
   process.exit(1);
 } else if (mode === 'hang') {
   setInterval(() => {}, 1000);

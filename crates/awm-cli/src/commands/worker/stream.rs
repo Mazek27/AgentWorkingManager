@@ -1,37 +1,18 @@
 //! Port of `worker/stream.ts`: reads the `claude -p --output-format stream-json --verbose` lines of a worker run
-//! and turns them into phases, progress, wait markers and the final `result` (cost, turns). The shell-command
-//! regexes are ported from `lib.mjs`, now `crates/awm-client/src/text.rs` (keep in sync with it and `stream.ts`).
-//! The Rust `regex` crate has no lookahead / backreferences: `(?![\w-])` became `(?:[^\w-]|$)` and the quoted-text
-//! regex is a small scanner (`blank_quoted`).
+//! and turns them into phases, progress, wait markers and the final `result` (cost, turns). Which git / gh steps a
+//! shell command runs is decided by `awm-shell`.
 
 use awm_shared::model_c::WorkerPhase;
+use awm_shell::{gate_command, is_git_commit};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-const GIT_OPTS: &str = r#"(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][\w-]*(?:=\S+)?))*"#;
-const GH_OPTS: &str = r#"(?:\s+(?:(?:-R|--repo)\s+(?:"[^"]*"|'[^']*'|\S+)|--repo=\S+))*"#;
-const BOUNDARY: &str = r"(?:^|[\s;&|({`])";
-const END: &str = r"(?:[^\w-]|$)";
-
-static GIT_COMMIT_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"{BOUNDARY}git{GIT_OPTS}\s+commit{END}")).expect("regex")
-});
-static GIT_PUSH_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"{BOUNDARY}git{GIT_OPTS}\s+push{END}")).expect("regex"));
-static GH_PR_CREATE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"{BOUNDARY}gh{GH_OPTS}\s+pr\s+create{END}")).expect("regex")
-});
-static GH_PR_MERGE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"{BOUNDARY}gh{GH_OPTS}\s+pr\s+merge{END}")).expect("regex")
-});
 static PR_URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s"'<>]+/pull/\d+"#).expect("regex"));
-static PUSH_FAILED_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)\[rejected\]|\[remote rejected\]|failed to push|^fatal:|^error:")
-        .expect("regex")
-});
+static PUSH_FAILED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^fatal:|^error:").expect("regex"));
 static UPDATE_SUBTASK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|__)update_subtask$").expect("regex"));
 static WAIT_FOR_ANSWER_RE: LazyLock<Regex> =
@@ -40,138 +21,18 @@ static WAIT_FOR_ANSWER_RE: LazyLock<Regex> =
 static AWM_GATE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"awm-gate\.mjs|[/\\]awm\.(?:sh|ps1)["']?\s+awm-gate(?:[^\w-]|$)"#).expect("regex")
 });
+/// A push that was refused: by the remote, by a git hook or for missing rights.
+static PUSH_REFUSED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\[(?:remote )?rejected\]|failed to push|permission to \S+ denied|authentication failed|could not read (?:username|from remote)")
+        .expect("regex")
+});
+/// The plugin's gate denied the command.
+static GATE_DENIED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"AWM gate \(|push gate").expect("regex"));
 /// Matches a Claude usage / rate limit in a result text or stderr.
-pub static USAGE_LIMIT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)usage limit|rate limit|\b429\b").expect("regex"));
-
-/// Length of a heredoc match at the start of `s` (`<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)`)
-/// and the length of its header (kept in the output).
-fn heredoc(s: &str) -> Option<(usize, usize)> {
-    let b = s.as_bytes();
-    let mut i = 2;
-    if b.get(i) == Some(&b'-') {
-        i += 1;
-    }
-    while matches!(b.get(i), Some(b' ' | b'\t')) {
-        i += 1;
-    }
-    let quote = match b.get(i) {
-        Some(&q @ (b'\'' | b'"')) => {
-            i += 1;
-            Some(q)
-        }
-        _ => None,
-    };
-    let w0 = i;
-    while matches!(b.get(i), Some(c) if c.is_ascii_alphanumeric() || *c == b'_') {
-        i += 1;
-    }
-    if i == w0 {
-        return None;
-    }
-    let word = &s[w0..i];
-    if let Some(q) = quote {
-        if b.get(i) != Some(&q) {
-            return None;
-        }
-        i += 1;
-    }
-    let hdr_end = i + s[i..].find('\n')?;
-    // The terminator is on a line after the first body line: its `\n` is at index > hdr_end.
-    let mut j = hdr_end + 1;
-    while let Some(off) = s[j..].find('\n') {
-        let nl = j + off;
-        let line_start = nl + 1;
-        let rest = &s[line_start..];
-        let line = rest.split('\n').next().unwrap_or("");
-        if line
-            .trim_start_matches([' ', '\t'])
-            .trim_end_matches([' ', '\t'])
-            == word
-        {
-            return Some((line_start + line.len(), hdr_end));
-        }
-        j = line_start;
-    }
-    None
-}
-
-/// The command with quoted strings and heredoc bodies removed, so quoted text never matches.
-pub fn blank_quoted(command: &str) -> String {
-    let mut out = String::new();
-    let mut i = 0;
-    while i < command.len() {
-        let s = &command[i..];
-        let b = s.as_bytes();
-        let hit: Option<(usize, String)> = if s.starts_with("<<") {
-            heredoc(s).map(|(len, hdr)| (len, s[..hdr].to_string()))
-        } else if let Some(r) = s.strip_prefix("@'") {
-            r.find("'@").map(|p| (p + 4, "\"\"".to_string()))
-        } else if let Some(r) = s.strip_prefix("@\"") {
-            r.find("\"@").map(|p| (p + 4, "\"\"".to_string()))
-        } else if b[0] == b'"' {
-            dq_len(s).map(|len| (len, "\"\"".to_string()))
-        } else if b[0] == b'\'' {
-            s[1..].find('\'').map(|p| (p + 2, "\"\"".to_string()))
-        } else {
-            None
-        };
-        match hit {
-            Some((len, rep)) => {
-                out.push_str(&rep);
-                i += len;
-            }
-            None => {
-                let ch = s.chars().next().expect("non-empty");
-                out.push(ch);
-                i += ch.len_utf8();
-            }
-        }
-    }
-    out
-}
-
-/// Length of `"(?:\\.|[^"\\])*"` at the start of `s` (`.` does not match a newline).
-fn dq_len(s: &str) -> Option<usize> {
-    let mut it = s.char_indices().skip(1);
-    while let Some((i, c)) = it.next() {
-        match c {
-            '"' => return Some(i + 1),
-            '\\' => match it.next() {
-                Some((_, '\n')) | None => return None,
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-    None
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Gate {
-    None,
-    Push,
-    PrCreate,
-    PrMerge,
-}
-
-/// Which gated step a shell command runs; quoted text never matches. Same as the plugin's `gateCommand`.
-pub fn gate_command(command: &str) -> Gate {
-    let text = blank_quoted(command);
-    if GH_PR_MERGE_RE.is_match(&text) {
-        Gate::PrMerge
-    } else if GH_PR_CREATE_RE.is_match(&text) {
-        Gate::PrCreate
-    } else if GIT_PUSH_RE.is_match(&text) {
-        Gate::Push
-    } else {
-        Gate::None
-    }
-}
-
-pub fn is_git_commit(command: &str) -> bool {
-    GIT_COMMIT_RE.is_match(command)
-}
+pub static USAGE_LIMIT_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)usage limit|rate limit|hit your .{0,40}limit|\b429\b").expect("regex")
+});
 
 /// The stream-json `result` event (last line of a run).
 #[derive(Debug, Clone, PartialEq)]
@@ -179,6 +40,8 @@ pub struct StreamResult {
     pub is_error: bool,
     pub subtype: Option<String>,
     pub text: String,
+    /// HTTP status of the API error that ended the session.
+    pub api_error_status: Option<i64>,
     pub cost_usd: Option<f64>,
     pub turns: Option<f64>,
     pub session_id: Option<String>,
@@ -250,6 +113,9 @@ pub struct StreamTracker {
     pending: HashMap<String, Pending>,
     pub pr_url: Option<String>,
     pub result: Option<StreamResult>,
+    /// The usage limit in force: `resetsAt` (epoch seconds, 0 = not given) of the last `rate_limit_event`, when that
+    /// one was `rejected`.
+    pub limit_reset: Option<i64>,
     /// Tool calls seen (for the finish note when no result event came).
     pub tool_calls: u32,
 }
@@ -293,12 +159,19 @@ impl StreamTracker {
                     is_error: msg.get("is_error") == Some(&Value::Bool(true)),
                     subtype: s("subtype"),
                     text: s("result").unwrap_or_default(),
+                    api_error_status: msg.get("api_error_status").and_then(Value::as_i64),
                     cost_usd: n("total_cost_usd"),
                     turns: n("num_turns"),
                     session_id: s("session_id"),
                 };
                 self.result = Some(r.clone());
                 events.push(StreamEvent::Result(r));
+            }
+            (Some("rate_limit_event"), _) => {
+                let info = msg.get("rate_limit_info");
+                let get = |k: &str| info.and_then(|i| i.get(k));
+                self.limit_reset = (get("status").and_then(Value::as_str) == Some("rejected"))
+                    .then(|| get("resetsAt").and_then(Value::as_i64).unwrap_or(0));
             }
             _ => {}
         }
@@ -341,11 +214,11 @@ impl StreamTracker {
             track(Pending::Commit);
         }
         match gate_command(command) {
-            Gate::Push => {
+            "push" => {
                 events.push(phase(WorkerPhase::Gates));
                 track(Pending::Push);
             }
-            Gate::PrCreate => track(Pending::PrCreate),
+            "pr-create" => track(Pending::PrCreate),
             _ if AWM_GATE_RE.is_match(command) => {
                 events.push(phase(WorkerPhase::Gates));
                 track(Pending::Gate);
@@ -367,12 +240,12 @@ impl StreamTracker {
         match kind {
             Pending::Wait => events.push(StreamEvent::Wait { waiting: false }),
             Pending::Push => {
-                if failed || PUSH_FAILED_RE.is_match(&text) {
-                    let e = excerpt(&text);
+                // The command may chain other steps (`git commit ... && git push`): their failure is no refusal.
+                if PUSH_REFUSED_RE.is_match(&text) || (failed && GATE_DENIED_RE.is_match(&text)) {
                     events.push(StreamEvent::GatesRejected {
-                        excerpt: if e.is_empty() { "no output".into() } else { e },
+                        excerpt: excerpt(&text),
                     });
-                } else {
+                } else if !failed && !PUSH_FAILED_RE.is_match(&text) {
                     events.push(phase(WorkerPhase::Push));
                 }
             }
@@ -461,21 +334,17 @@ mod tests {
 
     #[test]
     fn gate_command_classifies() {
-        assert_eq!(gate_command("git push -u origin awm/x"), Gate::Push);
-        assert_eq!(gate_command("cd w && git -C . push"), Gate::Push);
+        assert_eq!(gate_command("git push -u origin awm/x"), "push");
+        assert_eq!(gate_command("cd w && git -C . push"), "push");
         assert_eq!(
             gate_command("gh pr create --base main --title t"),
-            Gate::PrCreate
+            "pr-create"
         );
-        assert_eq!(gate_command("gh -R o/r pr merge 12"), Gate::PrMerge);
-        assert_eq!(gate_command("git status"), Gate::None);
-        assert_eq!(gate_command("echo \"git push\""), Gate::None);
-        assert_eq!(gate_command("git commit -m 'then git push'"), Gate::None);
-        assert_eq!(blank_quoted("cat <<EOF\ngit push\nEOF"), "cat <<EOF");
-        assert_eq!(
-            gate_command("cat <<'EOF'\ngit push\nEOF\ngit push"),
-            Gate::Push
-        );
+        assert_eq!(gate_command("gh -R o/r pr merge 12"), "pr-merge");
+        assert_eq!(gate_command("git status"), "");
+        assert_eq!(gate_command("echo \"git push\""), "");
+        assert_eq!(gate_command("git commit -m 'then git push'"), "");
+        assert_eq!(gate_command("cat <<'EOF'\ngit push\nEOF\ngit push"), "push");
         assert!(is_git_commit("git add -A && git commit -m x"));
         assert!(!is_git_commit("git commit-tree abc"));
     }
@@ -553,6 +422,69 @@ mod tests {
     }
 
     #[test]
+    fn only_a_gate_or_push_refusal_is_a_rejected_push() {
+        let push = "git commit -am x && git push -u origin awm/x";
+        let feed = |text: &str, is_error: bool| {
+            let mut t = StreamTracker::new();
+            t.feed(&bash("1", push));
+            t.feed(&result("1", json!(text), is_error))
+        };
+        for text in [
+            "Exit code 128\nAuthor identity unknown\n\nfatal: unable to auto-detect email address",
+            "Exit code 1\nnothing to commit, working tree clean",
+        ] {
+            assert!(feed(text, true).is_empty(), "{text}");
+        }
+        // `git push | tail` hides the exit code
+        assert!(feed("fatal: unable to access 'https://x/'", false).is_empty());
+        for text in [
+            "AWM gate (push) for task #T 'x': 1 open question(s) to the human.",
+            "Exit code 1\nhook failed\nerror: failed to push some refs to 'origin'",
+            "Exit code 128\nremote: Permission to o/r.git denied to u.",
+        ] {
+            assert!(
+                matches!(feed(text, true)[..], [StreamEvent::GatesRejected { .. }]),
+                "{text}"
+            );
+        }
+        // a commit subject that names the gate
+        assert_eq!(
+            feed("[awm/x abc] fix the push gate\nTo origin", false),
+            vec![phase(WorkerPhase::Push)]
+        );
+    }
+
+    #[test]
+    fn wrapped_and_quoted_commands() {
+        let mut t = StreamTracker::new();
+        assert_eq!(
+            t.feed(&bash("1", r#"bash -lc "git push""#)),
+            vec![phase(WorkerPhase::Gates)]
+        );
+        assert!(
+            t.feed(&bash("2", "gh pr -R o/r create --title t"))
+                .is_empty()
+        );
+        let url = "https://github.com/o/r/pull/7";
+        assert_eq!(
+            t.feed(&result("2", json!(url), false)),
+            vec![StreamEvent::Phase {
+                phase: WorkerPhase::Pr,
+                pr_url: Some(url.into())
+            }]
+        );
+        assert_eq!(
+            t.feed(&bash(
+                "3",
+                "git commit -m \"$(cat <<'EOF'\nthen git push\nEOF\n)\""
+            )),
+            vec![StreamEvent::Progress {
+                why: "git commit".into()
+            }]
+        );
+    }
+
+    #[test]
     fn progress_and_wait() {
         let mut t = StreamTracker::new();
         let p = |why: &str| vec![StreamEvent::Progress { why: why.into() }];
@@ -601,6 +533,7 @@ mod tests {
             is_error: false,
             subtype: Some("success".into()),
             text: "done".into(),
+            api_error_status: None,
             cost_usd: Some(1.25),
             turns: Some(7.0),
             session_id: Some("s1".into()),

@@ -393,6 +393,7 @@ mod tests {
             max_attempts: 3,
             step_timeout_min: 30,
             run_timeout_min: 90,
+            question_timeout_min: 60,
             poll_sec: 30,
             pr: "github".into(),
             setup: None,

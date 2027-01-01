@@ -74,6 +74,9 @@ pub struct WorkerArgs {
     /// minutes of wall time per run (default 90)
     #[arg(long, value_name = "min", allow_hyphen_values = true)]
     pub run_timeout: Option<String>,
+    /// minutes a run waits for the answer to a question before it gives the task back (default 60)
+    #[arg(long, value_name = "min", allow_hyphen_values = true)]
+    pub question_timeout: Option<String>,
     /// seconds between polls for new tasks (default 30)
     #[arg(long, value_name = "sec", allow_hyphen_values = true)]
     pub poll: Option<String>,
@@ -168,6 +171,7 @@ impl WorkerArgs {
             max_attempts: self.max_attempts.clone(),
             step_timeout: self.step_timeout.clone(),
             run_timeout: self.run_timeout.clone(),
+            question_timeout: self.question_timeout.clone(),
             poll: self.poll.clone(),
             pr: self.pr.clone(),
             setup: self.setup.clone(),

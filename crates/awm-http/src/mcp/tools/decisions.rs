@@ -23,7 +23,7 @@ fn actor(c: &ToolCtx) -> Actor {
     Actor {
         agent_id: c.agent_id.clone(),
         via_mcp: true,
-        replayed: false,
+        ..Actor::default()
     }
 }
 

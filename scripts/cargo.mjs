@@ -113,12 +113,12 @@ if (works('cargo', ['--version'], env) && (win || works('cc', ['--version'], env
   skip('neither cargo with a C compiler nor Docker found: Rust step skipped (set AWM_REQUIRE_RUST=1 to fail instead)');
 }
 
-// awm-shared has no database tests.
+// These crates have no database tests.
 const packages = args.filter((_, i) => args[i - 1] === '-p' || args[i - 1] === '--package');
 const needsPg =
   steps[0][0] === 'test' &&
   !args.includes('--no-run') &&
-  !(packages.length > 0 && packages.every((p) => p === 'awm-shared'));
+  !(packages.length > 0 && packages.every((p) => p === 'awm-shared' || p === 'awm-shell'));
 if (needsPg && !process.env.AWM_TEST_DATABASE_URL) {
   // In this process, so that a signal reaches the script that removes the container. It runs this script again, with
   // the URL set, and exits with its code.

@@ -24,6 +24,7 @@ pub const DEFAULT_LABEL: &str = "ready-for-agent";
 pub const DEFAULT_MAX_ATTEMPTS: i64 = 3;
 pub const DEFAULT_STEP_TIMEOUT_MIN: i64 = 30;
 pub const DEFAULT_RUN_TIMEOUT_MIN: i64 = 90;
+pub const DEFAULT_QUESTION_TIMEOUT_MIN: i64 = 60;
 pub const DEFAULT_POLL_SEC: i64 = 30;
 pub const DEFAULT_PERMISSION_MODE: &str = "auto";
 
@@ -45,6 +46,7 @@ pub struct WorkerOptions {
     pub max_attempts: i64,
     pub step_timeout_min: i64,
     pub run_timeout_min: i64,
+    pub question_timeout_min: i64,
     pub poll_sec: i64,
     pub pr: String,
     pub setup: Option<String>,

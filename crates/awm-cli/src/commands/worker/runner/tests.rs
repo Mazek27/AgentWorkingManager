@@ -1124,6 +1124,13 @@ async fn the_branch_follows_the_run_history() {
             ["awm/T1", "awm/T1"],
         ),
         (
+            "interrupted (no answer in time), pushed",
+            1,
+            vec![earlier(1, "interrupted", "awm/T1", None)],
+            vec!["awm/T1"],
+            ["awm/T1", "awm/T1"],
+        ),
+        (
             "interrupted, never pushed",
             1,
             vec![earlier(1, "interrupted", "awm/T1", None)],
@@ -1330,6 +1337,123 @@ async fn usage_limit_without_a_reset_time_sleeps_the_default_30_min() {
     assert_eq!(res.sleep_until, Some(T0 + 30 * 60_000));
 }
 
+/// The result line of a session with Claude's own running total.
+fn cost_result(c: &FakeChild, session: &str, total: f64) {
+    c.line(
+        json!({"type": "result", "subtype": "success", "is_error": false, "result": "done?",
+        "total_cost_usd": total, "num_turns": 3, "session_id": session}),
+    );
+    c.exit(Some(0), "");
+}
+
+fn rate_limit(c: &FakeChild, status: &str, resets_at: i64) {
+    c.line(json!({"type": "rate_limit_event", "rate_limit_info":
+        {"status": status, "resetsAt": resets_at, "rateLimitType": "five_hour"}}));
+}
+
+fn limit_result(c: &FakeChild, text: &str, api_error_status: Value) {
+    c.line(
+        json!({"type": "result", "subtype": "success", "is_error": true, "result": text,
+        "api_error_status": api_error_status, "num_turns": 1}),
+    );
+    c.exit(Some(1), "");
+}
+
+#[tokio::test]
+async fn the_current_usage_limit_message_is_not_an_attempt_and_sleeps_until_the_events_reset() {
+    let h = H::new(Setup {
+        attempt: Some(3),
+        ..Default::default()
+    });
+    let reset = T0 / 1000 + 3 * 3600;
+    h.script(move |c, _| {
+        rate_limit(c, "rejected", reset);
+        limit_result(
+            c,
+            "You've hit your session limit · resets 3:45pm",
+            Value::Null,
+        );
+    });
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::UsageLimit);
+    assert_eq!(res.sleep_until, Some(reset * 1000));
+    assert!(h.last_patch().get("escalated").is_none());
+    assert!(h.r().task_updates.is_empty());
+}
+
+#[tokio::test]
+async fn each_usage_limit_signal_is_enough_alone() {
+    for (text, status) in [
+        ("You've hit your weekly limit · resets Mon", Value::Null),
+        ("something new", json!(429)),
+    ] {
+        let h = H::new(Setup::default());
+        h.script(move |c, _| limit_result(c, text, status));
+        let res = h.go().await;
+        assert_eq!(res.outcome, WorkerOutcome::UsageLimit, "{text}");
+        assert_eq!(res.sleep_until, Some(T0 + 30 * 60_000), "{text}");
+    }
+    let h = H::new(Setup::default());
+    h.script(|c, _| {
+        rate_limit(c, "rejected", T0 / 1000 + 60);
+        c.exit(Some(1), "");
+    });
+    assert_eq!(h.go().await.sleep_until, Some(T0 + 60_000));
+}
+
+#[tokio::test]
+async fn a_limit_that_was_lifted_again_does_not_hide_a_failure() {
+    let h = H::new(Setup::default());
+    h.script(|c, _| {
+        rate_limit(c, "rejected", T0 / 1000 + 60);
+        rate_limit(c, "allowed", T0 / 1000 + 60);
+        limit_result(c, "something broke", Value::Null);
+    });
+    assert_eq!(h.go().await.outcome, WorkerOutcome::Failed);
+}
+
+#[tokio::test]
+async fn a_resumed_run_notes_claudes_total_and_passes_the_remaining_budget() {
+    let mut h = H::new(Setup {
+        ahead: 1,
+        ..Default::default()
+    });
+    h.opts.max_budget_usd = Some(2.0);
+    h.script(|c, _| cost_result(c, "S", 0.5));
+    h.script(|c, _| cost_result(c, "S", 0.7));
+    h.go().await;
+    let r = h.r();
+    assert!(
+        r.notes.last().unwrap().contains("Cost: $0.70, turns: 6."),
+        "{:?}",
+        r.notes
+    );
+    let budget = |n: usize| {
+        let a = &r.spawns[n].args;
+        a[a.iter().position(|x| x == "--max-budget-usd").unwrap() + 1].clone()
+    };
+    assert_eq!((budget(0), budget(1)), ("2".into(), "1.5".into()));
+}
+
+#[tokio::test]
+async fn a_spent_budget_ends_the_run_instead_of_resuming() {
+    let mut h = H::new(Setup {
+        ahead: 1,
+        ..Default::default()
+    });
+    h.opts.max_budget_usd = Some(0.5);
+    h.script(|c, _| cost_result(c, "S", 0.6));
+    h.script(|c, _| c.exit(Some(0), ""));
+    let res = h.go().await;
+    assert_eq!(h.r().spawns.len(), 1);
+    assert_eq!(res.outcome, WorkerOutcome::Failed);
+    let error = res.error.unwrap();
+    assert!(
+        error.starts_with("run budget spent ($0.60 of $0.50)"),
+        "{error}"
+    );
+}
+
 #[tokio::test]
 async fn waiting_after_the_session_until_answered_then_resume_then_in_review() {
     let h = H::new(Setup::default());
@@ -1362,6 +1486,35 @@ async fn waiting_after_the_session_until_answered_then_resume_then_in_review() {
             "worktree", "agent", "waiting", "agent", "gates", "push", "pr", "review"
         ]
     );
+}
+
+#[tokio::test]
+async fn an_unanswered_question_gives_the_task_back_after_the_timeout() {
+    let h = H::new(Setup {
+        attempt: Some(3),
+        ..Default::default()
+    });
+    h.script(|c, rec| {
+        rec.lock().unwrap().task.open_questions = 1;
+        c.exit(Some(0), "");
+    });
+    let now = h.now.clone();
+    h.r().on_sleep = Some(Box::new(move |r: &mut Rec| {
+        now.fetch_add(20 * 60_000, Ordering::SeqCst);
+        // a pause never ends the wait
+        r.control = Some(if r.polls == 3 { paused() } else { normal() });
+    }));
+    let res = h.go().await;
+    assert_eq!(h.r().polls, 4);
+    assert_eq!(h.r().spawns.len(), 1);
+    assert_eq!(res.outcome, WorkerOutcome::Interrupted);
+    assert!(!res.exit_worker);
+    assert!(h.last_patch().get("escalated").is_none());
+    assert_eq!(
+        releases(&h)[0].2,
+        "awm worker worker-box-1: no answer for 60 min; the question stays open; requeued"
+    );
+    assert_eq!(releases(&h).len(), 1);
 }
 
 #[tokio::test]
@@ -1904,6 +2057,18 @@ async fn fake_claude_fail_mode_fails_the_attempt_with_its_error_result() {
         h.last_patch(),
         json!({"outcome": "failed", "exitCode": 1, "error": "claude error_during_execution: something broke"})
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn fake_claude_usage_mode_is_a_usage_limit_with_its_reset_time() {
+    let Some(h) = fake_claude_harness("usage") else {
+        return;
+    };
+    let res = h.go().await;
+    assert_eq!(res.outcome, WorkerOutcome::UsageLimit);
+    // the fixture resets one real hour from now; the harness clock stands at T0
+    assert!(res.sleep_until.unwrap() > T0 + 30 * 60_000);
 }
 
 #[cfg(unix)]

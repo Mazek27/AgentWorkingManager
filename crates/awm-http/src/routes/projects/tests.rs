@@ -994,3 +994,74 @@ async fn park_routes_hide_the_tasks_and_agents_of_a_hidden_project() {
         assert_eq!(s, 404, "{uri} {v}");
     }
 }
+
+/// CONTRACT "Workers": a request that names an agent, even an unknown one, is not the owner for the marker label.
+#[tokio::test]
+async fn only_a_request_without_an_agent_identity_adds_a_marker_label() {
+    let f = fx().await;
+    let (s, reg) = f
+        .call(
+            Method::POST,
+            "/api/agents/register",
+            None,
+            Some(json!({"name": "a1", "project": "P1"})),
+        )
+        .await;
+    assert_eq!(s, 200, "{reg}");
+    let pid = reg["projectId"].as_str().unwrap();
+    let (s, label) = f
+        .call(
+            Method::POST,
+            &format!("/api/projects/{pid}/labels"),
+            None,
+            Some(json!({"name": "ready-for-agent"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{label}");
+    let (s, w) = f
+        .call(
+            Method::POST,
+            "/api/workers/register",
+            None,
+            Some(json!({"project": "P1", "host": "h", "slot": 1, "version": "1", "label": "ready-for-agent"})),
+        )
+        .await;
+    assert!(s < 300, "{w}");
+    let (s, t) = f
+        .call(
+            Method::POST,
+            "/api/tasks",
+            None,
+            Some(json!({"projectId": pid, "title": "t"})),
+        )
+        .await;
+    assert_eq!(s, 201, "{t}");
+    let task = format!("/api/tasks/{}", t["id"].as_str().unwrap());
+    let create = json!({"projectId": pid, "title": "x", "labels": ["ready-for-agent"]});
+    let add = json!({"labels": ["ready-for-agent"]});
+    let mut named = create.clone();
+    named["agentId"] = json!("nobody");
+
+    for agent in [reg["agentId"].as_str().unwrap(), "unknown-agent"] {
+        let (s, e) = f
+            .call(
+                Method::POST,
+                "/api/tasks",
+                Some(agent),
+                Some(create.clone()),
+            )
+            .await;
+        assert_eq!(s, 409, "{agent}: {e}");
+        let (s, e) = f
+            .call(Method::PATCH, &task, Some(agent), Some(add.clone()))
+            .await;
+        assert_eq!(s, 409, "{agent}: {e}");
+    }
+    let (s, e) = f.call(Method::POST, "/api/tasks", None, Some(named)).await;
+    assert_eq!(s, 409, "{e}");
+
+    let (s, e) = f.call(Method::POST, "/api/tasks", None, Some(create)).await;
+    assert_eq!(s, 201, "{e}");
+    let (s, e) = f.call(Method::PATCH, &task, None, Some(add)).await;
+    assert_eq!(s, 200, "{e}");
+}

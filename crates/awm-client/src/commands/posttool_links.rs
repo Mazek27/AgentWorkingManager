@@ -3,7 +3,7 @@
 
 use std::process::{Command, ExitCode};
 use std::sync::LazyLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use regex_lite::Regex;
 use serde_json::{Map, Value, json};
@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 use crate::api::{Error, Request, api};
 use crate::env::{self, debug};
 use crate::git_command::{
-    commit_marker, commit_sha_from, gh_pr_merge_target, is_gh_pr_create, is_gh_pr_merge,
-    is_git_commit, pr_number_from, pr_url_from,
+    MergeTarget, commit_marker, commit_sha_from, gh_pr_merge_targets, is_gh_pr_create,
+    is_gh_pr_merge, is_git_commit, pr_number_from, pr_url_from,
 };
 use crate::identity::{git_within, run_within};
 use crate::outbox::{Outcome, send_or_queue};
@@ -31,6 +31,8 @@ const MAX_AUTHOR: usize = 200;
 const GIT_TIMEOUT: Duration = Duration::from_millis(3000);
 // gh 3 s + links 3 s + note 3 s stay inside the hook's 15 s timeout (hooks.json).
 const GH_TIMEOUT: Duration = Duration::from_millis(3000);
+/// A further merge of the same command is recorded only when it still fits (see `GH_TIMEOUT`).
+const MORE_MERGES_WITHIN: Duration = Duration::from_secs(5);
 const LOOKUP_TIMEOUT_MS: u64 = 2000;
 /// Candidates checked against the board when there is a current task to override.
 const MAX_LOOKUPS: usize = 3;
@@ -542,12 +544,30 @@ impl Hook<'_> {
         ))
     }
 
+    /// Every `gh pr merge` of the command; one failed merge must not hide the others.
+    fn record_merged_prs(&self) -> Result<String, Error> {
+        let started = Instant::now();
+        let mut targets = gh_pr_merge_targets(self.command);
+        targets.dedup();
+        let single = targets.len() == 1;
+        let mut lines = Vec::new();
+        for (i, target) in targets.iter().enumerate().filter(|(_, t)| !t.auto) {
+            if i > 0 && started.elapsed() > MORE_MERGES_WITHIN {
+                debug("posttool-links: no time left for the other merges");
+                break;
+            }
+            match self.record_merged_pr(target, single) {
+                Ok(line) if !line.is_empty() => lines.push(line),
+                Ok(_) => {}
+                Err(err) => debug(format_args!("posttool-links recordMergedPr failed: {err}")),
+            }
+        }
+        Ok(lines.join("\n"))
+    }
+
     /// After a `gh pr merge` (not `--auto`): only a PR `gh pr view` calls MERGED is linked and noted; when gh fails, a
-    /// merge line in the output still gives the note.
-    fn record_merged_pr(&self) -> Result<String, Error> {
-        let Some(target) = gh_pr_merge_target(self.command).filter(|t| !t.auto) else {
-            return Ok(String::new());
-        };
+    /// merge line in the output of a `single` merge still gives the note.
+    fn record_merged_pr(&self, target: &MergeTarget, single: bool) -> Result<String, Error> {
         let marker = marker_ref(self.command);
         let key_links = hook_enabled(&self.cwd, "keyLinks");
         let has_current = self.actor.task_id.as_deref().is_some_and(|t| !t.is_empty());
@@ -557,7 +577,7 @@ impl Hook<'_> {
         static MERGED: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"(?i)merged pull request").expect("regex"));
         let output = all_output(self.input);
-        let output_number = if MERGED.is_match(&output) {
+        let output_number = if single && MERGED.is_match(&output) {
             pr_number_from(&output)
         } else {
             String::new()
@@ -715,7 +735,7 @@ pub fn run() -> ExitCode {
                 |h| h.link_created_pr(),
             ),
             (is_gh_pr_merge(command), "recordMergedPr", |h| {
-                h.record_merged_pr()
+                h.record_merged_prs()
             }),
         ]
         .into_iter()

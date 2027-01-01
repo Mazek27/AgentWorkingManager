@@ -1491,8 +1491,8 @@ async fn replayed_write_is_attributed_but_does_not_touch_the_agent() {
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     let replayed = Actor {
         agent_id: Some(agent.id.clone()),
-        via_mcp: false,
         replayed: true,
+        ..Actor::default()
     };
     f.svc
         .update(

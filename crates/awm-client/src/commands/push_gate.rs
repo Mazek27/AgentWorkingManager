@@ -15,7 +15,7 @@ use crate::agents::cached_control;
 use crate::api::{Error, Request, api};
 use crate::env::{self, debug};
 use crate::gates::{self, GitError, strict_eq};
-use crate::git_command::{gate_command, gh_pr_merge_target, pr_number_from, pr_url_from};
+use crate::git_command::{gate_command, gh_pr_merge_targets, pr_number_from, pr_url_from};
 use crate::hook::{self, emit, js_number};
 use crate::js;
 use crate::secrets::agent_headers;
@@ -442,9 +442,9 @@ fn gate(input: &Value, started: Instant) -> Result<(), Error> {
     }
     if fallback
         && kind == "pr-merge"
-        && let Some(target) = gh_pr_merge_target(command)
-        && !target.arg.is_empty()
-        && !merge_targets_task(&target.arg, &task)
+        && gh_pr_merge_targets(command)
+            .iter()
+            .all(|t| !t.arg.is_empty() && !merge_targets_task(&t.arg, &task))
     {
         return Ok(());
     }

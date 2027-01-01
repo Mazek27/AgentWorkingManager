@@ -33,6 +33,31 @@ pub(crate) fn map_unique(err: awm_db::sqlx::Error, msg: String) -> AwmError {
     }
 }
 
+/// A worker's marker label is the owner's approval to run a task (CONTRACT "Workers"): Conflict when an agent adds one
+/// to something, or renames or deletes it (its name would be free for an unguarded copy). `label_ids` = the labels the
+/// request attaches (without those already there), renames or deletes.
+pub(crate) async fn assert_no_marker_label(
+    conn: &mut Conn,
+    project_id: &str,
+    label_ids: &[&str],
+    actor: &Actor,
+) -> Result<(), AwmError> {
+    if label_ids.is_empty() || !(actor.is_agent() || actor.agent_request) {
+        return Ok(());
+    }
+    let ids = json!(label_ids).to_string();
+    match awm_db::repo::workers::marker_label_names(conn, project_id, &ids)
+        .await?
+        .first()
+    {
+        Some(name) => Err(AwmError::Conflict(format!(
+            "Label \"{name}\" is the marker label of a worker: it is the owner's approval, so only a person can add, \
+             rename or delete it (in the UI)"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// The stored key of a palette colour.
 pub(crate) fn color_str(c: LabelColor) -> String {
     serde_json::to_value(c)
@@ -378,6 +403,7 @@ impl LabelsService {
         let mut color = None;
         let mut changed: Vec<&str> = Vec::new();
         if let Some(n) = input.name.as_ref().filter(|n| **n != cur.name) {
+            assert_no_marker_label(tx.conn(), &cur.project_id, &[id], actor).await?;
             if let Some(other) = repo::get_by_name(tx.conn(), &cur.project_id, n).await?
                 && other.id != cur.id
             {
@@ -479,6 +505,7 @@ impl LabelsService {
         let cur = repo::get(tx.conn(), id)
             .await?
             .ok_or_else(|| AwmError::not_found("Label", id, None))?;
+        assert_no_marker_label(tx.conn(), &cur.project_id, &[id], actor).await?;
         let detached = repo::live_task_count(tx.conn(), id).await?;
         // Every task that loses the label (deleted ones too): time travel puts it back on them.
         let task_ids = repo::task_ids(tx.conn(), id).await?;

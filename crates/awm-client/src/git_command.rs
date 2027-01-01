@@ -1,13 +1,12 @@
-//! Recognizing git / gh commands and their output.
-//!
-//! regex-lite has no lookahead: `(?!X)` at the end of a pattern is written `(?:$|[^X])`, which succeeds in exactly the
-//! same cases in the same backtracking order; the match of the command itself is group 1.
+//! Recognizing git / gh commands (`awm-shell`) and their output.
 
 use std::sync::LazyLock;
 
 use regex_lite::{Captures, Regex};
 
-use crate::js;
+pub use awm_shell::{
+    MergeTarget, gate_command, gh_pr_merge_targets, is_gh_pr_create, is_gh_pr_merge, is_git_commit,
+};
 
 /// JavaScript's `\s`, as the inside of a class.
 const S: &str = r"\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
@@ -18,41 +17,6 @@ pub(crate) fn re(pattern: &str) -> Regex {
         .replace(r"\s", &format!("[{S}]"))
         .replace(r"\S", &format!("[^{S}]"));
     Regex::new(&pattern).expect("regex")
-}
-
-const GIT_OPTS: &str =
-    r#"(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[A-Za-z][0-9A-Za-z_-]*(?:=\S+)?))*"#;
-const GH_OPTS: &str = r#"(?:\s+(?:(?:-R|--repo)\s+(?:"[^"]*"|'[^']*'|\S+)|--repo=\S+))*"#;
-
-fn command_re(tool: &str, opts: &str, words: &str) -> Regex {
-    // lib.mjs's BOUNDARY; `\s` is spelled out because it sits inside a class.
-    let boundary = format!("(?:^|[{S};&|({{`])");
-    re(&format!(
-        r"({boundary}{tool}{opts}\s+{words})(?:$|[^0-9A-Za-z_-])"
-    ))
-}
-
-static GIT_COMMIT: LazyLock<Regex> = LazyLock::new(|| command_re("git", GIT_OPTS, "commit"));
-static GIT_PUSH: LazyLock<Regex> = LazyLock::new(|| command_re("git", GIT_OPTS, "push"));
-static GH_PR_CREATE: LazyLock<Regex> = LazyLock::new(|| command_re("gh", GH_OPTS, r"pr\s+create"));
-static GH_PR_MERGE: LazyLock<Regex> = LazyLock::new(|| command_re("gh", GH_OPTS, r"pr\s+merge"));
-
-pub fn is_git_commit(command: &str) -> bool {
-    GIT_COMMIT.is_match(command)
-}
-
-/// `'push'`, `'pr-create'`, `'pr-merge'` (the strictest of a chain) or `''`.
-pub fn gate_command(command: &str) -> &'static str {
-    let text = blank_quoted(command);
-    if GH_PR_MERGE.is_match(&text) {
-        "pr-merge"
-    } else if GH_PR_CREATE.is_match(&text) {
-        "pr-create"
-    } else if GIT_PUSH.is_match(&text) {
-        "push"
-    } else {
-        ""
-    }
 }
 
 fn is_word(b: u8) -> bool {
@@ -149,13 +113,18 @@ fn quoted(b: &[u8], at: usize) -> Option<usize> {
     }
 }
 
-/// The command with the contents of quoted strings and heredoc bodies removed, so quoted text never matches.
+/// The command with the contents of quoted strings and heredoc bodies removed, so quoted text never matches (for
+/// `test_parsers::detect_runner`).
 pub fn blank_quoted(command: &str) -> String {
     let b = command.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if let Some((header_end, end)) = heredoc(b, i) {
+        if b[i..].starts_with(b"<<<") {
+            // A here-string: no body follows.
+            out.extend_from_slice(b"<<<");
+            i += 3;
+        } else if let Some((header_end, end)) = heredoc(b, i) {
             out.extend_from_slice(&b[i..header_end]);
             i = end;
         } else if let Some(end) = quoted(b, i) {
@@ -168,93 +137,6 @@ pub fn blank_quoted(command: &str) -> String {
     }
     // Only whole ASCII-delimited ranges are dropped, so this stays UTF-8.
     String::from_utf8_lossy(&out).into_owned()
-}
-
-pub fn is_gh_pr_create(command: &str) -> bool {
-    GH_PR_CREATE.is_match(&blank_quoted(command))
-}
-
-pub fn is_gh_pr_merge(command: &str) -> bool {
-    GH_PR_MERGE.is_match(&blank_quoted(command))
-}
-
-/// `gh pr merge` options that take a value.
-const GH_MERGE_VALUE_FLAGS: [&str; 11] = [
-    "-b",
-    "--body",
-    "-F",
-    "--body-file",
-    "-t",
-    "--subject",
-    "-A",
-    "--author-email",
-    "--match-head-commit",
-    "-R",
-    "--repo",
-];
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct MergeTarget {
-    /// The PR argument (number, URL or branch); `''` = none.
-    pub arg: String,
-    /// The `-R` / `--repo` value; `''` = none.
-    pub repo: String,
-    /// Only (un)schedules an auto-merge.
-    pub auto: bool,
-}
-
-/// Arguments of the first `gh pr merge` of a shell command.
-pub fn gh_pr_merge_target(command: &str) -> Option<MergeTarget> {
-    static REPO: LazyLock<Regex> = LazyLock::new(|| re(r"(?:-R|--repo)(?:\s+|=)(\S+)"));
-    static REDIRECT: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9]*[<>&]"));
-    let text = blank_quoted(command);
-    let matched = GH_PR_MERGE.captures(&text)?.get(1)?;
-    let known = |v: &str| {
-        if v == "\"\"" {
-            String::new()
-        } else {
-            v.to_owned()
-        }
-    };
-    let repo = REPO.captures(matched.as_str());
-    let mut target = MergeTarget {
-        arg: String::new(),
-        repo: known(
-            repo.as_ref()
-                .and_then(|c| c.get(1))
-                .map_or("", |m| m.as_str()),
-        ),
-        auto: false,
-    };
-    let rest = &text[matched.end()..];
-    let rest = rest.split([';', '&', '|', '\n', ')', '`']).next();
-    let mut tokens = rest
-        .unwrap_or_default()
-        .split(js::is_space)
-        .filter(|t| !t.is_empty());
-    while let Some(t) = tokens.next() {
-        if REDIRECT.is_match(t) {
-            break;
-        }
-        if !t.starts_with('-') {
-            if target.arg.is_empty() {
-                target.arg = known(t);
-            }
-            continue;
-        }
-        let (name, value) = match t.split_once('=') {
-            Some((name, value)) => (name, Some(value)),
-            None if GH_MERGE_VALUE_FLAGS.contains(&t) => (t, tokens.next()),
-            None => (t, None),
-        };
-        if name == "-R" || name == "--repo" {
-            target.repo = known(value.unwrap_or_default());
-        }
-        if name == "--auto" || name == "--disable-auto" {
-            target.auto = true;
-        }
-    }
-    Some(target)
 }
 
 /// The last pull request URL in a text, or `''`.
