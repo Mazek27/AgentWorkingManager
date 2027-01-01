@@ -164,10 +164,10 @@ describe.skipIf(process.platform === 'win32')('client launcher (awm.sh)', () => 
   });
 
   it('tells the client its plugin folder, unless Claude Code already did', () => {
-    const client = '#!/bin/sh\necho "$CLAUDE_PLUGIN_ROOT"\n';
+    const client = '#!/bin/sh\necho "$CLAUDE_PLUGIN_ROOT$AWM_OWN_PLUGIN_ROOT"\n';
     writeFileSync(join(root, 'client/manifest.txt'), `tag client-v9.9.9\n${sha(client)}  ${FILE}\n`);
     curl(client);
-    expect(run('session-start').stdout).toBe(`${root}\n`);
+    expect(run('session-start').stdout).toBe(`${root}${root}\n`); // marked as its own
     env.CLAUDE_PLUGIN_ROOT = '/plugin';
     expect(run('awm-lock').stdout).toBe('/plugin\n');
   });

@@ -86,6 +86,10 @@ fi
 
 [ "$cmd" != install ] || exit 0
 # The binary is outside the plugin; skills and the statusline run without this variable.
-: "${CLAUDE_PLUGIN_ROOT:=$(cd "$here/.." && pwd)}"
+# The marker keeps a root set here out of the commands that awm-test and awm-gate run.
+if [ -z "${CLAUDE_PLUGIN_ROOT:-}" ]; then
+  CLAUDE_PLUGIN_ROOT=$(cd "$here/.." && pwd)
+  export AWM_OWN_PLUGIN_ROOT="$CLAUDE_PLUGIN_ROOT"
+fi
 export CLAUDE_PLUGIN_ROOT
 exec "$bin" "$@"

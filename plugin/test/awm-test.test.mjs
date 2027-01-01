@@ -110,6 +110,16 @@ describe('cli', () => {
     expect(r.status).toBe(3);
     expect(r.stderr).toContain('awm-test: check failed 1 failure 0 retried passes');
   });
+  // The tested command must not see the CLAUDE_PLUGIN_ROOT that awm.sh set; Claude Code's own stays.
+  it.skipIf(process.platform === 'win32')('hides only the plugin root that the launcher set', () => {
+    const seen = (own) =>
+      spawnSync(...argv(SCRIPT, 'check', '--no-report', '--', 'echo', '[$CLAUDE_PLUGIN_ROOT$AWM_OWN_PLUGIN_ROOT]'), {
+        encoding: 'utf8',
+        env: { ...process.env, CLAUDE_PLUGIN_ROOT: '/plugin', AWM_OWN_PLUGIN_ROOT: own },
+      }).stdout.trim();
+    expect(seen('/plugin')).toBe('[]');
+    expect(seen('/other')).toBe('[/plugin/other]');
+  });
   it('exits 1 on bad usage', () => {
     const r = spawnSync(...argv(SCRIPT, 'bogus'), { encoding: 'utf8' });
     expect(r.status).toBe(1);
