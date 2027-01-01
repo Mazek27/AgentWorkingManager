@@ -1489,3 +1489,53 @@ async fn an_agent_cannot_add_a_workers_marker_label() {
         .unwrap();
     schedules.run_now(&owner_sch.id, &ui).await.unwrap();
 }
+
+/// Deleting or renaming the marker label would free its name for an unguarded copy: only a person may. Recolouring is open.
+#[tokio::test]
+async fn an_agent_cannot_delete_or_rename_a_marker_label() {
+    use crate::services::labels::LabelsService;
+    let f = fx().await;
+    let ui = Actor::default();
+    let me = f.workers.register(reg_input(json!({}))).await.unwrap();
+    let pid = &me.project_id;
+    let labels = f.svc.get::<LabelsService>();
+    let input = |v: Value| serde_json::from_value(v).unwrap();
+    let l = labels
+        .create(
+            pid,
+            serde_json::from_value(json!({"name": "ready-for-agent", "color": "blue"})).unwrap(),
+            &ui,
+        )
+        .await
+        .unwrap();
+    f.workers
+        .register(reg_input(json!({"slot": 2, "label": "ready-for-agent"})))
+        .await
+        .unwrap();
+    let agent = Actor::agent(&me.agent_id);
+    for r in [
+        labels.delete(&l.id, &agent).await,
+        labels.delete_by_name(pid, "READY-for-agent", &agent).await,
+        labels
+            .update(&l.id, input(json!({"name": "old", "color": "red"})), &agent)
+            .await,
+    ] {
+        match r {
+            Err(AwmError::Conflict(m)) => {
+                assert!(m.contains("is the marker label of a worker"), "{m}")
+            }
+            other => panic!("not refused: {other:?}"),
+        }
+    }
+    let red = labels
+        .update(&l.id, input(json!({"color": "red"})), &agent)
+        .await
+        .unwrap();
+    assert_eq!(red.name, "ready-for-agent");
+    let renamed = labels
+        .update(&l.id, input(json!({"name": "go"})), &ui)
+        .await
+        .unwrap();
+    assert_eq!(renamed.name, "go");
+    labels.delete(&l.id, &ui).await.unwrap();
+}
