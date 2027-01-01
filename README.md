@@ -275,7 +275,9 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 
 | Flag | Meaning (default) |
 |---|---|
-| `--project <name\|id>` | project (else `AWM_PROJECT`, else by `--root`) |
+| `--project <name\|id>` | project (else the top-level `project` of `.claude/awm.json`, else `AWM_PROJECT`, else by `--root`) |
+| `--url <url>` | AWM server URL (else `AWM_URL`, else `http://127.0.0.1:4000`, port from `AWM_PORT`) |
+| `--token <token>` | API token of a server that requires one (else `AWM_TOKEN`, else `~/.awm/token`) |
 | `--label <name>` | marker label (`ready-for-agent`) |
 | `--root <dir>` | repository the worktrees branch from (current directory) |
 | `--base <branch>` | base branch on origin (`main`) |
@@ -290,7 +292,7 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--poll <sec>` | seconds between polls (30) |
 | `--pr <github\|none>` | open a pull request with `gh` (`github`) or only push the branch |
 | `--setup <cmd>` | shell command run in each new worktree before the agent |
-| `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory, `claude` and `gh` binaries |
+| `--plugin-dir`, `--claude-bin`, `--gh-bin` | plugin directory (the installed `awm@awm` plugin), `claude` (`claude`) and `gh` (`gh`) binaries |
 | `--sandbox <none\|docker>` | where the Claude run and `--setup` execute: on the host (`none`) or in a container (`docker`, see "Sandbox (docker)"). Config `sandbox`, env `AWM_WORKER_SANDBOX` (`none`) |
 | `--sandbox-image <ref>` | image of the docker sandbox. Config `sandboxImage`, env `AWM_WORKER_SANDBOX_IMAGE` (`awm-worker:local`) |
 | `--sandbox-network <name>` | docker network of the sandbox; unset = the default bridge (no egress limit). Config `sandboxNetwork`, env `AWM_WORKER_SANDBOX_NETWORK` |
