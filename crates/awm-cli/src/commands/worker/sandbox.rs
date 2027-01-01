@@ -21,7 +21,7 @@ pub const SANDBOX_LABEL: &str = "awm.worker.task";
 pub const PIDS_LIMIT: u32 = 4096;
 
 /// The non-secret variables the runner sets for the session (values built by the runner; URLs are rewritten here).
-pub const RUNNER_ENV_KEYS: [&str; 7] = [
+pub const RUNNER_ENV_KEYS: [&str; 8] = [
     "AWM_AGENT_ID",
     "AWM_PROJECT_ID",
     "AWM_AGENT_NAME",
@@ -29,6 +29,7 @@ pub const RUNNER_ENV_KEYS: [&str; 7] = [
     "AWM_MCP_URL",
     "AWM_WORKER_RUN",
     "AWM_TASK_ID",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
 ];
 
 const PROXY_KEYS: [&str; 4] = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"];
@@ -410,6 +411,7 @@ mod tests {
                 ("AWM_MCP_URL", "http://awm.test/mcp"),
                 ("AWM_WORKER_RUN", "R1"),
                 ("AWM_TASK_ID", "T1"),
+                ("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "0"),
                 ("AWM_TOKEN", "awm-token-secret"),
             ]),
             objects: PathBuf::from(format!("{ROOT}/.git/objects")),
@@ -542,6 +544,7 @@ mod tests {
             "AWM_WORKER_RUN=R1",
             "AWM_TASK_ID=T1",
             "AWM_URL=http://awm.test",
+            "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
         ] {
             assert!(names.contains(&n.to_string()), "{n}");
         }
