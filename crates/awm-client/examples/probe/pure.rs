@@ -166,9 +166,17 @@ fn one(name: &str, args: &[Value]) -> Option<Option<Value>> {
         "blankQuoted" => git::blank_quoted(s(0)).into(),
         "isGhPrCreate" => git::is_gh_pr_create(s(0)).into(),
         "isGhPrMerge" => git::is_gh_pr_merge(s(0)).into(),
-        "ghPrMergeTarget" => git::gh_pr_merge_target(s(0))
-            .map(|t| json!({"arg": t.arg, "repo": t.repo, "auto": t.auto}))
-            .unwrap_or_default(),
+        "ghPrMergeTarget" | "ghPrMergeTargets" => {
+            let targets: Vec<Value> = git::gh_pr_merge_targets(s(0))
+                .into_iter()
+                .map(|t| json!({"arg": t.arg, "repo": t.repo, "auto": t.auto}))
+                .collect();
+            if name == "ghPrMergeTarget" {
+                targets.into_iter().next().unwrap_or_default()
+            } else {
+                targets.into()
+            }
+        }
         "prUrlFrom" => git::pr_url_from(s(0)).into(),
         "prNumberFrom" => git::pr_number_from(s(0)).into(),
         "commitMarker" => git::commit_marker(s(0)).into(),

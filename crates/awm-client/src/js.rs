@@ -312,10 +312,7 @@ pub fn integer(v: &Value) -> Option<i64> {
     }
 }
 
-/// `\s` of a JavaScript regular expression, also what `trim()` strips.
-pub fn is_space(c: char) -> bool {
-    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
-}
+pub use awm_shell::is_space;
 
 /// `s.trim()`.
 pub fn trim(s: &str) -> &str {

@@ -1,5 +1,6 @@
 // The Rust client's pure helpers (text.rs, version.rs, git_command.rs, paths.rs, transcript.rs) answer like the Node originals.
 // Their answers were recorded into test/golden (helpers/golden.mjs) and are not re-recorded to make the client pass.
+// Since the shell tokenizer (crates/awm-shell) the rows of `git and gh commands` that the old regexes got wrong are edited.
 // Tables run through one probe process per function (`batch`); functions that read the environment run without batch.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +35,7 @@ async function same(name, rows) {
 const one = (rows) => rows.map((v) => [v]);
 const NOW = Date.parse('2026-10-20T12:00:00.000Z');
 
-// Shell command pieces for the git / gh tables: every word boundary, option form and quoting the regexes know.
+// Shell command pieces for the git / gh tables: every word boundary, option form and quoting.
 const HEADS = ['', ' ', 'x && ', 'x;', '(', '{ ', '`', 'x|', 'a', '-', '"', "'", 'echo "a" && ', '\u00a0', '\ufeff'];
 const BODIES = [
   'git commit',

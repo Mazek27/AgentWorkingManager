@@ -45,6 +45,7 @@ export const findProject = (...args) => probe('findProject', ...args);
 export const gateCommand = (...args) => probe('gateCommand', ...args);
 export const gatesLine = (...args) => probe('gatesLine', ...args);
 export const ghPrMergeTarget = (...args) => probe('ghPrMergeTarget', ...args);
+export const ghPrMergeTargets = (...args) => probe('ghPrMergeTargets', ...args);
 export const gitOriginUrl = (...args) => probe('gitOriginUrl', ...args);
 export const identityFromGit = (...args) => probe('identityFromGit', ...args);
 export const inReviewLine = (...args) => probe('inReviewLine', ...args);

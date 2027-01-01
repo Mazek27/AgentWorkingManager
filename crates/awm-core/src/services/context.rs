@@ -19,6 +19,9 @@ pub struct Actor {
     pub agent_id: Option<String>,
     pub via_mcp: bool,
     pub replayed: bool,
+    /// A REST request that names an agent the server does not know: attributed to the UI, but not a person for the
+    /// marker label rule (CONTRACT "Workers").
+    pub agent_request: bool,
 }
 
 impl Actor {

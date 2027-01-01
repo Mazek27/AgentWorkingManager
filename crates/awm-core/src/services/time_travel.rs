@@ -11,6 +11,7 @@ use super::agents::AgentsService;
 use super::container::{Service, Services};
 use super::context::{Actor, ServiceContext};
 use super::fields::FieldsService;
+use super::labels::assert_no_marker_label;
 use super::links::diff_links;
 use super::messages::{MessagesService, PostOptions};
 use super::note_versions::{NoteTarget, NoteVersionsService, undo_data};
@@ -60,6 +61,8 @@ pub struct RestoreOptions {
     pub backup_dir: Option<PathBuf>,
     /// The `pg_dump` source of a PostgreSQL database (default: `PgBackup::from_env`).
     pub pg: Option<PgBackup>,
+    /// Who asked for it: an agent cannot bring a worker's marker label back (CONTRACT "Workers").
+    pub actor: Actor,
 }
 
 #[derive(Clone)]
@@ -487,11 +490,21 @@ impl TimeTravelService {
         {
             let mut read = self.ctx.db.pool().begin().await?;
             let first = states(&mut read, project_id, at).await?;
+            let plan = plan_restore(at, &first.target, &first.current, &first.refs);
+            check_plan(&plan, token)?;
+            // Before the backup copy; the token pins the plan, so the transaction below writes the same labels.
+            for c in plan.changes.iter().filter(|c| c.kind == ChangeKind::Task) {
+                let has = first.current.get(&c.id).map(|t| t.label_ids());
+                let has = has.unwrap_or_default();
+                let wanted = strings(c.fields.get("labels"));
+                let added: Vec<&str> = wanted
+                    .iter()
+                    .filter(|id| !has.contains(id))
+                    .map(String::as_str)
+                    .collect();
+                assert_no_marker_label(&mut read, project_id, &added, &opts.actor).await?;
+            }
             read.rollback().await?;
-            check_plan(
-                &plan_restore(at, &first.target, &first.current, &first.refs),
-                token,
-            )?;
         }
         let backup_path = self.pre_restore_copy(opts).await?;
 

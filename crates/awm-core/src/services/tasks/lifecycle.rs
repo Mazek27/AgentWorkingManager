@@ -426,6 +426,7 @@ impl TasksService {
                             &project,
                             &fields,
                             None,
+                            &actor_c,
                             actor_c.agent_id.as_deref(),
                             position,
                             super::create::InsertOpts {
