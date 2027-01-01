@@ -15,7 +15,10 @@
 //! The docker sandbox (`sandbox.ts`) is reached through the [`Sandbox`] seam; `DockerSandbox` (sandbox.rs) fills it.
 
 use super::api::WorkerApi;
-use super::git::{ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, worktree_path};
+use super::git::{
+    ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, is_pr_of_origin, is_task_branch,
+    worktree_path,
+};
 use super::preflight::WorkerFs;
 use super::prompt::{
     ClaudeInvocation, Earlier, EarlierStart, PromptInput, PromptTask, SystemPromptInput,
@@ -1168,6 +1171,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
 
     /// Chooses the branch from the task's run history (CONTRACT "Workers", branch rule): sets `branch`, `earlier`,
     /// `old_prs` and the `pr_url` of a pull request that is still open. Returns the previous attempt's error.
+    /// Anyone who reaches the board can write a run's branch and PR, so both are checked before they are used.
     async fn choose_start(&mut self) -> Result<Option<String>, String> {
         let root = &self.ctx.opts.root;
         let git = &self.deps.git;
@@ -1175,6 +1179,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         runs.retain(|r| r.id != self.run_id);
         self.old_prs = runs.iter().filter_map(|r| r.pr_url.clone()).collect();
 
+        let origin = git.origin_url(root).await;
         let mut failed_since = false;
         for r in &runs {
             let counted = r.outcome.is_some_and(is_counted);
@@ -1182,12 +1187,35 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 failed_since |= counted;
                 continue;
             };
+            if branch == self.ctx.opts.base
+                || !is_task_branch(branch, &self.task.id, self.task.key.as_deref())
+            {
+                self.log(&format!(
+                    "run {}: {branch:?} is not a branch of this task, starting fresh",
+                    r.id
+                ));
+                break;
+            }
             let gave_up = matches!(
                 r.outcome,
                 Some(WorkerOutcome::Failed | WorkerOutcome::Timeout)
             );
+            let mut pr = None;
+            if !gave_up {
+                let urls = runs
+                    .iter()
+                    .filter(|o| o.branch.as_deref() == Some(branch))
+                    .filter_map(|o| o.pr_url.as_deref())
+                    .filter(|u| is_pr_of_origin(u, &origin));
+                for u in urls {
+                    if let Some(state) = self.pr_state(u, branch).await {
+                        pr = Some((u.to_string(), state));
+                        break;
+                    }
+                }
+            }
             let reviewed =
-                r.outcome == Some(WorkerOutcome::InReview) || (r.pr_url.is_some() && !gave_up);
+                r.outcome == Some(WorkerOutcome::InReview) || (r.pr_url.is_some() && pr.is_some());
             let cut_short = matches!(
                 r.outcome,
                 Some(
@@ -1205,12 +1233,8 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             if !reviewed && !on_origin {
                 continue;
             }
-            let pr = runs
-                .iter()
-                .filter(|o| o.branch.as_deref() == Some(branch))
-                .find_map(|o| o.pr_url.clone());
             let start = match pr {
-                Some(u) if self.ctx.opts.pr == "github" => match self.pr_state(&u).await.as_str() {
+                Some((u, state)) if self.ctx.opts.pr == "github" => match state.as_str() {
                     "MERGED" => EarlierStart::Merged(u),
                     _ if !on_origin => EarlierStart::BranchGone(branch.to_string()),
                     "CLOSED" => EarlierStart::ClosedPr(u),
@@ -1253,13 +1277,18 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .find_map(|r| r.error.filter(|e| !e.is_empty())))
     }
 
-    /// `OPEN`, `CLOSED` or `MERGED`; empty when gh cannot tell (the caller then treats the PR as open).
-    async fn pr_state(&self, url: &str) -> String {
+    /// `OPEN`, `CLOSED` or `MERGED`; empty when gh cannot tell or is not used (the PR then counts as open). None = the
+    /// pull request is not from `branch` of this repository (a fork may use the same branch name).
+    async fn pr_state(&self, url: &str, branch: &str) -> Option<String> {
+        if self.ctx.opts.pr != "github" {
+            return Some(String::new());
+        }
         let mut env = self.deps.env.clone();
         if let Some(t) = &self.ctx.gh_token {
             env.insert("GH_TOKEN".into(), t.clone());
         }
-        let args = ["pr", "view", url, "--json", "state", "-q", ".state"];
+        let fields = "state,headRefName,isCrossRepository";
+        let args = ["pr", "view", url, "--json", fields];
         let res = (self.deps.exec)(
             self.ctx.opts.gh_bin.clone(),
             args.map(String::from).into(),
@@ -1271,14 +1300,19 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             },
         )
         .await;
-        if res.code != Some(0) {
+        let view = serde_json::from_str::<Value>(&res.stdout).ok();
+        let Some(view) = view.filter(|_| res.code == Some(0)) else {
             self.log(&format!(
                 "cannot read the state of {url}, taking it as open: {}",
                 tail(&res.stderr, 3)
             ));
-            return String::new();
+            return Some(String::new());
+        };
+        if view["headRefName"] != branch || view["isCrossRepository"] != false {
+            self.log(&format!("{url} is not a pull request of {branch}, ignored"));
+            return None;
         }
-        res.stdout.trim().to_string()
+        Some(view["state"].as_str().unwrap_or_default().to_string())
     }
 
     /// Error text of a session that ended without handing the task off.
