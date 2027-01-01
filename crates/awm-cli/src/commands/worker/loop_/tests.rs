@@ -377,7 +377,7 @@ impl WorkerGit for FakeGit {
         self.0.lock().unwrap().removed_clones.push(base(wt));
         Ok(())
     }
-    async fn keep_dir(&self, _: &Path, _: &Path, _: &Path, _: bool) -> Result<(), GitError> {
+    async fn keep_dir(&self, _: &Path, _: &Path, _: bool) -> Result<(), GitError> {
         Ok(())
     }
     async fn list_worker_dirs(&self, _: &Path) -> Vec<PathBuf> {

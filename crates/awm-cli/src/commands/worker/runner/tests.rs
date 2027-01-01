@@ -279,14 +279,8 @@ impl WorkerGit for FakeGit {
         self.rec("remove_clone", vec![s(root), s(wt)]);
         Ok(())
     }
-    async fn keep_dir(
-        &self,
-        root: &Path,
-        wt: &Path,
-        dest: &Path,
-        clone: bool,
-    ) -> Result<(), GitError> {
-        self.rec("keep_dir", vec![s(root), s(wt), s(dest), clone.to_string()]);
+    async fn keep_dir(&self, wt: &Path, dest: &Path, clone: bool) -> Result<(), GitError> {
+        self.rec("keep_dir", vec![s(wt), s(dest), clone.to_string()]);
         Ok(())
     }
     async fn list_worker_dirs(&self, _: &Path) -> Vec<PathBuf> {
@@ -2556,6 +2550,7 @@ async fn docker_saves_in_containers_or_keeps_the_clone() {
                 "commit",
                 "rev-list",
                 "log",
+                "log",
                 "push"
             ]
         );
@@ -2570,11 +2565,102 @@ async fn docker_saves_in_containers_or_keeps_the_clone() {
         let keeps = h.git_calls("keep_dir");
         assert_eq!(keeps.len(), usize::from(!push_ok));
         if !push_ok {
-            assert_eq!(keeps[0][3], "true");
+            assert_eq!(keeps[0][2], "true");
             let note = h.r().notes.last().unwrap().clone();
-            assert!(note.contains(&keeps[0][2]), "{note}");
+            assert!(note.contains(&keeps[0][1]), "{note}");
         }
     }
+}
+
+/// A Stop after the session ran `script` (sh) in the worktree: the note, and whether anything reached origin.
+async fn stopped_after(name: &str, script: &str) -> (String, bool) {
+    let (_tmp, origin, root) = fixture(name).await;
+    let h = real(&root, Setup::default());
+    let dir = worktree_path(&root, "T1");
+    let script = format!("set -e\n{script}");
+    h.script(move |c, rec| {
+        let out = std::process::Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&dir)
+            .env_clear()
+            .envs(test_env())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        stop(rec);
+        c.exit(Some(0), "");
+    });
+    go_real(&h).await;
+    let branches = sh(&origin, &["branch", "--format=%(refname:short)"]).await;
+    let pushed = branches != "main";
+    assert_eq!(kept(&root).exists(), !pushed);
+    let note = h.r().notes.last().unwrap().clone();
+    (note, pushed)
+}
+
+#[tokio::test]
+async fn a_merge_is_checked_for_secret_files_too() {
+    let merge = "git checkout -q -b side; echo a > a.txt; git add -A; git commit -qm side
+        git checkout -q awm/T1; echo b > b.txt; git add -A; git commit -qm own
+        git merge -q --no-commit side";
+    let (note, pushed) = stopped_after(
+        "merge-secret",
+        &format!("{merge}; echo x > server.pem; git add -A; git commit -qm merge"),
+    )
+    .await;
+    assert!(!pushed && note.contains("`server.pem`"), "{note}");
+    // The content of a file that only the merge commit has.
+    let token = format!("ghp_{}", "a1B2c3".repeat(6));
+    let (note, pushed) = stopped_after(
+        "merge-content",
+        &format!("{merge}; echo {token} > notes.txt; git add -A; git commit -qm merge"),
+    )
+    .await;
+    assert!(!pushed && note.contains("`notes.txt`"), "{note}");
+    assert!(!note.contains("ghp_"), "{note}");
+    let (note, pushed) =
+        stopped_after("merge-clean", &format!("{merge}; git commit -qm merge")).await;
+    assert!(pushed, "{note}");
+}
+
+#[tokio::test]
+async fn work_with_credentials_in_its_content_is_not_pushed() {
+    let token = format!("ghp_{}", "a1B2c3".repeat(6));
+    for (name, script, file) in [
+        // not committed
+        (
+            "cred-wip",
+            format!("echo 'x {token}' > 'my file.txt'"),
+            "`my file.txt`",
+        ),
+        // committed, and removed again in a later commit: it would still be in the history
+        (
+            "cred-gone",
+            format!(
+                "echo {token} > old.txt; git add -A; git commit -qm a; git rm -q old.txt; git commit -qm b"
+            ),
+            "`old.txt`",
+        ),
+        // deep in a long line
+        (
+            "cred-long",
+            format!("head -c 30000 /dev/zero | tr '\\0' 'x' > min.js; echo ' {token}' >> min.js"),
+            "`min.js`",
+        ),
+    ] {
+        let (note, pushed) = stopped_after(name, &script).await;
+        assert!(!pushed, "{name}: {note}");
+        assert!(note.contains("possible credentials"), "{name}: {note}");
+        assert!(note.contains(file), "{name}: {note}");
+        assert!(!note.contains("ghp_") && !note.contains("a1B2c3"), "{note}");
+    }
+    // Too large to read whole: the file names decide, and the note says so.
+    let (note, pushed) = stopped_after(
+        "cred-large",
+        "head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 80 > big.txt",
+    )
+    .await;
+    assert!(pushed && note.contains("too large"), "{note}");
 }
 
 #[test]

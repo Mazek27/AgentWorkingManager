@@ -36,7 +36,7 @@ use awm_shared::model_c::{
 };
 use regex::Regex;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -632,8 +632,8 @@ fn is_cut_short(o: WorkerOutcome) -> bool {
 /// Time to save unfinished work. With the 30 s kill grace before it, it fits systemd's default 90 s stop timeout.
 const SAVE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A file name that usually holds credentials. The worker commits without a look at the content, and the repository
-/// may be public.
+/// A file name that usually holds credentials. Nobody looks at what the worker pushes, and the repository may be
+/// public.
 fn looks_secret(path: &str) -> bool {
     static RE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
@@ -657,6 +657,42 @@ fn no_secrets<'a>(mut paths: impl Iterator<Item = &'a str>) -> Result<(), String
         Some(p) => Err(format!("`{p}` may hold credentials")),
         None => Ok(()),
     }
+}
+
+/// The files of a `git log -p -c -U0` whose added lines the redactor would change, without what it found.
+fn files_with_secrets(log: &str, redactor: &Redactor) -> Vec<String> {
+    // The start of a long log is cut off: until the next file header its lines have no name.
+    let mut name = "a large change".to_string();
+    // Columns before the text of a line: one per parent of the commit. 0 = in a file header.
+    let mut columns = usize::from(log.len() >= MAX_OUTPUT);
+    let mut added: BTreeMap<String, String> = BTreeMap::new();
+    for line in log.split('\n') {
+        if line.starts_with("diff --") {
+            columns = 0;
+        } else if line.starts_with("@@") {
+            columns = line.bytes().take_while(|b| *b == b'@').count() - 1;
+        } else if columns == 0 {
+            if let Some(n) = line.strip_prefix("+++ ") {
+                name = n.trim_end_matches('\t').to_string();
+            }
+        } else if let Some((mark, text)) = line.split_at_checked(columns)
+            && mark.contains('+')
+        {
+            let all = added.entry(name.clone()).or_default();
+            all.push_str(text);
+            all.push('\n');
+        }
+    }
+    // The redactor reads 20,000 UTF-16 units at a time. The overlap keeps a secret at a border whole.
+    let dirty = |text: &String| {
+        let chars: Vec<char> = text.chars().collect();
+        (0..chars.len()).step_by(9_000).any(|i| {
+            let part: String = chars[i..chars.len().min(i + 10_000)].iter().collect();
+            redactor.redact(&part) != part
+        })
+    };
+    added.retain(|_, text| dirty(text));
+    added.into_keys().collect()
 }
 
 /// JS `String(n)` for the integral counts the stream reports.
@@ -1961,7 +1997,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         let git = ["git", "-c", "core.hooksPath=/dev/null"];
         let command: Vec<String> = git
             .iter()
-            .chain(&["-c", "commit.gpgSign=false"])
+            .chain(&["-c", "commit.gpgSign=false", "-c", "core.quotePath=false"])
             .chain(args)
             .map(|a| a.to_string())
             .collect();
@@ -2048,15 +2084,29 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         if count == "0" {
             return Ok(None);
         }
-        // The session's own commits too: nobody looked at them yet.
-        let log = ["log", "--format=", "--name-only", "-z", "--no-renames"];
+        // The session's own commits too: nobody looked at them yet. `-c`: also what only a merge commit has.
+        let log = ["log", "--format=", "--no-renames", "-c"];
         let files = self
-            .save_git(until, &[&log[..], &["--diff-filter=d"], &new].concat())
+            .save_git(until, &[&log[..], &["--name-only", "-z"], &new].concat())
             .await?;
         if files.len() >= MAX_OUTPUT {
             return Err("too many changed files".into());
         }
         no_secrets(files.split('\0').map(|p| p.trim_start_matches('\n')))?;
+        let patch = ["-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv"];
+        let prefix = ["--src-prefix=", "--dst-prefix="];
+        let diff = self
+            .save_git(until, &[&log[..], &patch, &prefix, &new].concat())
+            .await?;
+        let found = files_with_secrets(&diff, &self.redactor);
+        if !found.is_empty() {
+            return Err(format!("possible credentials in `{}`", found.join("`, `")));
+        }
+        let unread = if diff.len() >= MAX_OUTPUT {
+            " The change is too large: not all of it was checked for credentials."
+        } else {
+            ""
+        };
         let spec = format!("HEAD:refs/heads/{branch}");
         self.save_git(until, &["push", "--quiet", "origin", &spec])
             .await?;
@@ -2066,7 +2116,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             ", the last one with the uncommitted changes"
         };
         Ok(Some(format!(
-            "Unfinished work: {count} commit(s){wip} pushed to `{branch}`; the next run continues from there."
+            "Unfinished work: {count} commit(s){wip} pushed to `{branch}`; the next run continues from there.{unread}"
         )))
     }
 
@@ -2074,11 +2124,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
     async fn keep_work(&mut self, why: &str) -> String {
         let root = &self.ctx.opts.root;
         let dest = kept_path(root, &self.task.id, &self.run_id);
-        let moved = self
-            .deps
-            .git
-            .keep_dir(root, &self.wt, &dest, self.docker())
-            .await;
+        let moved = self.deps.git.keep_dir(&self.wt, &dest, self.docker()).await;
         let (at, hint) = match moved {
             Ok(()) => (
                 dest,
