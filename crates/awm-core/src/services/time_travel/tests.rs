@@ -809,6 +809,8 @@ async fn hist_fx() -> Fx {
 
 /// Node `buildHistory`: a varied history through the services; a checkpoint after each step records the moment and
 /// the database state.
+// The body is split into `async` blocks: each is polled in its own stack frame. As one function, a debug build gives every
+// `.await`'s future its own slot (1.6 MB), which overflows the 2 MB stack of a test thread.
 async fn build_history(f: &Fx) -> History {
     let (alice, project) = f.register("alice", "demo").await;
     let pid = project.id.clone();
@@ -868,72 +870,76 @@ async fn build_history(f: &Fx) -> History {
     checkpoint!("notes, assignee, status");
     let subs: Vec<String> = a["subtasks"].as_array().unwrap().iter().map(id).collect();
     let (s1, s2, s3) = (&subs[0], &subs[1], &subs[2]);
-    f.sub_up(
-        s1,
-        json!({"status": "done", "title": "a1 done", "notes": "sub note"}),
-        &ui(),
-    )
-    .await;
-    f.subtasks()
-        .move_to(s3, de!({"beforeId": s1}), &ui())
-        .await
-        .unwrap();
-    checkpoint!("subtask update + move");
-    f.subtasks().delete(s2, &ui()).await.unwrap();
-    f.subtasks()
-        .add(&c_id, de!({"titles": ["c1", "c2"]}), &ui())
-        .await
-        .unwrap();
-    checkpoint!("subtask delete + add");
-    f.tasks()
-        .move_task(&c_id, de!({"beforeId": a_id}), &ui())
-        .await
-        .unwrap();
-    checkpoint!("move C first");
-    f.tasks()
-        .move_task(&a_id, de!({"status": "done"}), &ui())
-        .await
-        .unwrap();
-    f.up(&a_id, json!({"archived": true})).await;
-    checkpoint!("A done + archived");
-    f.links(
-        &b_id,
-        json!({"files": ["src/x.ts"], "commits": ["abcdef1"]}),
-    )
-    .await;
-    f.up(&b_id, json!({"files": ["src/y.ts", "src/x.ts"]}))
+    async {
+        f.sub_up(
+            s1,
+            json!({"status": "done", "title": "a1 done", "notes": "sub note"}),
+            &ui(),
+        )
         .await;
-    f.sub_up(s1, json!({"commits": ["1234567"]}), &ui()).await;
-    checkpoint!("links");
-    // Effort is measurement metadata, not tracked state: its subtask.updated rows must not disturb the undo.
-    f.sub_up(
-        s1,
-        json!({"effort": {"seconds": 42, "inputTokens": 10}}),
-        &Actor::agent(&alice.id),
-    )
-    .await;
-    f.sub_up(
-        s3,
-        json!({"effort": {"seconds": 7}, "title": "a3 measured"}),
-        &ui(),
-    )
-    .await;
-    f.sub_up(s1, json!({"effort": null}), &ui()).await;
-    checkpoint!("effort (not tracked)");
-    f.links(
-        &b_id,
-        json!({"prs": ["https://github.com/o/r/pull/1"], "commits": ["fedcba9"]}),
-    )
-    .await;
-    f.links(&b_id, json!({"prs": ["https://github.com/o/r/pull/2"]}))
+        f.subtasks()
+            .move_to(s3, de!({"beforeId": s1}), &ui())
+            .await
+            .unwrap();
+        checkpoint!("subtask update + move");
+        f.subtasks().delete(s2, &ui()).await.unwrap();
+        f.subtasks()
+            .add(&c_id, de!({"titles": ["c1", "c2"]}), &ui())
+            .await
+            .unwrap();
+        checkpoint!("subtask delete + add");
+        f.tasks()
+            .move_task(&c_id, de!({"beforeId": a_id}), &ui())
+            .await
+            .unwrap();
+        checkpoint!("move C first");
+        f.tasks()
+            .move_task(&a_id, de!({"status": "done"}), &ui())
+            .await
+            .unwrap();
+        f.up(&a_id, json!({"archived": true})).await;
+        checkpoint!("A done + archived");
+        f.links(
+            &b_id,
+            json!({"files": ["src/x.ts"], "commits": ["abcdef1"]}),
+        )
         .await;
-    checkpoint!("prs added");
-    f.up(
-        &b_id,
-        json!({"prs": ["https://github.com/o/r/pull/3", "https://github.com/o/r/pull/1"]}),
-    )
+        f.up(&b_id, json!({"files": ["src/y.ts", "src/x.ts"]}))
+            .await;
+        f.sub_up(s1, json!({"commits": ["1234567"]}), &ui()).await;
+        checkpoint!("links");
+        // Effort is measurement metadata, not tracked state: its subtask.updated rows must not disturb the undo.
+        f.sub_up(
+            s1,
+            json!({"effort": {"seconds": 42, "inputTokens": 10}}),
+            &Actor::agent(&alice.id),
+        )
+        .await;
+        f.sub_up(
+            s3,
+            json!({"effort": {"seconds": 7}, "title": "a3 measured"}),
+            &ui(),
+        )
+        .await;
+        f.sub_up(s1, json!({"effort": null}), &ui()).await;
+        checkpoint!("effort (not tracked)");
+        f.links(
+            &b_id,
+            json!({"prs": ["https://github.com/o/r/pull/1"], "commits": ["fedcba9"]}),
+        )
+        .await;
+        f.links(&b_id, json!({"prs": ["https://github.com/o/r/pull/2"]}))
+            .await;
+        checkpoint!("prs added");
+        f.up(
+            &b_id,
+            json!({"prs": ["https://github.com/o/r/pull/3", "https://github.com/o/r/pull/1"]}),
+        )
+        .await;
+        checkpoint!("prs replaced");
+    }
     .await;
-    checkpoint!("prs replaced");
+    let d_id = async {
     f.up(&c_id, json!({"blockedBy": [b_id]})).await;
     f.tasks().delete(&b_id, &ui()).await.unwrap();
     checkpoint!("deps + delete B");
@@ -978,7 +984,11 @@ async fn build_history(f: &Fx) -> History {
     f.up(&b_id, json!({"status": "todo"})).await;
     f.tasks().claim(&d_id, &bob.id).await.unwrap();
     checkpoint!("release + claim");
+        d_id
+    }
+    .await;
 
+    async {
     // alice (holding B) goes stale; bob takes her task.
     f.sql(&format!(
         "UPDATE agents SET last_seen_at = '2020-01-01T00:00:00.000Z' WHERE id = '{}'",
@@ -1057,41 +1067,46 @@ async fn build_history(f: &Fx) -> History {
         .await
         .unwrap();
     checkpoint!("scheduled tasks, decision, agent removed");
+    }
+    .await;
 
-    // Purge leaves gaps in positions (hard-deleted rows keep their slots) and detaches the purged rows' activity, move
-    // rows included: their sibling positions must still be undone, and a later status-only move that renumbers the
-    // siblings must record them.
-    let p = id(&f.create(json!({"projectId": pid, "title": "P"})).await);
-    let q = id(&f.create(json!({"projectId": pid, "title": "Q"})).await);
-    let r = id(&f
-        .create(json!({"projectId": pid, "title": "R", "status": "blocked"}))
-        .await);
-    let first = f
-        .state(&pid)
-        .await
-        .into_values()
-        .min_by_key(position_of)
-        .unwrap();
-    f.tasks()
-        .move_task(&p, de!({"beforeId": first.id}), &ui())
-        .await
-        .unwrap();
-    checkpoint!("P moved first");
-    f.tasks().delete(&p, &ui()).await.unwrap();
-    f.services
-        .get::<TrashService>()
-        .purge(PurgeOptions {
-            project_id: Some(pid.clone()),
-            ..Default::default()
-        })
-        .await
-        .unwrap();
-    checkpoint!("P (and pruned subtasks) purged: gap at position 1");
-    f.tasks()
-        .move_task(&q, de!({"status": "blocked", "beforeId": r}), &ui())
-        .await
-        .unwrap();
-    checkpoint!("status-only move renumbers the siblings");
+    async {
+        // Purge leaves gaps in positions (hard-deleted rows keep their slots) and detaches the purged rows' activity, move
+        // rows included: their sibling positions must still be undone, and a later status-only move that renumbers the
+        // siblings must record them.
+        let p = id(&f.create(json!({"projectId": pid, "title": "P"})).await);
+        let q = id(&f.create(json!({"projectId": pid, "title": "Q"})).await);
+        let r = id(&f
+            .create(json!({"projectId": pid, "title": "R", "status": "blocked"}))
+            .await);
+        let first = f
+            .state(&pid)
+            .await
+            .into_values()
+            .min_by_key(position_of)
+            .unwrap();
+        f.tasks()
+            .move_task(&p, de!({"beforeId": first.id}), &ui())
+            .await
+            .unwrap();
+        checkpoint!("P moved first");
+        f.tasks().delete(&p, &ui()).await.unwrap();
+        f.services
+            .get::<TrashService>()
+            .purge(PurgeOptions {
+                project_id: Some(pid.clone()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        checkpoint!("P (and pruned subtasks) purged: gap at position 1");
+        f.tasks()
+            .move_task(&q, de!({"status": "blocked", "beforeId": r}), &ui())
+            .await
+            .unwrap();
+        checkpoint!("status-only move renumbers the siblings");
+    }
+    .await;
 
     History {
         pid,
