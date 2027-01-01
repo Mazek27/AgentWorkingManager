@@ -259,6 +259,8 @@ From the AWM root, `pnpm awm <command>` is a shortcut for `node scripts/cargo.mj
 
 `awm worker` runs Claude Code headless on tasks a human approved. The flow: you give a task the marker label (`ready-for-agent` by default) on the board -> the worker claims it -> a fresh git worktree on branch `awm/<task key or id>` (`-<attempt>` is appended from the second attempt; under `<root>/.claude/worktrees/awm-worker-<taskId>`, branched from `origin/<base>`) -> `--setup` -> `claude -p` (stream-json, with the AWM plugin in worker mode) -> the agent's gates (tests, handoff) -> push -> pull request (`gh pr create`, or none with `--pr none`) -> the task is **In review**. A human reviews and merges; the worker never merges and never deploys (`gh pr merge` and `node scripts/deploy.mjs` are denied by default).
 
+The worker finds the board with `--url` or `AWM_URL` (else `http://127.0.0.1:4000`); it does not read `AWM_MCP_URL`.
+
 Requirements: the project's **review gate** is on (`--set-review-gate` turns it on for you), the marker label exists in the project, `claude` (logged in) and the AWM plugin (`awm@awm`, or `--plugin-dir <repo>/plugin`) are installed, the root is a git checkout with an `origin` remote, and for pull requests `gh auth login` was done. The worker checks all of this first and exits with code 2 and a message otherwise; `--dry-run` runs the checks, lists the candidate tasks and writes nothing.
 
 ```bash
@@ -276,9 +278,9 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--root <dir>` | repository the worktrees branch from (current directory) |
 | `--base <branch>` | base branch on origin (`main`) |
 | `--concurrency <n>` | parallel slots 1-8 (1); each slot is its own agent `worker-<host>-<n>` |
-| `--model <model>` | Claude model of the run |
+| `--model <model>` | Claude model of the run, i.e. of the orchestrating session; each subtask runs on its own model |
 | `--permission-mode <mode>` | `auto` (default), `acceptEdits`, `default`, `plan`, `dontAsk`, `bypassPermissions` |
-| `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`) |
+| `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`); a list you set replaces these defaults, so repeat them |
 | `--max-turns <n>` / `--max-budget-usd <usd>` | per-run limits (200 turns / none) |
 | `--max-attempts <n>` | failed attempts before escalation (3) |
 | `--step-timeout <min>` / `--run-timeout <min>` | minutes without progress (a subtask status update or a commit) / minutes of work per run (30 / 90); time spent waiting for an answer or paused does not count |
