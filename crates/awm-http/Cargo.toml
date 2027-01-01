@@ -30,6 +30,7 @@ futures-util = { version = "0.3", features = ["sink"] }
 
 [dev-dependencies]
 awm-db = { workspace = true, features = ["pgtest"] }
+awm-test-features.workspace = true
 tokio-tungstenite = "0.29"
 
 

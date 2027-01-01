@@ -23,6 +23,7 @@ web-push-native.workspace = true
 
 [dev-dependencies]
 awm-db = { workspace = true, features = ["pgtest"] }
+awm-test-features.workspace = true
 axum.workspace = true
 
 [lints]

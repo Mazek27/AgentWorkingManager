@@ -20,5 +20,9 @@ sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "sync"] }
 url.workspace = true
 
+[dev-dependencies]
+awm-db = { workspace = true, features = ["pgtest"] } # itself: the same features as in the other crates' tests
+awm-test-features.workspace = true
+
 [lints]
 workspace = true
