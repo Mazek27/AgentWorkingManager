@@ -2,7 +2,8 @@
 //! claimed task.
 //!
 //! 1. Start the run (`POST /api/workers/:agentId/runs`; the server computes `attempt`) and note it on the task.
-//! 2. Phase `worktree`: a fresh worktree on `awm/<key|id>[-<attempt>]`, then `--setup`.
+//! 2. Phase `worktree`: a fresh worktree on `awm/<key|id>[-<n>]` from the base, or on the branch of an earlier run that
+//!    was reviewed or cut short (`choose_start`), then `--setup`.
 //! 3. Phase `agent`: `claude -p ... --output-format stream-json` in its own process group, the stream mapped to phases
 //!    (`stream.rs`), `lastOutputAt` throttled, the step / run timeouts (waiting and paused excluded), stop / SIGTERM.
 //! 4. After the session exits: verify on the board (in_review -> done; open questions -> `waiting` then `--resume`;
@@ -17,8 +18,8 @@ use super::api::WorkerApi;
 use super::git::{ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, worktree_path};
 use super::preflight::WorkerFs;
 use super::prompt::{
-    ClaudeInvocation, PromptInput, PromptTask, SystemPromptInput, build_prompt,
-    build_system_prompt, claude_args, load_orchestrator_body,
+    ClaudeInvocation, Earlier, EarlierStart, PromptInput, PromptTask, SystemPromptInput,
+    build_prompt, build_system_prompt, claude_args, load_orchestrator_body,
 };
 use super::stream::{StreamEvent, StreamResult, StreamTracker, USAGE_LIMIT_RE, parse_usage_reset};
 use super::types::WorkerOptions;
@@ -521,6 +522,8 @@ pub async fn run_task<A: RunnerApi, G: WorkerGit>(
         attempt: 0,
         last_end: None,
         branch: String::new(),
+        earlier: None,
+        old_prs: vec![],
         wt: worktree_path(&ctx.opts.root, &task.id),
         sb_dir,
         sandbox_n: 0,
@@ -683,6 +686,10 @@ struct Attempt<'a, A, G> {
     /// The last `claude` session of this run; feeds `exitCode` in finish().
     last_end: Option<SessionEnd>,
     branch: String,
+    /// Set when earlier runs matter for this one; `continued()` = `branch` was already on origin at the start.
+    earlier: Option<Earlier>,
+    /// Pull requests of earlier runs that do not count as this run's.
+    old_prs: Vec<String>,
     wt: PathBuf,
     /// Docker sandbox: the per-task dir; `sandbox_n` counts the containers.
     sb_dir: PathBuf,
@@ -770,6 +777,14 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         self.last_end = None;
         self.phase = run.phase;
         self.branch = branch_name(&self.task.id, self.task.key.as_deref(), self.attempt);
+        let previous_error = match self.choose_start().await {
+            Ok(e) => e,
+            Err(e) => {
+                let msg = format!("cannot choose the branch: {e}");
+                return Ok(self.finish(WorkerOutcome::Failed, Some(msg), None).await);
+            }
+        };
+        let continued = self.earlier.as_ref().is_some_and(Earlier::continued);
         self.log_path = self
             .config
             .log_dir
@@ -777,11 +792,16 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .unwrap_or_else(|| worker_log_dir(&deps.env, &deps.homedir))
             .join(format!("{}-{}.jsonl", self.task.id, self.attempt));
         self.note(&format!(
-            "Worker {} started attempt {}/{} on `{}` (worktree `{}`).",
+            "Worker {} started attempt {}/{} on `{}` ({}worktree `{}`).",
             self.slot.agent_name,
             self.attempt,
             opts.max_attempts,
             self.branch,
+            if continued {
+                "continued from origin, "
+            } else {
+                ""
+            },
             self.wt_str()
         ))
         .await;
@@ -792,6 +812,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             UpdateWorkerRunInput {
                 branch: Some(self.branch.clone()),
                 worktree: Some(self.wt_str()),
+                pr_url: self.pr_url.clone(),
                 ..empty_patch()
             },
         )
@@ -806,13 +827,14 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 )
                 .await);
         }
+        let start = if continued { &self.branch } else { &opts.base };
         let added = if docker {
             deps.git
-                .add_clone(&opts.root, &self.wt, &self.branch, &opts.base)
+                .add_clone(&opts.root, &self.wt, &self.branch, start, &opts.base)
                 .await
         } else {
             deps.git
-                .add_worktree(&opts.root, &self.wt, &self.branch, &opts.base)
+                .add_worktree(&opts.root, &self.wt, &self.branch, start, &opts.base)
                 .await
         };
         if let Err(e) = added {
@@ -850,11 +872,6 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         }
 
         // 3. The session.
-        let previous_error = if self.attempt > 1 {
-            self.previous_error().await
-        } else {
-            None
-        };
         let prompt = build_prompt(&PromptInput {
             task: PromptTask {
                 id: &self.task.id,
@@ -865,6 +882,9 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             max_attempts: opts.max_attempts,
             previous_error: previous_error.as_deref(),
             recover: ctx.recover,
+            branch: &self.branch,
+            base: &opts.base,
+            earlier: self.earlier.as_ref(),
         });
         let orchestrator = load_orchestrator_body(
             opts.plugin_dir.as_deref(),
@@ -880,6 +900,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             worktree: &wt,
             base: &opts.base,
             pr: &opts.pr,
+            earlier: self.earlier.as_ref(),
         });
         self.session_id = random_uuid();
         self.set_phase(
@@ -926,10 +947,26 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             let mut incomplete: Option<String> = None;
             if handed_off {
                 if self.pr_url.is_none() {
-                    self.pr_url = current.prs.first().cloned();
+                    self.pr_url = current
+                        .prs
+                        .iter()
+                        .find(|u| !self.old_prs.contains(u))
+                        .cloned();
                 }
                 let status = enum_str(&current.status);
-                if opts.pr == "none" {
+                // A continued branch and its PR are on origin from the start, so they prove nothing about this run.
+                let unpushed = if continued {
+                    let branch = self.branch.clone();
+                    self.ahead_count(&branch).await.unwrap_or(0)
+                } else {
+                    0
+                };
+                if unpushed > 0 {
+                    incomplete = Some(format!(
+                        "the task is {status} but {unpushed} commit(s) are not pushed to {}",
+                        self.branch
+                    ));
+                } else if opts.pr == "none" {
                     let dir = if docker {
                         opts.root.clone()
                     } else {
@@ -990,7 +1027,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 continue;
             }
             if !nudged {
-                let ahead = self.ahead_count().await.unwrap_or(0);
+                let ahead = self.ahead_count(&opts.base).await.unwrap_or(0);
                 if ahead > 0 || incomplete.is_some() {
                     nudged = true;
                     self.log(&format!(
@@ -1028,16 +1065,16 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         }
     }
 
-    /// Commits ahead of `origin/<base>`: on the host, or (docker) in a throwaway container: the host never runs
+    /// Commits ahead of `origin/<branch>`: on the host, or (docker) in a throwaway container: the host never runs
     /// git in the clone.
-    async fn ahead_count(&mut self) -> Result<i64, String> {
+    async fn ahead_count(&mut self, branch: &str) -> Result<i64, String> {
         let ctx = self.ctx;
         let deps = self.deps;
         let opts = &ctx.opts;
         let Some(sb) = deps.sandbox.as_ref().filter(|_| self.docker()) else {
             return deps
                 .git
-                .ahead_count(&self.wt, &opts.base)
+                .ahead_count(&self.wt, branch)
                 .await
                 .map_err(|e| e.message);
         };
@@ -1049,7 +1086,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 "git".into(),
                 "rev-list".into(),
                 "--count".into(),
-                format!("origin/{}..HEAD", opts.base),
+                format!("origin/{branch}..HEAD"),
             ],
         ));
         let res = (deps.exec)(
@@ -1116,6 +1153,11 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 "Finish now: commit, push the branch (git push -u origin {}) and set the task in_review with summary and dodConfirmed.",
                 self.branch
             )
+        } else if let Some(u) = self.earlier.as_ref().and_then(Earlier::open_pr) {
+            format!(
+                "Finish now: commit, push the branch (git push -u origin {}; it updates the open PR {u}) and set the task in_review with summary and dodConfirmed.",
+                self.branch
+            )
         } else {
             format!(
                 "Finish now: commit, push the branch (git push -u origin {}), open the PR (gh pr create --base {}, [awm:{}] in the title) and set the task in_review with summary and dodConfirmed.",
@@ -1124,21 +1166,119 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         }
     }
 
-    async fn previous_error(&self) -> Option<String> {
-        match self.deps.api.runs_of(&self.task.id).await {
-            Ok(runs) => runs
-                .into_iter()
-                .find(|r| {
-                    r.id != self.run_id
-                        && r.error.as_deref().is_some_and(|e| !e.is_empty())
-                        && r.outcome.is_some_and(is_counted)
-                })
-                .and_then(|r| r.error),
-            Err(e) => {
-                self.log(&format!("cannot read earlier runs: {e}"));
-                None
+    /// Chooses the branch from the task's run history (CONTRACT "Workers", branch rule): sets `branch`, `earlier`,
+    /// `old_prs` and the `pr_url` of a pull request that is still open. Returns the previous attempt's error.
+    async fn choose_start(&mut self) -> Result<Option<String>, String> {
+        let root = &self.ctx.opts.root;
+        let git = &self.deps.git;
+        let mut runs = self.deps.api.runs_of(&self.task.id).await?;
+        runs.retain(|r| r.id != self.run_id);
+        self.old_prs = runs.iter().filter_map(|r| r.pr_url.clone()).collect();
+
+        let mut failed_since = false;
+        for r in &runs {
+            let counted = r.outcome.is_some_and(is_counted);
+            let Some(branch) = r.branch.as_deref().filter(|b| !b.is_empty()) else {
+                failed_since |= counted;
+                continue;
+            };
+            let gave_up = matches!(
+                r.outcome,
+                Some(WorkerOutcome::Failed | WorkerOutcome::Timeout)
+            );
+            let reviewed =
+                r.outcome == Some(WorkerOutcome::InReview) || (r.pr_url.is_some() && !gave_up);
+            let cut_short = matches!(
+                r.outcome,
+                Some(
+                    WorkerOutcome::Interrupted | WorkerOutcome::UsageLimit | WorkerOutcome::Stopped
+                )
+            );
+            if !reviewed && (!cut_short || failed_since) {
+                failed_since |= counted;
+                continue;
+            }
+            let on_origin = git
+                .remote_has_branch(root, branch)
+                .await
+                .map_err(|e| e.message)?;
+            if !reviewed && !on_origin {
+                continue;
+            }
+            let pr = runs
+                .iter()
+                .filter(|o| o.branch.as_deref() == Some(branch))
+                .find_map(|o| o.pr_url.clone());
+            let start = match pr {
+                Some(u) if self.ctx.opts.pr == "github" => match self.pr_state(&u).await.as_str() {
+                    "MERGED" => EarlierStart::Merged(u),
+                    _ if !on_origin => EarlierStart::BranchGone(branch.to_string()),
+                    "CLOSED" => EarlierStart::ClosedPr(u),
+                    _ => EarlierStart::OpenPr(u),
+                },
+                _ if !on_origin => EarlierStart::BranchGone(branch.to_string()),
+                _ => EarlierStart::Continued,
+            };
+            let earlier = Earlier {
+                start,
+                reviewed: runs
+                    .iter()
+                    .any(|o| o.outcome == Some(WorkerOutcome::InReview)),
+            };
+            self.pr_url = earlier.open_pr().map(str::to_string);
+            if earlier.continued() {
+                self.branch = branch.to_string();
+            }
+            self.earlier = Some(earlier);
+            break;
+        }
+
+        if !self.earlier.as_ref().is_some_and(Earlier::continued) {
+            let mut n = self.attempt.max(runs.len() as i64 + 1);
+            loop {
+                self.branch = branch_name(&self.task.id, self.task.key.as_deref(), n);
+                let taken = git
+                    .remote_has_branch(root, &self.branch)
+                    .await
+                    .map_err(|e| e.message)?;
+                if !taken {
+                    break;
+                }
+                n += 1;
             }
         }
+        Ok(runs
+            .into_iter()
+            .filter(|r| self.attempt > 1 && r.outcome.is_some_and(is_counted))
+            .find_map(|r| r.error.filter(|e| !e.is_empty())))
+    }
+
+    /// `OPEN`, `CLOSED` or `MERGED`; empty when gh cannot tell (the caller then treats the PR as open).
+    async fn pr_state(&self, url: &str) -> String {
+        let mut env = self.deps.env.clone();
+        if let Some(t) = &self.ctx.gh_token {
+            env.insert("GH_TOKEN".into(), t.clone());
+        }
+        let args = ["pr", "view", url, "--json", "state", "-q", ".state"];
+        let res = (self.deps.exec)(
+            self.ctx.opts.gh_bin.clone(),
+            args.map(String::from).into(),
+            ExecOptions {
+                cwd: Some(self.ctx.opts.root.clone()),
+                env: Some(env),
+                timeout_ms: Some(60_000),
+                input: None,
+            },
+        )
+        .await;
+        if res.code != Some(0) {
+            self.log(&format!(
+                "cannot read the state of {url}, taking it as open: {}",
+                tail(&res.stderr, 3)
+            ));
+            return String::new();
+        }
+        res.stdout.trim().to_string()
     }
 
     /// Error text of a session that ended without handing the task off.
