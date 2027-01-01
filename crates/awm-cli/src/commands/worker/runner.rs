@@ -3,7 +3,8 @@
 //!
 //! 1. Start the run (`POST /api/workers/:agentId/runs`; the server computes `attempt`) and note it on the task.
 //! 2. Phase `worktree`: a fresh worktree on `awm/<key|id>[-<n>]` from the base, or on the branch of an earlier run that
-//!    was reviewed or cut short (`choose_start`), then `--setup`.
+//!    was reviewed or cut short (`choose_start`), or the checkout that run left on this machine (`find_kept`), then
+//!    `--setup`.
 //! 3. Phase `agent`: `claude -p ... --output-format stream-json` in its own process group, the stream mapped to phases
 //!    (`stream.rs`), `lastOutputAt` throttled, the step / run timeouts (waiting and paused excluded), stop / SIGTERM.
 //! 4. After the session exits: verify on the board (in_review -> done; open questions -> `waiting` then `--resume`;
@@ -18,17 +19,17 @@ use super::api::WorkerApi;
 use super::child_env::{credentials, session_env, setup_env};
 use super::git::{
     ExecFn, ExecOptions, ExecResult, MAX_OUTPUT, WorkerGit, branch_name, is_pr_of_origin,
-    is_task_branch, kept_path, worktree_path,
+    is_task_branch, kept_path, resolve, worktree_path,
 };
 use super::preflight::WorkerFs;
 use super::prompt::{
-    ClaudeInvocation, Earlier, EarlierStart, PromptInput, PromptTask, SystemPromptInput,
+    ClaudeInvocation, Earlier, EarlierStart, Leftover, PromptInput, PromptTask, SystemPromptInput,
     build_prompt, build_system_prompt, claude_args, load_orchestrator_body,
 };
 use super::stream::{StreamEvent, StreamResult, StreamTracker, USAGE_LIMIT_RE, parse_usage_reset};
 use super::types::WorkerOptions;
 use awm_client::park::{Mapping, Redactor};
-use awm_shared::model_a::{AgentControl, Status};
+use awm_shared::model_a::{AgentControl, Status, SubtaskStatus};
 use awm_shared::model_b::TaskDetail;
 use awm_shared::model_c::{
     StartWorkerRunInput, UpdateWorkerRunInput, WORKER_COUNTED_OUTCOMES, WORKER_ERROR_MAX,
@@ -110,6 +111,7 @@ pub struct TaskState {
     pub assigned_agent_id: Option<String>,
     pub open_questions: i64,
     pub prs: Vec<String>,
+    pub steps: Vec<(SubtaskStatus, String)>,
 }
 
 impl From<TaskDetail> for TaskState {
@@ -119,6 +121,11 @@ impl From<TaskDetail> for TaskState {
             assigned_agent_id: t.task.assigned_agent_id,
             open_questions: t.task.open_questions,
             prs: t.prs,
+            steps: t
+                .subtasks
+                .into_iter()
+                .map(|s| (s.status, s.title))
+                .collect(),
         }
     }
 }
@@ -531,6 +538,7 @@ pub async fn run_task<A: RunnerApi, G: WorkerGit>(
         branch: String::new(),
         earlier: None,
         old_prs: vec![],
+        leftover: Leftover::Nothing,
         wt: worktree_path(&ctx.opts.root, &task.id),
         sb_dir,
         sandbox_n: 0,
@@ -806,6 +814,8 @@ struct Attempt<'a, A, G> {
     earlier: Option<Earlier>,
     /// Pull requests of earlier runs that do not count as this run's.
     old_prs: Vec<String>,
+    leftover: Leftover,
+    /// `worktree_path`, or the kept checkout this run continues in (`Leftover::Kept`).
     wt: PathBuf,
     /// Docker sandbox: the per-task dir; `sandbox_n` counts the containers.
     sb_dir: PathBuf,
@@ -907,6 +917,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             }
         };
         let continued = self.earlier.as_ref().is_some_and(Earlier::continued);
+        let kept = self.leftover == Leftover::Kept;
         self.log_path = self
             .config
             .log_dir
@@ -919,7 +930,9 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             self.attempt,
             opts.max_attempts,
             self.branch,
-            if continued {
+            if kept {
+                "continued from the unfinished work an earlier run left on this machine, "
+            } else if continued {
                 "continued from origin, "
             } else {
                 ""
@@ -950,7 +963,11 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 .await);
         }
         let start = if continued { &self.branch } else { &opts.base };
-        let added = if docker {
+        let added = if kept {
+            deps.git
+                .adopt_worktree(&opts.root, &self.wt, &self.branch, start, &opts.base)
+                .await
+        } else if docker {
             deps.git
                 .add_clone(&opts.root, &self.wt, &self.branch, start, &opts.base)
                 .await
@@ -994,6 +1011,11 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         }
 
         // 3. The session.
+        let steps = if self.leftover == Leftover::Nothing {
+            vec![]
+        } else {
+            self.started_steps().await
+        };
         let prompt = build_prompt(&PromptInput {
             task: PromptTask {
                 id: &self.task.id,
@@ -1007,6 +1029,8 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             branch: &self.branch,
             base: &opts.base,
             earlier: self.earlier.as_ref(),
+            leftover: self.leftover,
+            steps: &steps,
         });
         let orchestrator = load_orchestrator_body(
             opts.plugin_dir.as_deref(),
@@ -1023,6 +1047,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             base: &opts.base,
             pr: &opts.pr,
             earlier: self.earlier.as_ref(),
+            kept,
             label: &opts.label,
         });
         self.session_id = random_uuid();
@@ -1402,6 +1427,17 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             break;
         }
 
+        if let Some(dir) = self.find_kept(&runs).await? {
+            self.wt = dir;
+            self.leftover = Leftover::Kept;
+        } else if runs
+            .iter()
+            .find(|r| r.session_id.is_some())
+            .is_some_and(|r| r.outcome != Some(WorkerOutcome::InReview))
+        {
+            self.leftover = Leftover::Missing;
+        }
+
         if !self.earlier.as_ref().is_some_and(Earlier::continued) {
             let mut n = self.attempt.max(runs.len() as i64 + 1);
             loop {
@@ -1420,6 +1456,65 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             .into_iter()
             .filter(|r| self.attempt > 1 && r.outcome.is_some_and(is_counted))
             .find_map(|r| r.error.filter(|e| !e.is_empty())))
+    }
+
+    /// The checkout with the newest work of the task, when a run left it on this machine: the kept directory that the
+    /// newest earlier run with a session made or worked in. An older one is out of date. Board data only selects: the
+    /// path is always `kept_path` of a run of this task, and git must know it as a worktree of `root`.
+    async fn find_kept(&self, runs: &[WorkerRun]) -> Result<Option<PathBuf>, String> {
+        // The host runs no git in a clone that a container had.
+        if self.docker() {
+            return Ok(None);
+        }
+        let root = &self.ctx.opts.root;
+        let is_id = |id: &str| {
+            id.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+        };
+        let dirs: Vec<PathBuf> = runs
+            .iter()
+            .filter(|r| is_id(&r.id))
+            .map(|r| kept_path(root, &self.task.id, &r.id))
+            .collect();
+        for r in runs {
+            if r.outcome == Some(WorkerOutcome::InReview) {
+                break;
+            }
+            let own = kept_path(root, &self.task.id, &r.id);
+            let used = r.worktree.as_deref().map(Path::new);
+            let found = dirs
+                .iter()
+                .find(|d| (**d == own || Some(d.as_path()) == used) && d.is_dir());
+            if let Some(dir) = found {
+                let known = self.deps.git.list_worktrees(root).await;
+                return Ok(known
+                    .map_err(|e| e.message)?
+                    .iter()
+                    .any(|w| resolve(Path::new(&w.path)) == resolve(dir))
+                    .then(|| dir.clone()));
+            }
+            // A run that ended before its session changed nothing.
+            if r.session_id.is_some() {
+                break;
+            }
+        }
+        Ok(None)
+    }
+
+    /// The steps an earlier run worked on, for the prompt.
+    async fn started_steps(&self) -> Vec<String> {
+        match self.deps.api.get_task(&self.task.id).await {
+            Ok(t) => t
+                .steps
+                .iter()
+                .filter(|(status, _)| *status != SubtaskStatus::Todo)
+                .map(|(status, title)| format!("{}: {title}", enum_str(status)))
+                .collect(),
+            Err(e) => {
+                self.log(&format!("cannot read the steps: {e}"));
+                vec![]
+            }
+        }
     }
 
     /// The task's pull request of this run. Anyone who reaches the board can list one, so GitHub has to confirm it: one
@@ -2141,16 +2236,22 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         )))
     }
 
-    /// Moves the checkout with the unsaved work out of the next run's way; what to tell the human.
+    /// Moves the checkout with the unsaved work to where the next run looks for it (one that was kept before stays
+    /// where it is); what to tell the human.
     async fn keep_work(&mut self, why: &str) -> String {
         let root = &self.ctx.opts.root;
-        let dest = kept_path(root, &self.task.id, &self.run_id);
+        let dest = if self.leftover == Leftover::Kept {
+            self.wt.clone()
+        } else {
+            kept_path(root, &self.task.id, &self.run_id)
+        };
         let moved = self.deps.git.keep_dir(&self.wt, &dest, self.docker()).await;
         let (at, hint) = match moved {
-            Ok(()) => (
+            Ok(()) if self.docker() => (
                 dest,
                 "the next run does not have it and leaves the directory alone",
             ),
+            Ok(()) => (dest, "the next run on this machine continues in it"),
             Err(e) => {
                 self.log(&format!("cannot move {}: {}", self.wt_str(), e.message));
                 let hint = "it could not be moved away: the next run of this task replaces it";
@@ -2210,6 +2311,10 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                     Some(self.keep_work(&why).await)
                 }
             };
+        } else if self.leftover == Leftover::Kept && outcome != WorkerOutcome::InReview {
+            // It may be the only copy of the earlier run's work.
+            keep = true;
+            saved = Some(self.keep_work("the run did not finish it").await);
         }
         let o = enum_str(&outcome);
         self.patch_run(patch, &format!("finish ({o})")).await;

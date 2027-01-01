@@ -14,7 +14,7 @@ use std::time::Duration;
 pub const WORKTREE_DIR: [&str; 2] = [".claude", "worktrees"];
 pub const WORKTREE_PREFIX: &str = "awm-worker-";
 
-/// Worktrees with work that could not be saved. Not `WORKTREE_PREFIX`: the worker never touches these again.
+/// Worktrees with work that could not be saved. Not `WORKTREE_PREFIX`: the start-up cleanup leaves them alone.
 const KEPT_PREFIX: &str = "awm-kept-";
 
 pub(super) const MAX_OUTPUT: usize = 1024 * 1024;
@@ -289,7 +289,18 @@ pub trait WorkerGit {
     ) -> R<()>;
     /// Removes a clone made by `add_clone`.
     async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()>;
+    /// Puts a worktree that `keep_dir` kept on `branch` where it stands, its files untouched, after the fetch of
+    /// `add_worktree`.
+    async fn adopt_worktree(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()>;
     /// Moves a worktree (or a clone) to `dest`, out of the way of the next run of its task, and off its branch.
+    /// `dest` may be where it already is.
     async fn keep_dir(&self, wt_path: &Path, dest: &Path, clone: bool) -> R<()>;
     /// Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not).
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf>;
@@ -558,6 +569,27 @@ impl WorkerGit for Git {
         self.drop_worktree(root, wt_path).await?;
         let _ = std::fs::remove_dir_all(wt_path);
         self.run(root, &["worktree", "prune"]).await?;
+        Ok(())
+    }
+
+    async fn adopt_worktree(
+        &self,
+        root: &Path,
+        wt_path: &Path,
+        branch: &str,
+        start: &str,
+        base: &str,
+    ) -> R<()> {
+        self.fetch(root, start, base).await?;
+        let head = format!("refs/heads/{branch}");
+        // Already there when the earlier run was killed before it could detach.
+        let current = self.raw(wt_path, &["symbolic-ref", "-q", "HEAD"]).await;
+        if current.stdout.trim() != head {
+            // Not `checkout`: it refuses a checkout in the middle of a merge.
+            self.run(wt_path, &["branch", "--no-track", "-f", branch, "HEAD"])
+                .await?;
+            self.run(wt_path, &["symbolic-ref", "HEAD", &head]).await?;
+        }
         Ok(())
     }
 

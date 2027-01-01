@@ -377,6 +377,16 @@ impl WorkerGit for FakeGit {
         self.0.lock().unwrap().removed_clones.push(base(wt));
         Ok(())
     }
+    async fn adopt_worktree(
+        &self,
+        _: &Path,
+        _: &Path,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<(), GitError> {
+        Ok(())
+    }
     async fn keep_dir(&self, _: &Path, _: &Path, _: bool) -> Result<(), GitError> {
         Ok(())
     }
