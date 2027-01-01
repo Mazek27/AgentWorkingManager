@@ -46,7 +46,7 @@ fn parse_chars(text: &[char], depth: usize, budget: &Budget) -> Vec<Cmd> {
         unterminated: Vec::new(),
         cmds: Vec::new(),
     };
-    parser.level(false);
+    parser.level(false, true);
     parser.cmds
 }
 
@@ -92,6 +92,8 @@ struct Level {
     /// Ends at a `)` of its own.
     closes: bool,
     words: Vec<String>,
+    /// The command has a word other than `then`, `do`, ...: no reserved word can follow.
+    named: bool,
     word: Option<Word>,
     role: Role,
     stdin: Option<String>,
@@ -138,15 +140,15 @@ impl Level {
             if text.is_empty() {
                 return;
             }
-            let starts = self.words.last().is_none_or(|w| {
-                ["if", "then", "elif", "else", "while", "until", "do", "!"].contains(&w.as_str())
-            });
-            if starts && text == "case" {
+            if !self.named && text == "case" {
                 self.cases.push(self.groups);
-            } else if starts && text == "esac" {
+            } else if !self.named && text == "esac" {
                 self.cases.pop();
             }
         }
+        self.named |= quoted
+            || !["if", "then", "elif", "else", "while", "until", "do", "!"]
+                .contains(&text.as_str());
         self.words.push(text);
     }
 
@@ -156,6 +158,7 @@ impl Level {
         for heredoc in self.heredocs.iter_mut().filter(|h| h.cmd.is_none()) {
             heredoc.cmd = Some(cmds.len());
         }
+        self.named = false;
         let words = std::mem::take(&mut self.words);
         let stdin = self.stdin.take();
         if !words.is_empty() || !self.heredocs.is_empty() {
@@ -191,8 +194,10 @@ impl Parser<'_> {
         result
     }
 
-    /// Commands up to the end, or up to the `)` of a substitution.
-    fn level(&mut self, closes: bool) {
+    /// Commands up to the end, or up to the `)` of a substitution. `false`: that `)` is missing, and a `case` may have
+    /// taken it (only with `cases`).
+    fn level(&mut self, closes: bool, cases: bool) -> bool {
+        let mut has_case = false;
         let mut lv = Level {
             closes,
             arithmetic: (closes && self.at(self.pos) == '(').then_some(0),
@@ -223,7 +228,11 @@ impl Parser<'_> {
                     }
                     self.pos += 1;
                 }
-                '#' if lv.word.is_none() && lv.arithmetic.is_none() => {
+                // Only after what bash takes for a separator; `is_space` is wider.
+                '#' if lv.word.is_none()
+                    && lv.arithmetic.is_none()
+                    && (self.pos == 0 || " \t\n;&|()<>".contains(self.text[self.pos - 1])) =>
+                {
                     while self.pos < self.end && self.text[self.pos] != '\n' {
                         self.pos += 1;
                     }
@@ -240,11 +249,12 @@ impl Parser<'_> {
                 ')' => {
                     lv.end_cmd(&mut self.cmds);
                     self.pos += 1;
-                    if lv.cases.last() == Some(&lv.groups) {
+                    if cases && lv.cases.last() == Some(&lv.groups) {
+                        has_case = true;
                         continue;
                     }
                     if lv.groups == 0 && closes {
-                        return;
+                        return true;
                     }
                     if lv.arithmetic == Some(lv.groups) {
                         lv.arithmetic = None;
@@ -292,6 +302,7 @@ impl Parser<'_> {
             }
         }
         lv.end_cmd(&mut self.cmds);
+        !(closes && has_case)
     }
 
     fn plain_char(&mut self, lv: &mut Level) {
@@ -529,6 +540,24 @@ impl Parser<'_> {
         let len = self.text[start..self.end]
             .windows(3)
             .position(|w| w == end)?;
+        if quote == '"' {
+            if self.depth >= MAX_DEPTH {
+                return None;
+            }
+            // Only `$(..)` runs in it; a backtick is PowerShell's escape.
+            let end = std::mem::replace(&mut self.end, start + len);
+            self.pos = start;
+            while self.pos < self.end {
+                match self.text[self.pos] {
+                    '`' => self.pos += 2,
+                    '$' if self.at(self.pos + 1) == '(' => {
+                        self.expansion(true);
+                    }
+                    _ => self.pos += 1,
+                }
+            }
+            self.end = end;
+        }
         self.pos = start + len + 3;
         Some(self.text[start..start + len].iter().collect())
     }
@@ -596,7 +625,13 @@ impl Parser<'_> {
     /// The commands up to the `)`; the position is after the `(`.
     fn substitution(&mut self) {
         self.depth += 1;
-        self.level(true);
+        let start = self.pos;
+        if !self.level(true, true) && self.budget.get() > 0 {
+            // Again, with every `)` closing something; what was found stays.
+            self.budget.set(self.budget.get() - 1);
+            self.pos = start;
+            self.level(true, false);
+        }
         self.depth -= 1;
     }
 

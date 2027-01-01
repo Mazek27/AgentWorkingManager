@@ -17,6 +17,7 @@ awm-http.workspace = true
 awm-integrations.workspace = true
 awm-jobs.workspace = true
 awm-shared.workspace = true
+awm-shell.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 axum.workspace = true

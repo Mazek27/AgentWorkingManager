@@ -85,6 +85,114 @@ fn gate_of_a_command() {
         ("git -C push", ""),
         ("gh pr --squash merge 5", "pr-merge"),
         ("gh pr create && gh pr merge 5", "pr-merge"),
+        // Commands that only mention a step.
+        (
+            r#"git commit -m 'fix: run git push, then gh pr create && gh pr merge 5'"#,
+            "",
+        ),
+        (
+            r#"git commit -m "fix: don't git push; can't gh pr merge""#,
+            "",
+        ),
+        (
+            r#"git commit -m "docs: \`git push\` and \`gh pr merge 5\` (see \$X)""#,
+            "",
+        ),
+        (
+            r#"git commit -m "fix: gate" -m "gh pr merge (x" -m 'git push)'"#,
+            "",
+        ),
+        (
+            r##"git commit -m "$(cat <<'EOF'
+fix(gate): "quoted", it's 'odd' (unbalanced
+also ) and `git push` with $HOME $(gh pr merge 5) # not a comment
+
+```sh
+gh pr merge 5
+git push
+```
+EOF
+)""##,
+            "",
+        ),
+        (
+            r#"git commit -m @'
+fix: it's "git push" (x
+'@"#,
+            "",
+        ),
+        (
+            r#"$body = @"
+then gh pr merge 5
+"@; gh pr comment 5 --body $body"#,
+            "",
+        ),
+        (
+            r#"gh issue create --title "git push" --body "run gh pr merge 5 (later""#,
+            "",
+        ),
+        (
+            r#"gh pr comment 5 --body "$(cat <<'EOF'
+don't `gh pr merge` before git push)
+EOF
+)""#,
+            "",
+        ),
+        (
+            r#"gh pr view 5 --json body --jq '.body | test("git push|gh pr merge")'"#,
+            "",
+        ),
+        (r#"gh pr list --search "gh pr create""#, ""),
+        (r#"gh release create v1 --notes "git push""#, ""),
+        (
+            r#"gh api repos/a/b/issues/1/comments -f body='gh pr merge 5'"#,
+            "",
+        ),
+        (r#"grep -rn "gh pr merge" src"#, ""),
+        (r#"rg 'git push|gh pr create' -g '*.rs' | head"#, ""),
+        (r#"sed -i 's/git push/x/' f"#, ""),
+        (r#"node -e "console.log('git push'); // gh pr merge 5""#, ""),
+        (
+            r#"python3 - <<'EOF'
+print("gh pr merge 5")
+# git push
+EOF"#,
+            "",
+        ),
+        (
+            r#"cat > f.md <<'EOF'
+```
+git push && gh pr create
+```
+EOF"#,
+            "",
+        ),
+        (r#"jq -n --arg t "git push" '{text: $t}'"#, ""),
+        (r#"curl -s -d '{"text":"gh pr merge 5"}' http://x/api"#, ""),
+        (r#"printf '%s\n' "git push""#, ""),
+        (
+            r#"sh "/p/client/awm.sh" awm-wait --timeout 60 --resume "then gh pr merge 5" -- sleep 1"#,
+            "",
+        ),
+        (r#"sh "/p/client/awm.sh" awm-gate --step pr-merge"#, ""),
+        (r#"git log --oneline --grep "git push""#, ""),
+        (r#"git stash push -u -m "before git push""#, ""),
+        (r#"git subtree push --prefix a origin b"#, ""),
+        (r#"git config alias.p push"#, ""),
+        (r#"git help push; gh help pr merge"#, ""),
+        // A real step after such text.
+        (r#"git commit -m "fix: git push" && git push"#, "push"),
+        (
+            r#"grep -rn "git push" src; gh pr create --fill"#,
+            "pr-create",
+        ),
+        (
+            r#"git commit -m "$(cat <<'EOF'
+it's (a `git push
+EOF
+)" && gh pr merge 5"#,
+            "pr-merge",
+        ),
     ] {
         assert_eq!(gate_command(command), expected, "{command}");
     }
@@ -181,4 +289,42 @@ fn nested_shells_are_followed_to_the_limit() {
         command = format!("bash -c '{}'", command.replace('\'', "'\\''"));
     }
     assert_eq!(gate_command(&command), "push");
+}
+
+fn check(cases: &[(&str, &str)]) {
+    for (command, expected) in cases {
+        assert_eq!(gate_command(command), *expected, "{command:?}");
+    }
+}
+
+/// `case` and `esac` count only where a command starts; a `)` that a stray `case` took is given back.
+#[test]
+fn case_takes_no_parenthesis_of_a_substitution() {
+    check(&[
+        ("echo \"$(case x)\"; git push; echo \"a\"", "push"),
+        ("echo \"$(echo then case x)\" && git push", "push"),
+        (
+            "echo \"$(case x in a) echo esac;; b) git push;; esac)\"",
+            "push",
+        ),
+    ]);
+}
+
+/// Not after a blank of `is_space` that is none for bash.
+#[test]
+fn comment_starts_after_a_bash_separator() {
+    check(&[
+        ("echo \u{a0}# x; git push", "push"),
+        ("echo \r# x; git push", "push"),
+        ("echo a;# git push", ""),
+    ]);
+}
+
+#[test]
+fn powershell_here_string_expands_substitutions() {
+    check(&[
+        ("echo @\"\n$(git push)\n\"@", "push"),
+        ("echo @\"\n`$(git push) `git push`\n\"@", ""),
+        ("echo @'\n$(git push)\n'@", ""),
+    ]);
 }

@@ -214,6 +214,7 @@ dependencies = [
  "awm-integrations",
  "awm-jobs",
  "awm-shared",
+ "awm-shell",
  "awm-test-features",
  "axum",
  "chrono",
