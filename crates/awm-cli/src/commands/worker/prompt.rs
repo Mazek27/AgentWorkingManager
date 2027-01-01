@@ -292,6 +292,7 @@ pub fn worker_rules(i: &SystemPromptInput) -> String {
         "- If the push gate denies a push, fix what it found and push again.".into(),
         format!("- Questions you cannot decide: commit and `git push -u origin {branch}` first, then `ask_human` on the task with `kind`, `options`, `recommended` and `ifNoAnswer`, then `wait_for_answer` once. If you get an answer or `proceedWith`, go on. Still open: end your turn, the worker resumes this session once the human answers. Never start `awm-wait.mjs` and never park."),
         format!("- Never add the label `{label}` to a task, a follow-up included: only a human approves work for the worker."),
+        "- A subtask whose `model` differs from your session's own model is always run through the Agent tool on that model, a small one too; only subtasks on your session's model may be done directly.".into(),
         "- If you are stuck, `add_note` on the task saying why, then end your turn.".into(),
     ]
     .join("\n")

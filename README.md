@@ -282,7 +282,7 @@ Settings come from the flags, then the `worker` key of `.claude/awm.json` (same 
 | `--root <dir>` | repository the worktrees branch from (current directory) |
 | `--base <branch>` | base branch on origin (`main`) |
 | `--concurrency <n>` | parallel slots 1-8 (1); each slot is its own agent `worker-<host>-<n>` |
-| `--model <model>` | Claude model of the run, i.e. of the orchestrating session; each subtask runs on its own model |
+| `--model <model>` | Claude model of the run, i.e. of the orchestrating session; each subtask runs on its own model; a subtask whose model differs from the session's always runs on that model (through a subagent), also a small one |
 | `--permission-mode <mode>` | `auto` (default), `acceptEdits`, `default`, `plan`, `dontAsk`, `bypassPermissions` |
 | `--allowed-tools <list>` / `--disallowed-tools <list>` | comma lists for `--allowedTools` (none) / `--disallowedTools` (`Bash(gh pr merge:*)`, `Bash(node scripts/deploy.mjs:*)`); a list you set replaces these defaults, so repeat them |
 | `--max-turns <n>` / `--max-budget-usd <usd>` | limits (200 turns per session / no budget per run); the budget covers the whole run: a resumed session gets what is left, and a run with nothing left ends `failed` instead of being resumed |
