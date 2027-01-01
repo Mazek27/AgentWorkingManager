@@ -3,6 +3,7 @@
 //! or the branch of an earlier run that the new one continues (the runner chooses). All git commands of one process go through a mutex: slots share the main checkout's `.git`, and
 //! concurrent `worktree add` / `fetch` calls race on its lock files.
 
+use super::child_env::setup_env;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Component, Path, PathBuf};
@@ -13,7 +14,10 @@ use std::time::Duration;
 pub const WORKTREE_DIR: [&str; 2] = [".claude", "worktrees"];
 pub const WORKTREE_PREFIX: &str = "awm-worker-";
 
-const MAX_OUTPUT: usize = 1024 * 1024;
+/// Worktrees with work that could not be saved. Not `WORKTREE_PREFIX`: the worker never touches these again.
+const KEPT_PREFIX: &str = "awm-kept-";
+
+pub(super) const MAX_OUTPUT: usize = 1024 * 1024;
 const GIT_TIMEOUT_MS: u64 = 5 * 60_000;
 
 /// Result of a finished child process. `code` None = it could not start (stderr holds why), was killed or timed out.
@@ -143,6 +147,19 @@ fn worktrees_dir(root: &Path) -> PathBuf {
 
 pub fn worktree_path(root: &Path, task_id: &str) -> PathBuf {
     worktrees_dir(root).join(format!("{WORKTREE_PREFIX}{task_id}"))
+}
+
+/// Where the worktree of a run goes when its unfinished work could not be saved.
+pub fn kept_path(root: &Path, task_id: &str, run_id: &str) -> PathBuf {
+    worktrees_dir(root).join(format!("{KEPT_PREFIX}{task_id}-{run_id}"))
+}
+
+/// Whether `dir` is a checkout that a session had (`worktree_path`, `kept_path`).
+fn is_checkout(dir: &Path) -> bool {
+    dir.file_name().is_some_and(|n| {
+        let n = n.to_string_lossy();
+        n.starts_with(WORKTREE_PREFIX) || n.starts_with(KEPT_PREFIX)
+    })
 }
 
 /// Task id of a worker worktree path, else None.
@@ -280,6 +297,8 @@ pub trait WorkerGit {
     ) -> R<()>;
     /// Removes a clone made by `add_clone`.
     async fn remove_clone(&self, root: &Path, wt_path: &Path) -> R<()>;
+    /// Moves a worktree (or a clone) to `dest`, out of the way of the next run of its task, and off its branch.
+    async fn keep_dir(&self, wt_path: &Path, dest: &Path, clone: bool) -> R<()>;
     /// Directories `<root>/.claude/worktrees/awm-worker-*` (registered worktrees or not).
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf>;
     async fn prune(&self, root: &Path) -> R<()>;
@@ -310,13 +329,25 @@ impl Git {
 
     async fn raw(&self, cwd: &Path, args: &[&str]) -> ExecResult {
         let _guard = self.lock.lock().await;
+        self.unlocked(cwd, args, GIT_TIMEOUT_MS).await
+    }
+
+    async fn unlocked(&self, cwd: &Path, args: &[&str], timeout_ms: u64) -> ExecResult {
+        // A session can write git config and hooks that run commands: no more environment than `--setup` has, no hooks.
+        let (env, no_hooks) = if is_checkout(cwd) {
+            let mut env = setup_env(&self.env);
+            env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
+            (env, &["-c", "core.hooksPath=/dev/null"][..])
+        } else {
+            (self.env.clone(), &[][..])
+        };
         (self.exec)(
             self.git_bin.clone(),
-            args.iter().map(|a| a.to_string()).collect(),
+            no_hooks.iter().chain(args).map(|a| a.to_string()).collect(),
             ExecOptions {
                 cwd: Some(cwd.to_path_buf()),
-                env: Some(self.env.clone()),
-                timeout_ms: Some(GIT_TIMEOUT_MS),
+                env: Some(env),
+                timeout_ms: Some(timeout_ms),
                 input: None,
             },
         )
@@ -543,6 +574,23 @@ impl WorkerGit for Git {
         Ok(())
     }
 
+    async fn keep_dir(&self, wt_path: &Path, dest: &Path, clone: bool) -> R<()> {
+        // Another slot's `worktree prune` must not run before the repair; a shutdown does not wait long for it.
+        let _guard = tokio::time::timeout(Duration::from_secs(5), self.lock.lock()).await;
+        std::fs::rename(wt_path, dest).map_err(|e| GitError {
+            message: e.to_string(),
+            result: ExecResult::default(),
+        })?;
+        // The host runs no git in a clone that a container had.
+        if !clone {
+            self.unlocked(dest, &["worktree", "repair"], 5_000).await;
+            // Detached: the next run may need the branch, and git allows it in one worktree only.
+            self.unlocked(dest, &["update-ref", "--no-deref", "HEAD", "HEAD"], 5_000)
+                .await;
+        }
+        Ok(())
+    }
+
     async fn list_worker_dirs(&self, root: &Path) -> Vec<PathBuf> {
         let dir = worktrees_dir(root);
         let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -585,10 +633,10 @@ impl WorkerGit for Git {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    fn test_env() -> HashMap<String, String> {
+    pub fn test_env() -> HashMap<String, String> {
         let mut env: HashMap<String, String> = std::env::vars().collect();
         for (k, v) in [
             ("GIT_AUTHOR_NAME", "awm test"),
@@ -603,7 +651,7 @@ mod tests {
         env
     }
 
-    async fn sh(cwd: &Path, args: &[&str]) -> String {
+    pub async fn sh(cwd: &Path, args: &[&str]) -> String {
         let res = run_process(
             "git".into(),
             args.iter().map(|a| a.to_string()).collect(),
@@ -618,11 +666,11 @@ mod tests {
         res.stdout.trim().to_string()
     }
 
-    fn git() -> Git {
+    pub fn git() -> Git {
         Git::new(node_exec(), test_env(), "git")
     }
 
-    struct Tmp(PathBuf);
+    pub struct Tmp(PathBuf);
     impl Drop for Tmp {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
@@ -630,7 +678,7 @@ mod tests {
     }
 
     /// A repo with a bare origin (branch main pushed), like the Node `beforeAll`.
-    async fn fixture(name: &str) -> (Tmp, PathBuf, PathBuf) {
+    pub async fn fixture(name: &str) -> (Tmp, PathBuf, PathBuf) {
         let tmp =
             std::env::temp_dir().join(format!("awm-worker-git-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
@@ -654,6 +702,42 @@ mod tests {
         .await;
         sh(&root, &["push", "--quiet", "-u", "origin", "main"]).await;
         (Tmp(tmp), origin, root)
+    }
+
+    #[tokio::test]
+    async fn git_in_a_checkout_gets_no_hooks_and_no_other_variables() {
+        type Calls = Vec<(Vec<String>, ExecOptions)>;
+        let seen: Arc<std::sync::Mutex<Calls>> = Arc::default();
+        let rec = seen.clone();
+        let exec: ExecFn = Arc::new(move |_, args, opts| {
+            rec.lock().unwrap().push((args, opts));
+            Box::pin(async { ExecResult::default() })
+        });
+        let env = HashMap::from([
+            ("PATH".to_string(), "/bin".to_string()),
+            ("DATABASE_URL".to_string(), "secret".to_string()),
+        ]);
+        let g = Git::new(exec, env, "git");
+        let tmp = std::env::temp_dir().join(format!("awm-checkout-env-{}", std::process::id()));
+        let wt = worktree_path(&tmp, "T1");
+        std::fs::create_dir_all(&wt).unwrap();
+        let _tmp = Tmp(tmp.clone());
+        let _ = g.ahead_count(&wt, "main").await;
+        let _ = g.remote_has_branch(&wt, "awm/T1").await;
+        g.keep_dir(&wt, &kept_path(&tmp, "T1", "R1"), false)
+            .await
+            .unwrap();
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        assert_eq!(calls.len(), 4);
+        for (args, opts) in calls {
+            assert_eq!(args[..2], ["-c", "core.hooksPath=/dev/null"], "{args:?}");
+            let env = opts.env.unwrap();
+            assert!(env.contains_key("PATH") && !env.contains_key("DATABASE_URL"));
+        }
+        g.prune(&tmp).await.unwrap_err();
+        let (args, opts) = seen.lock().unwrap()[0].clone();
+        assert_eq!(args, ["worktree", "prune"]);
+        assert!(opts.env.unwrap().contains_key("DATABASE_URL"));
     }
 
     #[test]

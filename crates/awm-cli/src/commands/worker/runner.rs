@@ -9,7 +9,7 @@
 //! 4. After the session exits: verify on the board (in_review -> done; open questions -> `waiting` then `--resume`;
 //!    paused -> `paused` then `--resume`; stop requested -> stopped; commits but no hand-off -> one nudge; a usage
 //!    limit -> usage_limit; else failed).
-//! 5. Finish: one PATCH with outcome + error + prUrl + escalated (a finished run is immutable), a task note, release
+//! 5. Finish: save the unfinished work of a run that was cut short (commit + push), one PATCH with outcome + error + prUrl + escalated (a finished run is immutable), a task note, release
 //!    (unless in_review), escalation after the last attempt (task blocked, worktree kept), else the worktree removed.
 //!
 //! The docker sandbox (`sandbox.ts`) is reached through the [`Sandbox`] seam; `DockerSandbox` (sandbox.rs) fills it.
@@ -17,8 +17,8 @@
 use super::api::WorkerApi;
 use super::child_env::{credentials, session_env, setup_env};
 use super::git::{
-    ExecFn, ExecOptions, ExecResult, WorkerGit, branch_name, is_pr_of_origin, is_task_branch,
-    worktree_path,
+    ExecFn, ExecOptions, ExecResult, MAX_OUTPUT, WorkerGit, branch_name, is_pr_of_origin,
+    is_task_branch, kept_path, worktree_path,
 };
 use super::preflight::WorkerFs;
 use super::prompt::{
@@ -34,13 +34,15 @@ use awm_shared::model_c::{
     StartWorkerRunInput, UpdateWorkerRunInput, WORKER_COUNTED_OUTCOMES, WORKER_ERROR_MAX,
     WorkerOutcome, WorkerPhase, WorkerRun,
 };
+use regex::Regex;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, watch};
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -617,6 +619,80 @@ fn or<'a>(a: &'a str, b: &'a str) -> &'a str {
 
 fn is_counted(o: WorkerOutcome) -> bool {
     WORKER_COUNTED_OUTCOMES.contains(&enum_str(&o).as_str())
+}
+
+/// The run was ended from outside, not by its own failure: its work is saved and the next run continues it.
+fn is_cut_short(o: WorkerOutcome) -> bool {
+    matches!(
+        o,
+        WorkerOutcome::Interrupted | WorkerOutcome::UsageLimit | WorkerOutcome::Stopped
+    )
+}
+
+/// Time to save unfinished work. With the 30 s kill grace before it, it fits systemd's default 90 s stop timeout.
+const SAVE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A file name that usually holds credentials. Nobody looks at what the worker pushes, and the repository may be
+/// public.
+fn looks_secret(path: &str) -> bool {
+    static RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)(^|/)(",
+            r"[^/]*\.env|\.env\.[^/]*|\.envrc",
+            r"|[^/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|ppk)",
+            r"|id_(rsa|dsa|ecdsa|ed25519)",
+            r"|\.(npmrc|netrc|pypirc|pgpass|git-credentials)",
+            r"|(credentials?|secrets?|service[-_]account[^/]*)(\.(json|ya?ml|toml|ini|txt))?",
+            r"|\.claude/settings\.local\.json",
+            r")$"
+        ))
+        .unwrap()
+    });
+    let template = [".example", ".sample", ".template", ".dist"];
+    RE.is_match(path) && !template.iter().any(|t| path.ends_with(t))
+}
+
+fn no_secrets<'a>(mut paths: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    match paths.find(|p| looks_secret(p)) {
+        Some(p) => Err(format!("`{p}` may hold credentials")),
+        None => Ok(()),
+    }
+}
+
+/// The files of a `git log -p -c -U0` whose added lines the redactor would change, without what it found.
+fn files_with_secrets(log: &str, redactor: &Redactor) -> Vec<String> {
+    // The start of a long log is cut off: until the next file header its lines have no name.
+    let mut name = "a large change".to_string();
+    // Columns before the text of a line: one per parent of the commit. 0 = in a file header.
+    let mut columns = usize::from(log.len() >= MAX_OUTPUT);
+    let mut added: BTreeMap<String, String> = BTreeMap::new();
+    for line in log.split('\n') {
+        if line.starts_with("diff --") {
+            columns = 0;
+        } else if line.starts_with("@@") {
+            columns = line.bytes().take_while(|b| *b == b'@').count() - 1;
+        } else if columns == 0 {
+            if let Some(n) = line.strip_prefix("+++ ") {
+                name = n.trim_end_matches('\t').to_string();
+            }
+        } else if let Some((mark, text)) = line.split_at_checked(columns)
+            && mark.contains('+')
+        {
+            let all = added.entry(name.clone()).or_default();
+            all.push_str(text);
+            all.push('\n');
+        }
+    }
+    // The redactor reads 20,000 UTF-16 units at a time. The overlap keeps a secret at a border whole.
+    let dirty = |text: &String| {
+        let chars: Vec<char> = text.chars().collect();
+        (0..chars.len()).step_by(9_000).any(|i| {
+            let part: String = chars[i..chars.len().min(i + 10_000)].iter().collect();
+            redactor.redact(&part) != part
+        })
+    };
+    added.retain(|_, text| dirty(text));
+    added.into_keys().collect()
 }
 
 /// JS `String(n)` for the integral counts the stream reports.
@@ -1277,12 +1353,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
             }
             let reviewed =
                 r.outcome == Some(WorkerOutcome::InReview) || (r.pr_url.is_some() && pr.is_some());
-            let cut_short = matches!(
-                r.outcome,
-                Some(
-                    WorkerOutcome::Interrupted | WorkerOutcome::UsageLimit | WorkerOutcome::Stopped
-                )
-            );
+            let cut_short = r.outcome.is_some_and(is_cut_short);
             if !reviewed && (!cut_short || failed_since) {
                 failed_since |= counted;
                 continue;
@@ -1309,6 +1380,12 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 reviewed: runs
                     .iter()
                     .any(|o| o.outcome == Some(WorkerOutcome::InReview)),
+                // Since the branch was last handed in.
+                unfinished: runs
+                    .iter()
+                    .filter(|o| o.branch.as_deref() == Some(branch))
+                    .take_while(|o| o.outcome != Some(WorkerOutcome::InReview))
+                    .any(|o| o.outcome.is_some_and(is_cut_short)),
             };
             self.pr_url = earlier.open_pr().map(str::to_string);
             if earlier.continued() {
@@ -1912,6 +1989,161 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         }
     }
 
+    /// One git command on the checkout: on the host with the environment of `--setup` (the session can write git
+    /// config that runs commands), or in a container of its own in docker mode.
+    async fn save_git(&mut self, until: Instant, args: &[&str]) -> Result<String, String> {
+        let deps = self.deps;
+        // Repository hooks and a signing prompt must not stop the save.
+        let git = ["git", "-c", "core.hooksPath=/dev/null"];
+        let command: Vec<String> = git
+            .iter()
+            .chain(&["-c", "commit.gpgSign=false", "-c", "core.quotePath=false"])
+            .chain(args)
+            .map(|a| a.to_string())
+            .collect();
+        let timeout_ms = Some(until.saturating_duration_since(Instant::now()).as_millis() as u64);
+        let res = if let Some(sb) = deps.sandbox.as_ref().filter(|_| self.docker()) {
+            self.sandbox_n += 1;
+            let mut run = self.sandbox_run(SandboxKind::Setup, self.sandbox_n, command);
+            run.gh_token = self.ctx.gh_token.clone();
+            let cmd = sb.build_run(&run);
+            let docker_bin = &self.ctx.opts.docker_bin;
+            let opts = ExecOptions {
+                cwd: Some(self.wt.clone()),
+                env: Some(cmd.env.clone()),
+                timeout_ms,
+                input: None,
+            };
+            let res = (deps.exec)(docker_bin.clone(), cmd.args.clone(), opts).await;
+            // `--rm` removed it, unless the docker CLI was killed.
+            if res.code.is_none() {
+                remove_container(&deps.exec, docker_bin, &cmd.name, &deps.env).await;
+            }
+            res
+        } else {
+            let mut env = setup_env(&deps.env);
+            env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
+            let opts = ExecOptions {
+                cwd: Some(self.wt.clone()),
+                env: Some(env),
+                timeout_ms,
+                input: None,
+            };
+            (deps.exec)(command[0].clone(), command[1..].to_vec(), opts).await
+        };
+        if res.code == Some(0) {
+            return Ok(res.stdout);
+        }
+        let why = tail(&self.redactor.redact_tail(or(&res.stderr, &res.stdout)), 3);
+        Err(format!("git {} failed: {}", args[0], or(&why, "no output")))
+    }
+
+    /// Commits what the session left uncommitted and pushes the branch. Ok(None) = nothing to save, else what was
+    /// saved.
+    async fn save_work(&mut self) -> Result<Option<String>, String> {
+        let until = Instant::now() + SAVE_TIMEOUT;
+        let branch = self.branch.clone();
+        let head = self
+            .save_git(until, &["symbolic-ref", "--short", "HEAD"])
+            .await
+            .unwrap_or_default();
+        // Another branch, or a rebase that is under way.
+        if head.trim() != branch || branch == self.ctx.opts.base {
+            return Err(format!("the checkout is not on `{branch}`"));
+        }
+        let status = ["status", "--porcelain", "-z", "--no-renames", "-uall"];
+        let status = self.save_git(until, &status).await?;
+        if status.len() >= MAX_OUTPUT {
+            return Err("too many changed files".into());
+        }
+        let changed = || {
+            status
+                .split('\0')
+                .filter(|e| e.len() > 3 && !e[..2].contains('D'))
+                .map(|e| &e[3..])
+        };
+        // `git add` would record a nested repository as a bare commit id.
+        if let Some(p) = changed().find(|p| p.ends_with('/')) {
+            return Err(format!("`{p}` is a repository of its own"));
+        }
+        no_secrets(changed())?;
+        if !status.is_empty() {
+            self.save_git(until, &["add", "-A"]).await?;
+            let msg = format!(
+                "wip: unfinished work of an awm worker run [awm:{}]",
+                self.task.id
+            );
+            self.save_git(until, &["commit", "--quiet", "-m", &msg])
+                .await?;
+        }
+        let new = ["HEAD", "--not", "--remotes=origin"];
+        let count = self
+            .save_git(until, &[&["rev-list", "--count"], &new[..]].concat())
+            .await?;
+        let count = count.trim();
+        if count == "0" {
+            return Ok(None);
+        }
+        // The session's own commits too: nobody looked at them yet. `-c`: also what only a merge commit has.
+        let log = ["log", "--format=", "--no-renames", "-c"];
+        let files = self
+            .save_git(until, &[&log[..], &["--name-only", "-z"], &new].concat())
+            .await?;
+        if files.len() >= MAX_OUTPUT {
+            return Err("too many changed files".into());
+        }
+        no_secrets(files.split('\0').map(|p| p.trim_start_matches('\n')))?;
+        let patch = ["-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv"];
+        let prefix = ["--src-prefix=", "--dst-prefix="];
+        let diff = self
+            .save_git(until, &[&log[..], &patch, &prefix, &new].concat())
+            .await?;
+        let found = files_with_secrets(&diff, &self.redactor);
+        if !found.is_empty() {
+            return Err(format!("possible credentials in `{}`", found.join("`, `")));
+        }
+        let unread = if diff.len() >= MAX_OUTPUT {
+            " The change is too large: not all of it was checked for credentials."
+        } else {
+            ""
+        };
+        let spec = format!("HEAD:refs/heads/{branch}");
+        self.save_git(until, &["push", "--quiet", "origin", &spec])
+            .await?;
+        let wip = if status.is_empty() {
+            ""
+        } else {
+            ", the last one with the uncommitted changes"
+        };
+        Ok(Some(format!(
+            "Unfinished work: {count} commit(s){wip} pushed to `{branch}`; the next run continues from there.{unread}"
+        )))
+    }
+
+    /// Moves the checkout with the unsaved work out of the next run's way; what to tell the human.
+    async fn keep_work(&mut self, why: &str) -> String {
+        let root = &self.ctx.opts.root;
+        let dest = kept_path(root, &self.task.id, &self.run_id);
+        let moved = self.deps.git.keep_dir(&self.wt, &dest, self.docker()).await;
+        let (at, hint) = match moved {
+            Ok(()) => (
+                dest,
+                "the next run does not have it and leaves the directory alone",
+            ),
+            Err(e) => {
+                self.log(&format!("cannot move {}: {}", self.wt_str(), e.message));
+                let hint = "it could not be moved away: the next run of this task replaces it";
+                (self.wt.clone(), hint)
+            }
+        };
+        self.log(&format!("unfinished work kept in {}: {why}", at.display()));
+        format!(
+            "**Unfinished work not saved**: {}. It is kept in `{}`; {hint}.",
+            clip_to(why, 500),
+            at.display()
+        )
+    }
+
     /// 5. Finish the run and hand the task back (or keep it in review).
     async fn finish(
         &mut self,
@@ -1946,6 +2178,18 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         if escalate {
             patch.escalated = Some(true);
         }
+        // Before the task is released: the next run looks for the branch on origin.
+        let mut keep = escalate;
+        let mut saved = None;
+        if is_cut_short(outcome) && self.last_end.is_some() {
+            saved = match self.save_work().await {
+                Ok(s) => s,
+                Err(why) => {
+                    keep = true;
+                    Some(self.keep_work(&why).await)
+                }
+            };
+        }
         let o = enum_str(&outcome);
         self.patch_run(patch, &format!("finish ({o})")).await;
 
@@ -1959,6 +2203,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
         if let Some(e) = &error {
             parts.push(format!("Error: {}", clip_to(e, 500)));
         }
+        parts.extend(saved);
         if !self.costs.is_empty() || self.turns != 0.0 {
             let cost = if self.costs.is_empty() {
                 "n/a".into()
@@ -1997,7 +2242,7 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                 self.log(&format!("stop-ack failed: {e}"));
             }
         }
-        if !escalate {
+        if !keep {
             let removed = if self.docker() {
                 deps.git.remove_clone(&opts.root, &self.wt).await
             } else {
@@ -2010,9 +2255,9 @@ impl<A: RunnerApi, G: WorkerGit> Attempt<'_, A, G> {
                     e.message
                 ));
             }
-            if let (true, Some(sb)) = (self.docker(), &deps.sandbox) {
-                sb.remove_dir(&self.sb_dir);
-            }
+        }
+        if let (false, true, Some(sb)) = (escalate, self.docker(), &deps.sandbox) {
+            sb.remove_dir(&self.sb_dir);
         }
         RunTaskResult {
             outcome,

@@ -148,6 +148,9 @@ struct Rec {
     polls: usize,
     on_sleep: Option<SleepHook>,
     sandbox_runs: Vec<SandboxRun>,
+    /// The git commands that save unfinished work: (binary, arguments from the subcommand on).
+    saves: Vec<(String, Vec<String>)>,
+    save_git: Option<ExecHook>,
 }
 
 type Shared = Arc<Mutex<Rec>>;
@@ -274,6 +277,10 @@ impl WorkerGit for FakeGit {
     }
     async fn remove_clone(&self, root: &Path, wt: &Path) -> Result<(), GitError> {
         self.rec("remove_clone", vec![s(root), s(wt)]);
+        Ok(())
+    }
+    async fn keep_dir(&self, wt: &Path, dest: &Path, clone: bool) -> Result<(), GitError> {
+        self.rec("keep_dir", vec![s(wt), s(dest), clone.to_string()]);
         Ok(())
     }
     async fn list_worker_dirs(&self, _: &Path) -> Vec<PathBuf> {
@@ -445,6 +452,8 @@ impl H {
             polls: 0,
             on_sleep: None,
             sandbox_runs: vec![],
+            saves: vec![],
+            save_git: None,
         }));
         H {
             rec,
@@ -495,6 +504,28 @@ impl H {
         let rec = self.rec.clone();
         let exec: ExecFn = Arc::new(move |cmd, args, o| {
             let mut r = rec.lock().unwrap();
+            if let Some(i) = args.iter().position(|a| a == "core.hooksPath=/dev/null") {
+                let args = args[i + 1..].to_vec();
+                let args: Vec<String> = args
+                    .into_iter()
+                    .skip_while(|a| a == "-c" || a.contains('='))
+                    .collect();
+                // Default: a clean checkout on its branch.
+                let res = r.save_git.as_ref().map(|f| f(&args)).unwrap_or_else(|| {
+                    let added = r.git.iter().rfind(|(w, _)| w.starts_with("add_"));
+                    ExecResult {
+                        code: Some(0),
+                        stdout: match args[0].as_str() {
+                            "symbolic-ref" => added.unwrap().1[2].clone(),
+                            "rev-list" => "0\n".into(),
+                            _ => String::new(),
+                        },
+                        ..Default::default()
+                    }
+                });
+                r.saves.push((cmd, args));
+                return Box::pin(async move { res });
+            }
             let res = if let Some(res) = r.exec_results.pop_front() {
                 res
             } else if let Some(f) = &r.exec_fn {
@@ -1114,6 +1145,7 @@ async fn a_send_back_continues_the_reviewed_branch_and_its_open_pr() {
     assert_eq!(r.execs[0].0, "gh");
     assert_eq!(r.execs[0].1[..3], ["pr", "view", PR7]);
     assert!(r.spawns[0].args[1].contains("the task came back"));
+    assert!(!r.spawns[0].args[1].contains("was cut short"));
 }
 
 #[tokio::test]
@@ -2224,4 +2256,438 @@ async fn fake_claude_hang_mode_is_stopped_through_its_process_group() {
         h.last_patch(),
         json!({"outcome": "stopped", "exitCode": null})
     );
+}
+
+// ---- unfinished work of a run that was cut short ----
+
+use crate::commands::worker::git::tests::{fixture, git, sh, test_env};
+use crate::commands::worker::git::{Git, node_exec};
+
+/// Runs T1 on a real repository with a fake session.
+async fn go_real(h: &H) -> RunTaskResult {
+    let d = h.deps();
+    let deps: RunnerDeps<FakeApi, Git> = RunnerDeps {
+        api: d.api,
+        git: git(),
+        exec: node_exec(),
+        spawn: d.spawn,
+        clock: d.clock,
+        sleep: d.sleep,
+        every: d.every,
+        log: d.log,
+        env: h.env.clone(),
+        homedir: d.homedir,
+        fs: d.fs,
+        sandbox: d.sandbox,
+    };
+    let config = RunnerConfig {
+        log_dir: Some(h.log_dir.clone()),
+        ..Default::default()
+    };
+    let task = RunnerTask {
+        id: "T1".into(),
+        key: None,
+        title: "Do it".into(),
+    };
+    run_task(&config, &deps, &h.slot, &task, &h.ctx())
+        .await
+        .expect("run started")
+}
+
+fn real(root: &Path, setup: Setup) -> H {
+    let mut h = H::new(setup);
+    h.opts.root = root.to_path_buf();
+    h.env = test_env();
+    h
+}
+
+/// The board's Stop, seen by the next check.
+fn stop(rec: &Shared) {
+    rec.lock().unwrap().control = Some(AgentControl {
+        stop_requested: true,
+        ..normal()
+    });
+}
+
+/// A session that leaves `files` behind and ends after the Stop button was pressed.
+fn stopped_with(h: &H, files: &'static [&'static str]) -> PathBuf {
+    let wt = worktree_path(&h.opts.root, "T1");
+    let dir = wt.clone();
+    h.script(move |c, rec| {
+        for f in files {
+            std::fs::write(dir.join(f), "work\n").unwrap();
+        }
+        stop(rec);
+        c.exit(Some(0), "");
+    });
+    wt
+}
+
+fn commit_all(dir: &Path) {
+    for args in [&["add", "-A"][..], &["commit", "--quiet", "-m", "step 1"]] {
+        let ok = std::process::Command::new("git")
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .envs(test_env())
+            .status()
+            .unwrap();
+        assert!(ok.success());
+    }
+}
+
+/// The worktree kept after a failed save.
+fn kept(root: &Path) -> PathBuf {
+    root.join(".claude/worktrees/awm-kept-T1-R1")
+}
+
+#[tokio::test]
+async fn a_run_that_is_cut_short_saves_its_work_and_the_next_run_starts_from_it() {
+    for (how, uncommitted, committed) in [
+        ("stop", true, false),
+        ("signal", false, true),
+        ("question", true, true),
+        ("limit", true, false),
+    ] {
+        let (_tmp, origin, root) = fixture(&format!("save-{how}")).await;
+        std::fs::write(root.join(".gitignore"), "ignored.txt\n").unwrap();
+        sh(&root, &["add", "-A"]).await;
+        sh(&root, &["commit", "--quiet", "-m", "ignore"]).await;
+        sh(&root, &["push", "--quiet", "origin", "main"]).await;
+        #[cfg(unix)]
+        for hook in ["pre-commit", "commit-msg", "pre-push"] {
+            use std::os::unix::fs::PermissionsExt;
+            let p = root.join(".git/hooks").join(hook);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "#!/bin/sh\nexit 1\n").unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let h = real(&root, Setup::default());
+        let wt = worktree_path(&root, "T1");
+        let dir = wt.clone();
+        let abort = h.abort.clone();
+        h.script(move |c, rec| {
+            if committed {
+                std::fs::write(dir.join("step1.txt"), "done\n").unwrap();
+                commit_all(&dir);
+            }
+            if uncommitted {
+                std::fs::write(dir.join("README.md"), "changed\n").unwrap();
+                std::fs::write(dir.join("new.txt"), "new\n").unwrap();
+                std::fs::write(dir.join("ignored.txt"), "x\n").unwrap();
+            }
+            match how {
+                "stop" => stop(rec),
+                "signal" => {
+                    abort.send_replace(true);
+                }
+                "question" => rec.lock().unwrap().task.open_questions = 1,
+                _ => {
+                    c.result("Claude AI usage limit reached|4102444800", true);
+                }
+            }
+            c.exit(Some(i32::from(how == "limit")), "");
+        });
+        let now = h.now.clone();
+        h.r().on_sleep = Some(Box::new(move |_: &mut Rec| {
+            now.fetch_add(61 * 60_000, Ordering::SeqCst);
+        }));
+        let res = go_real(&h).await;
+        let outcome = enum_str(&res.outcome);
+        assert_eq!(
+            outcome,
+            match how {
+                "stop" => "stopped",
+                "limit" => "usage_limit",
+                _ => "interrupted",
+            },
+            "{how}"
+        );
+        assert!(!wt.exists(), "{how}");
+        let files = sh(&origin, &["ls-tree", "--name-only", "awm/T1"]).await;
+        assert_eq!(files.contains("new.txt"), uncommitted, "{how}: {files}");
+        assert_eq!(files.contains("step1.txt"), committed, "{how}: {files}");
+        assert!(!files.contains("ignored.txt"), "{how}: {files}");
+        let subject = sh(&origin, &["log", "-1", "--format=%s", "awm/T1"]).await;
+        assert_eq!(
+            subject == "wip: unfinished work of an awm worker run [awm:T1]",
+            uncommitted,
+            "{how}: {subject}"
+        );
+        let note = h.r().notes.last().unwrap().clone();
+        assert!(note.contains("pushed to `awm/T1`"), "{how}: {note}");
+
+        // The next run.
+        let h = real(
+            &root,
+            Setup {
+                runs: vec![earlier(1, &outcome, "awm/T1", None)],
+                ..Default::default()
+            },
+        );
+        let dir = wt.clone();
+        h.script(move |c, rec| {
+            assert_eq!(dir.join("new.txt").exists(), uncommitted);
+            assert_eq!(dir.join("step1.txt").exists(), committed);
+            stop(rec);
+            c.exit(Some(0), "");
+        });
+        let tip = sh(&origin, &["rev-parse", "awm/T1"]).await;
+        go_real(&h).await;
+        let prompt = h.r().spawns[0].args[1].clone();
+        assert!(prompt.contains("was cut short"), "{how}: {prompt}");
+        // It changed nothing, so nothing is saved.
+        assert_eq!(sh(&origin, &["rev-parse", "awm/T1"]).await, tip, "{how}");
+        assert!(!wt.exists(), "{how}");
+    }
+}
+
+#[tokio::test]
+async fn a_cut_short_run_with_nothing_to_save_leaves_no_commit_and_no_branch() {
+    let (_tmp, origin, root) = fixture("save-nothing").await;
+    let h = real(&root, Setup::default());
+    let wt = stopped_with(&h, &[]);
+    assert_eq!(go_real(&h).await.outcome, WorkerOutcome::Stopped);
+    assert!(!wt.exists() && !kept(&root).exists());
+    assert_eq!(
+        sh(&origin, &["branch", "--format=%(refname:short)"]).await,
+        "main"
+    );
+    let note = h.r().notes.last().unwrap().clone();
+    assert!(!note.contains("nfinished work"), "{note}");
+}
+
+#[tokio::test]
+async fn work_that_cannot_be_saved_keeps_the_worktree_and_the_next_run_leaves_it_alone() {
+    for (case, files, why) in [
+        ("push", &["new.txt"][..], "git push"),
+        ("author", &["new.txt"][..], "git commit"),
+        ("secret", &["new.txt", ".env"][..], "`.env`"),
+        ("detached", &["new.txt"][..], "not on `awm/T1`"),
+    ] {
+        let (_tmp, origin, root) = fixture(&format!("keep-{case}")).await;
+        let mut h = real(&root, Setup::default());
+        if case == "author" {
+            h.env.retain(|k, _| {
+                !k.starts_with("GIT_AUTHOR") && !k.starts_with("GIT_COMMITTER") && k != "EMAIL"
+            });
+            sh(&root, &["config", "user.useConfigOnly", "true"]).await;
+        }
+        let wt = stopped_with(&h, files);
+        let hook = origin.join("hooks/pre-receive");
+        if case == "push" {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+            std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        if case == "detached" {
+            let script = h.r().scripts.pop_front().unwrap();
+            let dir = wt.clone();
+            h.script(move |c, rec| {
+                let ok = std::process::Command::new("git")
+                    .args(["checkout", "--quiet", "--detach"])
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap();
+                assert!(ok.success());
+                script(c, rec);
+            });
+        }
+        assert_eq!(go_real(&h).await.outcome, WorkerOutcome::Stopped, "{case}");
+        let note = h.r().notes.last().unwrap().clone();
+        assert!(note.contains(&s(&kept(&root))), "{case}: {note}");
+        assert!(note.contains(why), "{case}: {note}");
+        assert_eq!(
+            sh(&origin, &["branch", "--format=%(refname:short)"]).await,
+            "main",
+            "{case}"
+        );
+
+        // The same branch name again: the kept worktree must not hold it.
+        let _ = std::fs::remove_file(&hook);
+        let h = real(&root, Setup::default());
+        stopped_with(&h, &[]);
+        let res = go_real(&h).await;
+        assert_eq!(res.outcome, WorkerOutcome::Stopped, "{case}: {res:?}");
+        assert!(!wt.exists(), "{case}");
+        assert!(kept(&root).join("new.txt").exists(), "{case}");
+        // Still a working checkout.
+        sh(&kept(&root), &["status"]).await;
+    }
+}
+
+#[tokio::test]
+async fn docker_saves_in_containers_or_keeps_the_clone() {
+    for push_ok in [true, false] {
+        let h = H::docker(Setup::default());
+        h.script(|c, rec| {
+            stop(rec);
+            c.exit(Some(0), "");
+        });
+        h.r().save_git = Some(Box::new(move |args: &[String]| ExecResult {
+            code: Some(i32::from(args[0] == "push" && !push_ok)),
+            stdout: match args[0].as_str() {
+                "symbolic-ref" => "awm/T1\n",
+                "status" => "?? new.txt\0",
+                "rev-list" => "1\n",
+                _ => "",
+            }
+            .into(),
+            stderr: String::new(),
+        }));
+        h.go().await;
+        let r = h.r();
+        assert!(r.saves.iter().all(|(cmd, _)| cmd == "docker"));
+        let subs: Vec<&str> = r.saves.iter().map(|(_, a)| a[0].as_str()).collect();
+        assert_eq!(
+            subs,
+            [
+                "symbolic-ref",
+                "status",
+                "add",
+                "commit",
+                "rev-list",
+                "log",
+                "log",
+                "push"
+            ]
+        );
+        assert!(
+            r.sandbox_runs
+                .iter()
+                .skip(1)
+                .all(|s| s.kind == SandboxKind::Setup && s.gh_token.is_some())
+        );
+        drop(r);
+        assert_eq!(h.git_calls("remove_clone").len(), usize::from(push_ok));
+        let keeps = h.git_calls("keep_dir");
+        assert_eq!(keeps.len(), usize::from(!push_ok));
+        if !push_ok {
+            assert_eq!(keeps[0][2], "true");
+            let note = h.r().notes.last().unwrap().clone();
+            assert!(note.contains(&keeps[0][1]), "{note}");
+        }
+    }
+}
+
+/// A Stop after the session ran `script` (sh) in the worktree: the note, and whether anything reached origin.
+async fn stopped_after(name: &str, script: &str) -> (String, bool) {
+    let (_tmp, origin, root) = fixture(name).await;
+    let h = real(&root, Setup::default());
+    let dir = worktree_path(&root, "T1");
+    let script = format!("set -e\n{script}");
+    h.script(move |c, rec| {
+        let out = std::process::Command::new("sh")
+            .args(["-c", &script])
+            .current_dir(&dir)
+            .env_clear()
+            .envs(test_env())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        stop(rec);
+        c.exit(Some(0), "");
+    });
+    go_real(&h).await;
+    let branches = sh(&origin, &["branch", "--format=%(refname:short)"]).await;
+    let pushed = branches != "main";
+    assert_eq!(kept(&root).exists(), !pushed);
+    let note = h.r().notes.last().unwrap().clone();
+    (note, pushed)
+}
+
+#[tokio::test]
+async fn a_merge_is_checked_for_secret_files_too() {
+    let merge = "git checkout -q -b side; echo a > a.txt; git add -A; git commit -qm side
+        git checkout -q awm/T1; echo b > b.txt; git add -A; git commit -qm own
+        git merge -q --no-commit side";
+    let (note, pushed) = stopped_after(
+        "merge-secret",
+        &format!("{merge}; echo x > server.pem; git add -A; git commit -qm merge"),
+    )
+    .await;
+    assert!(!pushed && note.contains("`server.pem`"), "{note}");
+    // The content of a file that only the merge commit has.
+    let token = format!("ghp_{}", "a1B2c3".repeat(6));
+    let (note, pushed) = stopped_after(
+        "merge-content",
+        &format!("{merge}; echo {token} > notes.txt; git add -A; git commit -qm merge"),
+    )
+    .await;
+    assert!(!pushed && note.contains("`notes.txt`"), "{note}");
+    assert!(!note.contains("ghp_"), "{note}");
+    let (note, pushed) =
+        stopped_after("merge-clean", &format!("{merge}; git commit -qm merge")).await;
+    assert!(pushed, "{note}");
+}
+
+#[tokio::test]
+async fn work_with_credentials_in_its_content_is_not_pushed() {
+    let token = format!("ghp_{}", "a1B2c3".repeat(6));
+    for (name, script, file) in [
+        // not committed
+        (
+            "cred-wip",
+            format!("echo 'x {token}' > 'my file.txt'"),
+            "`my file.txt`",
+        ),
+        // committed, and removed again in a later commit: it would still be in the history
+        (
+            "cred-gone",
+            format!(
+                "echo {token} > old.txt; git add -A; git commit -qm a; git rm -q old.txt; git commit -qm b"
+            ),
+            "`old.txt`",
+        ),
+        // deep in a long line
+        (
+            "cred-long",
+            format!("head -c 30000 /dev/zero | tr '\\0' 'x' > min.js; echo ' {token}' >> min.js"),
+            "`min.js`",
+        ),
+    ] {
+        let (note, pushed) = stopped_after(name, &script).await;
+        assert!(!pushed, "{name}: {note}");
+        assert!(note.contains("possible credentials"), "{name}: {note}");
+        assert!(note.contains(file), "{name}: {note}");
+        assert!(!note.contains("ghp_") && !note.contains("a1B2c3"), "{note}");
+    }
+    // Too large to read whole: the file names decide, and the note says so.
+    let (note, pushed) = stopped_after(
+        "cred-large",
+        "head -c 3000000 /dev/zero | tr '\\0' 'x' | fold -w 80 > big.txt",
+    )
+    .await;
+    assert!(pushed && note.contains("too large"), "{note}");
+}
+
+#[test]
+fn files_that_look_like_secrets_are_recognised() {
+    for p in [
+        ".env",
+        "a/.env.local",
+        "prod.env",
+        "certs/server.key",
+        "x.PEM",
+        "id_ed25519",
+        "a/credentials.json",
+        "secrets.yaml",
+        ".npmrc",
+        ".claude/settings.local.json",
+    ] {
+        assert!(looks_secret(p), "{p}");
+    }
+    for p in [
+        ".env.example",
+        "src/env.rs",
+        "id_ed25519.pub",
+        "src/secrets.rs",
+        "credentials.ts",
+        "src/key.rs",
+        ".claude/settings.json",
+    ] {
+        assert!(!looks_secret(p), "{p}");
+    }
 }
