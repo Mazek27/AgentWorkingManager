@@ -33,6 +33,30 @@ pub(crate) fn map_unique(err: awm_db::sqlx::Error, msg: String) -> AwmError {
     }
 }
 
+/// A worker's marker label is the owner's approval to run a task (CONTRACT "Workers"): Conflict when an agent adds one.
+/// `added` = the ids of the labels the request attaches, without those already there.
+pub(crate) async fn assert_no_marker_label(
+    conn: &mut Conn,
+    project_id: &str,
+    added: &[&str],
+    actor: &Actor,
+) -> Result<(), AwmError> {
+    if added.is_empty() || !actor.is_agent() {
+        return Ok(());
+    }
+    let ids = json!(added).to_string();
+    match awm_db::repo::workers::marker_label_names(conn, project_id, &ids)
+        .await?
+        .first()
+    {
+        Some(name) => Err(AwmError::Conflict(format!(
+            "Label \"{name}\" is the marker label of a worker: it is the owner's approval, so only a person can add it \
+             (in the UI)"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// The stored key of a palette colour.
 pub(crate) fn color_str(c: LabelColor) -> String {
     serde_json::to_value(c)

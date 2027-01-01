@@ -1277,3 +1277,215 @@ async fn a_failing_hook_rolls_the_whole_sweep_back() {
         0
     );
 }
+
+/// The marker label is the owner's approval (CONTRACT "Workers"): an agent cannot attach it on any path, a person can.
+#[tokio::test]
+async fn an_agent_cannot_add_a_workers_marker_label() {
+    use crate::services::labels::LabelsService;
+    use crate::services::schedules::SchedulesService;
+    use crate::services::templates::TemplatesService;
+    macro_rules! de {
+        ($v:tt) => {
+            serde_json::from_value(json!($v)).unwrap()
+        };
+    }
+    let f = fx().await;
+    let ui = Actor::default();
+    let me = f.workers.register(reg_input(json!({}))).await.unwrap();
+    let pid = me.project_id.clone();
+    let labels = f.svc.get::<LabelsService>();
+    let marker = labels
+        .create(&pid, de!({"name": "ready-for-agent"}), &ui)
+        .await
+        .unwrap()
+        .id;
+    labels
+        .create(&pid, de!({"name": "bug"}), &ui)
+        .await
+        .unwrap();
+    let other = f
+        .workers
+        .register(reg_input(json!({"slot": 2, "label": "ready-for-agent"})))
+        .await
+        .unwrap();
+    // A stopped worker's label stays protected.
+    f.workers.stopped(&other.agent_id, "bye").await.unwrap();
+
+    let templates = f.svc.get::<TemplatesService>();
+    let schedules = f.svc.get::<SchedulesService>();
+    let plain = f.new_task(&pid, "plain").await;
+    let plain2 = f.new_task(&pid, "plain 2").await;
+    let approved = f.new_task(&pid, "approved").await;
+    f.tasks
+        .update(&approved, de!({"labels": ["ready-for-agent"]}), &ui)
+        .await
+        .unwrap();
+    let owner_tpl = templates
+        .create(
+            &pid,
+            de!({"name": "owner", "subtasks": ["s"], "labels": ["ready-for-agent"]}),
+            &ui,
+        )
+        .await
+        .unwrap();
+    let plain_tpl = templates
+        .create(&pid, de!({"name": "plain", "subtasks": ["s"]}), &ui)
+        .await
+        .unwrap();
+    let owner_sch = schedules
+        .create(
+            &pid,
+            de!({"name": "owner", "cron": "0 9 * * 1", "title": "Weekly", "labels": ["ready-for-agent"]}),
+            &ui,
+        )
+        .await
+        .unwrap();
+    let plain_sch = schedules
+        .create(
+            &pid,
+            de!({"name": "plain", "cron": "0 9 * * 1", "title": "Weekly"}),
+            &ui,
+        )
+        .await
+        .unwrap();
+
+    let count = || async {
+        awm_db::query_scalar::<_, i64>(
+            "SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM task_labels) \
+             + (SELECT COUNT(*) FROM task_templates) + (SELECT COUNT(*) FROM schedules) \
+             + (SELECT COUNT(*) FROM activity)",
+        )
+        .fetch_one(f.ctx.db.pool())
+        .await
+        .unwrap()
+    };
+    let before = count().await;
+    let mcp_without_id = Actor {
+        via_mcp: true,
+        ..Actor::default()
+    };
+    for a in [Actor::agent(&me.agent_id), mcp_without_id] {
+        macro_rules! refused {
+            ($what:literal, $call:expr) => {
+                match $call.await {
+                    Err(AwmError::Conflict(m)) => assert!(
+                        m.contains("\"ready-for-agent\" is the marker label of a worker"),
+                        "{}: {m}",
+                        $what
+                    ),
+                    Err(e) => panic!("{}: {e:?}", $what),
+                    Ok(_) => panic!("{}: not refused", $what),
+                }
+            };
+        }
+        let t = &f.tasks;
+        refused!(
+            "create",
+            t.create(
+                de!({"projectId": pid, "title": "x", "labels": ["READY-for-agent"]}),
+                &a,
+                CreateOpts::default()
+            )
+        );
+        refused!(
+            "create from a template",
+            t.create(
+                de!({"projectId": pid, "title": "x", "template": "owner"}),
+                &a,
+                CreateOpts::default()
+            )
+        );
+        refused!(
+            "create_many",
+            t.create_many(
+                de!({"projectId": pid, "tasks": [{"title": "ok"}, {"title": "x", "labelIds": [marker]}]}),
+                &a,
+                None
+            )
+        );
+        refused!(
+            "update",
+            t.update(&plain, de!({"labels": ["bug", "ready-for-agent"]}), &a)
+        );
+        refused!(
+            "bulk update",
+            t.bulk_update(
+                &pid,
+                de!({"ids": [approved, plain, plain2], "patch": {"addLabelIds": [marker]}}),
+                &a
+            )
+        );
+        refused!("clone", t.clone_task(&approved, &de!({}), &a));
+        refused!(
+            "template create",
+            templates.create(
+                &pid,
+                de!({"name": "x", "subtasks": ["s"], "labels": ["ready-for-agent"]}),
+                &a
+            )
+        );
+        refused!(
+            "template update",
+            templates.update(&plain_tpl.id, de!({"labels": ["ready-for-agent"]}), &a)
+        );
+        refused!(
+            "schedule create",
+            schedules.create(
+                &pid,
+                de!({"name": "x", "cron": "0 9 * * 1", "title": "x", "labels": ["ready-for-agent"]}),
+                &a
+            )
+        );
+        refused!(
+            "schedule create with a template",
+            schedules.create(
+                &pid,
+                de!({"name": "x", "cron": "0 9 * * 1", "title": "x", "template": "owner"}),
+                &a
+            )
+        );
+        refused!(
+            "schedule update",
+            schedules.update(&plain_sch.id, de!({"labels": ["ready-for-agent"]}), &a)
+        );
+        refused!(
+            "schedule update with a template",
+            schedules.update(&plain_sch.id, de!({"template": "owner"}), &a)
+        );
+        refused!("run now", schedules.run_now(&owner_sch.id, &a));
+    }
+    assert_eq!(count().await, before, "a refused request writes nothing");
+
+    // Keeping the label, and removing it, stays allowed; so do other labels.
+    let me = Actor::agent(&me.agent_id);
+    f.tasks
+        .update(&approved, de!({"labels": ["ready-for-agent", "bug"]}), &me)
+        .await
+        .unwrap();
+    templates
+        .update(
+            &owner_tpl.id,
+            de!({"labels": ["ready-for-agent", "bug"]}),
+            &me,
+        )
+        .await
+        .unwrap();
+    schedules
+        .update(
+            &owner_sch.id,
+            de!({"labels": ["ready-for-agent", "bug"]}),
+            &me,
+        )
+        .await
+        .unwrap();
+    f.tasks
+        .update(&approved, de!({"labels": ["bug"]}), &me)
+        .await
+        .unwrap();
+    // A person can add it, also by running the schedule.
+    f.tasks
+        .update(&plain, de!({"labelIds": [marker]}), &ui)
+        .await
+        .unwrap();
+    schedules.run_now(&owner_sch.id, &ui).await.unwrap();
+}
