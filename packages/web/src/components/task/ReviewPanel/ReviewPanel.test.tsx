@@ -18,6 +18,7 @@ const task = (status: string) =>
     id: 't1',
     projectId: 'p1',
     status,
+    prs: [],
     assignedAgent: { id: 'a1', name: 'claude-code-1' },
     dodCheck: {
       checkedAt: '2026-10-09T10:00:00.000Z',
@@ -88,6 +89,13 @@ describe('ReviewPanel', () => {
     expect(html).toContain('touches protected paths: deploy/x');
     expect(html).not.toContain('10 lines, 1 file');
     expect(renderStatic(<ReviewPanel task={task('in_review')} project={project} />)).not.toContain('Gates at');
+  });
+
+  it("links each github.com PR's Files changed page, and nothing without one", () => {
+    const prs = ['https://github.com/o/r/pull/12', 'https://gitlab.com/o/r/-/merge_requests/3'];
+    const html = renderStatic(<ReviewPanel task={{ ...task('in_review'), prs }} project={project} />);
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(['https://github.com/o/r/pull/12/files']);
+    expect(renderStatic(<ReviewPanel task={task('in_review')} project={project} />)).not.toContain('Files changed');
   });
 
   it('shows no checklist without a Definition of Done', () => {
