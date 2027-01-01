@@ -1623,10 +1623,29 @@ async fn a_worker_and_its_subagents_finish_in_review_without_the_project_gate() 
     let plain = Actor::agent(&plain.agent.id);
     assert!(to(&other, "in_review", &plain).await.is_err());
     assert_eq!(to(&other, "done", &plain).await.unwrap(), Status::Done);
-    // The human approves the worker's task.
-    to(&st.task_id, "in_review", &workers[0]).await.unwrap();
-    assert_eq!(
-        to(&st.task_id, "done", &Actor::default()).await.unwrap(),
-        Status::Done
-    );
+    // The worker's own task, still assigned to it and with the gate off: the person in the UI approves it from review
+    // or sets done directly, and an interactive agent with its own id follows the project flag.
+    for (from, who) in [
+        ("in_review", &Actor::default()),
+        ("in_progress", &Actor::default()),
+        ("in_review", &plain),
+    ] {
+        to(&st.task_id, "in_progress", &Actor::default())
+            .await
+            .unwrap();
+        if from == "in_review" {
+            to(&st.task_id, from, &workers[0]).await.unwrap();
+        }
+        let task = f
+            .tasks
+            .get(&st.task_id, Default::default())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            task.task.assigned_agent_id.as_deref(),
+            Some(st.agent_id.as_str())
+        );
+        assert_eq!(to(&st.task_id, "done", who).await.unwrap(), Status::Done);
+    }
 }
